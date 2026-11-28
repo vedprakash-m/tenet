@@ -8,8 +8,8 @@
   "friction": [
     {
       "rule": "citations-valid",
-      "refusals": 2,
-      "not_useful": 1,
+      "refusals": 20,
+      "not_useful": 10,
       "not_useful_pct": 50,
       "flagged_for_demotion": true
     },

@@ -56,6 +56,7 @@
   "flow": {
     "window_days": 30,
     "verified_per_week_by_lane": {
+      "value": { "quick": 0.2, "careful": 0.2, "deep": 0, "express": 0.2 },
       "unit": "changes/week",
       "sample_size": 3
     },
