@@ -2,7 +2,7 @@
 tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.12", owner: ved}
 sections:
   _preamble: {state: draft, digest: sha256:80012618c3b959c8d1a1becc4fe1b34170d086bdb8a320a2cda7d67189b73ae4, flags: []}
-  1-evidence-payloads: {state: draft, digest: sha256:832ed7d1c26a78079dfb097a6b34f21b2d26d7dff48bcff609e7d17c84514cdb, flags: []}
+  1-evidence-payloads: {state: draft, digest: sha256:b9ec94314346320d976e93671d27803a918480a68c6983e60ef12bba22628b35, flags: []}
   2-real-test-reports: {state: draft, digest: sha256:38a40f209ea0d3967857ddb8f25e1836fcfe3d872cada41c88e26bbbf7a43ef1, flags: []}
   3-test-evidence-matching-alg-08: {state: draft, digest: sha256:76c164440a8733550e10a3f804b7fea65f39b028f529d6f54a7c1f318a80fe7d, flags: []}
   4-trust-observations-and-guarantee-levels: {state: draft, digest: sha256:18cada498cd28f3908a8137e9019c5c336dd0329bbfaffeb47a73dcff36c35eb, flags: []}
@@ -22,10 +22,14 @@ sections:
 | `measurement` | `{metric, value, threshold, direction, samples, baseline_value, rule, scope, confidence, scope_digest?, complete?, tool?, tool_version?, config_digest?, missing_metadata?, quarantined?}` (`tool` from `<base>` `tenet.yaml` check declaration; `complete: null` + named `missing_metadata` for advisory raw `lcov`/`cobertura`; TypeScript source maps enabled for info-only coverage dogfooding; subject-executed checks stay within `ci.md §5:185`'s honest limit until `CP-0064`); mutation counts (eligible, generated, executed, killed, survived, invalid, equivalent, timed out, excluded) | Samples meet the pass rule's minimum (and for enforced health indicators, required `tenet-health-json`/`sarif` metadata is complete) |
 | `attestation` | Artifact hashes (screenshots, recordings, traces) | The attested artifact is present |
 | `observation` | Outcome status (`recovered`, `partial`, `no-change`, `insufficient-exposure`, `unknown`), scope, window; trust observations | The window has closed or the exposure is sufficient |
-| `review` | `{round, judge, model_family, status, findings, invalid, resolved, requires_human}`; each finding is `introduced`, `exposed`, `inherited` or `uncertain`, and `located` or `substantiated` | Every finding is located or moved to `invalid`, which makes the review `incomplete` |
+| `review` | `{round, judge, model_family, status, findings, invalid, resolved, requires_human}` | All retained findings in a complete review have a location. Put unlocated entries in `invalid` and mark the review `incomplete`. |
 | `proof` | `{prover, version, theorem_hash, obligations, audit: {escape_hatches, axioms_used, axioms_allowed, unsafe_added}}` | Every obligation is discharged, the audit is clean and `theorem_hash` matches the approved definition; a model-check timeout is `unknown` |
 | `simulation` | `{seed, fault_profile, steps, properties, replay, twin?}` | The replay command reproduces the result |
 | `differential` | `{reference, generator, cases, divergences}` | All cases ran |
+
+When an evidence record supplies both `kind` and `payload`, validate the matching payload under `evidence.json`’s `$defs`. A minimal record can omit the payload and makes no payload claim. Reserved `proof`, `simulation` and `differential` payloads can validate before their methods are eligible for evaluation.
+
+A review uses a positive integer `round`, `status: complete|incomplete` and boolean `requires_human`. The `findings` and `invalid` arrays hold nonempty `id` and `origin: introduced|exposed|inherited|uncertain`. A located finding supplies repo-relative `location` as `path:line` or `path:start-end` with forward slashes, and may carry boolean `substantiated`. `resolved` lists finding IDs.
 
 ## 2. Real test reports
 
