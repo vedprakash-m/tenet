@@ -21,6 +21,7 @@ Follow these steps in order when onboarding a repository to Tenet:
    - Give prose sections `applies_to` path globs.
    - List disagreements between sources as open `- [ ] CF-<n> (section: <slug>) ...` items under `## Conflicts`; never choose a side.
    - Write `undecided, needs the Owner` where nothing in code, docs, or answers tells you.
+   - Use a complete requirement line such as `- R-1 A user can retry once. {origin: asked; cites: src/retry.ts:10-12}`. Run `tenet fix` to assign missing IDs; do not invent IDs by hand.
    - From existing instruction files (inventory kind `instructions`, such as `copilot-instructions.md`, `CLAUDE.md`, `GEMINI.md`, or editor rules): turn project rules into requirements (`origin: documented`, `scope: global`, citing the file) and working rules into a `## Working rules` design section, without copying anything that is a secret or a personal detail.
 
 4. **Normalize IDs and verify citations.**

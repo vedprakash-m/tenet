@@ -354,17 +354,20 @@ test("[AC-B3] [R2-09] first findings count missing paths without counting symbol
   await repo.write("docs/queue.md", [
     "# Queue",
     "`@Name.member`, `Name.member`, `module.func()`, `EventName`, and `https://example.invalid/queue`.",
-    "See [web](https://example.invalid/queue), [missing](missing.md), and `src/missing.ts:7`.",
+    "See [web](https://example.invalid/queue), [missing](missing.md), `src/missing.ts:7`, `/me/messages`, `/docs/missing.md`, and [route](/me/explicit-missing).",
     "",
   ].join("\n"));
   repo.git(["add", "-A"]);
   repo.git(["commit", "-qm", "docs"]);
   const result = await onboard({ cwd: repo.path, inventoryOnly: true });
   assert.deepEqual(result.findings.filter(({ kind }) => kind === "dead-path").map(({ message }) => message), [
+    "docs/queue.md links missing path /docs/missing.md",
+    "docs/queue.md links missing path /me/explicit-missing",
     "docs/queue.md links missing path missing.md",
     "docs/queue.md links missing path src/missing.ts",
   ]);
   const human = await cli(["onboard", "--inventory-only"], repo.path);
   assert.equal(human.code, 0, human.stderr);
-  assert.match(human.stdout, /First findings: 3 total \(dead-path 2 · no-test-report 1\)/);
+  assert.match(human.stdout, /First findings: 5 total \(dead-path 4 · no-test-report 1\)/);
+  assert.doesNotMatch(human.stdout, /dead-path.*\/me\/messages|links missing path \/me\/messages/);
 });

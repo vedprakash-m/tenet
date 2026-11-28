@@ -66,7 +66,7 @@ test("the minimal pack carries the alpha.0 pack fields (tech spec §6.2)", async
   assert.ok(!rules.includes("acceptance-proven"));
 });
 
-test("[AB-B4] [F-12] skills use installed names and stay within their 2,000-token budget", async () => {
+test("[AC-A3] [R2-13] [AB-B4] [F-12] skills use installed names, teach fix, and stay within budget", async () => {
   for (const name of ["draft-specs", "work-a-change", "review-with-findings"]) {
     const text = await read("skills", name, "SKILL.md");
     assert.ok(tokens(text) <= 2000, `${name}: ${tokens(text)} tokens`);
@@ -78,6 +78,8 @@ test("[AB-B4] [F-12] skills use installed names and stay within their 2,000-toke
   assert.match(drafting, /Ask at most `assignment\.question_limit` questions in total/);
   assert.match(drafting, /project_kind` first, then fill the remaining count from `assignment\.questions\.generic`/);
   assert.match(drafting, /Never repeat a question/);
+  assert.match(drafting, /- R-1 A user can retry once\. \{origin: asked; cites: src\/retry\.ts:10-12\}/);
+  assert.match(drafting, /Run `tenet fix` to assign missing IDs/);
 });
 
 test("[AC-E7] [R2-24] drafting skill reports readiness and commits only when asked", async () => {
@@ -109,7 +111,7 @@ test("[AC-D1] [R2-02] [AB-D1] [F-01] release docs include a working Windows chec
     const bytes = Buffer.from("synthetic release\n", "utf8");
     await writeFile(path.join(cwd, tarball), bytes);
     const digest = createHash("sha256").update(bytes).digest("hex");
-    await writeFile(path.join(cwd, "SHA256SUMS"), `${digest}  ${tarball}\n`);
+    await writeFile(path.join(cwd, "SHA256SUMS"), `${digest}  ./${tarball}\n`);
     const command = powershellCommands[0]?.replaceAll("<version>", "0.0.0") ?? "";
     const shell = [
       { executable: "pwsh.exe", setup: "" },
@@ -138,6 +140,20 @@ test("[AC-D1] [R2-02] [AB-D1] [F-01] release docs include a working Windows chec
       { cwd, encoding: "utf8", shell: false, windowsHide: true },
     );
     assert.equal(child.status, 0, child.stderr || child.stdout);
+    await writeFile(path.join(cwd, "SHA256SUMS"), `${digest}  ./different.tgz\n`);
+    const missing = spawnSync(
+      shell.executable,
+      [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `${shell.setup}${command}`,
+      ],
+      { cwd, encoding: "utf8", shell: false, windowsHide: true },
+    );
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stderr, /No checksum found for .* in SHA256SUMS/);
   }
 });
 

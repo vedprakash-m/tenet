@@ -319,6 +319,28 @@ export function specificationBody(text: string): string {
   return end < 0 ? normalized : lines.slice(end + 1).join("\n");
 }
 
+export function lineNeedsSpecificationId(
+  section: SpecSection,
+  source: string,
+  prefix: string,
+): boolean {
+  if (/^Completeness checklist$/i.test(section.heading.trim())) return false;
+  if (section.heading === "Conflicts" || section.heading === "Open questions") return false;
+  if (!/^\s*[-*+]\s+(?:\[[ xX]\]\s+)?/.test(source)) return false;
+  const cleaned = source.trim().replace(/^[-*+]\s+(?:\[[ xX]\]\s+)?/, "");
+  const vision = section.level === "L0" ||
+    section.slug === "vision" ||
+    /\bvision\b/i.test(section.heading);
+  const expected = vision
+    ? /^V-(?:[A-Z]+)?\d+\b/
+    : new RegExp(`^${escapeRegExp(prefix)}-\\d+\\b`);
+  if (expected.test(cleaned)) return false;
+  return vision ||
+    section.slug === "requirements" ||
+    /\brequirements?\b/i.test(section.heading) ||
+    hasTrailingMetadata(source);
+}
+
 export function isOpenSpecItem(item: ConflictOrQuestion, field: "conflicts" | "questions"): boolean {
   if (field === "questions" && !/^Q-\d+$/.test(item.id)) return false;
   return !item.checked || !(field === "conflicts" ? item.resolution : item.answer);
@@ -515,9 +537,6 @@ function parseStatements(
   const vision = section.level === "L0" ||
     section.slug === "vision" ||
     /\bvision\b/i.test(section.heading);
-  const governed = vision ||
-    section.slug === "requirements" ||
-    /\brequirements?\b/i.test(section.heading);
   const special = section.heading === "Conflicts" || section.heading === "Open questions";
   const location = sectionLocations.get(section) ?? { start: 0, heading: 0 };
   let fence: { character: "`" | "~"; length: number } | null = null;
@@ -576,7 +595,6 @@ function parseStatements(
         continue;
       }
     }
-    const bullet = /^\s*[-*+]\s+/.test(source);
     const itemPrefix = vision ? "V" : prefix;
     const item = /^\s*[-*+]\s+/.test(source)
       ? parseRequirement(source, { prefix: itemPrefix, file: path, line })
@@ -584,10 +602,10 @@ function parseStatements(
     if (item && !("code" in item)) {
       addItem(item, section, vision, seen, problems, path, line);
     } else if (item && "code" in item) {
-      if (item.code !== "TN-SPEC-MISSING-ID" || governed || hasTrailingMetadata(source)) {
+      if (item.code !== "TN-SPEC-MISSING-ID" || lineNeedsSpecificationId(section, source, prefix)) {
         addItem(item, section, vision, seen, problems, path, line);
       }
-    } else if (bullet && governed) {
+    } else if (lineNeedsSpecificationId(section, source, prefix)) {
       problems.push(finding("TN-SPEC-MISSING-ID", path, line));
     }
   }
