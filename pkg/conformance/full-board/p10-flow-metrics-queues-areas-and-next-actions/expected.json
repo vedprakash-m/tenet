@@ -1,0 +1,75 @@
+{
+  "decision_queue": [
+    {
+      "request_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "work": "CP-0050",
+      "target": "AB-2",
+      "decision_kind": "approve",
+      "actor_eligible": true,
+      "expires_at": "2026-11-24T16:00:00Z"
+    }
+  ],
+  "review_queue": [
+    {
+      "work": "CP-0050",
+      "judge": "code-judge",
+      "round": 1,
+      "status": "incomplete",
+      "requires_human": true
+    }
+  ],
+  "active_runs": [
+    {
+      "work": "CP-0050",
+      "station": "verify",
+      "step": "inspect",
+      "attempt": 1,
+      "adapter": "claude-code",
+      "started_at": "2026-11-23T15:30:00Z"
+    }
+  ],
+  "areas": [
+    {
+      "name": "kernel",
+      "owner": "ved",
+      "promises": ["P-1"],
+      "health": "holding",
+      "readiness": "ready",
+      "quarantined": false,
+      "waivers": []
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "CP-0069",
+      "title": "Alpha.1 contracts blessed",
+      "station": "define",
+      "read_only": true
+    }
+  ],
+  "escalations": [
+    {
+      "work": "CP-0048",
+      "reason": "stop-threshold"
+    }
+  ],
+  "flow": {
+    "window_days": 30,
+    "verified_per_week_by_lane": {
+      "unit": "changes/week",
+      "sample_size": 3
+    },
+    "lead_time_hours": {
+      "median": { "value": 6.0, "unit": "hours", "sample_size": 3 },
+      "p85": { "value": 10.0, "unit": "hours", "sample_size": 3 }
+    },
+    "lane_mix_quick_express_pct": { "value": 66.7, "unit": "percent", "sample_size": 3 },
+    "decision_wait_hours": {
+      "median": { "value": 2.0, "unit": "hours", "sample_size": 3 },
+      "p85": { "value": 4.0, "unit": "hours", "sample_size": 3 }
+    },
+    "cost": { "value": 1.0, "unit": "USD", "status": "known", "source": "claude-code", "sample_size": 3 },
+    "escapes": { "value": 0, "unit": "changes", "sample_size": 3 },
+    "autonomy_share": { "value": 66.7, "unit": "percent", "sample_size": 3 }
+  }
+}

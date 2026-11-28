@@ -1,0 +1,95 @@
+{
+  "op": "renderBoard",
+  "now": "2026-11-23T16:00:00Z",
+  "repository": "tenet",
+  "branch": "main",
+  "level": "protect",
+  "board": {
+    "schema_version": 1,
+    "as_of": "2026-11-23T16:00:00Z",
+    "read": {
+      "main": "9f3c2e1abcdef0123456789abcdef01234567890",
+      "branches": ["pr-7"],
+      "records": "refs/tenet/records"
+    },
+    "specs": [
+      {
+        "path": "tenet/specs/prd.md",
+        "section": "requirements",
+        "level": "L1",
+        "state": "blessed",
+        "flags": [],
+        "open_conflicts": ["CF-1"],
+        "open_questions": ["Q-1"]
+      }
+    ],
+    "pending_blessings": [],
+    "items": [
+      {
+        "id": "pr-7",
+        "title": "Blocked retry fix",
+        "lane": "careful",
+        "station": "verify",
+        "status": "blocked",
+        "branch": "tenet/CP-0007-retry",
+        "age": "2h",
+        "depends_on": [],
+        "replay": { "pending": false },
+        "lease": null,
+        "changed_since": true,
+        "next_actions": [
+          {
+            "who": "owner",
+            "action": "approve",
+            "reason": "TN-GATE-REVIEW",
+            "command": "tenet decide"
+          }
+        ],
+        "claims": {
+          "applicable": ["AB-1"],
+          "satisfied": [],
+          "waived": [],
+          "unsatisfied": ["AB-1"]
+        },
+        "guarantee": "detected",
+        "cost": { "amount": 0.42, "unit": "USD", "status": "known", "source": "claude-code" }
+      }
+    ],
+    "decision_queue": [
+      {
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "work": "pr-7",
+        "target": "AB-1",
+        "decision_kind": "approve",
+        "actor_eligible": true,
+        "expires_at": "2026-11-24T12:00:00Z"
+      }
+    ],
+    "review_queue": [],
+    "campaigns": [],
+    "areas": [],
+    "conflicts": [],
+    "friction": [
+      {
+        "rule": "citations-valid",
+        "refusals": 2,
+        "overrides": 0,
+        "waivers": 0,
+        "not_useful": 1,
+        "total_checks": 20,
+        "not_useful_pct": 5,
+        "false_blocks": 0,
+        "false_blocks_per_100": 0,
+        "flagged_for_demotion": false
+      }
+    ],
+    "flow": {
+      "window_days": 30,
+      "lead_time_hours": {
+        "median": { "value": 4.5, "unit": "hours", "sample_size": 10 },
+        "p85": { "value": 12.0, "unit": "hours", "sample_size": 10 }
+      }
+    },
+    "escalations": []
+  }
+}

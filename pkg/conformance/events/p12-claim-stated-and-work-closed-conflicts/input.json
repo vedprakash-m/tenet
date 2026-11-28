@@ -1,0 +1,163 @@
+{
+  "scenarios": [
+    {
+      "name": "concurrent-claim-stated-same-id",
+      "op": "reduce",
+      "pack": {
+        "stations": [
+          "intake",
+          "define",
+          "build",
+          "verify"
+        ],
+        "legal_edges": [
+          [
+            "intake",
+            "define"
+          ],
+          [
+            "define",
+            "build"
+          ],
+          [
+            "build",
+            "verify"
+          ]
+        ]
+      },
+      "as_of": "2026-11-23T12:10:00Z",
+      "events": [
+        {
+          "id": "01JDF000000000000000000001",
+          "prev": [],
+          "type": "work.created",
+          "work": "CP-1022",
+          "time": "2026-11-23T12:00:00Z",
+          "by": "ved",
+          "data": {
+            "title": "Claim stated conflict",
+            "station": "define",
+            "lane": "careful"
+          }
+        },
+        {
+          "id": "01JDF000000000000000000002",
+          "prev": [
+            "01JDF000000000000000000001"
+          ],
+          "type": "claim.stated",
+          "work": "CP-1022",
+          "time": "2026-11-23T12:02:00Z",
+          "by": "a1",
+          "data": {
+            "claim": {
+              "id": "CP-1",
+              "type": "acceptance",
+              "selector": {
+                "station": "verify"
+              },
+              "methods": [
+                "integration"
+              ]
+            }
+          }
+        },
+        {
+          "id": "01JDF000000000000000000003",
+          "prev": [
+            "01JDF000000000000000000001"
+          ],
+          "type": "claim.stated",
+          "work": "CP-1022",
+          "time": "2026-11-23T12:02:00Z",
+          "by": "a2",
+          "data": {
+            "claim": {
+              "id": "CP-1",
+              "type": "acceptance",
+              "selector": {
+                "station": "verify"
+              },
+              "methods": [
+                "unit"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "concurrent-work-closed-vs-moved",
+      "op": "reduce",
+      "pack": {
+        "stations": [
+          "intake",
+          "define",
+          "build",
+          "verify",
+          "close"
+        ],
+        "legal_edges": [
+          [
+            "intake",
+            "define"
+          ],
+          [
+            "define",
+            "build"
+          ],
+          [
+            "build",
+            "verify"
+          ],
+          [
+            "verify",
+            "close"
+          ]
+        ]
+      },
+      "as_of": "2026-11-23T12:10:00Z",
+      "events": [
+        {
+          "id": "01JDF000000000000000000001",
+          "prev": [],
+          "type": "work.created",
+          "work": "CP-1023",
+          "time": "2026-11-23T12:00:00Z",
+          "by": "ved",
+          "data": {
+            "title": "Close vs move conflict",
+            "station": "build",
+            "lane": "careful"
+          }
+        },
+        {
+          "id": "01JDF000000000000000000002",
+          "prev": [
+            "01JDF000000000000000000001"
+          ],
+          "type": "work.moved",
+          "work": "CP-1023",
+          "time": "2026-11-23T12:03:00Z",
+          "by": "a1",
+          "data": {
+            "station": "verify"
+          }
+        },
+        {
+          "id": "01JDF000000000000000000003",
+          "prev": [
+            "01JDF000000000000000000001"
+          ],
+          "type": "work.closed",
+          "work": "CP-1023",
+          "time": "2026-11-23T12:03:00Z",
+          "by": "a2",
+          "data": {
+            "endpoint": "cancelled"
+          }
+        }
+      ]
+    }
+  ]
+}
