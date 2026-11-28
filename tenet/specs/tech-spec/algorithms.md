@@ -8,7 +8,7 @@ sections:
   alg-04: {state: draft, digest: sha256:5ff4dc20a07a51914c80b556fcc9d593e1e8a19268a533018fd5f02e3cadad7b, flags: []}
   alg-05: {state: draft, digest: sha256:39732d1c035ec7057d4f372fbb256671bffd85d6277797f8e23beb2e3feee4b5, flags: []}
   alg-06: {state: draft, digest: sha256:0cbd9e5f82705b68fd57374af166f71b101592693bdb37e018e54f9dcc8c79a6, flags: []}
-  alg-07: {state: draft, digest: sha256:3534cebc3f4cd1b6a13fda2b088fde4a0abfd7271993da5800ab00cb7ed5acef, flags: []}
+  alg-07: {state: draft, digest: sha256:c5fb91ab573f17074b86e4bc21ac191d9e635c15a11b45c62e61441b6f05f788, flags: []}
   alg-08: {state: draft, digest: sha256:c4d5319d8d0edc07c22879cb3ca32838c5962472d8d982331fc225eb98928662, flags: []}
   alg-09: {state: draft, digest: sha256:3e6b277eb5ad84a6752ef1bfd531f8a0d7218242eaedd4bf8db38961884755f9, flags: []}
   alg-10: {state: draft, digest: sha256:2dfb29a9a8cef5064362f1a3048f1cda924dfad11fc76d7069be265a45a06a72, flags: []}
@@ -132,7 +132,7 @@ Fixtures: every arrival order of the same set gives one state; a resolution deli
 
 **Gate: verdict, disposition, next action.**
 
-Each applicable claim's result is `satisfied`, `waived`, `failed`, `unsatisfied` (no fresh evidence) or `unknown` (a missing field or input, named). Evidence claims are satisfied only by evidence, and approval claims only by an `approve`. An approval offered for an evidence claim is `TN-GATE-APPROVE-NOT-EVIDENCE`, whether or not the claim is waivable. **Every row is evaluated:**
+Each applicable claim's result is `satisfied`, `waived`, `failed`, `unsatisfied` (no fresh evidence) or `unknown` (a missing field or input, named). Evidence claims are satisfied only by evidence, and approval claims only by an `approve`. An approval offered for an evidence claim is `TN-GATE-APPROVE-NOT-EVIDENCE`, whether or not the claim is waivable. In row 8, `TN-GATE-APPROVE-NOT-EVIDENCE` replaces `TN-GATE-CLAIM` for that claim. **Every row is evaluated:**
 
 | # | Condition | Verdict | Reason | Rule (mode) | Next action |
 |---|---|---|---|---|---|

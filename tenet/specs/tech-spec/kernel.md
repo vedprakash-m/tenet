@@ -5,7 +5,7 @@ sections:
   1-state-reduction-and-replay: {state: draft, digest: sha256:0234e05001ac6ab218f2f6fd3bf2d775075c65d4f748a1c41aa94f2eead10360, flags: []}
   2-evaluation-inputs-and-evidence: {state: draft, digest: sha256:df0b02d396829a3f2ef6db289a88a9f6208e47e2fdca021c7839c638caa756ab, flags: []}
   3-decision-requests-and-proof: {state: draft, digest: sha256:1e667298aab475fad1e09652c611079197bac610b8104a6e6441785c98f140dc, flags: []}
-  4-alpha1-backtest: {state: draft, digest: sha256:a571d57706fde9591d663acaa08240f15659e9cf4fceb5dd12aedb80ce2ce68e, flags: []}
+  4-alpha1-backtest: {state: draft, digest: sha256:9bc5072ff0f9f9d46ac671a51fa8ef55e69eb29be3027e99f9b8932e691b5eb3, flags: []}
   5-merge-candidates-and-required-outcomes: {state: draft, digest: sha256:30fe23df8bde0d3b9a8385d70721fad1e366203c6229e1bad8aab3a42145e982, flags: []}
 ---
 # Tenet technical specification: kernel contracts
@@ -88,7 +88,7 @@ The detached signature and key ID travel beside the signed bytes. Generate a fre
 
 Freeze a manifest of 100 distinct historical pull requests drawn from Tenet, Torus and one public project. Record repository, time window, inclusion and selection procedure before evaluating results. Pin the facts, policy and evaluation times. Use the recorded information available at each decision point. The independent adjudicator records whether the refusal was warranted under the applicable rule at that time and records a reason.
 
-Manifest v1 uses `{schema_version: 1, frozen_at, cohort_size: 100, prs, summary}`. Each PR row uses `{repository, pr, head_sha, decided_at, policy_revision, rules_triggered, enforced_refused, independent_adjudication: {warranted, reason}, active_minutes, incomplete?}`. Its summary uses `{numerator, denominator, coverage, false_block_rate, total_active_minutes, mean_active_minutes_per_pr}`.
+Keep manifest v1 (L-0048 Q-8). It uses `{schema_version: 1, frozen_at, cohort_size: 100, prs, summary}`. Each PR row uses `{repository, pr, head_sha, decided_at, policy_revision, rules_triggered, enforced_refused, independent_adjudication: {warranted, reason}, active_minutes, incomplete?}`. Its summary uses `{numerator, denominator, coverage, false_block_rate, total_active_minutes, mean_active_minutes_per_pr}`.
 
 Count a PR once in the headline false-block total when any enforced refusal is independently found wrong. Record per-rule findings separately. A waiver or not-useful mark is an input for adjudication. A case with inadequate history is unassessable. Each manifest row must have an adjudication with a reason and explicit nonnegative active minutes. Mark a case without these inputs incomplete. Incomplete coverage (`coverage < 100` or any `incomplete: true`) fails validation with `TN-BACKTEST-INCOMPLETE` before claiming the 100-PR threshold. The result records the numerator, denominator, coverage and rule breakdown. Time active Tenet-specific human work, such as finding and correcting records, separately from ordinary review and waiting. Record the measurement protocol and sample distribution. Require fewer than two false blocks per 100 PRs and mean active Tenet time under two minutes per PR. Publish the duration for each trial including zero-active-work trials. The overhead metric is `mean_active_minutes_per_pr = total_active_minutes / 100` with complete timing coverage.
 
