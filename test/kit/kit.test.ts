@@ -7,11 +7,18 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
+import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const kit = path.join(root, "kit");
 const { validate } = (await import(pathToFileURL(path.join(root, "src", "core", "schema.ts")).href)) as typeof import(
   "../../src/core/schema.js"
+);
+const { check } = await import(pathToFileURL(path.join(root, "dist", "specs", "check.js")).href) as typeof import(
+  "../../src/specs/check.js"
+);
+const { fix } = await import(pathToFileURL(path.join(root, "dist", "specs", "fix.js")).href) as typeof import(
+  "../../src/specs/fix.js"
 );
 
 const read = (...parts: string[]) => readFile(path.join(kit, ...parts), "utf8");
@@ -66,7 +73,7 @@ test("the minimal pack carries the alpha.0 pack fields (tech spec §6.2)", async
   assert.ok(!rules.includes("acceptance-proven"));
 });
 
-test("[AC-A3] [R2-13] [AB-B4] [F-12] skills use installed names, teach fix, and stay within budget", async () => {
+test("[AC-A3] [R2-13] [AB-B4] [F-12] skills use installed names, teach fix, and stay within budget", async (t) => {
   for (const name of ["draft-specs", "work-a-change", "review-with-findings"]) {
     const text = await read("skills", name, "SKILL.md");
     assert.ok(tokens(text) <= 2000, `${name}: ${tokens(text)} tokens`);
@@ -78,8 +85,54 @@ test("[AC-A3] [R2-13] [AB-B4] [F-12] skills use installed names, teach fix, and 
   assert.match(drafting, /Ask at most `assignment\.question_limit` questions in total/);
   assert.match(drafting, /project_kind` first, then fill the remaining count from `assignment\.questions\.generic`/);
   assert.match(drafting, /Never repeat a question/);
-  assert.match(drafting, /- R-1 A user can retry once\. \{origin: asked; cites: src\/retry\.ts:10-12\}/);
-  assert.match(drafting, /Run `tenet fix` to assign missing IDs/);
+  const draftLine =
+    "- A user can retry once. {origin: asked; cites: src/retry.ts:10-12}";
+  const fixedLine =
+    "- R-1 A user can retry once. {origin: asked; cites: src/retry.ts:10-12}";
+  assert.ok(drafting.includes(`\`${draftLine}\``));
+  assert.ok(drafting.includes(`\`${fixedLine}\``));
+  assert.match(drafting, /Run `tenet fix`: it adds the ID with the project's prefix/);
+  for (const line of [draftLine, fixedLine]) {
+    const repo = await tmpRepo("draft-skill-example");
+    t.after(repo.cleanup);
+    await repo.write("tenet.yaml", JSON.stringify({
+      standard: "0.1.0-alpha.0",
+      kit_path: "kit",
+      paths: { records: "tenet" },
+      level: "observe",
+      specs: { id_prefix: "R", documents: [] },
+    }, null, 2));
+    await repo.write("kit/TENET.md", "# Kit\n");
+    await repo.write("src/retry.ts", [
+      "export function retry() {",
+      "  return 1;",
+      "}",
+      "// 4",
+      "// 5",
+      "// 6",
+      "// 7",
+      "// 8",
+      "// 9",
+      "// 10",
+      "// 11",
+      "// 12",
+      "",
+    ].join("\n"));
+    await repo.write("tenet/intent.md", [
+      "---",
+      "tenet: {spec: 1, doc: intent, level: L1, version: \"0.1\"}",
+      "sections: {users: {state: draft}}",
+      "---",
+      "## Users",
+      line,
+      "",
+    ].join("\n"));
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "skill example"]);
+    await fix({ cwd: repo.path });
+    const result = await check({ cwd: repo.path });
+    assert.equal(result.summary.errors, 0, JSON.stringify(result.findings));
+  }
 });
 
 test("[AC-E7] [R2-24] drafting skill reports readiness and commits only when asked", async () => {
