@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { run } from "../../../dist/cli.js";
-import { publishBoard } from "../../../dist/commands/board.js";
+import { markChangedRecords, publishBoard } from "../../../dist/commands/board.js";
 import type { Board } from "../../../dist/types/generated.js";
 import { projectBoard } from "../../../dist/views/board.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
@@ -80,6 +80,47 @@ test("board refuses offline fetch and invalid since refs with usage codes", asyn
 	);
 	assert.equal(invalid, 2);
 	assert.match(stdout.join(""), /TN-USAGE-REF/);
+});
+
+test("since marks exact work and request identities from records-ref paths", () => {
+	const snapshot = {
+		works: [
+			{ id: "pr-8" },
+			{ id: "pr-80" },
+		],
+		decision_queue: [
+			{ request_id: "sha256:abc" },
+			{ request_id: "sha256:abc-longer" },
+		],
+		review_queue: [{ work: "pr-8" }, { work: "pr-80" }],
+	};
+	markChangedRecords(
+		snapshot,
+		new Set([
+			"works/pr-8/events/event-1.json",
+			"decisions/requests/abc.json",
+		]),
+	);
+	assert.deepEqual(snapshot.works, [
+		{ id: "pr-8", changed_since: true, changed_since_rev: true },
+		{ id: "pr-80", changed_since: false, changed_since_rev: false },
+	]);
+	assert.deepEqual(snapshot.decision_queue, [
+		{
+			request_id: "sha256:abc",
+			changed_since: true,
+			changed_since_rev: true,
+		},
+		{
+			request_id: "sha256:abc-longer",
+			changed_since: false,
+			changed_since_rev: false,
+		},
+	]);
+	assert.deepEqual(snapshot.review_queue, [
+		{ work: "pr-8", changed_since: true, changed_since_rev: true },
+		{ work: "pr-80", changed_since: false, changed_since_rev: false },
+	]);
 });
 
 function writeOutput(lines: string[], value: string | Uint8Array): unknown {

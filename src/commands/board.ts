@@ -299,28 +299,45 @@ async function applySince(
 ): Promise<void> {
 	const specPaths = [...new Set((snapshot.specs ?? []).map(({ path }) => path))];
 	const changed = await changedPaths(cwd, resolvedSince, specPaths);
-	const recordChanges = await git(
-		[
-			"diff-tree",
-			"--no-commit-id",
-			"--name-only",
-			"-r",
-			`${resolvedSince}..HEAD`,
-		],
-		{ cwd },
+	const recordsRef = (
+		await git(["rev-parse", "--verify", "--quiet", "refs/tenet/records"], {
+			cwd,
+		}).catch(() => "")
+	).trim();
+	const recordChanges = recordsRef
+		? await git(["diff", "--name-only", resolvedSince, recordsRef], { cwd })
+		: "";
+	const changedRecords = new Set(
+		recordChanges.split(/\r?\n/).filter(Boolean),
 	);
-	const changedRecords = new Set(recordChanges.split(/\r?\n/).filter(Boolean));
 	snapshot.specs = (snapshot.specs ?? []).map((spec) => ({
 		...spec,
 		changed_since_rev: changedSince(spec) ?? changed.has(spec.path),
 	}));
+	markChangedRecords(snapshot, changedRecords);
+}
+
+export function markChangedRecords(
+	snapshot: BoardSnapshot,
+	changedRecords: ReadonlySet<string>,
+): void {
+	const changedWorkIds = new Set(
+		[...changedRecords].flatMap((filename) => {
+			const match = /^works\/([^/]+)\//.exec(filename);
+			return match?.[1] ? [match[1]] : [];
+		}),
+	);
+	const changedRequestIds = new Set(
+		[...changedRecords].flatMap((filename) => {
+			const match = /^decisions\/requests\/([^/]+)\.json$/.exec(filename);
+			return match?.[1] ? [match[1], `sha256:${match[1]}`] : [];
+		}),
+	);
 	snapshot.works = (snapshot.works ?? []).map((work) => {
 		const changedWork =
-			[...changedRecords].some(
-				(filename) =>
-					filename.startsWith(`works/${work.id}/`) ||
-					filename.includes(`/events/`) && filename.includes(work.id),
-			) || work.changed_since === true || work.changed_since_rev === true;
+			changedWorkIds.has(work.id) ||
+			work.changed_since === true ||
+			work.changed_since_rev === true;
 		return {
 			...work,
 			changed_since: changedWork,
@@ -335,19 +352,11 @@ async function applySince(
 					changed_since:
 						row.changed_since === true ||
 						row.changed_since_rev === true ||
-						[...changedRecords].some(
-							(filename) =>
-								filename.startsWith("decisions/") &&
-								filename.includes(row.request_id),
-						),
+						changedRequestIds.has(row.request_id),
 					changed_since_rev:
 						row.changed_since === true ||
 						row.changed_since_rev === true ||
-						[...changedRecords].some(
-							(filename) =>
-								filename.startsWith("decisions/") &&
-								filename.includes(row.request_id),
-						),
+						changedRequestIds.has(row.request_id),
 				},
 	);
 	const reviews = snapshot.review_queue ?? snapshot.reviews ?? [];
@@ -359,15 +368,11 @@ async function applySince(
 					changed_since:
 						row.changed_since === true ||
 						row.changed_since_rev === true ||
-						[...changedRecords].some((filename) =>
-							filename.includes(row.work),
-						),
+						changedWorkIds.has(row.work),
 					changed_since_rev:
 						row.changed_since === true ||
 						row.changed_since_rev === true ||
-						[...changedRecords].some((filename) =>
-							filename.includes(row.work),
-						),
+						changedWorkIds.has(row.work),
 				},
 	);
 	if (snapshot.review_queue) snapshot.review_queue = markedReviews;
