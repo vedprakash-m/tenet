@@ -49,7 +49,10 @@ export type GateOutcome = {
   degraded: string[];
 };
 
-export function gateConclusion(gate: GateResult, level: Policy["level"]): GateOutcome {
+type GateConclusionInput = Pick<GateResult, "verdict" | "disposition"> &
+  Partial<Pick<GateResult, "lead" | "reasons">>;
+
+export function gateConclusion(gate: GateConclusionInput, level: Policy["level"]): GateOutcome {
   const blocked = gate.disposition === "blocks";
   const advisory = gate.disposition === "advises";
   const conclusion: Conclusion = blocked
@@ -64,7 +67,13 @@ export function gateConclusion(gate: GateResult, level: Policy["level"]): GateOu
   return {
     conclusion,
     badge,
-    degraded: gate.disposition === "records" ? [] : [...gate.reasons],
+    degraded: gate.disposition === "records"
+      ? []
+      : gate.reasons
+        ? [...gate.reasons]
+        : gate.lead
+          ? [gate.lead]
+          : [gate.verdict],
   };
 }
 

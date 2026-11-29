@@ -546,6 +546,18 @@ test("[CP-0050] [R-202] recorder adapter maps enforced gate refusal to failure",
       degraded: ["TN-GATE-CLAIM"],
     },
   );
+  assert.deepEqual(
+    gateConclusion({
+      verdict: "refuse",
+      disposition: "advises",
+      lead: "TN-GATE-CLAIM",
+    }, "protect"),
+    {
+      conclusion: "neutral",
+      badge: "advisory",
+      degraded: ["TN-GATE-CLAIM"],
+    },
+  );
 });
 
 async function evaluateTrial(filename: string, expectedFile: string) {
