@@ -25,10 +25,6 @@
         "kind": "file"
       },
       {
-        "path": ".tenet/manifest.json",
-        "kind": "file"
-      },
-      {
         "path": ".tenet/onboard/assignment.json",
         "kind": "file"
       },
