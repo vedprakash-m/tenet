@@ -27,4 +27,4 @@ Track 1 asked for decisions on the remaining formula and wire details in the Par
 
 ## Evidence
 
-In their 2026-11-28 reply, the Owner wrote “accept all eight recommendations in PR #92” and listed the decisions above. The same reply confirmed Track 2’s friction floor. [Questions and recommendations](https://github.com/vedprakash-m/tenet/pull/92)
+On 2026-11-28 the Owner replied “Accept all” to the eight recommendations and Track 2’s friction floor, relayed to this pull request by the coordinator session. The decisions above are those recommendations. [Questions and recommendations](https://github.com/vedprakash-m/tenet/pull/92)
