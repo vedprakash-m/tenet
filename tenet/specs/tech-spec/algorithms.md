@@ -2,13 +2,13 @@
 tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.12", owner: ved}
 sections:
   _preamble: {state: draft, digest: sha256:2f9d1d59b257b3ab489898cf4b5411ee0e4581dbd73f06b1957774b36ba21279, flags: []}
-  alg-01: {state: draft, digest: sha256:0b13cbc010c9e82b3f86e65262d7337ab4cbc40c5e08bd910450cd52c789b56b, flags: []}
+  alg-01: {state: draft, digest: sha256:b7b3e6b3b567d8fa1fb0006e1989c440262b8424504ba0f6453542ce94f21f65, flags: []}
   alg-02: {state: draft, digest: sha256:cc03b1de45c5627e93bcca83195e83b309e06e7e00e4de22da04d558e9dd8973, flags: []}
   alg-03: {state: draft, digest: sha256:15376fb12a26789b5e8f69174577086b6781b1d6410fb8837f29d1a951498294, flags: []}
   alg-04: {state: draft, digest: sha256:5ff4dc20a07a51914c80b556fcc9d593e1e8a19268a533018fd5f02e3cadad7b, flags: []}
-  alg-05: {state: draft, digest: sha256:9b2a64ae1a34580bbc5174c4a18ba3c910f6d10c30ed80f46edefecaad608324, flags: []}
+  alg-05: {state: draft, digest: sha256:39732d1c035ec7057d4f372fbb256671bffd85d6277797f8e23beb2e3feee4b5, flags: []}
   alg-06: {state: draft, digest: sha256:0cbd9e5f82705b68fd57374af166f71b101592693bdb37e018e54f9dcc8c79a6, flags: []}
-  alg-07: {state: draft, digest: sha256:7ef3ef7c0147e7ab6116b5d701ea80dd9cd636642cbb3f27b4ba23e80c54c2b2, flags: []}
+  alg-07: {state: draft, digest: sha256:c5fb91ab573f17074b86e4bc21ac191d9e635c15a11b45c62e61441b6f05f788, flags: []}
   alg-08: {state: draft, digest: sha256:c4d5319d8d0edc07c22879cb3ca32838c5962472d8d982331fc225eb98928662, flags: []}
   alg-09: {state: draft, digest: sha256:3e6b277eb5ad84a6752ef1bfd531f8a0d7218242eaedd4bf8db38961884755f9, flags: []}
   alg-10: {state: draft, digest: sha256:2dfb29a9a8cef5064362f1a3048f1cda924dfad11fc76d7069be265a45a06a72, flags: []}
@@ -29,7 +29,7 @@ sections:
 
 **Subject digest (`git-tree`).** Input: a commit.
 1. Run `git ls-tree -r -z --full-tree <commit>` and split on NUL; paths are raw bytes, never re-encoded.
-2. Drop paths under the records folder, `.tenet/` and generated views.
+2. Exclude the configured records path, `.tenet` and generated-view paths. A raw path matches an exclusion exactly or as a slash-delimited descendant.
 3. Sort by path bytes (`Buffer.compare`, never `localeCompare` or UTF-16 order; RFC 8785 keys keep UTF-16 order, contracts §11).
 4. Digest = `sha256:` over each entry as `<mode> <type> <oid>\t<path>\0`, concatenated.
 
@@ -97,9 +97,9 @@ Errors, at most one per citation, checked as syntax, then file, then range, head
 
 **Event reduction** (alpha.1).
 1. Load a work item's events and validate each.
-2. A duplicate ID with identical content is ignored; with different content it is `TN-EV-DUP`.
+2. Apply events with the same ID and identical canonical content once. For different content, report `TN-EV-DUP`, exclude every candidate and hold their dependents.
 3. An event whose `prev` names an unknown ID is held as an orphan (`TN-EV-ORPHAN`, a warning) and not reduced, with its descendants, until the predecessor arrives.
-4. Order topologically over `prev`, ties by ID.
+4. Order topologically over `prev`, breaking ties by ASCII event ID.
 5. Two state events, neither an ancestor of the other, **conflict** when they are:
    - `work.moved` with different stations
    - `work.status` with different statuses
@@ -108,7 +108,7 @@ Errors, at most one per citation, checked as syntax, then file, then range, head
    - `claim.stated` for the same claim ID
 
    Disjoint field changes merge, and note events never conflict.
-6. A `resolve` whose `prev` includes every conflicting head keeps the event it names and becomes the head. A later incompatible event starts a new conflict. Reduction follows cause only and never rejects a `work.moved` for its edge; `tenet move` and the gate check legal edges.
+6. An authorized `decision.made` of kind `resolve` whose `prev` includes every conflicting head keeps the active event it names and becomes the head. Hold an incomplete resolution with `TN-EV-RESOLVE`. A later incompatible event starts a new conflict. Reduction follows cause only and never rejects a `work.moved` for its edge; `tenet move` and the gate check legal edges.
 7. A cycle, a self-link or a predecessor from another work item is a structural finding: those events and their dependents are held, and the rest still reduces ([kernel §1](kernel.md#1-state-reduction-and-replay)).
 
 Fixtures: every arrival order of the same set gives one state; a resolution delivered twice applies once.
@@ -132,7 +132,7 @@ Fixtures: every arrival order of the same set gives one state; a resolution deli
 
 **Gate: verdict, disposition, next action.**
 
-Each applicable claim's result is `satisfied`, `waived`, `failed`, `unsatisfied` (no fresh evidence) or `unknown` (a missing field or input, named). Evidence claims are satisfied only by evidence, and approval claims only by an `approve`. An approval offered for an evidence claim is `TN-GATE-APPROVE-NOT-EVIDENCE`, whether or not the claim is waivable. **Every row is evaluated:**
+Each applicable claim's result is `satisfied`, `waived`, `failed`, `unsatisfied` (no fresh evidence) or `unknown` (a missing field or input, named). Evidence claims are satisfied only by evidence, and approval claims only by an `approve`. An approval offered for an evidence claim is `TN-GATE-APPROVE-NOT-EVIDENCE`, whether or not the claim is waivable. In row 8, `TN-GATE-APPROVE-NOT-EVIDENCE` replaces `TN-GATE-CLAIM` for that claim. **Every row is evaluated:**
 
 | # | Condition | Verdict | Reason | Rule (mode) | Next action |
 |---|---|---|---|---|---|
@@ -152,7 +152,7 @@ Each applicable claim's result is `satisfied`, `waived`, `failed`, `unsatisfied`
 - **Lead reason and next action:** the first matching row with the verdict's value. All matching reasons are listed.
 - Property: adding an applicable claim that is enforced and unsatisfied never yields a more permissive verdict or disposition.
 
-**Output:** `{claims: [{id, result, reason}], verdict, disposition: blocks|advises|records, lead, reasons, next: {who, action, command}, blocking?, evaluated_at, snapshot}`. Order `reasons` by row (`1..8`), then ASCII `claim_id`; `blocking` is `{row, rule, claim_id, reason}` (`claim_id: null` for rows 1–5; `rule: "always-enforce"` for rows 1–4, which no rule produces, L-0043 OD-9) for the earliest enforcing match (L-0032); live `next.command` is `tenet resolve|decide|escalate|fix` or `null`. Author self-waiver sets claim reason `TN-GATE-SELF-WAIVE` and `verdict: "refuse"`.
+**Output:** `{claims: [{id, result, reason}], verdict, disposition: blocks|advises|records, lead, reasons, next: {who, action, command}, blocking?, evaluated_at, snapshot}`. Keep unique `reasons` in first matching row order (`1..8`), then ASCII `claim_id`. The `blocking` value is `{row, rule, claim_id, reason}` (`claim_id: null` for rows 1–5; `rule: "always-enforce"` for rows 1–4, which no rule produces, L-0043 OD-9) for the earliest enforcing match (L-0032). Set live `next.command` to `tenet resolve` for conflict, `tenet decide` for trust, review or missing approval, `tenet escalate` for stop, and `tenet fix` for unknown applicability or incompatible policy. Use null for advance, CI wait and builder revision through the runner. Author self-waiver sets claim reason `TN-GATE-SELF-WAIVE` and `verdict: "refuse"`.
 
 Fixtures: one per row; an advisory review (row 7) beside an enforced failed claim (row 8): verdict refuse, disposition blocks; an advisory failure beside an enforced pass; a stop threshold with all claims passing.
 

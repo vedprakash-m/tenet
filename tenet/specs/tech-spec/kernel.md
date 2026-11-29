@@ -2,10 +2,10 @@
 tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.1", owner: ved}
 sections:
   _preamble: {state: draft, digest: sha256:437c50b1c325dc75159652cdf187218ba1bf5c0d25e0fb4121a538e23956301e, flags: []}
-  1-state-reduction-and-replay: {state: draft, digest: sha256:6d3404af6ccd6a09814aff5817a19d3f55df04ac8cb7e0a0f354204a31104ad0, flags: []}
-  2-evaluation-inputs-and-evidence: {state: draft, digest: sha256:29187704f25030d3e0e9f4ece2057437f524c85e10f9f5f996feb4c77819479f, flags: []}
-  3-decision-requests-and-proof: {state: draft, digest: sha256:535ead503c8fc6382a5ba23403a0a6e4a4eef9d72d80384ee50d8ac473ed0215, flags: []}
-  4-alpha1-backtest: {state: draft, digest: sha256:b9d12ea64f18c176c9eaf559b16d0413da0c54db1cdfacbe81be9ffa72e66376, flags: []}
+  1-state-reduction-and-replay: {state: draft, digest: sha256:0234e05001ac6ab218f2f6fd3bf2d775075c65d4f748a1c41aa94f2eead10360, flags: []}
+  2-evaluation-inputs-and-evidence: {state: draft, digest: sha256:df0b02d396829a3f2ef6db289a88a9f6208e47e2fdca021c7839c638caa756ab, flags: []}
+  3-decision-requests-and-proof: {state: draft, digest: sha256:1e667298aab475fad1e09652c611079197bac610b8104a6e6441785c98f140dc, flags: []}
+  4-alpha1-backtest: {state: draft, digest: sha256:9bc5072ff0f9f9d46ac671a51fa8ef55e69eb29be3027e99f9b8932e691b5eb3, flags: []}
   5-merge-candidates-and-required-outcomes: {state: draft, digest: sha256:30fe23df8bde0d3b9a8385d70721fad1e366203c6229e1bad8aab3a42145e982, flags: []}
 ---
 # Tenet technical specification: kernel contracts
@@ -14,20 +14,27 @@ sections:
 
 ## 1. State reduction and replay
 
-Read the selected store revision in one batch. Reduce one work item at a time. Order eligible events by ancestry and break ties by ASCII event ID. Return `{state, justified_station, tentative_moves, conflicts, applied, held, findings}` (`conflicts` are conflict heads; `findings` are sorted `TN-EV-*`). The following table supplies the missing ALG-05 cases for CP-0007.
+Read the selected store revision in one batch. Reduce one work item at a time. Order eligible events by ancestry and break ties by ASCII event ID. Return `{state, justified_station, tentative_moves, conflicts, applied, held, findings}`.
+
+- `state` is the effective work record or null without an unambiguous creation. `justified_station` is the last justified non-tentative station in the recorded history or null. Use the recorded move and gate checks for its justification.
+- `tentative_moves` are `{event_id, station, time, deadline, status: "tentative"|"unjustified"}` in event ID order. At `asOf >= deadline` a tentative move becomes unjustified. Its deadline is `time + replay.pending_hours` (24 hours by default).
+- `conflicts` groups active heads by conflict and sorts ID lists in ASCII order, `applied` lists IDs in replay order and `held` lists IDs in ASCII order. `findings` uses the strict finding shape, sorted by code then event ID.
+
+Use the following outcomes with ALG-05.
 
 | Input | Outcome |
 |---|---|
-| No valid creation | No effective work state. Preserve reported facts and why state is unavailable. |
-| One valid creation | Initialize the immutable work identity and starting station. Multiple incompatible causally unrelated creations have no effective identity until resolved. |
+| No unique valid creation | `TN-EV-NO-CREATE`. No effective work state. Keep reported facts and why state is unavailable. |
+| One valid creation | Initialize the immutable work identity and starting station. Unrelated, incompatible creations require a resolution. |
 | Identical canonical events with the same ID | Apply once. |
 | Same ID with distinct content | Report `TN-EV-DUP`. Exclude all candidates for that ID and hold dependents. |
 | Missing predecessor | Report `TN-EV-ORPHAN` as a warning, never a structural error. Hold it and its descendants until the predecessor is available (L-0043 OD-5). |
-| Cycle or self-link | Structural invalid history for the cycle. Hold its descendants. Reduce independent valid history. |
-| Predecessor belongs to a different work item | Structural invalid predecessor. Hold its descendants. |
+| Cycle or self-link | `TN-EV-CYCLE` for the cycle. Hold its descendants. Reduce independent valid history. |
+| Predecessor belongs to a different work item | `TN-EV-CROSS-WORK`. Hold its descendants. |
 | Comparable state events | Apply in causal order. Reduction never rejects a move for not being a legal edge: `tenet move` and the gate check legal edges (L-0043 OD-7). |
 | Concurrent disjoint changes | Merge named fields, subject to ALG-05's closure rule. |
 | Concurrent incompatible changes | Keep the prior effective value and competing heads visible. Refuse advancement until resolution. |
+| Resolution missing a conflicting head in `prev` | `TN-EV-RESOLVE`. Hold the resolution and leave the conflict open. |
 | Authorized resolution naming every conflicting head and the retained event | Apply the chosen change. The `resolve` event becomes the head (L-0043 OD-7). A later incompatible concurrent event reopens the conflict. |
 
 | Event | State affected |
@@ -49,15 +56,21 @@ Keep three identities distinct: the code or other subject, the evaluation input 
 
 An evidence record may satisfy a claim only when the subject, claim, applicable requirement revision, acceptance basis, policy, pinned check and required input digests agree with the evaluation. Require an admitted method, complete passing cases where mapped, required strength on both axes, visibility in the evaluation snapshot, and an unexpired validity interval. A value is expired at its deadline. Treat missing required inputs as unknown and identify them. An old observation remains visible with its actual outcome. Under CI §3 a description edit may reuse an underlying test report only by mapping it to the new claim basis and evaluating it again. An older verdict or approval gives no authority for the new evaluation. Apply ALG-07 to every applicable row. Include the blocking reason when the lead finding is advisory.
 
-Read legacy alpha.0 proof and rule records with a versioned reader. Preserve known values and leave absent facts unknown. Read compatibility is distinct from evidence eligibility. Keep golden receipts, pointers, rule observations and an unknown-version example.
+Read legacy alpha.0 proof and rule records with a versioned reader. Preserve known values and leave absent facts unknown. Read compatibility is distinct from evidence eligibility. Keep writer-generated 0.1.0 and 0.1.1 golden receipts, pointers, rule observations and an unknown-version example (OD-3).
 
-The R-009 and evaluator-trial YAML files supply fixture envelopes around the primitives. They pin evaluations, applicable claims, reports, decisions, observed modes and causal heads. Their synthetic IDs are opaque and their custom packs exercise kernel semantics independent of release schedules. The projected expected JSON uses lower-case machine actions. `advance` has no actor. Missing or stale evidence yields `ci/wait-for-evidence`. Missing approval yields `owner/request-decision`. A failed check with rounds available yields `builder/revise`. An unresolved conflict yields `owner/resolve`. Fixture command fields are null because renderer commands are not part of the expected projection.
+The R-009 and evaluator-trial YAML files supply fixture envelopes around the primitives. They pin evaluations, applicable claims, reports, decisions, observed modes and causal heads. Their synthetic IDs are opaque and their custom packs exercise kernel semantics independent of release schedules. The evaluator trial compares `{evaluations: [{id, verdict, disposition, next: {who, action, command}}]}` byte for byte after RFC 8785 serialization. The projection uses lower-case machine actions. `advance` has no actor. Missing or stale evidence yields `ci/wait-for-evidence`. Missing approval yields `owner/request-decision`. A failed check with rounds available yields `builder/revise`. An unresolved conflict yields `owner/resolve`. Fixture command fields are null because renderer commands are not part of the expected projection.
 
 ## 3. Decision requests and proof
 
 Persist the request and presentation before accepting an answer. Its identity is `sha256:` followed by the SHA-256 of the UTF-8 RFC 8785 serialization with domain `"tenet.decision.request.v1"` and repository, work, target, subject, decision kind, question, ordered `choices: [{id, label}]`, displayed evaluation, target policy revision, allowed actors sorted by ID and expiry. The selected choice binds that immutable request. Recompute authorization against its scope, proof minimum and permitted actor.
 
-Preserve the forge source ID, reviewed revision, creation time and observed content digest. Exact redelivery is idempotent. Edits, dismissals, withdrawals and stale replies remain observations. A native review can count only when the reviewed commit and one request or evaluation can be established at submission. An unqualified reply can count only if the binding establishes one eligible presented request at submission. Explicit evaluation references cannot transfer between requests. Ambiguity or a late reply prompts a fresh decision. Concurrent compatible duplicates are equivalent. Competing answers leave the request unresolved until an authorized decision resolves the conflict. A waiver needs the eligible claim, matching scope, authorized actor, reason, strength and unexpired time. Follow R-203 for self-waivers and CI §6 for reserved rights.
+Render LF-terminated Markdown with heading `### Tenet decision · <work> · <decision_kind>`, a blank line, the question, choices as `- <id>. <label>` in their original order, and a blank line before the footer. The footer is “Reply `/tenet approve @<evaluation_id>` or `/tenet pick <n> @<evaluation_id>` (expires <expires_at>).”
+
+Preserve the forge source ID, reviewed revision, creation time and observed content digest. The exact-redelivery key is forge source ID, request ID, evaluation ID and content digest. Exact redelivery returns the original result. Edits, dismissals, withdrawals and stale replies remain observations. A native review can count only when the reviewed commit and one request or evaluation can be established at submission. An unqualified reply can count only if the binding establishes one eligible presented request at submission. Explicit evaluation references cannot transfer between requests. Ambiguity or a late reply prompts a fresh decision. Concurrent compatible duplicates are equivalent. Competing answers leave the request unresolved until an authorized decision resolves the conflict. A waiver needs the eligible claim, matching scope, authorized actor, reason, strength and unexpired time. Follow R-203 for self-waivers and CI §6 for reserved rights.
+
+The exact decision findings are in messages §3. A reply expires at `created_at >= expires_at`. A signature from a revoked key is invalid at `signed_at >= key.revoked`. A below-verify owner self-acceptance uses `proof: {strength: "forge-verified", self_accepted: true, …}`.
+
+Store `/tenet bless <doc>#<slug>` as `{kind: "approve", name: "bless-section", target: "<doc>#<slug>", recorded: "forge", data: {doc, section, blessed_digest, signer, commit_author}}`. Store `/tenet not-useful <finding>` as an immutable `{kind: "not-useful", finding_id, reason, actor, evaluation_id, recorded_at}` observation.
 
 ### Person-present wire payload
 
@@ -75,7 +88,9 @@ The detached signature and key ID travel beside the signed bytes. Generate a fre
 
 Freeze a manifest of 100 distinct historical pull requests drawn from Tenet, Torus and one public project. Record repository, time window, inclusion and selection procedure before evaluating results. Pin the facts, policy and evaluation times. Use the recorded information available at each decision point. The independent adjudicator records whether the refusal was warranted under the applicable rule at that time and records a reason.
 
-Count a PR once in the headline false-block total when any enforced refusal is independently found wrong. Record per-rule findings separately. A waiver or not-useful mark is an input for adjudication. A case with inadequate history is unassessable. Incomplete coverage (`coverage < 100` or any `incomplete: true`) fails validation with `TN-BACKTEST-INCOMPLETE` before claiming the 100-PR threshold. The result records the numerator, denominator, coverage and rule breakdown. Time active Tenet-specific human work, such as finding and correcting records, separately from ordinary review and waiting. Record the measurement protocol and sample distribution. Apply plan §1’s strict false-block threshold. Publish the duration for each trial including zero-active-work trials. The overhead metric is `mean_active_minutes_per_pr = total_active_minutes / 100` with complete timing coverage.
+Keep manifest v1 (L-0048 Q-8). It uses `{schema_version: 1, frozen_at, cohort_size: 100, prs, summary}`. Each PR row uses `{repository, pr, head_sha, decided_at, policy_revision, rules_triggered, enforced_refused, independent_adjudication: {warranted, reason}, active_minutes, incomplete?}`. Its summary uses `{numerator, denominator, coverage, false_block_rate, total_active_minutes, mean_active_minutes_per_pr}`.
+
+Count a PR once in the headline false-block total when any enforced refusal is independently found wrong. Record per-rule findings separately. A waiver or not-useful mark is an input for adjudication. A case with inadequate history is unassessable. Each manifest row must have an adjudication with a reason and explicit nonnegative active minutes. Mark a case without these inputs incomplete. Incomplete coverage (`coverage < 100` or any `incomplete: true`) fails validation with `TN-BACKTEST-INCOMPLETE` before claiming the 100-PR threshold. The result records the numerator, denominator, coverage and rule breakdown. Time active Tenet-specific human work, such as finding and correcting records, separately from ordinary review and waiting. Record the measurement protocol and sample distribution. Require fewer than two false blocks per 100 PRs and mean active Tenet time under two minutes per PR. Publish the duration for each trial including zero-active-work trials. The overhead metric is `mean_active_minutes_per_pr = total_active_minutes / 100` with complete timing coverage.
 
 ## 5. Merge candidates and required outcomes
 

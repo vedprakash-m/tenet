@@ -6,7 +6,7 @@ sections:
   2-skills: {state: draft, digest: sha256:20287d61c9dbc4b4b96ba823ae54e498fa4c7377faf55b97b09cb143fbc2b9bf, flags: []}
   3-tagging-tests: {state: draft, digest: sha256:26cd385062914ff516f332c6758619e54cddbf01f33a3cf6f58a78d7c7c26c78, flags: []}
   4-skills-from-010: {state: draft, digest: sha256:64b3a968b15cc773e8a9988f4f3b698c8ec522cb95ac359531db5fdc0030da23, flags: []}
-  5-loops: {state: draft, digest: sha256:af93e70a7f84b73dde49366e20eeacaf671f0f54f943c240684af6cf85a868e2, flags: []}
+  5-loops: {state: draft, digest: sha256:7b513e1231a9f809cb50a093eca4525ecf1b52db64e2e73138a6cdeabeb5ed1e, flags: []}
   6-adapters-and-the-reference-runner-010: {state: draft, digest: sha256:30fa2dc1a36f383e6250128c882bdc5e57ff5ade77d5cf6d3747ba3ff2f99c90, flags: []}
 ---
 # Tenet technical specification: what agents are given
@@ -139,7 +139,7 @@ A loop is data in `kit/loops/<name>.yaml` (`kit/schemas/loop.json` validates str
 |---|---|
 | `loop`, `kind` | Name; `station` or `fix` |
 | `applies` | `{station, lanes}` |
-| `limits` | `{rounds}` (default 5; `tenet.yaml` may lower it) and `{steps}`, a total cap (default 20, [L-0043](../../ledger/L-0043-owner-decisions-0.2.0.md) OD-2; a pack may set a higher cap). A loop ends at agreement (no blocking critic finding) or `limits.rounds` |
+| `limits` | `{rounds}` (default 5; `tenet.yaml` may lower it) and `{steps}`, a total cap (default 20, [L-0043](../../ledger/L-0043-owner-decisions-0.2.0.md) OD-2; a pack may set a higher cap). If supplied, `steps` is a positive integer. The loop consumer uses the default without changing the source. A loop ends at agreement (no blocking critic finding) or `limits.rounds` |
 | `steps[]` | In order; each has an `id` and a `kind` |
 
 | Step kind | Fields | Does |
@@ -158,7 +158,7 @@ Routes map `records` and `advises` to `advance`. For `blocks`, take the first en
 
 **Targets:** a step `id`, `fix:<step id>`, `done` (the station's exit claims are evaluated and the work moves) or `stop` (`tenet escalate` writes the report). `fix:<id>` adds one to `rounds`, reruns that creating agent step with the findings (and, from a human gate, the person's comment), and continues from the step after it.
 
-**Assignment:** `{work, station, step, attempt, card, inputs: [{name, source, trust, hash}], allowed_paths, budget_tokens, deadline}`. **Result:** `{work, step, attempt, assignment_digest, outputs, evidence?, proposed_events}`. Tenet appends events only after the gate accepts them (R-018).
+**Assignment:** `{work, station, step, attempt, card, inputs: [{name, source, trust, hash}], allowed_paths, budget_tokens, deadline}`. **Result:** `{work, step, attempt, assignment_digest, outputs, evidence?, proposed_events}`. Outputs and evidence references are lists of strings. Proposed events must validate as event records. Tenet appends them only after the gate accepts them (R-018).
 
 **Pinned tests.** `record --pin-tests` takes the accepted test-writer assignment and approved definition. It records work, assignment, attempt, writer actor and card digest, definition digest, baseline subject, mapped cases, baseline failure ID and sorted test paths with content digests. Harness failure is inconclusive. Changed approved definition or test content invalidates the pin. Refresh only via the independent writer before build. Pin provenance and CI evidence stay separate.
 
