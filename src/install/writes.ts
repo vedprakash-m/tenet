@@ -781,6 +781,8 @@ export async function planWriteSet(
       const existing = await readFile(path.join(cwd, ...selected.workflow.split("/")), "utf8");
       testWorkflowName = gitHubWorkflowName(existing, selected.workflow);
     }
+    const capture = ".github/workflows/tenet-decision-capture.yml";
+    files.set(capture, { path: capture, content: await readFile(path.join(kitPath, "workflows", "tenet-decision-capture.yml"), "utf8") });
     const recorder = await readFile(path.join(kitPath, "workflows", "tenet.yml"), "utf8");
     files.set(".github/workflows/tenet.yml", {
       path: ".github/workflows/tenet.yml",

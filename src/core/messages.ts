@@ -4,6 +4,13 @@ export type DiagnosticText = { message: string; fix: string };
 export type MessageVars = Readonly<Record<string, string | number>>;
 
 export const messageTemplates = {
+  "TN-DEC-ACTOR": { message: "Forge actor {actor} is not eligible to answer this request.", fix: "Have an authorized owner from allowed_actors submit the decision." },
+  "TN-DEC-AMBIGUOUS": { message: "Unqualified reply matches {count} open decision requests.", fix: "Specify @<evaluation_id> or target choice on the reply." },
+  "TN-DEC-CONFLICT": { message: "Competing decision choices ({choices}) leave request {id} unresolved.", fix: "Record an authorized resolve decision or issue a fresh request." },
+  "TN-DEC-EXPIRED": { message: "Decision reply arrived after request {id} expired at {expires_at}.", fix: "Open a fresh decision request before replying." },
+  "TN-DEC-KEY-REVOKED": { message: "Signing key for actor {actor} was revoked at {revoked}.", fix: "Sign with an active registered owner key." },
+  "TN-DEC-SELF-VERIFY": { message: "Actor {actor} cannot approve their own pull request at level {level}.", fix: "Have another owner or reviewer submit the decision." },
+  "TN-DEC-STALE": { message: "Reply targets evaluation {actual}, but current evaluation is {expected}.", fix: "Review the latest card and reply against {expected}." },
   "TN-ACC-DUP-ID": {
     "message": "Duplicate acceptance item ID {id}.",
     "fix": "Renumber or remove the repeated {id} item."

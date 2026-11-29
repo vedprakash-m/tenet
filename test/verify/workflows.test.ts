@@ -46,3 +46,19 @@ test("verify is registered with mutually exclusive flags and reads only the CI e
   assert.throws(() => recorderEvent({ repository: { full_name: "elsewhere/project" } },
     { GITHUB_REPOSITORY: "fixture/project" }), /repository differs/);
 });
+
+test("[CP-0019] decision capture is read-only and recorder consumes only its named artifact", () => {
+  const capture = parse(get("tenet-decision-capture"));
+  const recorder = parse(get("tenet"));
+  assert.deepEqual(capture.permissions, { contents: "read" });
+  assert.deepEqual(capture.on.pull_request_review.types, ["submitted", "edited", "dismissed"]);
+  assert.deepEqual(capture.on.issue_comment.types, ["created", "edited"]);
+  assert.deepEqual(capture.jobs.capture.steps.map((step) => step.name ?? step.uses.split("@")[0]), [
+    "Copy the forge event", "actions/upload-artifact",
+  ]);
+  assert.ok(recorder.on.workflow_run.workflows.includes("Tenet decision capture"));
+  const download = recorder.jobs.record.steps.find((step) => step.name === "Read the decision capture");
+  assert.match(download.uses, /^actions\/download-artifact@[a-f0-9]{40}$/);
+  assert.match(download.if, /Tenet decision capture/);
+  assert.equal(download.with.name, "tenet-decision-event");
+});
