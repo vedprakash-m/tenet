@@ -1,0 +1,1515 @@
+{
+  "schema_version": 1,
+  "frozen_at": "2026-11-23T23:21:56Z",
+  "cohort_size": 100,
+  "prs": [
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 2,
+      "head_sha": "c54df1204237206ccc0686aafdf31806be2025bd",
+      "decided_at": "2026-11-05T03:59:12Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 6 completed checks (6 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 6,
+      "head_sha": "c7d2bfa39951c18e6358f6fb761ceffb3340ce5a",
+      "decided_at": "2026-11-05T03:59:12Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 6 completed checks (6 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 7,
+      "head_sha": "b73887cb1f13e798009f6cf8c4b6193217022ee2",
+      "decided_at": "2026-11-09T18:03:24Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 6 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 8,
+      "head_sha": "db009d16d14d6a8799c957ba322db170b5a94c2a",
+      "decided_at": "2026-11-09T18:03:24Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 6 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 9,
+      "head_sha": "49aea1819985c904cfb615ae73319221b2640832",
+      "decided_at": "2026-11-09T18:03:24Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 6 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 11,
+      "head_sha": "c146269cdec6f52c2df296ed6a05c63dfbe11b2e",
+      "decided_at": "2026-11-09T18:03:24Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 6 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 12,
+      "head_sha": "59ef17882f42ff3429556668bc0038d51a682dd3",
+      "decided_at": "2026-11-09T18:03:24Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 14 completed checks (4 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 13,
+      "head_sha": "211958bbcadf17fded7f34aec707feb0216c3e0c",
+      "decided_at": "2026-11-09T18:03:24Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 6 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 14,
+      "head_sha": "1af05109b0712ebd285a8382a9d4a818e12fb12a",
+      "decided_at": "2026-11-09T18:03:24Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 6 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 15,
+      "head_sha": "d0f3aa32eed615798fa074860f37cd4cffc7e7f6",
+      "decided_at": "2026-11-09T18:03:22Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 14 completed checks (3 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 16,
+      "head_sha": "cb104ac27899be38e55fcd2645cc641e4720ed70",
+      "decided_at": "2026-11-09T21:11:57Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 9 completed checks (1 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 17,
+      "head_sha": "feb46b9eedf33baa64a1f46ebad42aa882b24535",
+      "decided_at": "2026-11-10T01:29:44Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 11 completed checks (1 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 18,
+      "head_sha": "45d9d313263ead2dfe97bab19ae748358e305a2c",
+      "decided_at": "2026-11-10T21:21:54Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 14 completed checks (1 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 19,
+      "head_sha": "6f82428571b98c29fc785239d2531228adb9a84b",
+      "decided_at": "2026-11-10T22:23:43Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 14 completed checks (4 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 20,
+      "head_sha": "3ff9571396dc1764860d58701fc79e43b9195cc9",
+      "decided_at": "2026-11-10T23:53:04Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 14 completed checks (1 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 21,
+      "head_sha": "06a39011c24876a3d4cfed8d54d8d9d3adc829b1",
+      "decided_at": "2026-11-10T23:53:10Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 14 completed checks (3 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 22,
+      "head_sha": "0e0cc76438a6e81ad247158c14a17bc1540a75e1",
+      "decided_at": "2026-11-12T00:15:21Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 14 completed checks (2 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 23,
+      "head_sha": "a885049e14c40d1f5b13513781e312a2592ff81c",
+      "decided_at": "2026-11-12T00:28:26Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 5 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 24,
+      "head_sha": "6a8f5b4af5ac0d5f203bd0915a564333d0f4caa9",
+      "decided_at": "2026-11-12T00:20:22Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 8 completed checks (1 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 25,
+      "head_sha": "4d1b707a4dd63e1dc40bc4205a187e6a8dcfd343",
+      "decided_at": "2026-11-13T16:56:24Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 14 completed checks (1 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 26,
+      "head_sha": "9e8f506d7a4d78adc241d62e2bd1a488765c9736",
+      "decided_at": "2026-11-13T17:34:36Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 14 completed checks (2 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "vedprakash-m/tenet-copilot",
+      "pr": 28,
+      "head_sha": "84da73eb0ce6ab7735691daf213276218e7986e0",
+      "decided_at": "2026-11-23T04:45:52Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 40 completed checks (3 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6068,
+      "head_sha": "a6c08cd0c009098c4c5c18dc47e2ac8ff7f781fe",
+      "decided_at": "2026-11-22T13:36:52Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 1 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6067,
+      "head_sha": "179c3635fd8f7ea5645447a137fe7375e894b16f",
+      "decided_at": "2026-11-22T10:19:43Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 1 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6066,
+      "head_sha": "7b0df194c15b01024064c55c9236177545e663f3",
+      "decided_at": "2026-11-21T23:17:51Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 1 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6065,
+      "head_sha": "3d85d07def7989dce9f82b198b0f733cbb29ebc6",
+      "decided_at": "2026-11-21T22:52:03Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 47 completed checks (2 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6064,
+      "head_sha": "4387db95409ca0619017c41cbaf3358a7d018723",
+      "decided_at": "2026-11-21T21:53:07Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 3 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6063,
+      "head_sha": "2236ba9fbb7de1b1eee739eab17aac6f5d8fc28e",
+      "decided_at": "2026-11-21T21:06:26Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 1 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6062,
+      "head_sha": "2948b28f294171a0c8a586c3e15d45c0f99d9c98",
+      "decided_at": "2026-11-20T20:16:17Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 3 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6061,
+      "head_sha": "50ce57d2c47b03fea830b0f14adf0d73afe15630",
+      "decided_at": "2026-11-20T02:03:09Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6060,
+      "head_sha": "41e404ad58bc6e768788df19231d4b47db82254b",
+      "decided_at": "2026-11-20T00:57:34Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6059,
+      "head_sha": "5fce03b8609bbd228c223b3b5b48b9fecca08083",
+      "decided_at": "2026-11-19T20:27:36Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 36 completed checks (3 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6041,
+      "head_sha": "12b5125b4e85653dce632f24ef10822cd39e99ee",
+      "decided_at": "2026-11-10T05:04:51Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6038,
+      "head_sha": "e932ef80e161449341243182417a9868422b59cb",
+      "decided_at": "2026-11-10T04:34:55Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6034,
+      "head_sha": "5342d37ec0124365379f4aa3be944eccbb302d4c",
+      "decided_at": "2026-11-10T02:33:00Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 1 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5772,
+      "head_sha": "f5160958fa7c17aa8bef0601fd42aebbaafefd35",
+      "decided_at": "2026-03-06T23:55:49Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 1 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5684,
+      "head_sha": "f1d82656e634c725da19aaeae8583210868f48b1",
+      "decided_at": "2026-02-03T20:13:25Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 1 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5645,
+      "head_sha": "7e1a9dd18d87ca1ed39211ea1d9bac96a5740f58",
+      "decided_at": "2025-12-08T21:29:28Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 0 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6025,
+      "head_sha": "fa5ad0ade356556ba14cb1e3f7b331652703e75c",
+      "decided_at": "2026-11-06T23:33:48Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 46 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5537,
+      "head_sha": "47bdd83a000aa202772428d029a34fefdf992849",
+      "decided_at": "2025-08-07T06:42:05Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5602,
+      "head_sha": "cb703bd0e3445952248bbb7ca532b814902c24a7",
+      "decided_at": "2025-09-30T01:17:26Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5954,
+      "head_sha": "8c2fb41ad751d3e0790f76827d3672833ebb9800",
+      "decided_at": "2026-10-22T03:51:45Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 33 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5679,
+      "head_sha": "7853b4bc3c172d763c1b43ecea43be61d2b21a16",
+      "decided_at": "2026-01-28T08:35:45Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 27 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5423,
+      "head_sha": "4675db0619f74c79964d3fc4e68ff0d851a4c4df",
+      "decided_at": "2025-02-11T23:39:29Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5808,
+      "head_sha": "2d6cc8828c57e98a8392dc6d33622bea5f4602b6",
+      "decided_at": "2026-04-16T18:59:26Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 32 completed checks (0 failed), 2 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5407,
+      "head_sha": "05e408dd28e222c5d96c8a2321a1c8b3340b4213",
+      "decided_at": "2025-01-14T22:01:45Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5993,
+      "head_sha": "6f1fc063f53d32651041c9bb251160fb15666234",
+      "decided_at": "2026-10-31T18:16:20Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 45 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5984,
+      "head_sha": "99fa7c3318ae45a3b55ce5e096ffb510c96ee51d",
+      "decided_at": "2026-10-30T07:11:53Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 44 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6019,
+      "head_sha": "6c855c316608804c487890068b232cf2ef67ac68",
+      "decided_at": "2026-11-05T19:53:24Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 46 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5440,
+      "head_sha": "c0d410e5b5672021a1c8785fa70dfd3868cdb3cf",
+      "decided_at": "2025-03-08T05:30:56Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5786,
+      "head_sha": "a080b9c806605576c4b19a0dd357627c7daafe37",
+      "decided_at": "2026-03-27T03:09:02Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 33 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5886,
+      "head_sha": "ef4f91faa8a92c1f3225baef01ba5d70edc34637",
+      "decided_at": "2026-10-17T08:18:32Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 60 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6007,
+      "head_sha": "5e16a6c1c44a113b169a069fb47b8babddeb226e",
+      "decided_at": "2026-11-04T00:20:21Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 46 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5588,
+      "head_sha": "e46315bda92e82f60158e9290aad63519761ebf0",
+      "decided_at": "2025-09-20T07:00:55Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5729,
+      "head_sha": "097baad35a3fa8db93719bb8bbc4fa83e1b3a791",
+      "decided_at": "2026-03-06T06:54:17Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 30 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5990,
+      "head_sha": "2a3805db39fed7c7f27a077e132b210a35c635d7",
+      "decided_at": "2026-10-30T22:45:09Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 45 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6037,
+      "head_sha": "e94efd22b0ffdb1ced05124bc98ef5c1038831bc",
+      "decided_at": "2026-11-12T19:22:27Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 46 completed checks (1 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5651,
+      "head_sha": "d1401e501b8ba9878da5037d94f332dcf2c9bd1e",
+      "decided_at": "2025-12-10T23:01:26Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6031,
+      "head_sha": "04602c7c6b856d6807d016a3f820724aa9da96df",
+      "decided_at": "2026-11-10T00:17:45Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 46 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5415,
+      "head_sha": "3f82df68d96f33e8e87aafd3599153fcf2171f71",
+      "decided_at": "2025-01-29T20:11:13Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5637,
+      "head_sha": "721513d8fbbc7c1447781c2c2bd66f3daf451bf5",
+      "decided_at": "2025-11-20T23:59:08Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6028,
+      "head_sha": "f40a0b9f436e8cf23af548c2ba7ade0c18dc2e6d",
+      "decided_at": "2026-11-08T23:16:15Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 46 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6046,
+      "head_sha": "1ab288eeb1fa5677b7ea2ac08bca62b7b4cdb452",
+      "decided_at": "2026-11-13T00:13:21Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 46 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5550,
+      "head_sha": "dbad728d934af23c0530b70a795d0387add4b00d",
+      "decided_at": "2025-08-17T01:10:00Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 2 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5957,
+      "head_sha": "15e1ca8dfecd2b7567611ec51045d525f37e6b3c",
+      "decided_at": "2026-10-22T18:16:33Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 34 completed checks (1 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5681,
+      "head_sha": "8437d313bf64c58a03f9fd19b3ea9a7faaa4e713",
+      "decided_at": "2026-01-29T08:01:21Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 27 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5950,
+      "head_sha": "06382fa93d06b760fda277f6c54220632c3ca4b7",
+      "decided_at": "2026-10-22T06:26:03Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 33 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5553,
+      "head_sha": "85456a0d625bcaf046a75bd2043cbb241e6591d4",
+      "decided_at": "2025-09-09T20:33:23Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5485,
+      "head_sha": "80ea2a206837ea8be84207d3a0cd091bec2cfc45",
+      "decided_at": "2025-05-22T22:14:55Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5533,
+      "head_sha": "c4ee0e75885cb9925da86c1215288b8180612adb",
+      "decided_at": "2025-08-06T23:21:25Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5935,
+      "head_sha": "8fa5dac69a814d51b6f6ee2c7af9b43ae6c07639",
+      "decided_at": "2026-10-21T00:14:30Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 32 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5471,
+      "head_sha": "907a74ca5ca2d663326ec78b3b813ef2b4effbfa",
+      "decided_at": "2025-05-05T18:21:44Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5883,
+      "head_sha": "98472ab8cb2019767d256e3a587463f27bf1660c",
+      "decided_at": "2026-10-17T05:41:52Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 32 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5962,
+      "head_sha": "03947e7bf86b3075879262643def14edf45bfcf6",
+      "decided_at": "2026-10-28T23:23:29Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 32 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5891,
+      "head_sha": "2717077c31e175b0c37b686b564e7e467a953ced",
+      "decided_at": "2026-10-18T06:14:44Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 31 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5508,
+      "head_sha": "58ecaea979874712605b42affe274b0be4a308f3",
+      "decided_at": "2025-08-01T21:33:43Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5658,
+      "head_sha": "41941dec1562f7c76877f81725b297056178b93a",
+      "decided_at": "2025-12-19T04:17:35Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5513,
+      "head_sha": "23c10147e17ab5d1fbc1c716de2d6ece9965497b",
+      "decided_at": "2025-07-10T18:07:44Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5893,
+      "head_sha": "2cfeeee0129dc4a51238045b3b16cc3410e5f0da",
+      "decided_at": "2026-10-18T06:32:13Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 31 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5539,
+      "head_sha": "1fde8cee67535ff729b0b944bef55122f7da8f74",
+      "decided_at": "2025-08-08T06:19:02Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5976,
+      "head_sha": "fdc6a26757f3130cc4b9b72f69c028903037e0ad",
+      "decided_at": "2026-10-28T23:39:34Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 33 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5620,
+      "head_sha": "c8e5ebcdb1948ad61d759d488bb64f23980426c1",
+      "decided_at": "2025-10-22T02:20:02Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5657,
+      "head_sha": "c43cd4ed6b2be48a9cd7d71910895a217dea729d",
+      "decided_at": "2025-12-18T03:00:46Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5943,
+      "head_sha": "98ce9048a15fe5f092aadf232dda3e64c8100934",
+      "decided_at": "2026-10-21T10:09:54Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 33 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5612,
+      "head_sha": "11c747cf18322174385397df0f7a99454a0c46a2",
+      "decided_at": "2025-10-11T00:35:15Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6036,
+      "head_sha": "9f2dca1f57a8805b59c81ea481c20bf0acbee08f",
+      "decided_at": "2026-11-12T19:04:52Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 46 completed checks (1 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5672,
+      "head_sha": "39db1f44467529b3e3eade1860ac0a74e7e60e86",
+      "decided_at": "2026-01-13T00:50:34Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 28 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5541,
+      "head_sha": "c6ec5682ddb1d23ecd3b1e1292dc19b2197e7d2f",
+      "decided_at": "2025-08-08T18:07:52Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5427,
+      "head_sha": "ffb4ceb9fa7ac6cdfd09c1e9112e23d8e8b166fd",
+      "decided_at": "2025-02-14T20:48:34Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5833,
+      "head_sha": "db3dc02c08991bbf252f7faccac216764038ccb1",
+      "decided_at": "2026-05-22T17:14:32Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 29 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5470,
+      "head_sha": "e71d567baeaf7931516e4cb2f91e9784676bb3c1",
+      "decided_at": "2025-05-05T16:51:59Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5510,
+      "head_sha": "ad70bb712d8b9733f2d5eedc2cfba295aacc3a42",
+      "decided_at": "2025-07-10T17:51:22Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5834,
+      "head_sha": "b8e86b198e1771b10f2e04971a4016614e8b8f00",
+      "decided_at": "2026-05-25T20:12:05Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 29 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5506,
+      "head_sha": "ac63f7029fbd8e35e24fcad792e170939d45054a",
+      "decided_at": "2025-07-04T07:22:20Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5894,
+      "head_sha": "ad0c402bb06423755a4c9faf097b45729e569a24",
+      "decided_at": "2026-10-18T05:55:10Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 31 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5779,
+      "head_sha": "9e1e90a54d02c71bcd28dde5129f00fd19e9b49d",
+      "decided_at": "2026-03-30T22:05:54Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 32 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5480,
+      "head_sha": "bed66d7e04f1dc7bf4d451fffb13e2c177b9a428",
+      "decided_at": "2025-05-19T22:49:07Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6047,
+      "head_sha": "515dbc0b6989e2b7bf0c9008a4a163dd4cca0b89",
+      "decided_at": "2026-11-13T00:31:15Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 46 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5873,
+      "head_sha": "688f8e7f482dc7656d936bf91a6e4c8241eb9061",
+      "decided_at": "2026-10-16T21:18:37Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 31 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5614,
+      "head_sha": "00dea1335ac3dc9416612b53e6c6c18547061caa",
+      "decided_at": "2025-10-13T20:03:59Z",
+      "policy_revision": "sha256:9003f6ce9aa0570a6483095256129b50672e6b7ee43c0e787b4c4df531bff246",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Unassessable. No tenet.yaml, tenet.lock, .tenet or tenet path at base or head, and no target policy was frozen with the cohort, so no rule applied and the history cannot test a refusal. Gate: advance, records, no reasons. At decision: 0 completed checks (0 failed), 1 approvals. warranted=true only means no refusal was made. active_minutes 0 is a candidate for the Owner to confirm: the replay raised no prompt or finding."
+      },
+      "active_minutes": 0,
+      "incomplete": true
+    }
+  ],
+  "summary": {
+    "numerator": 0,
+    "denominator": 100,
+    "coverage": 0,
+    "false_block_rate": 0,
+    "total_active_minutes": 0,
+    "mean_active_minutes_per_pr": 0
+  }
+}
