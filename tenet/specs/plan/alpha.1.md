@@ -16,7 +16,7 @@ sections:
     flags: []
   cp-0019:
     state: draft
-    digest: sha256:6ab3c6e1eeeb0ba307af10e56ecb8416199edbcc1212e2cd8fd2900b0d06411b
+    digest: sha256:34a25f9aecfeee98ceac3d4d7360642830cfece409274ff7aae127ba567ac62f
     flags: []
   cp-0008:
     state: draft
@@ -77,12 +77,14 @@ sections:
 **Decisions on pull requests · R-090, R-101, R-102, R-108, R-123, R-177, R-203**
 
 1. *Needs:* CP-0050, CI §§3, 4, 6, K §3, TS §3, and messages §3. Use L-0030's observed rows as existing host evidence.
-2. *Owns:* `src/verify/decisions.ts`, the decision binding in `src/verify/{forge,record,records}.ts` and `src/commands/verify.ts`, `kit/workflows/tenet.yml` and `test/verify/{decisions/,workflows.test.ts}`. Consume the existing gate result. Use independent `pkg/conformance/decisions/` cases read-only.
+2. *Owns:* `src/verify/decisions.ts`, the decision binding in `src/verify/{forge,record,records}.ts` and `src/commands/verify.ts`, `kit/workflows/{tenet,tenet-decision-capture}.yml`, capture-template installer wiring in `src/install/{preflight,writes}.ts`, the decision message registry and its table, and `test/verify/{decisions/,workflows.test.ts}`. Consume the existing gate result. Use independent `pkg/conformance/decisions/` cases read-only.
 3. *Exports:* `makeRequest(input: DecisionRequestInput) → DecisionRequest` uses the named RFC 8785 tuple in K §3. `renderRequest(request) → string` gives the LF Markdown in K §3. `recordAnswer(request, event, snapshot) → {decision: Decision | null, observation: DecisionObservation, findings: Finding[]}` uses CP-0049 decision and finding fields, the forge event and pinned request/evaluation snapshot from K §3 and CI §§3, 6, and the independent observation projections.
 4. *Behavior:* Persist the immutable request and presentation reference before accepting a match. Failed persistence yields no decision. Bind the actor, reviewed commit, current presented request, evaluation, scope and proof. Use CI §3's single table for native review, reply, ready, draft and close (OD-8). Use repository-scoped source ID, request ID, evaluation ID and content digest for exact redelivery. Retain stale, withdrawn and ambiguous observations. Record below-verify self-acceptance with `proof.self_accepted: true` and use `TN-DEC-SELF-VERIFY` at verify or above. `/tenet bless` records `approve` named `bless-section` with `recorded: "forge"`. `/tenet not-useful` records a `not-useful` observation with `finding_id` and null decision.
+
+   A caller of the gate handoff supplies the trusted pinned request and proof. Without both, issue no request. Decisions bound to a request carry `request_id` and `evaluation_id`; a selected choice carries `choice_id`. Pin the blessing digest and commit author, waiver scope and expiry, and the finding marked not useful to the presented evaluation. A reply without those applicable facts is an observation. CP-0049 keeps the host trust observations separate from `decision.json`.
 5. *Edge cases:* Two pending requests, same-commit edits, an unlisted actor, late and concurrent replies, revocation, repeated delivery and exact-section blessing.
 6. *Out of scope:* Person-present activation and unobserved host guarantees.
-7. *Fixtures:* `test/verify/decisions/{approve,late,edited,concurrent,unlisted,bless,self-accepted,not-useful,duplicate}/`. Map all 15 independent cases to the local test suites in `manifest.json`.
+7. *Fixtures:* `test/verify/decisions/{approve,late,edited,concurrent,unlisted,bless,self-accepted,not-useful,duplicate}/`. Map all 22 independent cases to the local test suites in `manifest.json`.
 8. *Proving:* `npm test -- test/verify/decisions` checks those projections. In `tenet-sandbox` replay native approval, reply approval, stale edit, ambiguous reply, ready, draft and close. Keep the observed workflow payloads, trusted-token evidence, decision records, check conclusions and redelivery results. Each answer must bind only its historical question and evaluation.
 
 ## CP-0008
