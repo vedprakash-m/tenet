@@ -355,7 +355,7 @@ export async function loadPolicy(options: PolicyOptions = {}): Promise<Policy> {
 export function ruleMode(policy: Pick<TenetYaml, "level" | "rules" | "standard">, rule: string): RuleMode {
   try {
     return resolveRuleMode(policy, rule);
-  } catch (error) {
+  } catch (_error) {
     throw policyError(
       "TN-POLICY-RULE",
       message("TN-POLICY-RULE", { name: rule }),

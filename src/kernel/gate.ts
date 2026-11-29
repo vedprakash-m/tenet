@@ -173,6 +173,16 @@ function strongerStrength(current: GateStrength | undefined, next: GateStrength 
   return result;
 }
 
+function axisLoosened(
+  previous: string | undefined,
+  next: string | undefined,
+  rank: Record<string, number>,
+): boolean {
+  return previous !== undefined &&
+    next !== undefined &&
+    (rank[next] ?? -1) < (rank[previous] ?? -1);
+}
+
 export function mergePolicy(layers: PolicyLayer[]): MergedPolicyClaim {
   if (layers.length === 0) throw new GatePolicyError("TN-POLICY-INCOMPATIBLE");
   let merged = layers[0]?.claim;
@@ -181,10 +191,15 @@ export function mergePolicy(layers: PolicyLayer[]): MergedPolicyClaim {
     if (claim.type !== merged.type) throw new GatePolicyError("TN-POLICY-INCOMPATIBLE");
     const methods: string[] = merged.methods.filter((method) => claim.methods.includes(method));
     if (methods.length === 0) throw new GatePolicyError("TN-POLICY-INCOMPATIBLE");
-    if ((merged.strength?.provenance && claim.strength?.provenance &&
-        provenanceRank[claim.strength.provenance]! < provenanceRank[merged.strength.provenance]!) ||
-        (merged.strength?.independence && claim.strength?.independence &&
-          independenceRank[claim.strength.independence]! < independenceRank[merged.strength.independence]!)) {
+    if (axisLoosened(
+      merged.strength?.provenance,
+      claim.strength?.provenance,
+      provenanceRank,
+    ) || axisLoosened(
+      merged.strength?.independence,
+      claim.strength?.independence,
+      independenceRank,
+    )) {
       throw new GatePolicyError("TN-POLICY-LOOSEN");
     }
     if (merged.pass_rule.kind !== claim.pass_rule.kind) {
@@ -359,7 +374,7 @@ export function evaluateGate(input: GateInput): GateResult {
       : "records";
   const reasons = [...new Set(matches.map((match) => match.reason))];
   const leadMatch = matches.find((match) => match.verdict === verdict);
-  const blockingIndex = modes.findIndex((mode) => mode === "enforce");
+  const blockingIndex = modes.indexOf("enforce");
   const blocking = blockingIndex >= 0 ? matches[blockingIndex] : undefined;
   const next = leadMatch?.next ?? { who: null, action: "advance", command: null };
   return {

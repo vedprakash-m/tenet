@@ -36,8 +36,9 @@ function expectedSubset(actual: unknown, expected: unknown, where = "$"): void {
   if (Array.isArray(expected)) {
     assert.ok(Array.isArray(actual), `${where} is not an array`);
     assert.equal(actual.length, expected.length, `${where} length`);
-    expected.forEach((value, index) =>
-      expectedSubset(actual[index], value, `${where}[${index}]`));
+    expected.forEach((value, index) => {
+      expectedSubset(actual[index], value, `${where}[${index}]`);
+    });
     return;
   }
   assert.ok(actual !== null && typeof actual === "object" && !Array.isArray(actual), `${where} is not an object`);

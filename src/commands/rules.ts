@@ -110,9 +110,9 @@ export function makeRulesCommand(dependencies: RulesDependencies = {}): CommandS
         });
         if (!context.json) {
           if ("rules" in value) {
-            context.stdout.write(value.rules.map((item) =>
+            context.stdout.write(`${value.rules.map((item) =>
               `${item.rule} ${item.mode} · would block ${item.would_block_count} · not useful ${item.not_useful_count}`)
-              .join("\n") + "\n");
+              .join("\n")}\n`);
           } else {
             context.stdout.write(`${value.rule} ${value.previous_mode} → ${value.mode}.\n`);
           }
