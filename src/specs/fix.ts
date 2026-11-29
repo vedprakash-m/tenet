@@ -12,7 +12,13 @@ import { citationParts, relocate } from "./anchors.js";
 import { flags, matchRenamed } from "./flags.js";
 import { draftOutputPaths, inventoryRevision, readSpecMatter, repairSpecMatter, validateSpecMatter } from "./front-matter.js";
 import { ladder, type LadderEntry } from "./ladder.js";
-import { itemLine, parseDoc, sectionLocation, type SpecSection } from "./parse.js";
+import {
+  itemLine,
+  lineNeedsSpecificationId,
+  parseDoc,
+  sectionLocation,
+  type SpecSection,
+} from "./parse.js";
 
 export type FixOptions = {
   cwd?: string;
@@ -248,14 +254,6 @@ function bodyLines(text: string): string[] {
   return text.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
 }
 
-function lineScope(section: SpecSection): boolean {
-  return section.level === "L0" ||
-    section.slug === "vision" ||
-    /\bvision\b/i.test(section.heading) ||
-    section.slug === "requirements" ||
-    /\brequirements?\b/i.test(section.heading);
-}
-
 function assignMissingIds(
   text: string,
   doc: ReturnType<typeof parseDoc>,
@@ -265,21 +263,19 @@ function assignMissingIds(
 ): string {
   const lines = bodyLines(text);
   for (const section of doc.sections) {
-    if (/^Completeness checklist$/i.test(section.heading.trim())) continue;
-    if (!lineScope(section)) continue;
     const location = sectionLocation(section);
     const vision = section.level === "L0" || section.slug === "vision" || /\bvision\b/i.test(section.heading);
+    let fence: { character: "`" | "~"; length: number } | null = null;
     for (let index = 0; index < section.text.replace(/\n$/, "").split("\n").length; index += 1) {
       const physical = location.start + index;
       const source = lines[physical - 1] ?? "";
-      if (
-        /^Completeness checklist$/i.test(section.heading.trim()) &&
-        /^\s*[-*+]\s+\[[ xX]\]\s+/.test(source)
-      ) continue;
-      if (!/^\s*[-*+]\s+(?:\[[ xX]\]\s+)?/.test(source)) continue;
-      const cleaned = source.trim().replace(/^[-*+]\s+(?:\[[ xX]\]\s+)?/, "");
-      const expected = vision ? /^V-(?:[A-Z]+)?\d+\b/ : new RegExp(`^${prefix}-\\d+\\b`);
-      if (expected.test(cleaned)) continue;
+      const marker = /^ {0,3}(`{3,}|~{3,})/.exec(source)?.[1];
+      if (marker) {
+        if (!fence) fence = { character: marker[0] as "`" | "~", length: marker.length };
+        else if (fence.character === marker[0] && marker.length >= fence.length) fence = null;
+        continue;
+      }
+      if (fence || !lineNeedsSpecificationId(section, source, prefix)) continue;
       const id = vision ? `V-${nextVision()}` : `${prefix}-${nextRequirement()}`;
       lines[physical - 1] = source.replace(
         /^(\s*[-*+]\s+(?:\[[ xX]\]\s+)?)/,

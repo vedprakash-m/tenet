@@ -368,3 +368,24 @@ test("[AC-B3] [R2-09] first findings count missing paths without counting symbol
   assert.equal(human.code, 0, human.stderr);
   assert.match(human.stdout, /First findings: 3 total \(dead-path 2 · no-test-report 1\)/);
 });
+
+test("[AC-B1] [R2-09] root-relative API routes are skipped but missing root paths and links are reported", async (t) => {
+  const repo = await tmpRepo("root-route-findings");
+  t.after(repo.cleanup);
+  await repo.write("tenet.yaml", config);
+  await repo.write("docs/root-paths.md", [
+    "# Root paths",
+    "API route: `/me/messages`.",
+    "Missing file: `/docs/missing.md`.",
+    "Explicit route: [account](/me/y).",
+    "",
+  ].join("\n"));
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "root paths"]);
+
+  const result = await onboard({ cwd: repo.path, inventoryOnly: true });
+  assert.deepEqual(result.findings.filter(({ kind }) => kind === "dead-path").map(({ message }) => message), [
+    "docs/root-paths.md links missing path /docs/missing.md",
+    "docs/root-paths.md links missing path /me/y",
+  ]);
+});

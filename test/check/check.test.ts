@@ -533,6 +533,49 @@ test("fix assigns IDs, front matter and digests idempotently", async () => {
   }
 });
 
+test("[AC-A1] [AC-A2] [R3-01] fix adds every ID that check requests outside Requirements", async () => {
+  const repo = await tmpRepo("fix-cited-section-id");
+  try {
+    await seed(repo);
+    await repo.write("src/retry.ts", "export const retry = 1;\n");
+    await repo.write("tenet/specs/prd.md", specSections("tenet/specs/prd.md", [
+      {
+        slug: "users",
+        body: [
+          "```",
+          "- Unparsed code. {origin: asked; cites: src/retry.ts:1}",
+          "```",
+          "- A prose bullet without metadata.",
+          "- A user can retry once. {origin: asked; cites: src/retry.ts:1}",
+        ].join("\n"),
+      },
+      {
+        slug: "requirements",
+        body: "- R-1 Retry once. {origin: asked; cites: src/retry.ts:1}",
+      },
+    ]));
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "cited user bullet"]);
+
+    const before = await check({ cwd: repo.path });
+    const missingIds = before.findings.filter(({ code }) =>
+      code === "TN-SPEC-MISSING-ID");
+    assert.equal(missingIds.length, 1);
+    assert.ok(typeof missingIds[0]?.line === "number" && missingIds[0].line > 0);
+
+    await fix({ cwd: repo.path });
+    const repaired = await readFile(path.join(repo.path, "tenet/specs/prd.md"), "utf8");
+    assert.match(repaired, /- R-2 A user can retry once\. \{origin: asked/);
+    assert.match(repaired, /- A prose bullet without metadata\./);
+    assert.match(repaired, /```[\s\S]*- Unparsed code\./);
+    const after = await check({ cwd: repo.path });
+    assert.equal(after.findings.some(({ code }) =>
+      code === "TN-SPEC-MISSING-ID"), false);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
 test("fix replaces only the duplicate statement at its line", async () => {
   const repo = await tmpRepo("fix-line-target");
   try {
