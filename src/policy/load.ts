@@ -12,6 +12,7 @@ import { finding, policyError } from "./errors.js";
 import { match } from "./selectors.js";
 import type { Policy, PolicyOptions, RuleMode } from "./types.js";
 import {
+  alpha0Cap,
   modeRank,
   rawRuleDefaults,
   ruleDefaults,
@@ -89,10 +90,6 @@ function rawDefaults(level: Level): Record<string, RuleMode> {
   return rawRuleDefaults(level);
 }
 
-function capMode(mode: RuleMode): RuleMode {
-  return mode === "enforce" ? "advise" : mode;
-}
-
 function normalizePolicy(data: TenetYaml): Policy {
   const findings: Finding[] = [];
   const standard = data.standard ?? defaultStandard();
@@ -111,7 +108,7 @@ function normalizePolicy(data: TenetYaml): Policy {
   }
 
   const defaults = rawDefaults(effectiveLevel);
-  const merged: Record<string, RuleMode> = { ...defaults };
+  const overrides: Record<string, RuleMode> = {};
   for (const [rule, override] of Object.entries(data.rules ?? {})) {
     if (rule.startsWith("x-")) continue;
     const base = defaults[rule];
@@ -129,12 +126,12 @@ function normalizePolicy(data: TenetYaml): Policy {
         { rule, file: "tenet.yaml" },
       );
     }
-    merged[rule] = override;
+    overrides[rule] = override;
   }
 
-  for (const [rule, mode] of Object.entries(merged)) {
-    const capped = capMode(mode);
-    merged[rule] = capped;
+  for (const [rule, mode] of Object.entries(overrides)) {
+    const capped = alpha0Cap(mode, standard);
+    overrides[rule] = capped;
     if (capped !== mode) {
       findings.push(
         finding(
@@ -146,7 +143,19 @@ function normalizePolicy(data: TenetYaml): Policy {
       );
     }
   }
-
+  for (const [rule, mode] of Object.entries(defaults)) {
+    const capped = alpha0Cap(mode, standard);
+    if (overrides[rule] === undefined && capped !== mode) {
+      findings.push(
+        finding(
+          "TN-POLICY-ALPHA0-CAP",
+          "advise",
+          message("TN-POLICY-ALPHA0-CAP", { rule }),
+          { rule, file: "tenet.yaml" },
+        ),
+      );
+    }
+  }
   return {
     ...data,
     standard,
@@ -156,7 +165,7 @@ function normalizePolicy(data: TenetYaml): Policy {
       records: data.paths?.records ?? "tenet",
     },
     level: effectiveLevel,
-    rules: merged,
+    rules: overrides,
     specs: {
       ...data.specs,
       id_prefix: data.specs?.id_prefix ?? "R",

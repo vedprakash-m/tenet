@@ -187,6 +187,14 @@ export type BacktestManifest = {
   frozen_at: string;
   cohort_size: number;
   prs: BacktestRow[];
+  summary?: {
+    numerator: number;
+    denominator: number;
+    coverage: number;
+    false_block_rate: number;
+    total_active_minutes: number;
+    mean_active_minutes_per_pr: number;
+  };
 };
 
 export type PolicyDecision = {

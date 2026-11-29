@@ -34,7 +34,8 @@ export class PolicyPromotionError extends Error {
 }
 
 function isAlpha0(standard: string): boolean {
-  return /(?:^|\b)(?:0\.1\.0-)?alpha\.0(?:\b|$)/.test(standard);
+  return /(?:^|\b)(?:0\.1\.0-)?alpha\.0(?:\b|$)/.test(standard) ||
+    /^(?:~|\^)?0\.1$/.test(standard);
 }
 
 export function alpha0Cap(mode: RuleMode, standard: string): RuleMode {
@@ -61,6 +62,7 @@ export function ruleMode(
   policy: { standard?: string; level?: Level; rules?: Record<string, RuleMode> },
   rule: string,
 ): RuleMode {
+  if (rule === "always-enforce") return "enforce";
   const defaults = ruleDefaults[rule];
   if (!defaults) {
     const error = new Error(`Unknown policy rule ${rule}.`);
@@ -68,8 +70,9 @@ export function ruleMode(
     throw error;
   }
   const standard = policy.standard ?? "0.1.0";
+  const explicit = policy.rules?.[rule];
   const level = effectivePolicyLevel(policy.level ?? "observe", standard);
-  return alpha0Cap(policy.rules?.[rule] ?? defaults[level], standard);
+  return alpha0Cap(explicit ?? defaults[level], standard);
 }
 
 export function isApprovedPolicyChange(decision: PolicyDecision | undefined): boolean {

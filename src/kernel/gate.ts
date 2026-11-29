@@ -1,4 +1,5 @@
 import { ruleMode } from "../policy/modes.js";
+import { match } from "../policy/selectors.js";
 import type {
   BacktestManifest,
   GateClaim,
@@ -97,8 +98,8 @@ function decisionTargets(decision: GateDecision, claimId: string): boolean {
 
 function scopeMatches(input: GateInput, decision: GateDecision): boolean {
   const scope = decision.scope ?? {};
-  if (decision.subject !== undefined && !same(decision.subject, input.subject)) return false;
-  if (decision.proof.policy_revision !== undefined &&
+  if (!decision.subject || !same(decision.subject, input.subject)) return false;
+  if (!decision.proof.policy_revision ||
       decision.proof.policy_revision !== input.policy.evaluation_inputs?.policy_digest) return false;
   if (scope.work !== undefined && scope.work !== input.work.id) return false;
   if (scope.station !== undefined && scope.station !== input.work.station) return false;
@@ -121,6 +122,9 @@ function claimState(input: GateInput, claim: GateClaim): {
   result: "satisfied" | "waived" | "failed" | "unsatisfied" | "unknown";
   reason?: string;
 } {
+  if (claimApplicabilityUnknown(input, claim)) {
+    return { result: "unknown", reason: "TN-GATE-UNKNOWN" };
+  }
   const relevant = input.decisions.filter((decision) =>
     decisionTargets(decision, claim.id) && scopeMatches(input, decision));
   const selfWaiver = relevant.find((decision) => decision.kind === "waive" &&
@@ -147,6 +151,10 @@ function claimState(input: GateInput, claim: GateClaim): {
     evidence.claims.includes(claim.id) &&
     same(evidence.subject, input.subject) &&
     claim.methods.includes(evidence.method));
+  if (matching.some((evidence) =>
+    evidence.result === "unknown" || evidence.result === "inconclusive")) {
+    return { result: "unknown" };
+  }
   return matching.some((evidence) => evidence.result === "fail")
     ? { result: "failed" }
     : { result: "unsatisfied" };
@@ -160,6 +168,7 @@ function claimApplicabilityUnknown(input: GateInput, claim: GateClaim): boolean 
       ...(input.work.areas ?? []),
     ]);
     if (selector.areas.some((area) => !declared.has(area))) return true;
+    if (input.work.areas === undefined) return true;
   }
   if (selector.paths?.length && !input.work.paths) return true;
   if (selector.station !== undefined && !input.work.station) return true;
@@ -170,9 +179,15 @@ function claimApplicabilityUnknown(input: GateInput, claim: GateClaim): boolean 
 
 function claimApplicable(input: GateInput, claim: GateClaim): boolean {
   const selector = claim.selector;
+  const pathsMatch = selector.paths === undefined ||
+    Boolean(input.work.paths?.some((itemPath) => match(selector.paths ?? [], itemPath)));
+  const areasMatch = selector.areas === undefined ||
+    Boolean(input.work.areas?.some((area) => selector.areas?.includes(area)));
   return (selector.station === undefined || selector.station === input.work.station) &&
     (selector.lane === undefined || selector.lane === input.work.lane) &&
-    (selector.work_type === undefined || selector.work_type === input.work.work_type);
+    (selector.work_type === undefined || selector.work_type === input.work.work_type) &&
+    pathsMatch &&
+    areasMatch;
 }
 
 function strongerStrength(current: GateStrength | undefined, next: GateStrength | undefined): GateStrength {
@@ -278,7 +293,15 @@ function claimNext(input: GateInput, claim: GateClaim, reason?: string): GateNex
 }
 
 function rowMatches(input: GateInput): Array<GateMatch> {
-  const claims = input.claims.filter((claim) => claimApplicable(input, claim));
+  const candidates = input.claims.filter((claim) =>
+    (claim.selector.station === undefined || !input.work.station ||
+      claim.selector.station === input.work.station) &&
+    (claim.selector.lane === undefined || !input.work.lane ||
+      claim.selector.lane === input.work.lane) &&
+    (claim.selector.work_type === undefined || !input.work.work_type ||
+      claim.selector.work_type === input.work.work_type));
+  const claims = candidates.filter((claim) =>
+    claimApplicable(input, claim) && !claimApplicabilityUnknown(input, claim));
   const matches: GateMatch[] = [];
   if (input.frozen === true || input.work.frozen === true) {
     matches.push({ row: 1, verdict: "refuse", reason: "TN-GATE-FROZEN", rule: "always-enforce", claimId: null });
@@ -295,7 +318,7 @@ function rowMatches(input: GateInput): Array<GateMatch> {
       next: { who: "owner", action: "resolve", command: "tenet resolve" },
     });
   }
-  if (claims.some((claim) => claimApplicabilityUnknown(input, claim))) {
+  if (candidates.some((claim) => claimApplicabilityUnknown(input, claim))) {
     matches.push({
       row: 3,
       verdict: "refuse",
@@ -367,9 +390,6 @@ function rowMatches(input: GateInput): Array<GateMatch> {
 }
 
 function modeFor(input: GateInput, match: GateMatch): GateRuleMode {
-  if (match.row <= 4) return "enforce";
-  const explicit = input.policy.rules?.[match.rule];
-  if (explicit === "observe" || explicit === "advise" || explicit === "enforce") return explicit;
   return ruleMode(input.policy, match.rule);
 }
 
@@ -393,7 +413,16 @@ export function evaluateGate(input: GateInput): GateResult {
       ? "advises"
       : "records";
   const reasons = [...new Set(matches.map((match) => match.reason))];
-  const leadMatch = matches.find((match) => match.verdict === verdict);
+  const modeValue = (match: GateMatch) => {
+    const mode = modeFor(input, match);
+    return mode === "enforce" ? 2 : mode === "advise" ? 1 : 0;
+  };
+  const leadMatch = matches
+    .filter((match) => match.verdict === verdict)
+    .sort((left, right) =>
+      left.row - right.row ||
+      modeValue(right) - modeValue(left) ||
+      (left.claimId ?? "").localeCompare(right.claimId ?? ""))[0];
   const blockingIndex = modes.indexOf("enforce");
   const blocking = blockingIndex >= 0 ? matches[blockingIndex] : undefined;
   const next = leadMatch?.next ?? { who: null, action: "advance", command: null };

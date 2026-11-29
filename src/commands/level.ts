@@ -4,16 +4,19 @@ import { parseDocument } from "yaml";
 import { commandHelp } from "../core/cli-help.js";
 import type { CommandSpec } from "../core/commands.js";
 import { writeAtomic } from "../core/fs.js";
-import { fail, type Finding } from "../core/output.js";
+import { errorFinding, fail, type Finding } from "../core/output.js";
 import {
   changeLevel,
   PolicyPromotionError,
 } from "../policy/modes.js";
 import type {
   GateLevel,
+  GateRuleMode,
   PolicyDecision,
 } from "../types/cp0050-local-types.js";
 import { loadPolicy } from "../policy/index.js";
+import { exitCodeFor } from "../core/output.js";
+import { storedPolicyDecision } from "./rules.js";
 
 type LevelOptions = {
   cwd?: string;
@@ -28,19 +31,33 @@ type LevelDependencies = {
 export async function level(target: GateLevel, options: LevelOptions = {}) {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const policy = await loadPolicy({ cwd });
-  const result = changeLevel(policy, target, options.decision);
   const filename = path.join(cwd, "tenet.yaml");
-  const document = parseDocument(await readFile(filename, "utf8"), {
+  const source = await readFile(filename, "utf8");
+  const document = parseDocument(source, {
     merge: false,
     uniqueKeys: true,
   });
   if (document.errors.length > 0) throw document.errors[0] ?? new Error("Invalid tenet.yaml");
+  const raw = document.toJS({ maxAliasCount: 100 }) as {
+    standard?: string;
+    level?: GateLevel;
+    rules?: Record<string, GateRuleMode>;
+  };
+  const decision = options.decision ??
+    await storedPolicyDecision(cwd, undefined, options.now ?? new Date());
+  const result = changeLevel({
+    standard: raw.standard ?? policy.standard,
+    level: raw.level ?? policy.level,
+    rules: raw.rules ?? {},
+  }, target, decision);
   document.setIn(["level"], target);
   await writeAtomic(filename, document.toString({ lineWidth: 0 }));
   return result;
 }
 
 function commandFinding(error: unknown): Finding {
+  const finding = errorFinding(error);
+  if (finding) return finding;
   if (error instanceof PolicyPromotionError) {
     return {
       ...fail(
@@ -87,9 +104,10 @@ export function makeLevelCommand(dependencies: LevelDependencies = {}): CommandS
         }
         return { result: context.json ? value : null, findings: [] };
       } catch (error) {
+        const finding = commandFinding(error);
         return {
-          findings: [commandFinding(error)],
-          exitCode: error instanceof PolicyPromotionError ? 4 : 1,
+          findings: [finding],
+          exitCode: exitCodeFor([finding]),
         };
       }
     },

@@ -1,0 +1,31 @@
+{
+  "scenarios": [
+    {
+      "name": "stale-requirement-digest",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "lead": "TN-GATE-CLAIM",
+      "reasons": ["TN-GATE-CLAIM"],
+      "claims": [{ "id": "AB-1", "result": "unsatisfied" }],
+      "next": { "who": "ci", "action": "wait-for-evidence" }
+    },
+    {
+      "name": "stale-runner-image-and-lock-digest",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "lead": "TN-GATE-CLAIM",
+      "reasons": ["TN-GATE-CLAIM"],
+      "claims": [{ "id": "AB-1", "result": "unsatisfied" }],
+      "next": { "who": "ci", "action": "wait-for-evidence" }
+    },
+    {
+      "name": "insufficient-strength-self-and-local",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "lead": "TN-GATE-CLAIM",
+      "reasons": ["TN-GATE-CLAIM"],
+      "claims": [{ "id": "AB-1", "result": "unsatisfied" }],
+      "next": { "who": "ci", "action": "wait-for-evidence" }
+    }
+  ]
+}

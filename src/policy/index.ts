@@ -1,5 +1,10 @@
 export { loadKit, verifyLock, type LoadedKit, type LockVerification } from "./kit.js";
-export { areaFor, loadPolicy, ownersFor, ruleMode } from "./load.js";
+export {
+  areaFor,
+  loadPolicy,
+  ownersFor,
+  ruleMode,
+} from "./load.js";
 export {
   changeLevel,
   changeRule,
