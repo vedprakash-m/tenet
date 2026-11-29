@@ -55,12 +55,13 @@ export function gateConclusion(gate: GateResult, level: Policy["level"]): GateOu
     : gate.disposition === "advises"
       ? "neutral"
       : "success";
+  const degraded = gate.disposition === "records" ? [] : [...gate.reasons];
   return {
     conclusion,
     badge: conclusion === "success" && (level === "verify" || level === "assure")
       ? "verified-on-ci"
       : "advisory",
-    degraded: gate.disposition === "records" ? [] : [...gate.reasons],
+    degraded,
   };
 }
 
