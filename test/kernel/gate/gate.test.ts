@@ -134,16 +134,76 @@ test("[CP-0050] [R-031] independent gate cases match their projections", async (
         return;
       }
       if (input.scenarios) {
-        const actual = (input.scenarios as Array<Record<string, unknown>>).map((scenario) => {
+        const actual = [];
+        for (const scenario of input.scenarios as Array<Record<string, unknown>>) {
           if (scenario.op === "evaluateGate") {
+            if (Array.isArray(scenario.policies)) {
+              const results = scenario.policies.map((policy) => {
+                const selected = policy as {
+                  label: string;
+                  level: "observe" | "protect" | "verify" | "assure";
+                  rules: Record<string, "observe" | "advise" | "enforce">;
+                };
+                const result = evaluateGate({
+                  ...scenario,
+                  policy: selected,
+                } as GateInput);
+                return {
+                  label: selected.label,
+                  verdict: result.verdict,
+                  disposition: result.disposition,
+                  lead: result.lead,
+                  blocking: result.blocking ? { rule: result.blocking.rule } : null,
+                };
+              });
+              actual.push({ name: scenario.name, results });
+              continue;
+            }
             const result = evaluateGate(scenario as GateInput);
-            return { name: scenario.name, ...result };
+            actual.push({ name: scenario.name, ...result });
+            continue;
           }
           if (scenario.op === "validateBacktest") {
-            return { name: scenario.name, ...validateBacktest(scenario.manifest as BacktestManifest) };
+            actual.push({
+              name: scenario.name,
+              ...validateBacktest(scenario.manifest as BacktestManifest),
+            });
+            continue;
+          }
+          if (scenario.op === "rules") {
+            const counts = scenario.counts as Record<
+              string,
+              { mode: "observe" | "advise" | "enforce"; would_block_count: number; not_useful_count: number }
+            >;
+            const result = await rules(scenario.rule_id as string, undefined, {
+              policy: {
+                level: "verify",
+                rules: Object.fromEntries(Object.entries(counts).map(([rule, value]) => [rule, value.mode])),
+              },
+              counts: Object.fromEntries(Object.entries(counts).map(([rule, value]) => [
+                rule,
+                {
+                  would_block_count: value.would_block_count,
+                  not_useful_count: value.not_useful_count,
+                },
+              ])),
+            });
+            actual.push({ name: scenario.name, ...result });
+            continue;
+          }
+          if (scenario.op === "gateConclusion") {
+            const results = (scenario.cases as Array<{
+              level: "observe" | "protect" | "verify" | "assure";
+              gate: GateResult;
+            }>).map(({ gate, level }) => {
+              const result = gateConclusion(gate, level);
+              return { conclusion: result.conclusion, degraded: result.degraded };
+            });
+            actual.push({ name: scenario.name, results });
+            continue;
           }
           throw new Error(`Unknown scenario operation: ${String(scenario.op)}`);
-        });
+        }
         expectedSubset({ scenarios: actual }, { scenarios: expected.scenarios });
         return;
       }
@@ -255,7 +315,7 @@ test("[CP-0050] [R-202] recorder adapter maps enforced gate refusal to failure",
     {
       conclusion: "failure",
       badge: "advisory",
-      degraded: ["TN-GATE-CLAIM"],
+      degraded: false,
     },
   );
 });

@@ -62,8 +62,9 @@ export type GateDecision = {
   id: string;
   kind: "approve" | "waive" | "choose" | "delegate" | "resolve";
   name?: string;
-  subject: SubjectIdentity;
-  target: string;
+  subject?: SubjectIdentity;
+  target?: string;
+  claim?: string;
   actor: string;
   author_of_change?: string;
   proof: { strength: string; via?: string; policy_revision?: string };
@@ -73,6 +74,7 @@ export type GateDecision = {
     acceptance_digest?: string;
     [key: string]: unknown;
   };
+  acceptance_digest?: string;
   reason?: string;
   expiry?: string;
 };

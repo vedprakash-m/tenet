@@ -21,6 +21,11 @@ type RulesOptions = {
   cwd?: string;
   now?: Date;
   decision?: PolicyDecision;
+  policy?: {
+    standard?: string;
+    level: "observe" | "protect" | "verify" | "assure";
+    rules?: Record<string, GateRuleMode>;
+  };
   counts?: Record<string, { would_block_count: number; not_useful_count: number }>;
 };
 
@@ -30,7 +35,7 @@ export async function rules(
   options: RulesOptions = {},
 ) {
   const cwd = path.resolve(options.cwd ?? process.cwd());
-  const policy = await loadPolicy({ cwd });
+  const policy = options.policy ?? await loadPolicy({ cwd });
   if (ruleId === undefined) {
     // CP-0007 will supply record-backed counters; the draft exposes zero until
     // that adapter is available rather than inferring historical counts.

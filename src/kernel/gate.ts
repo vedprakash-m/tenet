@@ -91,14 +91,21 @@ function evidenceMatches(input: GateInput, claim: GateClaim, evidence: GateEvide
   return passRuleSatisfied(claim, evidence);
 }
 
+function decisionTargets(decision: GateDecision, claimId: string): boolean {
+  return (decision.target ?? decision.claim) === claimId;
+}
+
 function scopeMatches(input: GateInput, decision: GateDecision): boolean {
   const scope = decision.scope ?? {};
-  if (!same(decision.subject, input.subject) || decision.proof.policy_revision !==
-      input.policy.evaluation_inputs?.policy_digest) return false;
+  if (decision.subject !== undefined && !same(decision.subject, input.subject)) return false;
+  if (decision.proof.policy_revision !== undefined &&
+      decision.proof.policy_revision !== input.policy.evaluation_inputs?.policy_digest) return false;
   if (scope.work !== undefined && scope.work !== input.work.id) return false;
   if (scope.station !== undefined && scope.station !== input.work.station) return false;
   if (scope.acceptance_digest !== undefined &&
       scope.acceptance_digest !== input.policy.evaluation_inputs?.acceptance_digest) return false;
+  if (decision.acceptance_digest !== undefined &&
+      decision.acceptance_digest !== input.policy.evaluation_inputs?.acceptance_digest) return false;
   return decision.expiry === undefined || Date.parse(decision.expiry) > Date.parse(input.evaluated_at);
 }
 
@@ -114,7 +121,8 @@ function claimState(input: GateInput, claim: GateClaim): {
   result: "satisfied" | "waived" | "failed" | "unsatisfied" | "unknown";
   reason?: string;
 } {
-  const relevant = input.decisions.filter((decision) => decision.target === claim.id && scopeMatches(input, decision));
+  const relevant = input.decisions.filter((decision) =>
+    decisionTargets(decision, claim.id) && scopeMatches(input, decision));
   const selfWaiver = relevant.find((decision) => decision.kind === "waive" &&
     decision.actor === (input.work.author_of_change ?? decision.author_of_change));
   if (selfWaiver && claim.waivable !== false) {
@@ -132,7 +140,7 @@ function claimState(input: GateInput, claim: GateClaim): {
     return { result: "satisfied" };
   }
   if (input.decisions.some((decision) =>
-    decision.kind === "approve" && decision.target === claim.id)) {
+    decision.kind === "approve" && decisionTargets(decision, claim.id))) {
     return { result: "unsatisfied", reason: "TN-GATE-APPROVE-NOT-EVIDENCE" };
   }
   const matching = input.evidence.filter((evidence) =>
@@ -360,6 +368,8 @@ function rowMatches(input: GateInput): Array<GateMatch> {
 
 function modeFor(input: GateInput, match: GateMatch): GateRuleMode {
   if (match.row <= 4) return "enforce";
+  const explicit = input.policy.rules?.[match.rule];
+  if (explicit === "observe" || explicit === "advise" || explicit === "enforce") return explicit;
   return ruleMode(input.policy, match.rule);
 }
 
