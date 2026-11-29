@@ -7,7 +7,14 @@ import { validate } from "../core/schema.js";
 import { loadPolicy } from "../policy/index.js";
 import { resolveCitations } from "../specs/citations.js";
 import { citationParts } from "../specs/anchors.js";
-import { isOpenSpecItem, parseDoc, specMatter, type ParsedDoc } from "../specs/parse.js";
+import {
+  isOpenSpecItem,
+  isEscalationDocument,
+  isSpecificationDocument,
+  parseDoc,
+  specMatter,
+  type ParsedDoc,
+} from "../specs/parse.js";
 import type { Assignment, Inventory } from "../types/generated.js";
 import { isDraftOutput, validateSpecMatter, writeSpecMatter } from "../specs/front-matter.js";
 import { isGovernedSection, measureStatements, readCitationSource, readingMinutes, statements } from "./bless.js";
@@ -73,9 +80,22 @@ async function onboardFile(cwd: string, filename: string, schema: "inventory" | 
   }
 }
 
-function sourceList(inventory: Inventory): string {
+function sourceList(
+  inventory: Inventory,
+  excludedPaths = new Set<string>(),
+  read: ((file: string) => string | null) | undefined = undefined,
+): string {
+  const excluded = new Set(excludedPaths);
+  if (read) {
+    for (const { path: filename } of inventory.docs) {
+      const text = read(filename);
+      if (text && isEscalationDocument(parseDoc(filename, text))) excluded.add(filename);
+    }
+  }
   const adrPaths = new Set(inventory.sources.files.filter(({ kind }) => kind === "adr").map(({ path }) => path));
-  const namedDocs = inventory.docs.filter(({ path }) => !adrPaths.has(path)).map(({ path }) => path);
+  const namedDocs = inventory.docs
+    .filter(({ path }) => !adrPaths.has(path) && !excluded.has(path))
+    .map(({ path }) => path);
   const adrs = adrPaths.size;
   const countFiles = (count: number, label: string) => `${count} ${label} file${count === 1 ? "" : "s"}`;
   const groups = [
@@ -108,9 +128,19 @@ function hasTable(section: { text: string }): boolean {
     /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[index + 1] ?? ""));
 }
 
-function composeCard(inventory: Inventory, docs: ParsedDoc[], read: (file: string) => string | null, updated: string[], next: string): string {
+function composeCard(
+  inventory: Inventory,
+  docs: ParsedDoc[],
+  read: (file: string) => string | null,
+  updated: string[],
+  excludedPaths: Set<string>,
+  next: string,
+): string {
   const governed = docs.flatMap((doc) => doc.sections.filter(isGovernedSection));
-  const lines = [onboardingCardText.title(inventory.revision.slice(0, 7)), sourceList(inventory)];
+  const lines = [
+    onboardingCardText.title(inventory.revision.slice(0, 7)),
+    sourceList(inventory, excludedPaths, read),
+  ];
   const cites = governed.flatMap(statements).flatMap((item) => item.cites);
   const citedFiles = new Set(cites.flatMap((cite) => {
     const parsed = citationParts(cite);
@@ -211,6 +241,7 @@ export async function onboardingCard(
   if (!drafts.length) throw diagnostic("TN-USAGE-ONBOARD", { command: "onboard", detail: onboardingCardText.missingDraft });
   const policy = await loadPolicy({ cwd }).catch((error: { finding?: unknown }) => { throw error.finding ?? error; });
   const docs: ParsedDoc[] = [];
+  const excludedPaths = new Set<string>();
   let existingStamp: string | undefined;
   const patches: Array<{ relative: string; filename: string; original: string; next: string }> = [];
   for (const { relative, filename } of drafts) {
@@ -219,6 +250,10 @@ export async function onboardingCard(
     }
     const text = await readFile(filename, "utf8");
     const parsed = parseDoc(relative, text, { prefix: policy.specs.id_prefix });
+    if (!isSpecificationDocument(parsed)) {
+      excludedPaths.add(relative);
+      continue;
+    }
     const front = specMatter(parsed);
     const validation = validateSpecMatter(relative, front, true);
     if (validation.finding) throw validation.finding;
@@ -238,7 +273,14 @@ export async function onboardingCard(
     patches.push({ relative, filename, original: text, next: writeSpecMatter(yaml, front.body) });
   }
   const next = await nextStep(cwd, patches.length > 0, options.pr);
-  const card = composeCard(inventory, docs, readCitationSource(cwd), patches.map(({ relative }) => relative), next);
+  const card = composeCard(
+    inventory,
+    docs,
+    readCitationSource(cwd),
+    patches.map(({ relative }) => relative),
+    excludedPaths,
+    next,
+  );
   const saved: typeof patches = [];
   try {
     for (const patch of patches) {
