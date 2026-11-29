@@ -1,25 +1,36 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
-import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import formatsModule from "ajv-formats";
 
 const schemaNames = [
+  "actor",
   "agent-card",
   "assignment",
   "board",
   "bundle",
+  "claim",
+  "criteria",
+  "decision",
+  "event",
+  "evidence",
   "finding",
   "interview",
   "inventory",
   "lock",
+  "loop",
   "manifest",
   "manifest-local",
   "pack",
   "proof-card",
   "spec-front-matter",
+  "step-assignment",
+  "step-result",
+  "subject",
   "tenet-yaml",
   "test-report",
+  "work",
 ] as const;
 
 export type SchemaName = (typeof schemaNames)[number];
@@ -36,6 +47,7 @@ export type ValidationResult = {
 };
 
 type JsonSchema = {
+  $id?: string;
   $defs?: Record<string, JsonSchema>;
   $ref?: string;
   additionalProperties?: boolean | JsonSchema;
@@ -57,14 +69,12 @@ const ajv = new Ajv2020({ allErrors: true, strict: true });
 const addFormats = formatsModule as unknown as (instance: Ajv2020) => Ajv2020;
 addFormats(ajv);
 
-const validators = new Map<SchemaName, ValidateFunction>();
 for (const name of schemaNames) {
   const schema = JSON.parse(readFileSync(path.join(schemaRoot, `${name}.json`), "utf8")) as JsonSchema;
-  validators.set(name, ajv.compile(schema));
+  ajv.addSchema(schema, name);
 }
-
 export function validate(name: SchemaName, data: unknown, options: { propertyPointers?: boolean } = {}): ValidationResult {
-  const validator = validators.get(name);
+  const validator = ajv.getSchema(name);
   if (!validator) throw new RangeError(`Unknown schema: ${name}`);
   const ok = validator(data);
   if (ok) return { ok: true, errors: [] };
@@ -100,44 +110,50 @@ function literal(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function schemaType(schema: JsonSchema, root: JsonSchema): string {
+function schemaType(schema: JsonSchema, root: JsonSchema, schemas: ReadonlyMap<string, JsonSchema>): string {
   if (schema.const !== undefined) return literal(schema.const);
   if (schema.enum) return [...new Set(schema.enum.map(literal))].join(" | ");
   if (schema.$ref?.startsWith("#/$defs/")) {
     const name = schema.$ref.slice("#/$defs/".length);
     const target = root.$defs?.[name];
-    return target ? schemaType(target, root) : "unknown";
+    return target ? schemaType(target, root, schemas) : "unknown";
   }
-  if (schema.anyOf) return schema.anyOf.map((part) => schemaType(part, root)).join(" | ");
-  if (schema.oneOf) return schema.oneOf.map((part) => schemaType(part, root)).join(" | ");
+  if (schema.$ref) {
+    const [id, fragment] = schema.$ref.split("#", 2);
+    const target = id ? schemas.get(id) : undefined;
+    if (!target) return "unknown";
+    return schemaType(fragment ? { $ref: `#${fragment}` } : target, target, schemas);
+  }
+  if (schema.anyOf) return schema.anyOf.map((part) => schemaType(part, root, schemas)).join(" | ");
+  if (schema.oneOf) return schema.oneOf.map((part) => schemaType(part, root, schemas)).join(" | ");
   if (schema.allOf) {
     const { allOf, ...base } = schema;
-    const parts = [schemaType(base, root), ...allOf.map((part) => schemaType(part, root))].filter(
+    const parts = [schemaType(base, root, schemas), ...allOf.map((part) => schemaType(part, root, schemas))].filter(
       (part) => part !== "unknown",
     );
     return parts.length > 0 ? parts.join(" & ") : "unknown";
   }
 
   if (Array.isArray(schema.type)) {
-    return [...new Set(schema.type.map((type) => schemaType({ ...schema, type }, root)))].join(" | ");
+    return [...new Set(schema.type.map((type) => schemaType({ ...schema, type }, root, schemas)))].join(" | ");
   }
 
   if (schema.type === "string") return "string";
   if (schema.type === "integer" || schema.type === "number") return "number";
   if (schema.type === "boolean") return "boolean";
   if (schema.type === "null") return "null";
-  if (schema.type === "array") return `Array<${schema.items ? schemaType(schema.items, root) : "unknown"}>`;
+  if (schema.type === "array") return `Array<${schema.items ? schemaType(schema.items, root, schemas) : "unknown"}>`;
   if (schema.type === "object") {
     const required = new Set(schema.required ?? []);
     const properties = Object.entries(schema.properties ?? {}).map(([name, property]) => {
       const optional = required.has(name) ? "" : "?";
-      return `  ${propertyName(name)}${optional}: ${schemaType(property, root)};`;
+      return `  ${propertyName(name)}${optional}: ${schemaType(property, root, schemas)};`;
     });
     if (schema.additionalProperties && typeof schema.additionalProperties !== "boolean") {
-      properties.push(`  [key: string]: ${schemaType(schema.additionalProperties, root)};`);
+      properties.push(`  [key: string]: ${schemaType(schema.additionalProperties, root, schemas)};`);
     } else {
-      const indexedType = Object.entries(schema.patternProperties ?? {}).find(([pattern]) => pattern !== "^x-")?.[1];
-      if (indexedType) properties.push(`  [key: string]: ${schemaType(indexedType, root)};`);
+      const indexedType = Object.entries(schema.patternProperties ?? {}).find(([pattern]) => !pattern.startsWith("^x-"))?.[1];
+      if (indexedType) properties.push(`  [key: string]: ${schemaType(indexedType, root, schemas)};`);
     }
     return properties.length === 0 ? "Record<string, never>" : `{\n${properties.join("\n")}\n}`;
   }
@@ -153,9 +169,13 @@ export function generateTypes(): void {
     "// Generated by the pinned internal schema type generator v1.",
     "// Do not edit. Run `npm run gen:types` to regenerate.",
   ];
-  for (const name of names) {
+  const documents = names.map((name) => {
     const schema = JSON.parse(readFileSync(path.join(schemaRoot, `${name}.json`), "utf8")) as JsonSchema;
-    sections.push(`\nexport type ${pascalCase(name)} = ${schemaType(schema, schema)};`);
+    return { name, schema };
+  });
+  const schemas = new Map(documents.flatMap(({ schema }) => schema.$id ? [[schema.$id, schema] as const] : []));
+  for (const { name, schema } of documents) {
+    sections.push(`\nexport type ${pascalCase(name)} = ${schemaType(schema, schema, schemas)};`);
   }
   mkdirSync(path.dirname(typeOutput), { recursive: true });
   writeFileSync(typeOutput, `${sections.join("\n")}\n`, "utf8");
