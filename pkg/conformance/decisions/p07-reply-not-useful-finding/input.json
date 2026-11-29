@@ -1,5 +1,10 @@
 {
   "op": "recordAnswer",
+  "work": "pr-12",
+  "evaluation_id": "1234567890abcdef",
+  "findings": [
+    "FND-42"
+  ],
   "event": {
     "kind": "issue_comment",
     "repository": "vedprakash-m/tenet-sandbox",

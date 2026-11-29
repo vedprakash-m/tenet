@@ -7,9 +7,9 @@
     {
       "name": "late-reply-explicit-expired-code",
       "decision": null,
-      "finding_codes": [
-        "TN-DEC-EXPIRED"
-      ],
+      "finding_codes": ["TN-DEC-EXPIRED"],
+      "record_kind": "decision-observation",
+      "observation_path_prefix": "observations/pr-12/",
       "observation": {
         "forge_source_id": "cmt-late-after",
         "expired": true
@@ -18,9 +18,9 @@
     {
       "name": "explicit-eval-cannot-transfer",
       "decision": null,
-      "finding_codes": [
-        "TN-DEC-STALE"
-      ]
+      "finding_codes": ["TN-DEC-STALE"],
+      "record_kind": "decision-observation",
+      "observation_path_prefix": "observations/pr-12/"
     }
   ]
 }

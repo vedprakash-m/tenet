@@ -7,6 +7,8 @@
         "name": "bless-section",
         "target": "tenet/intent.md#retry",
         "recorded": "forge",
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "evaluation_id": "1234567890abcdef",
         "data": {
           "doc": "tenet/intent.md",
           "section": "retry",
@@ -23,6 +25,7 @@
         "kind": "choose",
         "choice_id": "2",
         "actor": "ved",
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
         "evaluation_id": "1234567890abcdef"
       }
     }

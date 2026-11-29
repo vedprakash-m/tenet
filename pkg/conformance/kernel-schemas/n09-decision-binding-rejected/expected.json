@@ -1,0 +1,8 @@
+{
+  "scenarios": [
+    { "name": "request-id-without-evaluation-id", "valid": false },
+    { "name": "request-bound-choose-without-choice-id", "valid": false },
+    { "name": "choice-id-on-non-choose-decision", "valid": false },
+    { "name": "host-trust-observation-kept-separate", "valid": false }
+  ]
+}
