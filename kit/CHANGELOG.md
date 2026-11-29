@@ -2,6 +2,26 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.2.0
+
+### Added
+
+- **CP-0069 · Alpha.1 contracts:** settled the 0.2.0 plan, kernel, CI, board, decision, evidence, loop and message contracts used by the protect build.
+- **CP-0049 · Kernel schemas:** added the eleven 0.1 kernel schemas, migration entry point and legacy packet import fixtures. Requirements: R-010, R-173, R-179, R-180.
+- **CP-0007 · Events and reduction:** added work subjects, event replay and reduction, aliases, leases and strict proof/rule record readers. Requirements: R-018, R-030, R-037, R-039, R-091, R-185, R-186, R-200, R-201, R-203.
+- **CP-0050 · Gate, levels and rule modes:** added gate evaluation, level and rule mode controls, and rule mode outcomes for the recorder. Requirements: R-031, R-202, R-215.
+- **CP-0019 · Decisions on pull requests:** added immutable decision requests and presentations, attributed answers and decision observations. Requirements: R-090, R-101, R-102, R-108, R-123, R-177, R-203.
+- **CP-0008 · Full board:** added the full work, decision, review, run, friction and 30-day flow board with `--since`, `--fetch` and `--open`. Requirements: R-032, R-073, R-082, R-216.
+
+### Changed
+
+- Alpha.1 rule modes can block honest mistakes; the board and records now include work events, decisions, observations and flow measures.
+- Board output keeps the alpha.0 schema and fields valid while adding alpha.1 fields.
+
+### Migrations
+
+- Legacy packet records migrate to the kernel work/event wire formats while preserving a read-only legacy packet snapshot.
+
 ## 0.1.2
 
 ### Added

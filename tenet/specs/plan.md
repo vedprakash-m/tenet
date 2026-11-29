@@ -1,7 +1,7 @@
 ---
 tenet: {spec: 1, doc: plan, level: L2, version: "0.14", owner: ved}
 sections:
-  _preamble: {state: draft, digest: sha256:54a5afe4b6c58c6869cf63d934a91aa4e328cdda2136ac2fa23f4614214e1bb4, flags: []}
+  _preamble: {state: draft, digest: sha256:8442f539c4b76d0c66ddf211f338cfe04173a5479c9256372f6fe98ee1e0b654, flags: []}
   0-status-and-next-actions: {state: draft, digest: sha256:9adec36e8d9d4e45f657afb651678e9c9460538f204ce90503580c6f16222de0, flags: []}
   1-milestones: {state: draft, digest: sha256:f127951c13fc92c2ce261299f7ff4fc7d9a9f353da1571b3d9d69fe0e20b9ab1, flags: []}
   2-waves: {state: draft, digest: sha256:4876aec1399cc2a420c4bf014837b2a8103114609fd798b158a8275837878252, flags: []}
@@ -18,6 +18,7 @@ sections:
 - **alpha.1, protect:** rules the Owner turns on block honest mistakes; decisions on pull requests.
 - **alpha.2, verify:** a sealed test job and signed records that cannot be forged.
 - **0.1.0:** the careful lane, reference agents, work commands and a minimal reference runner that chains them through your own agent tool.
+- npm 0.2.0 ships the 0.1.0-alpha.1 milestone packets; M2 entry conditions are unchanged.
 
 **Keep §0 current with status and next actions.** This file orders work and sets gates. Each release part’s **build contracts** (§4) fix authority, binding text, evidence and user output.
 
