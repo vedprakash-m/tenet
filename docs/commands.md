@@ -13,7 +13,9 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet check` | Reports structural, citation and integrity findings. Pass paths for a focused check or `--pack` to validate a pack. |
 | `tenet fix` | Repairs mechanical specification metadata and IDs. Use `--dry-run` for a summary or `--diff` for a unified diff. Both leave files unchanged. |
 | `tenet split <document> <section>` | Moves a section to a separate document, leaves a pointer and updates links. |
-| `tenet board` | Groups specification sections by file and shows open conflicts, open questions and spec debt. `--all` includes clean blessed sections. |
+| `tenet board` | Groups specification sections by file and shows open conflicts, open questions and spec debt. `--all` includes clean blessed sections. In alpha.1, `--since <rev>` filters changed board data, `--fetch` reads allowed external refs, and `--open` opens the generated view. |
+| `tenet level` | Changes the adoption level after policy authorization. The result names the previous and current level and any rule mode changes. |
+| `tenet rules` | Lists rule modes or changes one rule mode after the required policy decision. |
 | `tenet context` | Selects relevant specification context. Use `--paths app.py,src/lib.py`, repeat `--paths` (for example `--paths app.py --paths src/lib.py`), or use separate values after one flag (`--paths app.py src/lib.py`). Use `--ids`, `--query` or `--budget-tokens` to narrow or budget the result. Add `--include-drafts` to select labeled draft text with the same rules. |
 | `tenet mcp` | Starts a local MCP server on standard input and output. It exposes context, check and status tools to a compatible host. |
 | `tenet upgrade` | Refreshes the lock and managed files for the installed package version. |
@@ -31,7 +33,13 @@ The GitHub Actions workflows configure and run these commands for you.
 | `tenet verify --bundle` | Collects evidence from existing CI reports. |
 | `tenet verify --record` | Posts or updates the GitHub check and keeps a proof record. |
 
-The proof card is advisory in this release. Use repository branch protection to decide which checks are required.
+The 0.1 proof card is advisory. Alpha.1 can enforce rule modes; repository branch protection still decides which required checks stop a merge.
+
+## Alpha.1 records
+
+Alpha.1 keeps immutable decisions and presentations under `decisions/requests/` and `decisions/presentations/`. Forge observations go to `observations/pr-<n>/`; work events go to `works/pr-<n>/events/`. These paths are implementation details until the packet assignments are merged and the Owner approves the 0.2.0 contract.
+
+Common alpha.1 findings include `TN-MIG-LEGACY` for legacy import facts, `TN-EV-*` for event graph and replay problems, `TN-DEC-*` for request and answer binding, `TN-GATE-*` for gate refusal or missing inputs, and `TN-RECORD-TIP` or `TN-EV-DUP` for record-store problems. The exact code, severity and fix are in the technical contract.
 
 ## Network access and output
 
