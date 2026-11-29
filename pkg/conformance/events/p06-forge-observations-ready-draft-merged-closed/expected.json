@@ -18,7 +18,9 @@
       "action": "converted_to_draft",
       "delivery": "del-2",
       "recorded": true,
-      "type": "work.moved",
+      "type": null,
+      "state_moved": false,
+      "station": "verify",
       "forge": {
         "delivery": "del-2",
         "attempt": 1,
