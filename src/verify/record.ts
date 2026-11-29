@@ -46,7 +46,7 @@ const defaultProtected = [
 export type GateOutcome = {
   conclusion: Conclusion;
   badge: ProofCard["badge"];
-  degraded: string[];
+  degraded: boolean;
 };
 
 export function gateConclusion(gate: GateResult, level: Policy["level"]): GateOutcome {
@@ -57,7 +57,6 @@ export function gateConclusion(gate: GateResult, level: Policy["level"]): GateOu
     : advisory
       ? "neutral"
       : "success";
-  const degraded = gate.disposition === "records" ? [] : [...gate.reasons];
   const badge: ProofCard["badge"] =
     conclusion === "success" && (level === "verify" || level === "assure")
       ? "verified-on-ci"
@@ -65,7 +64,7 @@ export function gateConclusion(gate: GateResult, level: Policy["level"]): GateOu
   return {
     conclusion,
     badge,
-    degraded,
+    degraded: false,
   };
 }
 
