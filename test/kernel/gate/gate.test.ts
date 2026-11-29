@@ -30,7 +30,7 @@ const implementationRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../..",
 );
-const externalGateCases = process.env.TENET_KERNEL_CASES_DIR;
+const externalGateCases = process.env.TENET_GATE_CASES_DIR;
 const conformanceRoots = [
   path.resolve(externalGateCases ?? path.join(implementationRoot, "pkg/conformance/gate")),
   path.join(implementationRoot, "test/kernel/gate"),
