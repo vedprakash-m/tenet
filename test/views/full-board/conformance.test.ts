@@ -17,13 +17,30 @@ const ref = "origin/cp-0069/cases-b";
 const root = "pkg/conformance/full-board";
 const externalCases = process.env.TENET_FULL_BOARD_CASES_DIR;
 
-function git(args: string[]): string {
-	const result = spawnSync("git", args, {
+function gitResult(args: string[]) {
+	return spawnSync("git", args, {
 		cwd: process.cwd(),
 		encoding: "utf8",
 		shell: false,
 		windowsHide: true,
 	});
+}
+
+function ensureGalleryRef(): void {
+	if (externalCases || gitResult(["rev-parse", "--verify", "--quiet", ref]).status === 0)
+		return;
+	const fetched = gitResult([
+		"fetch",
+		"--no-tags",
+		"--depth=1",
+		"origin",
+		"refs/heads/cp-0069/cases-b:refs/remotes/origin/cp-0069/cases-b",
+	]);
+	assert.equal(fetched.status, 0, `could not fetch ${ref}: ${fetched.stderr}`);
+}
+
+function git(args: string[]): string {
+	const result = gitResult(args);
 	assert.equal(
 		result.status,
 		0,
@@ -258,6 +275,7 @@ async function caseNames(): Promise<string[]> {
 			.map((entry) => entry.name)
 			.sort();
 	}
+	ensureGalleryRef();
 	return git(["ls-tree", "-r", "--name-only", ref, root])
 		.trim()
 		.split(/\r?\n/)
