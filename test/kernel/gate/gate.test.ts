@@ -20,6 +20,7 @@ import {
   ruleMode,
 } from "../../../dist/policy/modes.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
+import { gateConclusion } from "../../../dist/verify/record.js";
 
 const conformance = path.resolve("pkg/conformance/gate");
 
@@ -234,6 +235,26 @@ test("[CP-0050] [R-215] level and rules persist authorized promotions in order",
         level: "protect",
         rules: { "acceptance-passed": "enforce" },
       },
+    },
+  );
+});
+
+test("[CP-0050] [R-202] recorder adapter maps enforced gate refusal to failure", () => {
+  assert.deepEqual(
+    gateConclusion({
+      claims: [],
+      verdict: "refuse",
+      disposition: "blocks",
+      lead: "TN-GATE-CLAIM",
+      reasons: ["TN-GATE-CLAIM"],
+      next: { who: "builder", action: "revise", command: null },
+      evaluated_at: "2026-11-23T12:00:00Z",
+      snapshot: null,
+    }, "protect"),
+    {
+      conclusion: "failure",
+      badge: "advisory",
+      degraded: ["TN-GATE-CLAIM"],
     },
   );
 });
