@@ -243,6 +243,25 @@ ${lines.join("\n")}
 `;
 }
 
+async function priorManagedPaths(cwd: string, manifest: InstallManifest | null): Promise<string[]> {
+  if (!manifest) return [];
+  const candidates = [...new Set([
+    ...manifest.created.map((item) => item.path),
+    ...manifest.blocks.map((item) => item.path),
+    ...manifest.keys.map((item) => item.path),
+  ])];
+  const existing: string[] = [];
+  for (const itemPath of candidates) {
+    const filename = await confine(itemPath, cwd);
+    try {
+      if ((await lstat(filename)).isFile()) existing.push(itemPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return existing;
+}
+
 function clonePlan(plan: InitPlan): InitPlan {
   return {
     ...plan,
@@ -893,10 +912,12 @@ export async function planWriteSet(
     manifest.created.push({ path: itemPath, sha256: after });
   }
 
-  const managedPaths = [...new Set(plan.created.concat(
-    plan.blocks.map((block) => block.path),
-    plan.keys.map((key) => key.path),
-  ))].sort(compareUtf16);
+  const managedPaths = [...new Set([
+    ...plan.created,
+    ...plan.blocks.map((block) => block.path),
+    ...plan.keys.map((key) => key.path),
+    ...await priorManagedPaths(cwd, priorManifest),
+  ])].sort(compareUtf16);
   for (const block of plan.blocks) {
     const { state } = await fileForWrite(cwd, block.path);
     const source = state.text ?? "";
