@@ -8,6 +8,7 @@ import type {
   GateInput,
   GateNext,
   GatePassRule,
+  GatePassRuleValue,
   GateResult,
   GateRuleMode,
   GateStrength,
@@ -53,8 +54,12 @@ function strengthAtLeast(actual: GateStrength | undefined, required: GateStrengt
     axisAtLeast(actual?.independence, required?.independence, independenceRank);
 }
 
+function passRuleObject(rule: GatePassRuleValue): GatePassRule {
+  return typeof rule === "string" ? { kind: rule } : rule;
+}
+
 function passRuleSatisfied(claim: GateClaim, evidence: GateEvidence): boolean {
-  const rule = claim.pass_rule;
+  const rule = passRuleObject(claim.pass_rule);
   if (rule.kind === "binary") return evidence.result === "pass";
   const cases = evidence.cases;
   if (rule.kind === "probabilistic") {
@@ -185,8 +190,12 @@ function axisLoosened(
 
 export function mergePolicy(layers: PolicyLayer[]): MergedPolicyClaim {
   if (layers.length === 0) throw new GatePolicyError("TN-POLICY-INCOMPATIBLE");
-  let merged = layers[0]?.claim;
-  if (!merged) throw new GatePolicyError("TN-POLICY-INCOMPATIBLE");
+  const first = layers[0]?.claim;
+  if (!first) throw new GatePolicyError("TN-POLICY-INCOMPATIBLE");
+  let merged = {
+    ...first,
+    pass_rule: passRuleObject(first.pass_rule),
+  };
   for (const { claim } of layers.slice(1)) {
     if (claim.type !== merged.type) throw new GatePolicyError("TN-POLICY-INCOMPATIBLE");
     const methods: string[] = merged.methods.filter((method) => claim.methods.includes(method));
@@ -202,25 +211,26 @@ export function mergePolicy(layers: PolicyLayer[]): MergedPolicyClaim {
     )) {
       throw new GatePolicyError("TN-POLICY-LOOSEN");
     }
-    if (merged.pass_rule.kind !== claim.pass_rule.kind) {
+    const nextPassRule = passRuleObject(claim.pass_rule);
+    if (merged.pass_rule.kind !== nextPassRule.kind) {
       throw new GatePolicyError("TN-POLICY-INCOMPATIBLE");
     }
     const passRule: GatePassRule = { ...merged.pass_rule };
     if (merged.pass_rule.kind === "baseline-relative") {
-      if ((claim.pass_rule.tolerance ?? 0) > (merged.pass_rule.tolerance ?? 0)) {
+      if ((nextPassRule.tolerance ?? 0) > (merged.pass_rule.tolerance ?? 0)) {
         throw new GatePolicyError("TN-POLICY-LOOSEN");
       }
       passRule.tolerance = Math.min(
-        claim.pass_rule.tolerance ?? Number.POSITIVE_INFINITY,
+        nextPassRule.tolerance ?? Number.POSITIVE_INFINITY,
         merged.pass_rule.tolerance ?? Number.POSITIVE_INFINITY,
       );
     } else if (merged.pass_rule.kind === "probabilistic") {
-      if ((claim.pass_rule.rate ?? 0) < (merged.pass_rule.rate ?? 0) ||
-          (claim.pass_rule.runs ?? 0) < (merged.pass_rule.runs ?? 0)) {
+      if ((nextPassRule.rate ?? 0) < (merged.pass_rule.rate ?? 0) ||
+          (nextPassRule.runs ?? 0) < (merged.pass_rule.runs ?? 0)) {
         throw new GatePolicyError("TN-POLICY-LOOSEN");
       }
-      passRule.rate = Math.max(claim.pass_rule.rate ?? 0, merged.pass_rule.rate ?? 0);
-      passRule.runs = Math.max(claim.pass_rule.runs ?? 0, merged.pass_rule.runs ?? 0);
+      passRule.rate = Math.max(nextPassRule.rate ?? 0, merged.pass_rule.rate ?? 0);
+      passRule.runs = Math.max(nextPassRule.runs ?? 0, merged.pass_rule.runs ?? 0);
     }
     merged = {
       type: merged.type,

@@ -21,6 +21,8 @@ export type GatePassRule = {
   runs?: number;
 };
 
+export type GatePassRuleValue = GatePassRule | string;
+
 export type GateClaim = {
   id: string;
   type: string;
@@ -33,7 +35,7 @@ export type GateClaim = {
   };
   class: string;
   methods: string[];
-  pass_rule: GatePassRule;
+  pass_rule: GatePassRuleValue;
   lifetime?: "packet" | "continuing";
   owner?: string;
   waivable?: boolean;
@@ -155,7 +157,7 @@ export type PolicyLayer = {
     type: string;
     methods: string[];
     strength?: GateStrength;
-    pass_rule: GatePassRule;
+    pass_rule: GatePassRuleValue;
   };
 };
 
