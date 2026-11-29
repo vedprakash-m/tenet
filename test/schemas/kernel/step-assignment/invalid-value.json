@@ -1,0 +1,11 @@
+{
+  "work": null,
+  "station": "build",
+  "step": "author",
+  "attempt": 1,
+  "card": "builder",
+  "inputs": [],
+  "allowed_paths": [],
+  "budget_tokens": 1,
+  "deadline": "2026-04-12T06:12:03Z"
+}

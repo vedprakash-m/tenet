@@ -1,0 +1,20 @@
+{
+  "id": "example-operator",
+  "kind": "service",
+  "roles": [
+    "maintenance"
+  ],
+  "keys": [
+    {
+      "public_key": "example-key",
+      "added": "2026-04-12T06:12:03Z",
+      "revoked": "2026-04-12T06:12:03Z"
+    }
+  ],
+  "chain": [
+    "person-2"
+  ],
+  "x-sample": {
+    "source": "local fixture"
+  }
+}

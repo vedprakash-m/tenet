@@ -1,0 +1,22 @@
+{
+  "loop": "sample",
+  "kind": "station",
+  "applies": {
+    "station": "build",
+    "lanes": [
+      "quick"
+    ]
+  },
+  "limits": {},
+  "steps": [
+    {
+      "id": "last",
+      "kind": "route",
+      "on": {
+        "advance": "done",
+        "refuse": "stop",
+        "human-gate": "stop"
+      }
+    }
+  ]
+}

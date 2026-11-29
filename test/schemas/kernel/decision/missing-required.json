@@ -1,0 +1,13 @@
+{
+  "subject": {
+    "kind": "file-set",
+    "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "target": "C-73",
+  "actor": "example-operator",
+  "proof": {
+    "strength": "channel",
+    "via": "reply",
+    "policy_revision": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  }
+}

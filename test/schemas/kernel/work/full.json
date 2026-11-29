@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "alias": "CP-0123",
+  "ulid": "01M83T4CM0T565B590NMSSKTZD",
+  "title": "Example change",
+  "type": null,
+  "work_type": null,
+  "created": "2026-04-12T06:12:03Z",
+  "lane": "deep",
+  "appetite": {
+    "sessions": 4
+  },
+  "x-legacy-packet": {
+    "type": "older-type"
+  },
+  "x-sample": {
+    "source": "local fixture"
+  }
+}
