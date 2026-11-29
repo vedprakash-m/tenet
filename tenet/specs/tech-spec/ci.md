@@ -16,11 +16,11 @@ sections:
     flags: []
   3-workflows:
     state: draft
-    digest: sha256:904d87cc47a5468b6aa57598fe0b9c6ed9cddb0c4ac3adc06c1df88b0fe339c4
+    digest: sha256:fedf9a748bc17e53f5f224aec7e8afe95060ab6f6780577257a109317af6c535
     flags: []
   4-records-ref:
     state: draft
-    digest: sha256:949207be5f84a65a873e824a9c46232a10f54e83137016859ddf5e609c147936
+    digest: sha256:0d97a06b04316db81a236125e2c6b65ca448220a265670d532dc7ef5de92739e
     flags: []
   5-verify-sealed-tests-and-signed-records-alpha2-on:
     state: draft
@@ -159,15 +159,21 @@ jobs:
 
 Both read `tenet.lock` from target (`base.sha`, else `event.before` or default-branch `HEAD`), install with `npm install --no-save --ignore-scripts` (for `x-integrity-source: "local"`, via registry, workspace `node_modules`, or repo/release `.tgz`), verify tarball `sha512` (registry) or installed-file `sha512` (local), and mark local locks advisory (`verify`/`assure` refuse).
 
-**Forge events (alpha.1; proposal · CP-0067, L-0043 OD-8).** One table for every forge event Tenet records. Each row runs without checking out or executing pull-request code, and CP-0019 must observe each row working in the sandbox repository before release.
+**Forge event triggers (alpha.1, L-0043 OD-8).** The recorder runs from the trusted workflow. Capture jobs have no secrets and neither check out nor execute pull-request code. The recorder reads the tested revision as data. CP-0019 verifies each lifecycle and decision trigger and its trusted token in the sandbox.
 
-| Event | Trigger | Permissions | Repeat-delivery key | When missing or degraded |
+| Event | GitHub trigger (non-normative) | Permissions | Capture key | When missing or degraded |
 |---|---|---|---|---|
 | Ready for review, converted to draft, closed | `pull_request_target: {types: [ready_for_review, converted_to_draft, closed]}` in `tenet.yml` | the recorder's | `{repository, pr, action, head_sha, at}` | no state change; the board shows the observation as missing |
 | Native review (submitted, edited, dismissed) | `pull_request_review` in a no-secret capture workflow; the recorder reads it through `workflow_run` | capture: `contents: read`; recorder: its own | `{repository, review_id, submitted_at, content_digest}` | an observation only; no decision |
 | `/tenet` reply comment (created, edited) | `issue_comment` in the same capture workflow, then `workflow_run` | as above | `{repository, comment_id, updated_at, content_digest}` | an observation only; no decision |
 
-An exact repeat delivery is a no-op. A forge event moves a work item only to a destination the selected pack defines as legal for that event; otherwise it is kept as an observation and changes nothing. Only `work.created` starts a work item: a forge event for an unknown work item is an observation.
+Each recorder key includes the capture key’s source identity (`{repository, review_id}`, `{repository, comment_id}`, or `{repository, pr, action, head_sha, at}`), with `at` taken from the forge’s own event time in the trusted payload, and a redelivery reuses the original binding so one forge event produces at most one record and distinct events stay distinct.
+
+For lifecycle events, `data.forge.delivery` is the trusted workflow’s run ID. A rerun of the same run is exact redelivery. Record the attempt in `data.forge.attempt` for diagnosis only. The recorder key carries the source identity and run ID. Look up the original record by source identity across runs before appending.
+
+**GitHub mapping (non-normative).** Use `GITHUB_RUN_ID` for `delivery`, `GITHUB_RUN_ATTEMPT` for `attempt`, and the payload's `pull_request.updated_at` for `at`.
+
+A forge event may move existing work only to a destination the selected pack defines as legal for that event. Otherwise record an observation and leave state unchanged. Only `work.created` starts work. A forge event for an unknown item is an observation.
 
 **`verify --record` steps.**
 1. **Find the change.**
@@ -179,7 +185,7 @@ An exact repeat delivery is a no-op. A forge event moves a work item only to a d
 5. **Post check run** `Tenet` on **head** SHA per §10 ($N > 1$ PRs sharing `head`: `Pull request #<number>\n` header, budget $\lfloor(60,000 - \text{overhead})/N\rfloor$, worst conclusion). Shed order at `60,000` chars: same-area requirements, passing test lists, passing requirements; failing items, weakening, protected files, blocking health lines ([health.md](health.md)) and "would have blocked" are never shed (overflow writes full card to `refs/tenet/records` `overflow_ref` keeping conclusion, or `renderCheckSummary` throws `RangeError`).
 6. **Append records** (§4).
 
-Alpha.1+ recorder also handles review, `/tenet` reply, ready-for-review, draft conversion and closing (alpha.0 closed-unmerged PRs stop at their last evaluation). **Merge queues** (L-0032): alpha.1 records candidates; alpha.2 verifies the exact candidate (`kernel §5`); 0.1.x adds full evidence and quarantine. CP-0040's event table sets trigger/token per event.
+Alpha.0 closed-unmerged PRs stop at their last evaluation. **Merge queues** (L-0032): alpha.1 records candidates. Alpha.2 verifies the exact candidate (kernel §5). 0.1.x adds full evidence and quarantine.
 
 ## 4. Records ref
 
@@ -188,6 +194,8 @@ Alpha.1+ recorder also handles review, `/tenet` reply, ready-for-review, draft c
 - `proof/<pr or main>/latest` (forward-only by run start time)
 - `rules/<yyyy-mm>.jsonl` (`{evaluation_id, run, pr, rule, mode, would_block, at}` per run/rule)
 - alpha.1+: `works/pr-<n>/events/<id>.json`, `decisions/<id>.json`, `board/board.json`
+- alpha.1+: `observations/pr-<n>/<id>.json`, where `<id>` is the SHA-256 hex of RFC 8785 `{repository, pr, action, head_sha, at}` from CI §3. The record is `{kind: "forge-observation", schema_version: 1, data: {reason: "no-work-stream"|"stale-forge-event"|"illegal-destination", forge}}`, with `forge` equal to CP-0007's `data.forge` object. `readProofRecord` reads it. The board shows these observations (CP-0008), and proof retention applies: 30 days unless referenced by `works/` or `decisions/`.
+- alpha.1+: immutable decision requests at `decisions/requests/<request_id>.json`, presentations at `decisions/presentations/<id>.json`, and decision observations (including not-useful replies) at `observations/pr-<n>/<id>.json` with `kind: "decision-observation"`. Presentations pin the request, work, evaluation, commit, visible source ID and presentation time. Decision observations follow forge observation retention.
 
 **Writing:** idempotent by path (identical content no-op, conflict refused); git plumbing (`hash-object`, `mktree`, `commit-tree`, `update-ref`, committer `tenet-recorder`, message `tenet: <kind> <id>`, no working tree touch); retries rejected pushes up to 8 times with 0.5–3 s jitter (final failure shows "results not kept", `failure` at `verify` per §10). **Retention:** alpha.0 keeps all runs; alpha.1+ on each new month `rules/` file prunes `proof/<work>/<evaluation_id>/<run>-<attempt>.json` older than 30 days unless referenced by `latest`, `decisions/`, or `works/`. Not fetched by default (`tenet board --fetch`).
 

@@ -2,7 +2,7 @@
 tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.1", owner: ved}
 sections:
   _preamble: {state: draft, digest: sha256:437c50b1c325dc75159652cdf187218ba1bf5c0d25e0fb4121a538e23956301e, flags: []}
-  1-state-reduction-and-replay: {state: draft, digest: sha256:0234e05001ac6ab218f2f6fd3bf2d775075c65d4f748a1c41aa94f2eead10360, flags: []}
+  1-state-reduction-and-replay: {state: draft, digest: sha256:eb4152d92e5c40366a7e5edf958d834ef9ea87eaf1e1d573caba83532734edc5, flags: []}
   2-evaluation-inputs-and-evidence: {state: draft, digest: sha256:df0b02d396829a3f2ef6db289a88a9f6208e47e2fdca021c7839c638caa756ab, flags: []}
   3-decision-requests-and-proof: {state: draft, digest: sha256:1e667298aab475fad1e09652c611079197bac610b8104a6e6441785c98f140dc, flags: []}
   4-alpha1-backtest: {state: draft, digest: sha256:9bc5072ff0f9f9d46ac671a51fa8ef55e69eb29be3027e99f9b8932e691b5eb3, flags: []}
@@ -47,6 +47,8 @@ Use the following outcomes with ALG-05.
 | `claim.stated` | Add, replace or retire the named claim under its authority. |
 | `decision.*` | Record the request or answer. Only an eligible decision supplies authority or resolves a conflict. |
 | `evidence.recorded`, `run.*`, `gate`, `lease.*` | Append observations. Lease strength depends on the actual atomic provider. |
+
+Observations are not events and never enter replay. When a forge delivery contradicts an event with the same `at`, append it with the same `prev` as that event so replay holds both heads and keeps the prior state until a forge event with strictly later `at` names every head or an authorized resolution applies.
 
 Replay uses the recorded policy, evidence-store and trust snapshots, pack, evaluator revision and evaluation time, returning transitions `{event_id, type, status: "justified"|"pending-evidence"|"unjustified", reason?}` and `state.endpoint` (`checked|integrated|implemented-unverified|cancelled|superseded|null`). Preserve the rule and evidence or decision IDs for each claim. Replaying today means reproducing that historical decision. Re-evaluation against today's inputs is a separate operation. Tentative moves supply no advancement authority. At the pending deadline an unresolved tentative move becomes unjustified. An observation arriving later can support a new evaluation. Preserve and expose the historical view. Test cycles, cross-work edges, both duplicate cases, delayed parents, resolution permutations and independent state in a partial failure.
 
