@@ -1,0 +1,15 @@
+{
+  "work": null,
+  "events": [],
+  "problems": [
+    {
+      "code": "TN-SCHEMA",
+      "severity": "error",
+      "rule": null,
+      "file": "pkg/conformance/kernel-schemas/n08-migrate-holding-creation-rejected/input.json",
+      "line": null,
+      "message": "File pkg/conformance/kernel-schemas/n08-migrate-holding-creation-rejected/input.json failed legacy-packet schema validation at /history/0/to.",
+      "fix": "Update pkg/conformance/kernel-schemas/n08-migrate-holding-creation-rejected/input.json at /history/0/to to match the legacy-packet schema."
+    }
+  ]
+}

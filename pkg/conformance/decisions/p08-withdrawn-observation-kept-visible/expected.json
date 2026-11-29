@@ -1,7 +1,9 @@
 {
   "decision": {
     "kind": "approve",
-    "actor": "ved"
+    "actor": "ved",
+    "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+    "evaluation_id": "1234567890abcdef"
   },
   "observations": [
     {

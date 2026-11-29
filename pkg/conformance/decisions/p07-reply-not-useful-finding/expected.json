@@ -1,9 +1,12 @@
 {
   "decision": null,
+  "record_kind": "decision-observation",
+  "observation_path_prefix": "observations/pr-12/",
   "observation": {
     "kind": "not-useful",
     "finding_id": "FND-42",
     "actor": "ved",
+    "evaluation_id": "1234567890abcdef",
     "reason": "false positive on moved helper",
     "forge_source_id": "cmt-903"
   }

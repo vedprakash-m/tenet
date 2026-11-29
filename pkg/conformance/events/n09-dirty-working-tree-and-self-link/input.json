@@ -1,0 +1,50 @@
+{
+  "scenarios": [
+    {
+      "name": "dirty-working-tree-subject-refused",
+      "op": "subject",
+      "dirty_working_tree": true,
+      "exclusions": {
+        "records_dir": "records"
+      }
+    },
+    {
+      "name": "one-node-self-link-cycle",
+      "op": "reduce",
+      "pack": {
+        "stations": ["intake", "define", "build", "verify"],
+        "legal_edges": [["intake", "define"], ["define", "build"], ["build", "verify"]]
+      },
+      "as_of": "2026-11-23T12:10:00Z",
+      "events": [
+        {
+          "id": "01JDF000000000000000000001",
+          "prev": [],
+          "type": "work.created",
+          "work": "CP-1032",
+          "time": "2026-11-23T12:00:00Z",
+          "by": "ved",
+          "data": { "title": "Self link", "station": "intake", "lane": "careful" }
+        },
+        {
+          "id": "01JDF000000000000000000020",
+          "prev": ["01JDF000000000000000000020"],
+          "type": "work.moved",
+          "work": "CP-1032",
+          "time": "2026-11-23T12:02:00Z",
+          "by": "a1",
+          "data": { "station": "define" }
+        },
+        {
+          "id": "01JDF000000000000000000021",
+          "prev": ["01JDF000000000000000000020"],
+          "type": "work.changed",
+          "work": "CP-1032",
+          "time": "2026-11-23T12:03:00Z",
+          "by": "a1",
+          "data": { "priority": "expedite" }
+        }
+      ]
+    }
+  ]
+}

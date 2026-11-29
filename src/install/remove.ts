@@ -450,7 +450,7 @@ async function removeRegularFile(
   try {
     const stat = await lstat(filename);
     if (!stat.isFile()) return false;
-    if (!preview) await rm(filename);
+    if (!preview) await rm(filename, { force: true });
     removed.push({ path: relative, kind: "file" });
     return true;
   } catch (error) {
@@ -553,15 +553,14 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
   const removeControlFile = async (relative: string) => {
     const link = manifest ? null : await symlinkPath(cwd, relative);
     const filename = link?.filename ?? await confine(relative, cwd);
-    if (!preview) await rm(filename, { force: true });
-    else {
-      try {
-        await lstat(filename);
-        removed.push({ path: relative, kind: "file" });
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
+    try {
+      await lstat(filename);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
     }
+    if (!preview) await rm(filename);
+    removed.push({ path: relative, kind: "file" });
   };
   if (!manifest) {
     for (const relative of [".tenet/manifest.json", ".tenet/manifest.pending.json", ".tenet/manifest.local.json"]) {

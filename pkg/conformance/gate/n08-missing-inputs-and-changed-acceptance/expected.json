@@ -1,0 +1,22 @@
+{
+  "scenarios": [
+    {
+      "name": "missing-required-inputs-treated-as-unknown",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "lead": "TN-GATE-CLAIM",
+      "reasons": ["TN-GATE-CLAIM"],
+      "claims": [{ "id": "AB-1", "result": "unsatisfied" }],
+      "next": { "who": "ci", "action": "wait-for-evidence" }
+    },
+    {
+      "name": "changed-acceptance-rejects-prior-approval",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "lead": "TN-GATE-CLAIM",
+      "reasons": ["TN-GATE-CLAIM"],
+      "claims": [{ "id": "DEF-1", "result": "unsatisfied" }],
+      "next": { "who": "owner", "action": "request-decision" }
+    }
+  ]
+}

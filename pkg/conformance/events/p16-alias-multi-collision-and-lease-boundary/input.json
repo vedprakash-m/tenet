@@ -1,0 +1,48 @@
+{
+  "scenarios": [
+    {
+      "name": "multi-step-collision-and-complete-alias-compare",
+      "op": "deriveAlias",
+      "ulid": "01JDF9Z8X7W6V5U4T3S2R1Q0P0",
+      "checks": [
+        {
+          "name": "prefix-longer-only-does-not-collide",
+          "existing_aliases": ["CP-KW7TS8R"]
+        },
+        {
+          "name": "two-step-collision-extends-two-chars",
+          "existing_aliases": ["CP-KW7TS8", "CP-KW7TS8R"]
+        }
+      ]
+    },
+    {
+      "name": "lease-directory-prefix-boundary",
+      "op": "activeLeasesAndOverlaps",
+      "as_of": "2026-11-23T14:00:00Z",
+      "candidate_paths": [
+        "src/kernel/reduce.ts",
+        "src/kernel-helper.ts"
+      ],
+      "events": [
+        {
+          "id": "01JDF000000000000000000001",
+          "prev": [],
+          "type": "work.created",
+          "work": "CP-1031",
+          "time": "2026-11-23T12:00:00Z",
+          "by": "ved",
+          "data": { "title": "Lease boundary", "station": "build", "lane": "careful" }
+        },
+        {
+          "id": "01JDF000000000000000000002",
+          "prev": ["01JDF000000000000000000001"],
+          "type": "lease.taken",
+          "work": "CP-1031",
+          "time": "2026-11-23T12:05:00Z",
+          "by": "builder-a",
+          "data": { "paths": ["src/kernel/"], "expires_at": "2026-11-23T16:00:00Z" }
+        }
+      ]
+    }
+  ]
+}

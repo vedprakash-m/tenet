@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -16,6 +16,7 @@ import { tmpRepo } from "../../helpers/tmpRepo.ts";
 const ref = "origin/cp-0069/cases-b";
 const root = "pkg/conformance/full-board";
 const externalCases = process.env.TENET_FULL_BOARD_CASES_DIR;
+const localCases = path.join(process.cwd(), root);
 
 function gitResult(args: string[]) {
 	return spawnSync("git", args, {
@@ -53,6 +54,8 @@ function fixture(name: string, filename: string): unknown {
 	return JSON.parse(
 		externalCases
 			? readFileSync(path.join(externalCases, name, filename), "utf8")
+			: existsSync(localCases)
+				? readFileSync(path.join(localCases, name, filename), "utf8")
 			: git(["show", `${ref}:${root}/${name}/${filename}`]),
 	);
 }
@@ -268,8 +271,9 @@ async function cliProjection(
 }
 
 async function caseNames(): Promise<string[]> {
-	if (externalCases) {
-		const entries = await readdir(externalCases, { withFileTypes: true });
+	const directory = externalCases ?? (existsSync(localCases) ? localCases : undefined);
+	if (directory) {
+		const entries = await readdir(directory, { withFileTypes: true });
 		return entries
 			.filter((entry) => entry.isDirectory())
 			.map((entry) => entry.name)

@@ -1,0 +1,36 @@
+{
+  "scenarios": [
+    {
+      "name": "empty-30-day-window-and-old-records",
+      "flow": {
+        "window_days": 30,
+        "verified_per_week_by_lane": {
+          "value": { "quick": 0, "careful": 0, "deep": 0, "express": 0 },
+          "unit": "changes/week",
+          "sample_size": 0
+        },
+        "lead_time_hours": {
+          "median": { "value": null, "unit": "hours", "sample_size": 0 },
+          "p85": { "value": null, "unit": "hours", "sample_size": 0 }
+        },
+        "lane_mix_quick_express_pct": { "value": null, "unit": "percent", "sample_size": 0 },
+        "decision_wait_hours": {
+          "median": { "value": null, "unit": "hours", "sample_size": 0 },
+          "p85": { "value": null, "unit": "hours", "sample_size": 0 }
+        },
+        "cost": { "value": null, "unit": null, "status": "unavailable", "source": null, "sample_size": 0 },
+        "escapes": { "value": 0, "unit": "changes", "sample_size": 0 },
+        "autonomy_share": { "value": null, "unit": "percent", "sample_size": 0 }
+      }
+    },
+    {
+      "name": "estimated-cost-latest-escape-and-incomplete-autonomy",
+      "flow": {
+        "window_days": 30,
+        "cost": { "value": 2.0, "unit": "USD", "status": "estimated", "source": "claude-code", "sample_size": 2 },
+        "escapes": { "value": 0, "unit": "changes", "sample_size": 1 },
+        "autonomy_share": { "value": 100.0, "unit": "percent", "sample_size": 1 }
+      }
+    }
+  ]
+}

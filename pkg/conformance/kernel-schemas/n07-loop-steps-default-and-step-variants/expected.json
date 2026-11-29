@@ -11,7 +11,8 @@
     },
     {
       "name": "invalid-set-counter-decrease",
-      "valid": false
+      "valid": true,
+      "pack_valid": false
     },
     {
       "name": "invalid-human-gate-missing-options",
