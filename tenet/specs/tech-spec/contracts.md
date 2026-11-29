@@ -14,7 +14,7 @@ sections:
   10-install-manifest-and-hosts: {state: draft, digest: sha256:2872673d05e42172ebb73ebee1220ef6fa2754b032ed2fa843ae9b570f414f85, flags: []}
   11-determinism: {state: draft, digest: sha256:b86fa96c8e33512eb29329f45c30d9d22dbe7bbb158bb2fa5d5888a6b7401631, flags: []}
   12-evidence-payloads: {state: draft, digest: sha256:f85585320ac57d89a44c5c48490f09e432f242fc9e3d5875cec7445868f4d56a, flags: []}
-  13-error-codes: {state: draft, digest: sha256:09ba7775c2c3040fddddcaf6c697fc16b0ab3ce2e6e6892b16689bc5ea02e8f7, flags: []}
+  13-error-codes: {state: draft, digest: sha256:38c812510d44f243ae75d6ca7a496e06f5f4ac57c3df47863116b27960ca8ce5, flags: []}
   14-loops: {state: draft, digest: sha256:7b88fc816937b7b71e0a0bed21bf0003e6ab9409b193e2265169aab16e49b88f, flags: []}
 ---
 # Tenet technical specification: contracts
@@ -184,9 +184,10 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 |---|---|---|
 | `TN-USAGE-*`, `TN-USAGE-REF`, `TN-USAGE-BUDGET`, `TN-BLESS-NO-TTY`, `TN-INIT-NO-TTY`, `TN-REMOVE-NO-TTY` | usage | 2 |
 | `TN-ENV-NODE`, `TN-ENV-GIT`, `TN-ENV-NO-COMMIT`, `TN-ENV-NOT-GIT`, `TN-ENV-OFFLINE`, `TN-ENV-REGISTRY`, `TN-POLICY-MISSING` | environment | 3 |
-| `TN-POLICY-LOOSEN`, `TN-POLICY-INCOMPATIBLE`, `TN-POLICY-RULE`, `TN-POLICY-RULE-DECISION`, `TN-INIT-EXISTS`, `TN-BLESS-OPEN-CONFLICT`, `TN-BLESS-INFERRED` | policy refusal | 4 |
+| `TN-POLICY-LOOSEN`, `TN-POLICY-RULE`, `TN-POLICY-RULE-DECISION`, `TN-INIT-EXISTS`, `TN-BLESS-OPEN-CONFLICT`, `TN-BLESS-INFERRED` | policy refusal | 4 |
 | `TN-SCHEMA`, `TN-POLICY-SCHEMA`, `TN-BACKTEST-INCOMPLETE`, `TN-SEALED-DIRTY`, `TN-PATH-ESCAPE`, `TN-SPEC-NO-FRONT`, `TN-SPEC-DUP-SECTION`, `TN-SPEC-DUP-ID`, `TN-SPEC-MISSING-ID`, `TN-SPEC-REQ-META`, `TN-SPEC-BLESSED-COPY`, `TN-SPEC-UNCOVERED-VISION`, `TN-KIT-EDITED`, `TN-KIT-INVALID`, `TN-KIT-MISSING`, `TN-LOCK-INVALID`, `TN-LOCK-MISSING`, `TN-EV-DUP`, `TN-EV-CYCLE`, `TN-EV-CROSS-WORK`, `TN-EV-NO-CREATE`, `TN-EV-RESOLVE`, `TN-DEC-ACTOR`, `TN-DEC-CONFLICT`, `TN-DEC-KEY-REVOKED`, `TN-DEC-SELF-VERIFY`, `TN-ACC-MISSING-ID`, `TN-ACC-DUP-ID`, `TN-INTERNAL` | structural | 1 |
-| `TN-CITE-FILE`, `TN-CITE-RANGE`, `TN-CITE-HEADING`, `TN-CITE-TEST` (rule `citations-valid`); `TN-BUDGET` (`budget`); `TN-WEAK-*` (`tests-not-weakened`); `TN-PROTECTED` (`protected-surfaces`); `TN-ACC-UNPASSED` (`acceptance-passed`); `TN-HEALTH-*` (`TN-HEALTH-BASELINE`, `TN-HEALTH-CONFIG-CHANGED`, `TN-HEALTH-INCOMPATIBLE`, `TN-HEALTH-PROVENANCE`, `TN-HEALTH-REGRESSED`) and `TN-WAIVER-EXPIRED` (`health-ratchet`); `TN-GATE-*` (`TN-GATE-APPROVE-NOT-EVIDENCE`, `TN-GATE-CLAIM`, `TN-GATE-CONFLICT`, `TN-GATE-FROZEN`, `TN-GATE-REVIEW`, `TN-GATE-SELF-WAIVE`, `TN-GATE-STOP`, `TN-GATE-TRUST`, `TN-GATE-UNKNOWN`, using the row's rule) | rule (`severity: "error"` in `enforce`, `"advise"` in `advise`) | 1 in `enforce`, else 0 |
+| `TN-GATE-FROZEN`, `TN-GATE-CONFLICT`, `TN-GATE-UNKNOWN`, `TN-POLICY-INCOMPATIBLE` | ALG-07 rows 1–4, `always-enforce` ([L-0043](../../ledger/L-0043-owner-decisions-0.2.0.md) OD-9) | 1 in every mode |
+| `TN-CITE-FILE`, `TN-CITE-RANGE`, `TN-CITE-HEADING`, `TN-CITE-TEST` (rule `citations-valid`); `TN-BUDGET` (`budget`); `TN-WEAK-*` (`tests-not-weakened`); `TN-PROTECTED` (`protected-surfaces`); `TN-ACC-UNPASSED` (`acceptance-passed`); `TN-HEALTH-*` (`TN-HEALTH-BASELINE`, `TN-HEALTH-CONFIG-CHANGED`, `TN-HEALTH-INCOMPATIBLE`, `TN-HEALTH-PROVENANCE`, `TN-HEALTH-REGRESSED`) and `TN-WAIVER-EXPIRED` (`health-ratchet`); `TN-GATE-STOP` (`stop-threshold`); `TN-GATE-TRUST` (`protected-surfaces`); `TN-GATE-REVIEW` (`review-converged`); `TN-GATE-CLAIM`, `TN-GATE-APPROVE-NOT-EVIDENCE`, `TN-GATE-SELF-WAIVE` (the claim's rule) | rule (`severity: "error"` in `enforce`, `"advise"` in `advise`) | 1 in `enforce`, else 0 |
 | `TN-REPORT-MISSING`, `TN-REPORT-MALFORMED`, `TN-RECORD-BUNDLE`, `TN-RECORD-TIP`, `TN-LOCK-MISMATCH`, `TN-POLICY-BRANCH`, `TN-POLICY-LEVEL-UNAVAILABLE`, `TN-POLICY-ALPHA0-CAP`, `TN-BUDGET-WARN`, `TN-SPEC-INFERRED`, `TN-SUBJ-DIRTY`, `TN-EV-ORPHAN`, `TN-DEC-STALE`, `TN-DEC-EXPIRED`, `TN-DEC-AMBIGUOUS` | warning, shown as degraded | 0 |
 
 **Alpha.1 contract diagnostics.** Fix text stays in the message templates linked above.
@@ -209,14 +210,14 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 | `TN-EV-RESOLVE` | 1 | Resolution {id} omits one or more active conflict heads. |
 | `TN-GATE-APPROVE-NOT-EVIDENCE` | 1 in enforce, else 0 | Approval cannot satisfy evidence claim {claim}. |
 | `TN-GATE-CLAIM` | 1 in enforce, else 0 | Claim {claim} is {state}. |
-| `TN-GATE-CONFLICT` | 1 in enforce, else 0 | Work item has unresolved event conflicts ({ids}). |
-| `TN-GATE-FROZEN` | 1 in enforce, else 0 | Work item is frozen. |
+| `TN-GATE-CONFLICT` | 1 in every mode | Work item has unresolved event conflicts ({ids}). |
+| `TN-GATE-FROZEN` | 1 in every mode | Work item is frozen. |
 | `TN-GATE-REVIEW` | 1 in enforce, else 0 | Review is incomplete or requires adjudication ({reason}). |
 | `TN-GATE-SELF-WAIVE` | 1 in enforce, else 0 | Actor {actor} cannot waive claim {claim} broken by their own change. |
 | `TN-GATE-STOP` | 1 in enforce, else 0 | Stop threshold reached: {reason}. |
 | `TN-GATE-TRUST` | 1 in enforce, else 0 | Protected trust-surface claim {claim} is not satisfied. |
-| `TN-GATE-UNKNOWN` | 1 in enforce, else 0 | Policy applicability is unknown because {missing} is missing. |
-| `TN-POLICY-INCOMPATIBLE` | 4 | Claim requirements for {claim} have no compatible intersection. |
+| `TN-GATE-UNKNOWN` | 1 in every mode | Policy applicability is unknown because {missing} is missing. |
+| `TN-POLICY-INCOMPATIBLE` | 1 in every mode | Claim requirements for {claim} have no compatible intersection. |
 | `TN-POLICY-RULE-DECISION` | 4 | Promoting rule {rule} to {mode} requires an approved change-policy decision. |
 | `TN-RECORD-TIP` | 0 | Records ref tip drifted from {expected} to {actual} during board read. |
 | `TN-SCHEMA` | 1 | File {path} failed {schema} schema validation at {pointer}. |
