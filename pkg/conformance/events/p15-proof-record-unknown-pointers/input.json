@@ -1,0 +1,5 @@
+{
+  "op": "readProofRecord",
+  "path": "proof/pr-7/0123456789abcdef/1002-1.json",
+  "content": "{\"acceptance_digest\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"badge\":\"advisory\",\"blessings_changed\":[],\"degraded\":[],\"deltas\":[],\"evaluation_id\":\"0123456789abcdef\",\"extra_top\":\"kept\",\"items\":[],\"protected\":[],\"requirements\":[],\"rules\":[],\"schema_version\":1,\"tested\":{\"base\":\"0000000000000000000000000000000000000000\",\"commit\":\"1111111111111111111111111111111111111111\",\"extra_nested\":true,\"head\":\"1111111111111111111111111111111111111111\",\"kind\":\"head\"},\"tests\":{\"failed\":0,\"failing\":[],\"passed\":1,\"report\":\"ok\",\"skipped\":0,\"total\":1},\"weakening\":{\"by\":[],\"found\":false,\"not_checked\":[]},\"why\":[],\"workflow_changed\":false}"
+}

@@ -1,0 +1,71 @@
+{
+  "op": "recordForgeEvent",
+  "pack": {
+    "stations": ["intake", "define", "build", "verify", "integrate", "close"],
+    "legal_edges": [
+      ["intake", "define"],
+      ["define", "build"],
+      ["build", "verify"],
+      ["verify", "build"],
+      ["verify", "integrate"],
+      ["integrate", "build"],
+      ["integrate", "close"]
+    ]
+  },
+  "initial_events": [
+    {
+      "id": "01JDF000000000000000000310",
+      "prev": [],
+      "type": "work.created",
+      "work": "CP-1020",
+      "time": "2026-11-23T12:00:00Z",
+      "by": "ved",
+      "data": {
+        "title": "Forge tie conflict then closure",
+        "station": "build"
+      }
+    }
+  ],
+  "deliveries": [
+    {
+      "step": "initial-ready",
+      "repository": "org/repo",
+      "pr": 31,
+      "action": "ready_for_review",
+      "delivery": "run-501",
+      "attempt": 1,
+      "head_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "at": "2026-11-23T12:10:00Z"
+    },
+    {
+      "step": "equal-at-contradicting-illegal-draft",
+      "repository": "org/repo",
+      "pr": 31,
+      "action": "converted_to_draft",
+      "delivery": "run-502",
+      "attempt": 1,
+      "head_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "at": "2026-11-23T12:10:00Z"
+    },
+    {
+      "step": "later-at-illegal-draft-keeps-tie-open",
+      "repository": "org/repo",
+      "pr": 31,
+      "action": "converted_to_draft",
+      "delivery": "run-503",
+      "attempt": 1,
+      "head_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "at": "2026-11-23T12:12:00Z"
+    },
+    {
+      "step": "later-at-legal-ready-closes-conflict",
+      "repository": "org/repo",
+      "pr": 31,
+      "action": "ready_for_review",
+      "delivery": "run-504",
+      "attempt": 1,
+      "head_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "at": "2026-11-23T12:15:00Z"
+    }
+  ]
+}

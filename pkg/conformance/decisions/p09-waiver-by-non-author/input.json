@@ -5,6 +5,10 @@
     "repository": "vedprakash-m/tenet-sandbox",
     "work": "pr-12",
     "target": "AB-1",
+    "scope": {
+      "work": "pr-12",
+      "station": "verify"
+    },
     "subject": {
       "kind": "git-tree",
       "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
@@ -69,6 +73,15 @@
     ],
     "level": "protect",
     "pr_author": "tenet-bot",
-    "tested_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    "tested_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "presented_evaluation": {
+      "evaluation_id": "1234567890abcdef",
+      "target": "AB-1",
+      "scope": {
+        "work": "pr-12",
+        "station": "verify"
+      },
+      "expiry": "2026-11-25T00:00:00Z"
+    }
   }
 }

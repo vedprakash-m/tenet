@@ -1,0 +1,92 @@
+{
+  "scenarios": [
+    {
+      "name": "request-id-without-evaluation-id",
+      "schema": "decision",
+      "document": {
+        "id": "DEC-BAD-1",
+        "kind": "approve",
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "subject": {
+          "kind": "git-tree",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "target": "AB-1",
+        "actor": "ved",
+        "proof": {
+          "strength": "forge-verified",
+          "via": "comment",
+          "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "name": "request-bound-choose-without-choice-id",
+      "schema": "decision",
+      "document": {
+        "id": "DEC-BAD-2",
+        "kind": "choose",
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "evaluation_id": "1234567890abcdef",
+        "subject": {
+          "kind": "git-tree",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "target": "AB-1",
+        "actor": "ved",
+        "proof": {
+          "strength": "forge-verified",
+          "via": "comment",
+          "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "name": "choice-id-on-non-choose-decision",
+      "schema": "decision",
+      "document": {
+        "id": "DEC-BAD-3",
+        "kind": "approve",
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "evaluation_id": "1234567890abcdef",
+        "choice_id": "1",
+        "subject": {
+          "kind": "git-tree",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "target": "AB-1",
+        "actor": "ved",
+        "proof": {
+          "strength": "forge-verified",
+          "via": "comment",
+          "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "name": "host-trust-observation-kept-separate",
+      "schema": "decision",
+      "document": {
+        "id": "DEC-BAD-4",
+        "kind": "approve",
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "evaluation_id": "1234567890abcdef",
+        "subject": {
+          "kind": "git-tree",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "target": "AB-1",
+        "actor": "ved",
+        "proof": {
+          "strength": "forge-verified",
+          "via": "comment",
+          "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "trust": {
+          "control": "merge-requires-status",
+          "state": "present"
+        }
+      }
+    }
+  ]
+}

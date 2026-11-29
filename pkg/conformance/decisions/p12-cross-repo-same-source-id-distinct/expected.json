@@ -1,0 +1,8 @@
+{
+  "decisions_recorded": 2,
+  "collapsed_as_redelivery": false,
+  "repositories": [
+    "org/repo-a",
+    "org/repo-b"
+  ]
+}

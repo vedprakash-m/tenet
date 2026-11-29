@@ -3,6 +3,12 @@
     "kind": "waive",
     "actor": "ved",
     "target": "AB-1",
-    "expiry": "2026-11-25T00:00:00Z"
+    "scope": {
+      "work": "pr-12",
+      "station": "verify"
+    },
+    "expiry": "2026-11-25T00:00:00Z",
+    "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+    "evaluation_id": "1234567890abcdef"
   }
 }

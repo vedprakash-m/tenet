@@ -1,0 +1,5 @@
+{
+  "op": "readProofRecord",
+  "path": "proof/pr-9/0123456789abcdef/1001-1.json",
+  "content": "{not valid json"
+}

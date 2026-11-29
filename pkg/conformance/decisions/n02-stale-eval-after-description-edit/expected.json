@@ -1,5 +1,7 @@
 {
   "decision": null,
+  "record_kind": "decision-observation",
+  "observation_path_prefix": "observations/pr-12/",
   "observation": {
     "forge_source_id": "cmt-stale-1",
     "stale": true

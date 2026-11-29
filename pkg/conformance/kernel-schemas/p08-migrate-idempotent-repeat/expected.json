@@ -2,24 +2,39 @@
   "identical_across_repeats": true,
   "work": {
     "schema_version": 1,
-    "id": "CP-0007",
+    "alias": "CP-0007",
+    "ulid": "01M82GY140KW66YT5MGEF3MZZW",
     "title": "Events and reduction",
     "type": "feature",
+    "work_type": "feature",
     "lane": "careful",
-    "priority": null,
-    "due": null,
-    "levels": [],
-    "serves": [],
-    "implements": [],
-    "milestone": null,
-    "source": null,
-    "blocked_by": [],
-    "unblocks": [],
-    "candidate": null,
-    "appetite": null,
-    "spent": null,
-    "owner_role": null,
-    "claimed_by": null
+    "created": "2026-11-22T21:00:00Z",
+    "x-legacy-packet": {
+      "id": "CP-0007",
+      "title": "Events and reduction",
+      "type": "feature",
+      "lane": "careful",
+      "stage": "build",
+      "status": "active",
+      "history": [
+        {
+          "at": "2026-11-22T21:00Z",
+          "to": "intake",
+          "by": "Ved",
+          "reason": "seeded"
+        },
+        {
+          "at": "2026-11-22T21:05Z",
+          "from": "intake",
+          "to": "build",
+          "by": "Ved",
+          "receipts": 2,
+          "gate": [
+            "R-018"
+          ]
+        }
+      ]
+    }
   },
   "events": [
     {
@@ -30,11 +45,19 @@
       "time": "2026-11-22T21:00:00Z",
       "by": "Ved",
       "data": {
+        "alias": "CP-0007",
+        "ulid": "01M82GY140KW66YT5MGEF3MZZW",
         "title": "Events and reduction",
         "type": "feature",
-        "lane": "careful",
+        "work_type": "feature",
+        "created": "2026-11-22T21:00:00Z",
         "station": "intake",
-        "reason": "seeded"
+        "x-legacy-entry": {
+          "at": "2026-11-22T21:00Z",
+          "to": "intake",
+          "by": "Ved",
+          "reason": "seeded"
+        }
       }
     },
     {
@@ -47,12 +70,17 @@
       "time": "2026-11-22T21:05:00Z",
       "by": "Ved",
       "data": {
-        "from": "intake",
         "station": "build",
-        "receipts": 2,
-        "gate": [
-          "R-018"
-        ]
+        "x-legacy-entry": {
+          "at": "2026-11-22T21:05Z",
+          "from": "intake",
+          "to": "build",
+          "by": "Ved",
+          "receipts": 2,
+          "gate": [
+            "R-018"
+          ]
+        }
       }
     }
   ],

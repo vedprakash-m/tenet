@@ -5,17 +5,19 @@
       "code": "TN-SCHEMA",
       "severity": "error",
       "rule": null,
-      "file": null,
+      "file": "pkg/conformance/kernel-schemas/n06-migrate-malformed-legacy-packet/input.json",
       "line": null,
-      "message": "File packet.yaml failed legacy-packet schema validation at /id."
+      "message": "File pkg/conformance/kernel-schemas/n06-migrate-malformed-legacy-packet/input.json failed legacy-packet schema validation at /history/0/at.",
+      "fix": "Update pkg/conformance/kernel-schemas/n06-migrate-malformed-legacy-packet/input.json at /history/0/at to match the legacy-packet schema."
     },
     {
       "code": "TN-SCHEMA",
       "severity": "error",
       "rule": null,
-      "file": null,
+      "file": "pkg/conformance/kernel-schemas/n06-migrate-malformed-legacy-packet/input.json",
       "line": null,
-      "message": "File packet.yaml failed legacy-packet schema validation at /history/0/at."
+      "message": "File pkg/conformance/kernel-schemas/n06-migrate-malformed-legacy-packet/input.json failed legacy-packet schema validation at /id.",
+      "fix": "Update pkg/conformance/kernel-schemas/n06-migrate-malformed-legacy-packet/input.json at /id to match the legacy-packet schema."
     }
   ]
 }
