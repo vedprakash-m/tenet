@@ -1,6 +1,7 @@
+import { jcs, sha256 } from "../core/hash.js";
 import { bundleLimit, readArtifact, type BundleData } from "./bundle.js";
 
-export type PullRequest = { number: number; body: string; head: string; base: string };
+export type PullRequest = { number: number; body: string; head: string; base: string; updatedAt?: string };
 export type WorkflowRun = {
   id: string; attempt: number; workflow: string; head: string; repository: string; startedAt: string;
 };
@@ -44,7 +45,9 @@ function pullRequest(value: unknown): PullRequest {
   const number = raw.number;
   if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1 ||
       !/^[a-f0-9]{40,64}$/.test(head) || !/^[a-f0-9]{40,64}$/.test(base)) throw new Error("invalid pull request metadata");
-  return { number, head, base, body: text(raw.body) };
+  const updatedAt = text(raw.updated_at);
+  return { number, head, base, body: text(raw.body),
+    ...(Number.isFinite(Date.parse(updatedAt)) ? { updatedAt } : {}) };
 }
 
 export class GitHubForge implements ForgeAdapter {
@@ -163,4 +166,74 @@ export function githubRequest(token: string, server = "https://api.github.com", 
     } finally { reader.releaseLock(); }
     return { status: response.status, data: Buffer.concat(chunks) };
   };
+}
+
+export type LifecycleAction = "ready_for_review" | "converted_to_draft" | "closed";
+export type LifecycleIdentity = {
+  repository: string; pr: number; action: LifecycleAction; head_sha: string; at: string;
+};
+export type LifecycleDelivery = LifecycleIdentity & {
+  delivery: string; attempt: number; merged?: boolean; resource_url?: string;
+};
+export type ForgeFacts = Omit<LifecycleDelivery, "at" | "merged"> & { recorded_at: string; signed: false };
+export type ObservationReason = "no-work-stream" | "stale-forge-event" | "illegal-destination";
+export type ForgeObservation = {
+  kind: "forge-observation"; schema_version: 1;
+  data: { reason: ObservationReason; forge: ForgeFacts };
+};
+
+export function lifecycleDelivery(value: unknown, env: NodeJS.ProcessEnv): LifecycleDelivery | null {
+  const raw = object(value);
+  const action = raw.action;
+  if (action !== "ready_for_review" && action !== "converted_to_draft" && action !== "closed") return null;
+  const request = object(raw.pull_request);
+  const pr = raw.number ?? request.number;
+  const repository = text(object(raw.repository).full_name);
+  const head_sha = text(object(request.head).sha);
+  const at = text(request.updated_at);
+  const delivery = env.GITHUB_RUN_ID ?? "";
+  const attempt = Number(env.GITHUB_RUN_ATTEMPT);
+  if (typeof pr !== "number" || !Number.isSafeInteger(pr) || pr < 1 || !repository ||
+      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(head_sha) || !/^\d+$/.test(delivery) ||
+      !Number.isSafeInteger(attempt) || attempt < 1 ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(at) || !Number.isFinite(Date.parse(at))) {
+    throw new Error("invalid trusted forge lifecycle delivery");
+  }
+  const resource_url = text(request.html_url);
+  return { repository, pr, action, head_sha, at, delivery, attempt,
+    ...(typeof request.merged === "boolean" ? { merged: request.merged } : {}),
+    ...(resource_url ? { resource_url } : {}) };
+}
+
+export function lifecycleIdentity(delivery: LifecycleDelivery): LifecycleIdentity {
+  const { repository, pr, action, head_sha, at } = delivery;
+  return { repository, pr, action, head_sha, at };
+}
+
+export function forgeFacts(delivery: LifecycleDelivery, recorded_at: string): ForgeFacts {
+  const { repository, pr, action, head_sha, attempt, resource_url } = delivery;
+  return { repository, pr, action, delivery: delivery.delivery, attempt, head_sha, recorded_at, signed: false,
+    ...(resource_url ? { resource_url } : {}) };
+}
+
+export function observationPath(delivery: LifecycleDelivery): string {
+  return "observations/pr-" + delivery.pr + "/" + sha256(jcs(lifecycleIdentity(delivery))) + ".json";
+}
+
+export function observationRecord(delivery: LifecycleDelivery, reason: ObservationReason, recordedAt: string): ForgeObservation {
+  return { kind: "forge-observation", schema_version: 1, data: { reason, forge: forgeFacts(delivery, recordedAt) } };
+}
+
+export function lifecycleDestination(delivery: LifecycleDelivery): "define" | "verify" | "integrate" | null {
+  if (delivery.action === "ready_for_review") return "verify";
+  if (delivery.action === "converted_to_draft") return "define";
+  return delivery.merged === true ? "integrate" : null;
+}
+
+export function staleLifecycleDelivery(
+  delivery: LifecycleDelivery,
+  current: { head_sha?: string; time?: string },
+): boolean {
+  return (current.head_sha !== undefined && current.head_sha !== delivery.head_sha) ||
+    (current.time !== undefined && Date.parse(delivery.at) < Date.parse(current.time));
 }

@@ -2,9 +2,11 @@ import { commandHelp } from "../core/cli-help.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { parseDocument } from "yaml";
 import { git } from "../core/git.js";
 import { message } from "../core/messages.js";
 import { version } from "../core/output.js";
+import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { check } from "../specs/check.js";
 import { deltas } from "../specs/deltas.js";
@@ -14,9 +16,9 @@ import { touched } from "../specs/touched.js";
 import type { Finding, ProofCard } from "../types/generated.js";
 import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle.js";
 import { renderCard, renderCheckSummary } from "../verify/card.js";
-import { GitHubForge, githubRequest, workflowRun, type ForgeAdapter } from "../verify/forge.js";
+import { GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
 import { record, type VerifyEvent } from "../verify/record.js";
-import { GitRecords, type RecordsStore } from "../verify/records.js";
+import { GitRecords, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 
 const deps: VerifyDeps = { check, touched, deltas, parseDoc, sectionDigest };
@@ -235,6 +237,35 @@ async function runLocalVerify(context: VerifyCommandContext) {
   }
 }
 
+async function lifecycleRecorder(
+  delivery: NonNullable<ReturnType<typeof lifecycleDelivery>>,
+  event: Record<string, unknown>,
+  token: string,
+  context: VerifyCommandContext,
+) {
+  const { cwd } = context;
+  const repository = required(process.env.GITHUB_REPOSITORY);
+  if (delivery.repository !== repository) throw new Error("CI event repository differs from the current repository");
+  const base = oid(object(object(event.pull_request).base).sha);
+  try { await git(["cat-file", "-e", base + "^{commit}"], { cwd }); }
+  catch { await git(["fetch", "--no-tags", "--filter=blob:none", "origin", base], { cwd }); }
+  const policy = await loadPolicy({ cwd, ref: base });
+  await verifyLock({ cwd, ref: base });
+  const get = new GitHubForge(repository, githubRequest(token, process.env.GITHUB_API_URL));
+  const current = await get.getPullRequest(delivery.pr);
+  const packFile = policy.kit_path ? await git(["show", base + ":" + policy.kit_path.replaceAll("\\", "/") + "/packs/minimal/pack.yaml"], { cwd })
+    : await readFile(new URL("../../kit/packs/minimal/pack.yaml", import.meta.url), "utf8");
+  const doc = parseDocument(packFile, { uniqueKeys: true });
+  if (doc.errors.length) throw new Error("invalid target pack");
+  const pack: unknown = doc.toJS({ maxAliasCount: 100 });
+  if (!validate("pack", pack).ok) throw new Error("invalid target pack");
+  const result = await recordForgeEvent({
+    delivery, pack: pack as LifecyclePack, store: new GitRecords(cwd), now: context.now,
+    current: { head_sha: current.head, ...(current.updatedAt ? { time: current.updatedAt } : {}) },
+  });
+  return { value: result };
+}
+
 async function verify(context: VerifyCommandContext) {
   const modes = ["run-checks", "bundle", "record", "local"].filter(
     (flag) => context.options[`--${flag}`] === true,
@@ -248,8 +279,16 @@ async function verify(context: VerifyCommandContext) {
   const cwd = context.cwd;
   if (modes[0] === "record") {
     let parsed: VerifyEvent;
-    try { parsed = recorderEvent(event, process.env); }
-    catch (error) { return usage(error instanceof Error ? error.message : "invalid recorder event"); }
+    let lifecycle: ReturnType<typeof lifecycleDelivery> = null;
+    try {
+      if (process.env.GITHUB_EVENT_NAME === "pull_request_target") lifecycle = lifecycleDelivery(event, process.env);
+      if (lifecycle === null) parsed = recorderEvent(event, process.env);
+      else {
+        const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
+        if (!token) return usage("provide the recorder's GitHub token");
+        return lifecycleRecorder(lifecycle, event, token, context);
+      }
+    } catch (error) { return usage(error instanceof Error ? error.message : "invalid recorder event"); }
     const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
     if (!token) return usage("provide the recorder's GitHub token");
     const result = await record(parsed, deps, {
