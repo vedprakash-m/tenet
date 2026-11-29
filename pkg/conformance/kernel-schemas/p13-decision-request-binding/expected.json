@@ -1,0 +1,8 @@
+{
+  "valid": true,
+  "schema": "decision",
+  "validated_ids": [
+    "DEC-REQ-APPROVE-1",
+    "DEC-REQ-CHOOSE-1"
+  ]
+}

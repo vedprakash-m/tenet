@@ -1,21 +1,71 @@
 ---
-tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.12", owner: ved}
+tenet:
+  spec: 1
+  doc: tech-spec
+  level: L2
+  version: "0.12"
+  owner: ved
 sections:
-  _preamble: {state: draft, digest: sha256:c75b8a27966fe6663b09cb22292c61effb0a82ab18c8debd0e29224f377f88e7, flags: []}
-  1-files-and-identifiers: {state: draft, digest: sha256:1eb2103fcee7a4b90b333293e19395cfe80ef12e51c0de38d1f7c2d10ed96241, flags: []}
-  2-pull-request-acceptance-block: {state: draft, digest: sha256:fca321e26a9226e1890aaca9b2b1463078b73d87f064b5a0a722507d44abc800, flags: []}
-  3-specification-documents: {state: draft, digest: sha256:82d9839feb386783925c99a1dea0f49249268fc4eb79f98b81bc70f255d45976, flags: []}
-  4-onboarding-files: {state: draft, digest: sha256:9dc9f5d6c7a2954a3dfd21e6b3543fad872ab72bbafef54c6888dfcf0169242b, flags: []}
-  5-proof-card-and-board-models: {state: draft, digest: sha256:acc3c358c4f11aaa3a02f8317f5607d1becef30dc7bcccad597eb7933ad3592d, flags: []}
-  6-test-reports: {state: draft, digest: sha256:a86cd163bf29b176796f05cf50127c81a46c6afdc971ca645d3f10cda7164ac2, flags: []}
-  7-ci: {state: draft, digest: sha256:bcd17f1134981f757c8da69bd332e10511f9772aef49d8440aa02d4e49e29445, flags: []}
-  8-commands: {state: draft, digest: sha256:31d62bc6e6f37249f333f6ad721b1c33a938b23214a66854072b14eb776971ff, flags: []}
-  9-mcp: {state: draft, digest: sha256:c7779df21621b9008d0a31adada2895830d3392577fb9ab9f805816eeeab74b6, flags: []}
-  10-install-manifest-and-hosts: {state: draft, digest: sha256:2872673d05e42172ebb73ebee1220ef6fa2754b032ed2fa843ae9b570f414f85, flags: []}
-  11-determinism: {state: draft, digest: sha256:b86fa96c8e33512eb29329f45c30d9d22dbe7bbb158bb2fa5d5888a6b7401631, flags: []}
-  12-evidence-payloads: {state: draft, digest: sha256:f85585320ac57d89a44c5c48490f09e432f242fc9e3d5875cec7445868f4d56a, flags: []}
-  13-error-codes: {state: draft, digest: sha256:104d9d88cedfa45b7dc23265e79cd92443b01d18c699c79df171dd839622100d, flags: []}
-  14-loops: {state: draft, digest: sha256:f544e221eb7b653f0f1be421becace4861a9bb8b8ac524fa1cd6d2f8668196a1, flags: []}
+  _preamble:
+    state: draft
+    digest: sha256:c75b8a27966fe6663b09cb22292c61effb0a82ab18c8debd0e29224f377f88e7
+    flags: []
+  1-files-and-identifiers:
+    state: draft
+    digest: sha256:08770ecb0ade9798f6c3de2ca4c488eb2bbb343cdfb13d8ef3a5fd8c8c6f30a2
+    flags: []
+  2-pull-request-acceptance-block:
+    state: draft
+    digest: sha256:076c1e3d2d208c25c3fa7f8de10151b4bdf065e139c4a5b8713a0727ecaa9355
+    flags: []
+  4-onboarding-files:
+    state: draft
+    digest: sha256:9352add2338604b50497e02e26aa13f4f3571d3267810641b1ef4118c18acfa5
+    flags: []
+  5-proof-card-and-board-models:
+    state: draft
+    digest: sha256:acc3c358c4f11aaa3a02f8317f5607d1becef30dc7bcccad597eb7933ad3592d
+    flags: []
+  6-test-reports:
+    state: draft
+    digest: sha256:a86cd163bf29b176796f05cf50127c81a46c6afdc971ca645d3f10cda7164ac2
+    flags: []
+  7-ci:
+    state: draft
+    digest: sha256:bcd17f1134981f757c8da69bd332e10511f9772aef49d8440aa02d4e49e29445
+    flags: []
+  8-commands:
+    state: draft
+    digest: sha256:8fbcbe7663fb212c2d22fba99cd92d320acc14b711bcbcbdd62ad0fee150f428
+    flags: []
+  9-mcp:
+    state: draft
+    digest: sha256:c7779df21621b9008d0a31adada2895830d3392577fb9ab9f805816eeeab74b6
+    flags: []
+  10-install-manifest-and-hosts:
+    state: draft
+    digest: sha256:21bf804405000f346dd8396feeb5ebb9fd07646d2474523bea4e344a641d82f6
+    flags: []
+  11-determinism:
+    state: draft
+    digest: sha256:b86fa96c8e33512eb29329f45c30d9d22dbe7bbb158bb2fa5d5888a6b7401631
+    flags: []
+  12-evidence-payloads:
+    state: draft
+    digest: sha256:f85585320ac57d89a44c5c48490f09e432f242fc9e3d5875cec7445868f4d56a
+    flags: []
+  13-error-codes:
+    state: draft
+    digest: sha256:104d9d88cedfa45b7dc23265e79cd92443b01d18c699c79df171dd839622100d
+    flags: []
+  14-loops:
+    state: draft
+    digest: sha256:f544e221eb7b653f0f1be421becace4861a9bb8b8ac524fa1cd6d2f8668196a1
+    flags: []
+  3-specification-documents:
+    state: draft
+    digest: sha256:398783657a1bb7628ea14b5e79b5e17312da254d317244f746497b4c5990211b
+    flags: []
 ---
 # Tenet technical specification: contracts
 
@@ -47,62 +97,18 @@ Implements: R-12, R-14
 - [AB-1] one retry after a timeout
 ```
 
-Parsing: exact `## Acceptance`/`### Acceptance`; optional `Implements:` (blessed IDs); one item per line (`- [ ] ` allowed). Missing heading returns `{implements: [], items: [], digest, problems: []}`. Ends at next heading or EOF; ignore code fences. `Implements:` matches `^Implements:\s*(.+)$` (comma-split across lines; deduped/sorted in digest). Items match `^\s*[-*]\s*(\[[ xX]\]\s*)?\[(AB-\d+)\]\s+(.+)$` (`item.text` trimmed; digest collapses internal whitespace). Missing `[AB-n]` emits `TN-ACC-MISSING-ID`; duplicate IDs emit `TN-ACC-DUP-ID` and skip repeats. `problems[]` sets `severity: "error", rule: null, file: null, line`. **Acceptance digest:** SHA-256 over RFC 8785 `{implements, items: [{id, text}]}` sorted by ASCII `id` (`a < b ? -1 : a > b ? 1 : 0`).
+Parsing: exact `## Acceptance`/`### Acceptance`; optional `Implements:` (blessed IDs); one item per line (`- [ ] ` allowed). Missing heading returns `{implements: [], items: [], digest, problems: []}`. The block ends at the next heading or EOF; code fences are ignored. `Implements:` matches `^Implements:\s*(.+)$`, splits commas, and deduplicates/sorts in the digest. Items match `^\s*[-*]\s*(\[[ xX]\]\s*)?\[(AB-\d+)\]\s+(.+)$`; `item.text` is trimmed and digest text collapses whitespace. Missing `[AB-n]` emits `TN-ACC-MISSING-ID`; duplicate IDs emit `TN-ACC-DUP-ID` and skip repeats. `problems[]` uses `severity: "error", rule: null, file: null, line`. **Acceptance digest:** SHA-256 over RFC 8785 `{implements, items: [{id, text}]}`, with items sorted by ASCII `id`.
 
 ## 3. Specification documents
 
-**Front matter** (YAML, first lines of the file):
-
-```yaml
-tenet: {spec: 1, doc: intent, level: L1, version: "0.1", owner: ved, drafted_from: 9f3c2e1, drafted_at_rev: 9f3c2e1}   # version uses /^\d+(?:\.\d+)*$/ (tenet fix defaults missing to "0.1")
-# drafted_from: the inventory's revision (information only; onboarding drafts only); drafted_at_rev: the commit holding the agent's draft, set by `onboard --card` (ALG-13). Both optional before then
-sections:
-  requirements:                     # section slug (ALG-02)
-    level: L1                       # optional; defaults to the document's level
-    state: blessed                  # draft | blessed | rejected | deferred
-    digest: sha256:0dbd08e5ad469fb93440fa5489aae662f07dd294fd2dc68cbf202b6df6527bae         # current text (ALG-02); null until `tenet fix` computes it
-    blessed_digest: sha256:0dbd08e5ad469fb93440fa5489aae662f07dd294fd2dc68cbf202b6df6527bae # text last blessed; null until blessed
-    blessed_at_rev: 9f3c2e1         # HEAD when blessed; null until blessed; information only, never required to exist
-    anchors: {"src/retry.ts:40-48": "sha256:cb3a0834537f84c19727dce128035f7a9f16972c94a9253d457c0812e3e70328"}   # one per citation, set when blessed
-    applies_to: ["src/checkout/**"] # optional; prose sections reach context through it (ALG-10)
-    blessed_copy: tenet/blessed/<doc>/<slug>.md   # text in force (ALG-03)
-    flags: []                       # edited | sources-changed
-    recorded: self                  # self | forge | signed
-    owner: payments                 # optional; else ALG-03 owner rule
-    blessed_by: ved
-    blessed_at: 2026-11-23T10:00:00Z
-```
-
-**CP-0068 AC-A1–A5 (L-0045).** `check`, `fix`, `onboard --card`, `bless` and `board` use `spec-front-matter.json` for the same validation. An existing assignment output with no front matter gives `TN-SPEC-NO-FRONT`. Malformed YAML or invalid fields give `TN-SCHEMA` and identify the JSON Pointers. Markdown outside the assignment is discovered as a specification only through its supported specification marker or explicit policy configuration. **CP-0071 (Owner decision, 2026-11-28).** A document whose marker has `doc: escalation` is validated as an escalation report but is not part of the specification set; board, card, check counts and the assignment leave it out. The document ID is lowercase kebab case, including IDs of specification parts. An empty `sections` map is valid for a draft. Older blessed entries that omit `recorded` are read as `self`.
-
-`tenet fix` can create the missing header or fill missing structural fields. It preserves supplied valid fields and adds per-section draft state and digests. It reports invalid values it cannot repair and leaves the file intact. For existing records outside onboarding, mechanical edits can preserve incomplete legacy blessing metadata while `check` identifies the missing fields. `onboard --card` also tells the user to commit the repaired draft before retrying.
-
-**Proposal (CP-0066 AB-E2):** `<blessed copy>.anchors.json` contains one record per citation: `{hash, start, end, blessed_at_rev}`. `hash` is the existing `sha256:…` value, `start` and `end` are nullable 1-based inclusive line numbers when a historical range cannot be recovered, and `blessed_at_rev` is the blessing commit. The sidecar never contains cited source text.
-
-**Requirement line** (in a list item or a table's Requirement cell):
-
-```text
-- R-12 A payment that times out is retried once, never twice. {origin: observed; cites: src/retry.ts:40-48, test: checkout.retry.test.ts > retries once; serves: V-2}
-```
-
-A requirement's metadata block is a trailing `{…}` outside inline code at the end of a requirement line (`- <ID> <text> {…}`; table rows in onboarding §1); braces inside backticks, or anywhere else in a bullet, are prose. `{…}` fields split on `;` (`origin:`, `cites:`, `serves:`, `scope:`, `adopted_by:`; repeated keys overwrite); `cites:`/`serves:` split on `,`. Parsed item: `{id, text, origin, cites, serves, scope, adopted_by}` (`scope` is `"global"` or non-empty string, else `null`; other scalars nullable). `origin` is `observed|documented|asked|inferred`. `_preamble` has `heading: ""`; `section.level` defaults to `sections[slug].level ?? tenet.level ?? null`; omitted `applies_to` defaults to `[]`. Citations: `path:start-end`, `path:line`, `test: <file> > <name>`, `doc: path#slug` (forward slashes). Unclosed braces, metadata outside braces, unknown keys, or empty/invalid `origin` emit `TN-SPEC-REQ-META`. Bullets lacking an ID inside `Requirements`/`Vision`/`L0` sections, bullets ending with a trailing non-code `{…}` metadata block without an ID, or empty Requirement/Vision table ID cells emit `TN-SPEC-MISSING-ID` (prose bullets elsewhere, including braces inside backticks or mid-line, never emit it). Duplicate IDs emit `TN-SPEC-DUP-ID`.
-
-**Conflicts and open questions** (sections named exactly `Conflicts` and `Open questions`):
-
-```text
-- [ ] CF-1 (section: requirements) README says two retries; src/retry.ts:42 retries once. | 1: retry once | 2: retry twice
-- [x] Q-2 (section: vision) Who are the primary users? answer: returning shoppers
-```
-
-Parsed entries: `{id, checked: bool, section: string|null, text, resolution?: string, answer?: string}` (stripping trailing `| 1: …`, and `resolution:`/`answer:` when preceded by start, whitespace, `;` or `|`). An open item (`[ ]`) blocks blessing its named section until checked with `resolution:`/`answer:`, or deferred.
-
+See [3. Specification documents](contracts/3-specification-documents.md#3-specification-documents). 9aab9b0 (CP-0069 trim: restore protected sections after rebase)
 ## 4. Onboarding files
 
-`.tenet/onboard/inventory.json`: `{schema_version, revision, sources: {files: [{path, kind: source|config|test|doc|ci|adr|manifest|instructions, sha256, lines}], skipped: [{path, reason: env|credentials|archive|vendored|generated|excluded|binary|oversize}]}, modules: [{id, roots, languages}], tests: [{path, runner, cases}], docs: [{path, title, sections, last_changed}], owners: [{pattern, owners}], ci: [{path, commands}], size: {source_lines, areas, documentation_tokens}, layout: one-file | separate, units: [{id, paths, views}], findings: [{kind: dead-path | skipped-tests | owners-unmatched | no-test-report, path, message}], observations: {reports: [{path, sha256, runner, cases}]}}`. **CP-0068 AC-E4 (L-0044).** `documentation_tokens` is `ceil(total doc and adr characters / 4)`. Everything except `observations` is deterministic over `(HEAD, working tenet.yaml)`; `observations.reports` reads working-tree `.tenet/reports/*` and `checks[].report_path` (named by `sha256`, suppressing `no-test-report` when non-empty; tracked `.tenet/reports/*` stay in `sources.files`).
+`.tenet/onboard/inventory.json`: `{schema_version, revision, sources: {files: [{path, kind: source|config|test|doc|ci|adr|manifest|instructions, sha256, lines}], skipped: [{path, reason: env|credentials|archive|vendored|generated|excluded|binary|oversize}]}, modules: [{id, roots, languages}], tests: [{path, runner, cases}], docs: [{path, title, sections, last_changed}], owners: [{pattern, owners}], ci: [{path, commands}], size: {source_lines, areas, documentation_tokens}, layout: one-file | separate, units: [{id, paths, views}], findings: [{kind: dead-path | skipped-tests | owners-unmatched | no-test-report, path, message}], observations: {reports: [{path, sha256, runner, cases}]}}`. `documentation_tokens` is `ceil(total doc and adr characters / 4)`. Apart from `observations`, inventory is deterministic over `(HEAD, working tenet.yaml)`. `observations.reports` reads working `.tenet/reports/*` and `checks[].report_path`; report names use `sha256`, suppressing `no-test-report` when non-empty; tracked reports remain in `sources.files`.
 
 `.tenet/onboard/interview.json` (written by the agent): `{questions: [{id, text, answer, answered_at}]}`.
 
-**CP-0068 AC-D2 (L-0045).** `.tenet/onboard/assignment.json`: `{schema_version, inventory, skill: "draft-specs", project_kind, views: [vision, requirements, design, experience, plan], layout, units, question_limit: 10, questions: {project_kind: [question], generic: [question]}, output: {paths}, rules: [no intent from code alone, every observed or documented statement cites, never resolve a conflict, never bless]}`. `questions.project_kind` is the set for the detected kind; `questions.generic` is always present. Each set has at most 10 questions. Ask at most `question_limit` questions in total, taking project-kind questions first and then non-repeating generic questions.
+`.tenet/onboard/assignment.json`: `{schema_version, inventory, skill: "draft-specs", project_kind, views: [vision, requirements, design, experience, plan], layout, units, question_limit: 10, questions: {project_kind: [question], generic: [question]}, output: {paths}, rules: [no intent from code alone, every observed or documented statement cites, never resolve a conflict, never bless]}`. `questions.project_kind` serves the detected kind; `questions.generic` is always present. Each set has at most 10 questions. Ask at most `question_limit`, with kind questions first, then non-repeating generic questions.
 
 ## 5. Proof card and board models
 

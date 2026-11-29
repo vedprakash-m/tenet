@@ -1,0 +1,24 @@
+{
+  "scenarios": [
+    {
+      "name": "uncomparable-cost-units",
+      "flow": {
+        "cost": { "value": null, "unit": null, "status": "unavailable", "source": null, "sample_size": 0 }
+      }
+    },
+    {
+      "name": "friction-floor-and-strict-inequality-boundaries",
+      "friction": [
+        { "rule": "below-floor", "not_useful_pct": 55.6, "flagged_for_demotion": false },
+        { "rule": "exact-10-pct", "not_useful_pct": 10.0, "flagged_for_demotion": false },
+        { "rule": "exact-2-per-100", "false_blocks_per_100": 2.0, "flagged_for_demotion": false }
+      ]
+    },
+    {
+      "name": "missing-trust-empty-work-and-forge-observations",
+      "trust_status": "unavailable",
+      "markdown_includes": ["tenet · main 9f3c2e1 · level verify", "No active work items."],
+      "forge_observations_count": 1
+    }
+  ]
+}

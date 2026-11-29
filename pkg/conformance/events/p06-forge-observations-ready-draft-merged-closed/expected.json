@@ -7,6 +7,8 @@
       "recorded": true,
       "type": "work.moved",
       "forge": {
+        "delivery": "del-1",
+        "attempt": 1,
         "signed": false,
         "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
@@ -15,9 +17,34 @@
       "pr": 12,
       "action": "converted_to_draft",
       "delivery": "del-2",
-      "recorded": true,
-      "type": "work.moved",
+      "recorded": false,
+      "type": null,
+      "state_moved": false,
+      "station": "verify",
+      "reason": "illegal-destination",
+      "observation_path": "observations/pr-12/9ee9e7494256e0f939ced0f6d925a1532071d4fc9323c5ab4f9f3efd01344e1e.json",
+      "observation_kind": "forge-observation",
+      "schema_version": 1,
+      "persisted_under_works": false,
+      "observation": {
+        "kind": "forge-observation",
+        "schema_version": 1,
+        "data": {
+          "reason": "illegal-destination",
+          "forge": {
+            "repository": "org/repo",
+            "pr": 12,
+            "action": "converted_to_draft",
+            "delivery": "del-2",
+            "attempt": 1,
+            "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "signed": false
+          }
+        }
+      },
       "forge": {
+        "delivery": "del-2",
+        "attempt": 1,
         "signed": false,
         "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
@@ -30,6 +57,8 @@
       "type": "work.closed",
       "endpoint": "integrated",
       "forge": {
+        "delivery": "del-3",
+        "attempt": 1,
         "signed": false,
         "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       }
@@ -42,6 +71,8 @@
       "type": "work.closed",
       "endpoint": null,
       "forge": {
+        "delivery": "del-4",
+        "attempt": 1,
         "signed": false,
         "head_sha": "cccccccccccccccccccccccccccccccccccccccc"
       }
