@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
 import { level } from "../../../dist/commands/level.js";
 import { rules } from "../../../dist/commands/rules.js";
+import { writeRefFiles } from "../../../dist/core/git.js";
 import { evaluateGate, GatePolicyError, incompatiblePolicyGate, mergePolicy, validateBacktest } from "../../../dist/kernel/gate.js";
 import type {
   BacktestManifest,
@@ -22,7 +26,15 @@ import {
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 import { gateConclusion } from "../../../dist/verify/record.js";
 
-const conformance = path.resolve("pkg/conformance/gate");
+const implementationRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../..",
+);
+const externalGateCases = process.env.TENET_KERNEL_CASES_DIR;
+const conformanceRoots = [
+  path.resolve(externalGateCases ?? path.join(implementationRoot, "pkg/conformance/gate")),
+  path.join(implementationRoot, "test/kernel/gate"),
+];
 
 async function json(filename: string): Promise<unknown> {
   return JSON.parse(await readFile(filename, "utf8"));
@@ -90,15 +102,32 @@ async function evaluateFixture(input: Record<string, unknown>, expected: Record<
   throw new Error(`Unknown gate fixture operation: ${String(input.op)}`);
 }
 
+async function fixtureCases(root: string): Promise<Array<{ name: string; root: string }>> {
+  const cases: Array<{ name: string; root: string }> = [];
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    try {
+      await Promise.all([
+        readFile(path.join(root, entry.name, "input.json")),
+        readFile(path.join(root, entry.name, "expected.json")),
+      ]);
+      cases.push({ name: entry.name, root });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return cases;
+}
+
 test("[CP-0050] [R-031] independent gate cases match their projections", async (t) => {
-  const directories = (await readdir(conformance, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-  for (const directory of directories) {
-    await t.test(directory, async () => {
-      const input = await json(path.join(conformance, directory, "input.json")) as Record<string, unknown>;
-      const expected = await json(path.join(conformance, directory, "expected.json")) as Record<string, unknown>;
+  const cases = (await Promise.all(conformanceRoots.map(fixtureCases)))
+    .flat()
+    .sort((left, right) => left.root.localeCompare(right.root) || left.name.localeCompare(right.name));
+  assert.ok(cases.length > 0, "gate fixture discovery found no cases");
+  for (const fixture of cases) {
+    await t.test(`${path.basename(fixture.root)}:${fixture.name}`, async () => {
+      const input = await json(path.join(fixture.root, fixture.name, "input.json")) as Record<string, unknown>;
+      const expected = await json(path.join(fixture.root, fixture.name, "expected.json")) as Record<string, unknown>;
       if (input.self_waiver) {
         expectedSubset(evaluateGate(input.self_waiver as GateInput), expected.self_waiver);
         const promotion = input.unapproved_rule_promotion as {
@@ -252,6 +281,65 @@ test("[CP-0050] [R-215] ruleMode resolves alpha.1 explicit modes and level defau
     level: "protect",
     rules: { "acceptance-passed": "enforce" },
   }, "acceptance-passed"), "advise");
+  assert.throws(
+    () => ruleMode({ level: "verify" }, "unknown-rule"),
+    (error: unknown) => (error as { code?: string }).code === "TN-POLICY-RULE",
+  );
+  assert.throws(
+    () => ruleMode({
+      level: "verify",
+      rules: { "unknown-rule": "enforce" },
+    }, "unknown-rule"),
+    (error: unknown) => (error as { code?: string }).code === "TN-POLICY-RULE",
+  );
+});
+
+test("[CP-0050] [R-031] gate lead prefers an enforcing claim on a row tie", () => {
+  const result = evaluateGate({
+    evaluated_at: "2026-11-23T12:00:00Z",
+    work: { id: "pr-10", station: "verify" },
+    subject: { kind: "git-tree", digest: "sha256:subject" },
+    policy: {
+      level: "verify",
+      rules: {
+        "acceptance-passed": "enforce",
+        "citations-valid": "advise",
+      },
+    },
+    claims: [
+      {
+        id: "A-ADVISORY",
+        type: "approve-citation",
+        selector: { station: "verify" },
+        class: "approval",
+        methods: ["decision"],
+        pass_rule: "binary",
+        rule: "citations-valid",
+      },
+      {
+        id: "Z-ENFORCED",
+        type: "acceptance",
+        selector: { station: "verify" },
+        class: "functional",
+        methods: ["integration"],
+        pass_rule: "binary",
+        rule: "acceptance-passed",
+      },
+    ],
+    evidence: [],
+    decisions: [],
+  });
+  assert.deepEqual(result.blocking, {
+    row: 8,
+    rule: "acceptance-passed",
+    claim_id: "Z-ENFORCED",
+    reason: "TN-GATE-CLAIM",
+  });
+  assert.deepEqual(result.next, {
+    who: "ci",
+    action: "wait-for-evidence",
+    command: null,
+  });
 });
 
 test("[CP-0050] [R-215] level and rules persist authorized promotions in order", async (t) => {
@@ -300,6 +388,141 @@ test("[CP-0050] [R-215] level and rules persist authorized promotions in order",
   );
 });
 
+test("[CP-0050] [R-031] complete backtest manifest validates and clears thresholds", async () => {
+  const manifest = await json(path.resolve(
+    implementationRoot,
+    "test/kernel/gate/backtest/manifest.json",
+  )) as BacktestManifest;
+  assert.equal(manifest.prs.length, 100);
+  assert.deepEqual(validateBacktest(manifest), {
+    valid: true,
+    summary: {
+      numerator: 1,
+      denominator: 100,
+      coverage: 100,
+      false_block_rate: 0.01,
+      total_active_minutes: 120,
+      mean_active_minutes_per_pr: 1.2,
+    },
+    passes_thresholds: true,
+  });
+});
+
+test("[CP-0050] [R-215] rules reads real record counts and stored change-policy decisions", async (t) => {
+  const repo = await tmpRepo("cp0050-records");
+  t.after(repo.cleanup);
+  await repo.write("tenet.yaml", [
+    "standard: \"0.1.1\"",
+    "level: observe",
+    "rules:",
+    "  acceptance-passed: advise",
+  ].join("\n"));
+  repo.git(["add", "tenet.yaml"]);
+  repo.git(["commit", "-qm", "policy"]);
+  const records = {
+    "rules/2026-11.jsonl": `${[
+      JSON.stringify({
+        evaluation_id: "one",
+        rule: "acceptance-passed",
+        mode: "enforce",
+        would_block: true,
+        at: "2026-11-01T00:00:00Z",
+      }),
+      JSON.stringify({
+        evaluation_id: "two",
+        rule: "acceptance-passed",
+        mode: "enforce",
+        would_block: true,
+        not_useful: true,
+        at: "2026-11-02T00:00:00Z",
+      }),
+      JSON.stringify({
+        evaluation_id: "three",
+        rule: "budget",
+        mode: "advise",
+        would_block: false,
+        at: "2026-11-03T00:00:00Z",
+      }),
+    ].join("\n")}\n`,
+    "decisions/DEC-POL-1.json": `${JSON.stringify({
+      id: "DEC-POL-1",
+      kind: "approve",
+      name: "change-policy",
+      actor: "ved",
+      target: "acceptance-passed",
+      proof: { strength: "forge-verified" },
+    })}\n`,
+  };
+  await writeRefFiles("refs/tenet/records", records, "tenet: policy records", {
+    cwd: repo.path,
+  });
+
+  const listed = await rules(undefined, undefined, { cwd: repo.path });
+  assert.ok("rules" in listed);
+  assert.deepEqual(listed.rules.find((item) => item.rule === "acceptance-passed"), {
+    rule: "acceptance-passed",
+    mode: "advise",
+    would_block_count: 2,
+    not_useful_count: 1,
+  });
+  const changed = await rules("acceptance-passed", "enforce", { cwd: repo.path });
+  assert.deepEqual(changed, {
+    rule: "acceptance-passed",
+    previous_mode: "advise",
+    mode: "enforce",
+  });
+  assert.deepEqual(await level("protect", { cwd: repo.path }), {
+    previous_level: "observe",
+    level: "protect",
+    mode_changes: [
+      { rule: "tests-not-weakened", previous_mode: "advise", mode: "enforce" },
+      { rule: "protected-surfaces", previous_mode: "advise", mode: "enforce" },
+      { rule: "stop-threshold", previous_mode: "advise", mode: "enforce" },
+      { rule: "review-converged", previous_mode: "observe", mode: "advise" },
+      { rule: "spec-approval", previous_mode: "advise", mode: "enforce" },
+      { rule: "distinguishing-evidence", previous_mode: "observe", mode: "advise" },
+      { rule: "health-ratchet", previous_mode: "observe", mode: "advise" },
+    ],
+    warnings: [],
+  });
+});
+
+test("[CP-0050] [R-215] result schemas accept listing and promotion shapes", async () => {
+  const ajv = new Ajv2020({ strict: true });
+  addFormats(ajv);
+  const levelSchema = ajv.compile(JSON.parse(await readFile(
+    path.join(implementationRoot, "kit/schemas/results/level.json"),
+    "utf8",
+  )));
+  const rulesSchema = ajv.compile(JSON.parse(await readFile(
+    path.join(implementationRoot, "kit/schemas/results/rules.json"),
+    "utf8",
+  )));
+  assert.equal(levelSchema({
+    previous_level: "observe",
+    level: "protect",
+    mode_changes: [{
+      rule: "acceptance-passed",
+      previous_mode: "advise",
+      mode: "advise",
+    }],
+    warnings: [],
+  }), true, JSON.stringify(levelSchema.errors));
+  assert.equal(rulesSchema({
+    rules: [{
+      rule: "acceptance-passed",
+      mode: "enforce",
+      would_block_count: 2,
+      not_useful_count: 1,
+    }],
+  }), true, JSON.stringify(rulesSchema.errors));
+  assert.equal(rulesSchema({
+    rule: "acceptance-passed",
+    previous_mode: "advise",
+    mode: "enforce",
+  }), true, JSON.stringify(rulesSchema.errors));
+});
+
 test("[CP-0050] [R-202] recorder adapter maps enforced gate refusal to failure", () => {
   assert.deepEqual(
     gateConclusion({
@@ -315,7 +538,7 @@ test("[CP-0050] [R-202] recorder adapter maps enforced gate refusal to failure",
     {
       conclusion: "failure",
       badge: "advisory",
-      degraded: false,
+      degraded: ["TN-GATE-CLAIM"],
     },
   );
 });
@@ -385,18 +608,46 @@ async function evaluateTrial(filename: string, expectedFile: string) {
   };
 }
 
+async function trialCases(root: string): Promise<Array<{ history: string; expected: string }>> {
+  const result: Array<{ history: string; expected: string }> = [];
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const directory = path.join(root, entry.name);
+    try {
+      await Promise.all([
+        readFile(path.join(directory, "history.yaml")),
+        readFile(path.join(directory, "expected.json")),
+      ]);
+      result.push({
+        history: path.join(directory, "history.yaml"),
+        expected: path.join(directory, "expected.json"),
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  try {
+    await Promise.all([
+      readFile(path.join(root, "history.yaml")),
+      readFile(path.join(root, "expected.json")),
+    ]);
+    result.push({
+      history: path.join(root, "history.yaml"),
+      expected: path.join(root, "expected.json"),
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return result.sort((left, right) => left.history.localeCompare(right.history));
+}
+
 test("[CP-0050] [R-031] evaluator trial projections remain canonical", async () => {
-  const root = path.resolve("pkg/conformance/evaluator-trial");
-  for (const [history, expected] of [
-    [
-      path.join(root, "history.yaml"),
-      path.join(root, "expected.json"),
-    ],
-    [
-      path.join(root, "evaluator-trial-revise-decision-and-conflict", "history.yaml"),
-      path.join(root, "evaluator-trial-revise-decision-and-conflict", "expected.json"),
-    ],
-  ]) {
+  const root = externalGateCases
+    ? path.join(path.dirname(path.resolve(externalGateCases)), "evaluator-trial")
+    : path.join(implementationRoot, "pkg/conformance/evaluator-trial");
+  const cases = await trialCases(root);
+  assert.ok(cases.length > 0, "evaluator trial discovery found no cases");
+  for (const { history, expected } of cases) {
     const result = await evaluateTrial(history, expected);
     expectedSubset(result.actual, result.expected);
   }
