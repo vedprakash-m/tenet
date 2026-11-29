@@ -61,7 +61,7 @@ function graphPointers(loop: Loop): Set<string> {
         problems.add(at + "/inputs");
       }
       if (step.inputs.includes("card") && !previous.some((earlier) =>
-        earlier.kind === "script" && /^verify(?:\s|$)/.test(earlier.run) && earlier.run.split(/\s+/).includes("--run-checks"))) {
+        earlier.kind === "script" && /^(?:tenet\s+)?verify(?:\s|$)/.test(earlier.run) && earlier.run.split(/\s+/).includes("--run-checks"))) {
         problems.add(at + "/inputs");
       }
     }

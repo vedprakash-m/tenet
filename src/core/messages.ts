@@ -287,11 +287,11 @@ const eventTemplates = {
   },
   "TN-EV-NO-CREATE": {
     "message": "Work item {work} has no valid unique creation event.",
-    "fix": "Supply or resolve the canonical \\`work.created\\` event for {work}."
+    "fix": "Supply or resolve the canonical `work.created` event for {work}."
   },
   "TN-EV-RESOLVE": {
     "message": "Resolution {id} omits one or more active conflict heads.",
-    "fix": "Record a \\`resolve\\` event whose \\`prev\\` includes every active conflict head."
+    "fix": "Record a `resolve` event whose `prev` includes every active conflict head."
   }
 } as const satisfies Record<string, DiagnosticText>;
 const templates: Readonly<Record<string, DiagnosticText>> = { ...messageTemplates, ...eventTemplates };

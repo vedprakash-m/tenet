@@ -234,21 +234,12 @@ test("[CP-0049] migration/all-current-packets validates twice with identical can
   assert.ok(count > 0);
 });
 
-const independentRoot = process.env.TENET_KERNEL_CASES_DIR;
-const cases = [
-  "p01-minimal-seven-primitives", "p02-full-records-and-evidence-payloads",
-  "p03-agents-md-define-loop", "p04-agents-md-build-loop",
-  "p05-fix-loop-assignment-result-criteria", "p06-reserved-evidence-kinds",
-  "p07-migrate-legacy-packet", "p08-migrate-idempotent-repeat",
-  "p09-migrate-duplicate-history", "p10-extension-keys",
-  "p11-attestation-and-observation-payloads", "p12-incomplete-review-and-invalid-findings",
-  "n01-unknown-key-rejected", "n02-incomplete-claim-rejected",
-  "n03-bad-timestamp-and-short-hash", "n04-incomplete-review-payload",
-  "n05-loop-invalid-route-and-step", "n06-migrate-malformed-legacy-packet",
-  "n07-loop-steps-default-and-step-variants", "n08-migrate-holding-creation-rejected",
-] as const;
+const independentRoot = process.env.TENET_KERNEL_CASES_DIR ?? path.join(repo, "pkg", "conformance", "kernel-schemas");
+const cases = readdirSync(independentRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name).sort();
+assert.ok(cases.length > 0, "independent kernel-schema cases are missing");
 
-if (independentRoot) for (const name of cases) {
+for (const name of cases) {
   test("[CP-0049 independent] " + name, async () => {
     const base = path.join(independentRoot, name);
     const inputName = existsSync(path.join(base, "input.json")) ? "input.json" : "input.yaml";
@@ -274,7 +265,7 @@ if (independentRoot) for (const name of cases) {
       for (const scenario of input.scenarios as RecordInput[]) {
         const pinned = expectedScenarios.find((record) => record.name === scenario.name);
         assert.ok(pinned, String(scenario.name));
-        expectSchema("loop", scenario.document, pinned.valid === true);
+        expectSchema((scenario.schema ?? "loop") as SchemaName, scenario.document, pinned.valid === true);
         if (pinned.pack_valid !== undefined) assert.equal(await packAccepts(scenario.document), pinned.pack_valid);
         if (pinned.effective_steps_limit !== undefined) {
           const { limits } = scenario.document as { limits: { steps?: number } };
@@ -295,6 +286,13 @@ if (independentRoot) for (const name of cases) {
         assert.equal(payload.status, expected.status);
         assert.deepEqual(payload.invalid.map(({ id }) => id), expected.invalid_ids);
       }
+      return;
+    }
+    if (typeof input.schema === "string" && Array.isArray(input.records)) {
+      assert.equal(input.schema, expected.schema);
+      const records = input.records as RecordInput[];
+      for (const record of records) expectSchema(input.schema as SchemaName, record, expected.valid === true);
+      if (expected.validated_ids) assert.deepEqual(records.map(({ id }) => id), expected.validated_ids);
       return;
     }
     const records = (input.records ?? input) as RecordInput;

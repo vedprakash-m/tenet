@@ -18,7 +18,7 @@ import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle
 import { renderCard, renderCheckSummary } from "../verify/card.js";
 import { GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
 import { record, type VerifyEvent } from "../verify/record.js";
-import { GitRecords, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
+import { ForgeRecordsNotKept, GitRecords, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 
 const deps: VerifyDeps = { check, touched, deltas, parseDoc, sectionDigest };
@@ -259,11 +259,20 @@ async function lifecycleRecorder(
   if (doc.errors.length) throw new Error("invalid target pack");
   const pack: unknown = doc.toJS({ maxAliasCount: 100 });
   if (!validate("pack", pack).ok) throw new Error("invalid target pack");
-  const result = await recordForgeEvent({
-    delivery, pack: pack as LifecyclePack, store: new GitRecords(cwd), now: context.now,
-    current: { head_sha: current.head, ...(current.updatedAt ? { time: current.updatedAt } : {}) },
-  });
-  return { value: result };
+  try {
+    const result = await recordForgeEvent({
+      delivery, pack: pack as LifecyclePack, store: new GitRecords(cwd), now: context.now,
+      current: { head_sha: current.head, ...(current.updatedAt ? { time: current.updatedAt } : {}) },
+    });
+    return { value: result };
+  } catch (error) {
+    if (!(error instanceof ForgeRecordsNotKept)) throw error;
+    const failure = policy.level === "verify" || policy.level === "assure";
+    return {
+      value: { conclusion: failure ? "failure" : "neutral", wrote: false, degraded: ["results not kept"] },
+      exitCode: failure ? 1 : 0,
+    };
+  }
 }
 
 async function verify(context: VerifyCommandContext) {

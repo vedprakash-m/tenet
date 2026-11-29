@@ -230,6 +230,9 @@ export type Criteria = {
 export type Decision = {
   id?: string;
   kind: "approve" | "waive" | "choose" | "delegate" | "resolve";
+  request_id?: string;
+  evaluation_id?: string;
+  choice_id?: string;
   subject: {
   kind: string;
   digest: string;

@@ -341,23 +341,43 @@ if (cases) {
     const name = "p17-forge-tie-conflict-and-later-resolution";
     const input = json(name, "input.json");
     const expected = json(name, "expected.json");
-    const [first, tie, later] = input.deliveries;
+    const [first, tie, illegal, later] = input.deliveries;
+    assert.equal(input.deliveries.length, 4);
     const store = storeFor(first.pr, input.initial_events);
     const apply = (value) => recordForgeEvent({ delivery: value, pack: input.pack, store, now });
     const one = await apply(first);
-    assert.ok(one.recorded);
+    assert.equal(one.recorded, expected.after_initial.recorded);
     assert.deepEqual(one.event.prev, expected.after_initial.prev);
-    assert.equal(reduce(stream(store), input.pack, first.at).justified_station, expected.after_initial.station);
+    const initial = reduce(stream(store), input.pack, first.at);
+    assert.equal(initial.justified_station, expected.after_initial.station);
+    assert.deepEqual(initial.conflicts, expected.after_initial.conflicts);
+
     const two = await apply(tie);
-    assert.ok(two.recorded);
+    assert.equal(two.recorded, expected.after_tie_conflict.recorded);
     const held = reduce(stream(store), input.pack, tie.at);
     assert.deepEqual(two.event.prev, expected.after_tie_conflict.same_prev);
     assert.equal(held.conflicts.length, expected.after_tie_conflict.conflicts_count);
+    assert.equal(held.conflicts[0].length, expected.after_tie_conflict.conflict_heads_count);
+    assert.deepEqual(held.held, [one.event.id, two.event.id].sort());
     assert.equal(held.justified_station, expected.after_tie_conflict.kept_station);
-    const three = await apply(later);
-    assert.ok(three.recorded);
-    assert.deepEqual(three.event.prev, held.conflicts[0]);
-    assert.equal(reduce(stream(store), input.pack, later.at).justified_station, expected.after_later_event.station);
+
+    const three = await apply(illegal);
+    assert.equal(three.recorded, expected.after_later_illegal.recorded);
+    assert.equal(three.reason, expected.after_later_illegal.reason);
+    assert.ok(store.files[observationPath(illegal)]);
+    const unchanged = reduce(stream(store), input.pack, illegal.at);
+    assert.equal(unchanged.justified_station, expected.after_later_illegal.kept_station);
+    assert.deepEqual(unchanged.conflicts, held.conflicts);
+    assert.equal(stream(store).length, 3);
+
+    const four = await apply(later);
+    assert.equal(four.recorded, expected.after_later_event.recorded);
+    assert.deepEqual(four.event.prev, held.conflicts[0]);
+    assert.equal(four.event.prev.length, expected.after_later_event.prev_heads_count);
+    const resolved = reduce(stream(store), input.pack, later.at);
+    assert.equal(resolved.justified_station, expected.after_later_event.station);
+    assert.deepEqual(resolved.conflicts, expected.after_later_event.conflicts);
+    assert.deepEqual(resolved.held, []);
   });
 
   test("[CP-0007 independent inputs] p06 applies the approved observation-only projection after Verify", async () => {
