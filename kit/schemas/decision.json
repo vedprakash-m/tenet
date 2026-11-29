@@ -187,6 +187,7 @@
           "request_id"
         ],
         "properties": {
+          "request_id": {},
           "kind": {
             "const": "choose"
           }
@@ -195,14 +196,20 @@
       "then": {
         "required": [
           "choice_id"
-        ]
+        ],
+        "properties": {
+          "choice_id": {}
+        }
       }
     },
     {
       "if": {
         "required": [
           "choice_id"
-        ]
+        ],
+        "properties": {
+          "choice_id": {}
+        }
       },
       "then": {
         "properties": {
