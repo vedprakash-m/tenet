@@ -1,23 +1,61 @@
 ---
-tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.12", owner: ved}
+tenet:
+  spec: 1
+  doc: tech-spec
+  level: L2
+  version: "0.12"
+  owner: ved
 sections:
-  _preamble: {state: draft, digest: sha256:05c4e6215f121ab9e5de57dafa61a056e15488ec4adcc5cb8856c592b5d900b0, flags: []}
-  1-one-shape-for-every-release: {state: draft, digest: sha256:9256c01e2eecf400a4d5729b6dfbedf067900bc73637fb7167de9fe2df7f7805, flags: []}
-  2-running-checks: {state: draft, digest: sha256:537a6bba07b30f7f92d90f232af47893e75b21da69a08194c5aa7ec1e5aed823, flags: []}
-  3-workflows: {state: draft, digest: sha256:fedf9a748bc17e53f5f224aec7e8afe95060ab6f6780577257a109317af6c535, flags: []}
-  4-records-ref: {state: draft, digest: sha256:9e5c4b0af114b9b27a30e4db8cd5e615981fa3176a30e74a2ae884eaa5d3449a, flags: []}
-  5-verify-sealed-tests-and-signed-records-alpha2-on: {state: draft, digest: sha256:4f48c4c597126e518e134350975fe041ac89b57cb7d4fd1f0fbdacc31d6087eb, flags: []}
-  6-decisions-and-proof: {state: draft, digest: sha256:affe8479bde2bee84b3f57c674cf7cff5582ce18c7ee00cb47928f10cac41b15, flags: []}
-  7-trust-observations-and-guarantee-levels: {state: draft, digest: sha256:dad2d348957a0f175c6e287e5be894e6b56479afb894137d11fc818497a6b72b, flags: []}
-  8-safe-failure: {state: draft, digest: sha256:50a4f85f0d42fd038c8d80d04d1ff61a030d67e14738c6a30d42bcf188c739a5, flags: []}
-  9-release-procedure: {state: draft, digest: sha256:a2edca4ab67d63bb3f5adf8d2fc47bfa7a18d7b49e285de268dceb643031eedb, flags: []}
-  10-outcomes: {state: draft, digest: sha256:79146887c3e1d1c002ebb9b3aab45ff98d95e064abe727a4cefae51e5b13dde0, flags: []}
+  _preamble:
+    state: draft
+    digest: sha256:46e820a51d063d6e0b0c6401d26c2a209f59f7e8620182033a9cf312b892302b
+    flags: []
+  2-running-checks:
+    state: draft
+    digest: sha256:cee418bee009413f5a6db4035afb1c7baab3503ff2b7a39de372d37d89045286
+    flags: []
+  3-workflows:
+    state: draft
+    digest: sha256:fedf9a748bc17e53f5f224aec7e8afe95060ab6f6780577257a109317af6c535
+    flags: []
+  4-records-ref:
+    state: draft
+    digest: sha256:0d97a06b04316db81a236125e2c6b65ca448220a265670d532dc7ef5de92739e
+    flags: []
+  5-verify-sealed-tests-and-signed-records-alpha2-on:
+    state: draft
+    digest: sha256:8e2f6afdccc78b7798d8f96d54d27ccf31fd5d486eae2bdc3ba8114fccbbcf88
+    flags: []
+  6-decisions-and-proof:
+    state: draft
+    digest: sha256:affe8479bde2bee84b3f57c674cf7cff5582ce18c7ee00cb47928f10cac41b15
+    flags: []
+  7-trust-observations-and-guarantee-levels:
+    state: draft
+    digest: sha256:dad2d348957a0f175c6e287e5be894e6b56479afb894137d11fc818497a6b72b
+    flags: []
+  8-safe-failure:
+    state: draft
+    digest: sha256:50a4f85f0d42fd038c8d80d04d1ff61a030d67e14738c6a30d42bcf188c739a5
+    flags: []
+  9-release-procedure:
+    state: draft
+    digest: sha256:a2edca4ab67d63bb3f5adf8d2fc47bfa7a18d7b49e285de268dceb643031eedb
+    flags: []
+  10-outcomes:
+    state: draft
+    digest: sha256:a81d5be18b4b6a246ae32f078c91b667e2837ea5eaeb1f81b765ab3307f2abd5
+    flags: []
+  1-one-shape-for-every-release:
+    state: draft
+    digest: sha256:47404bb84084c1f62c05913e4c7d74902aa0bc10a03c39b5de6c3e1109cac1f4
+    flags: []
 ---
 # Tenet technical specification: CI, verification and authority
 
 > Level L2 · Version 0.12 · Part of [tech-spec.md](../tech-spec.md) · Status: **draft, awaiting the Owner's approval** · Budget: 6,000 tokens · Split from `tech-spec.md` §7.2–§7.6 and `contracts.md` §7 under the rollover rule (L-0024) · Previous version: `archive/specs/tech-spec/ci.md@0.11.md`
 
-**Context card.** Every release uses one CI shape (DEC-48). GitHub is the reference binding; the kernel names only the properties (signed provenance, merge requires status, attributable decisions). Spike CP-0040 confirms this shape and delivers its event table; if `workflow_run` fails it, the fallback is one job that posts the card and writes records only on `push`.
+**Context card.** Releases use one CI shape (DEC-48). GitHub is the reference binding; the kernel names signed provenance, merge status and attributable decisions. If `workflow_run` cannot deliver CP-0040's event table, fall back to one job that posts the card and writes records only on `push`.
 
 **Words used here.**
 - **Test job:** runs the change's code; holds no write token.
@@ -30,33 +68,12 @@ sections:
 
 ## 1. One shape for every release
 
-| Job | Runs | Holds | Does |
-|---|---|---|---|
-| **Test job** | the change's code | `contents: read`; at `verify`, no secrets and network denied by default | `tenet verify --run-checks` runs setup and the checks the target's `tenet.yaml` names, or `tenet verify --bundle` collects reports the project's own CI job already wrote; uploads the bundle |
-| **Recorder** | from the default branch; reads the change only as data | `contents: write`, `checks: write`, `pull-requests: read`, `actions: read` | `tenet verify --record`: validates the bundle, reads policy from the target, runs `tenet check`, weakening and ALG-14 on the tested commit's files, evaluates the rules, posts the check run `Tenet`, writes the records ref |
-
-| Capability | alpha.0 | alpha.1 | alpha.2 on, at `verify` |
-|---|---|---|---|
-| Where tests run | Tenet's test workflow, or a step in a project CI job that writes a report | same | Tenet's sealed test workflow only |
-| What the recorder keeps | card; records ref: proof, rule outcomes | plus decisions, forge-state events, `board.json` | signed, on the evidence store |
-| Decisions read | — | reviews and `/tenet` replies (`forge`) | signed (`signed`) |
-
-**Observed in Spike B (L-0030):**
-- `workflow_run` includes `pull_requests` for same-repo PRs; the recorder updates the head check run and writes records via plumbing.
-- `pull_request_target: edited` re-evaluates from latest test bundles.
-- `upload-artifact` accepts a dotfolder as `path` directly, skipping hidden files inside folders; `tenet-bundle/` avoids both.
-- On GitHub Free, private repos cannot require checks (branch protection and rulesets refuse), making `merge requires status` `unavailable`.
-- An account cannot approve its own pull request.
-
-**Honest limits below `verify`:**
-- PRs can alter test workflows, so blocking there is **detected** (cards flag workflow drift).
-- The recorder token has full repo write access, so its records are labelled detected (DEC-49). At `verify`, the attest signature sets the boundary (§5).
-
+See [1. One shape for every release](ci/1-one-shape-for-every-release.md#1-one-shape-for-every-release).
 ## 2. Running checks
 
-1. Read `tenet.yaml` from the target (`git show <base>:tenet.yaml`). **First policy:** at `observe` and `protect`, a check the pull request adds runs labelled "proposed check · approve tenet.yaml to pin"; **Proposal · CP-0066 AB-C3.** if the head changes an existing check's command, CI still runs the base command and the card notes that the change takes effect after merge (whether the base check passes or fails; when it passes, the note is informational and neither degrades the card nor changes its conclusion); at `verify` an unpinned check never runs.
+1. Read `tenet.yaml` from the target (`git show <base>:tenet.yaml`). At `observe` and `protect`, PR-added checks are `"proposed check · approve tenet.yaml to pin"`; for changed commands, run the base command and note that the change takes effect after merge. A passing base check makes the note informational. At `verify`, unpinned checks never run.
 2. Create `.tenet/reports/`.
-3. Run each check's `setup` commands, then `run`, from the repository root. CI runners use `bash -eo pipefail -c` (locally: `bash` where present, else the platform shell), within `timeout_minutes` (default 30). Locally, `tenet verify --local` runs configured checks on the working tree against the default branch's merge base (from the base's `tenet.yaml` when present, else the working tree's) with no CI event file and no network, and prints a local preview proof card.
+3. From the repository root, run each check's `setup`, then `run`. CI runners use `bash -eo pipefail -c` (locally, `bash` or the platform shell) within `timeout_minutes` (default 30). Locally, `tenet verify --local` runs checks against the default branch's merge base (the base `tenet.yaml` when present, else the working tree), with no event file or network, and prints a local preview proof card.
 4. `report_from: stdout` captures standard output as UTF-8 into `.tenet/reports/<name>.<ext>`; `file` (default) reads `report_path` (default `.tenet/reports/<name>.xml` or `.json`).
 5. Read the report whatever the exit code (ALG-08 says how the exit code and the cases combine). With no report it is `TN-REPORT-MISSING` and the check fails.
 6. Write `tenet-bundle/` (not a dot-folder): `bundle.json` `{schema_version, run: {id, attempt, workflow, job, index}, pr?, tested: {commit, kind, head, base}, checks: [{name, exit_code, outcome, duration_ms, report, report_sha256, inputs, config_digest?, complete?, missing_metadata?}]}` plus the reports (`tool` comes from `<base>` `tenet.yaml`; raw `lcov`/`cobertura` name `missing_metadata`). `exit_code` and `duration_ms` may be null.
@@ -76,11 +93,7 @@ sections:
 | `go.mod` | `go mod download` |
 | `pom.xml`, `build.gradle` | none |
 
-**Where the tests run** (`ci.mode`). `init` chooses the **existing-CI step** only when both hold:
-- a CI job runs the detected test command
-- that job already writes a supported report (its path becomes `report_path`), **or** the user accepts a marked edit that adds the reporter setting to that step (`PYTEST_ADDOPTS` or `NODE_OPTIONS` in an `env:` block where the runner reads them, else the flags appended to its `run:` line)
-
-`init` also gives that step an `id` (`tenet-tests`, or `tenet-tests-2`, … on collision) if it lacks one, preserving existing step IDs, `services`, and `strategy.matrix`. If the job calls a reusable workflow, or the user declines the reporter edit (under `--yes` without explicit reporter-edit consent, `init` does not edit a non-reporting job), or neither condition holds, it writes Tenet's test workflow instead (`ci_mode: "tenet-workflow"`). The preflight says which and why.
+**Where tests run** (`ci.mode`). `init` chooses **existing-CI** only when a CI job runs the detected test command and already writes a supported report (its path becomes `report_path`), or the user approves adding the reporter setting: `PYTEST_ADDOPTS`/`NODE_OPTIONS` in `env`, or flags on `run`. It adds `tenet-tests` (or `tenet-tests-2`, … on collision) while preserving step IDs, `services`, and `strategy.matrix`. Reusable workflows, declined edits (without explicit consent under `--yes`, do not edit a non-reporting job), or unmet conditions use Tenet's test workflow (`ci_mode: "tenet-workflow"`). The preflight states the choice and reason.
 
 ```yaml
 # tenet:begin v<version>
@@ -182,31 +195,21 @@ Alpha.0 closed-unmerged PRs stop at their last evaluation. **Merge queues** (L-0
 - `rules/<yyyy-mm>.jsonl` (`{evaluation_id, run, pr, rule, mode, would_block, at}` per run/rule)
 - alpha.1+: `works/pr-<n>/events/<id>.json`, `decisions/<id>.json`, `board/board.json`
 - alpha.1+: `observations/pr-<n>/<id>.json`, where `<id>` is the SHA-256 hex of RFC 8785 `{repository, pr, action, head_sha, at}` from CI §3. The record is `{kind: "forge-observation", schema_version: 1, data: {reason: "no-work-stream"|"stale-forge-event"|"illegal-destination", forge}}`, with `forge` equal to CP-0007's `data.forge` object. `readProofRecord` reads it. The board shows these observations (CP-0008), and proof retention applies: 30 days unless referenced by `works/` or `decisions/`.
+- alpha.1+: immutable decision requests at `decisions/requests/<request_id>.json`, presentations at `decisions/presentations/<id>.json`, and decision observations (including not-useful replies) at `observations/pr-<n>/<id>.json` with `kind: "decision-observation"`. Presentations pin the request, work, evaluation, commit, visible source ID and presentation time. Decision observations follow forge observation retention.
 
 **Writing:** idempotent by path (identical content no-op, conflict refused); git plumbing (`hash-object`, `mktree`, `commit-tree`, `update-ref`, committer `tenet-recorder`, message `tenet: <kind> <id>`, no working tree touch); retries rejected pushes up to 8 times with 0.5–3 s jitter (final failure shows "results not kept", `failure` at `verify` per §10). **Retention:** alpha.0 keeps all runs; alpha.1+ on each new month `rules/` file prunes `proof/<work>/<evaluation_id>/<run>-<attempt>.json` older than 30 days unless referenced by `latest`, `decisions/`, or `works/`. Not fetched by default (`tenet board --fetch`).
 
 ## 5. Verify: sealed tests and signed records (alpha.2 on)
 
-**Sealed test job.**
-- no secrets, read-only, network denied by default, an environment-variable allowlist
-- no cache shared with the recorder; the runner image recorded
-- it computes the subject before and after each check; changed tracked files make a check inconclusive (`TN-SEALED-DIRTY`)
-- a check passes only on exit code 0 with a valid report
+**Sealed test job:** no secrets, read-only, network denied, allowlisted variables, no shared cache, recorded runner image. It computes the subject before and after each check; changed tracked files make the check inconclusive (`TN-SEALED-DIRTY`). It passes only on exit 0 with a valid report.
 
-**Attest job** (the recorder at `verify`).
-- It restores no cache and recomputes the subject.
-- It accepts a bundle only from the named test workflow run for the same head SHA (`workflow_run` carries a different run ID; the bundle's `run` is checked against the triggering run).
-- It evaluates protected paths against the target, replays events, signs evidence and observations, and writes the evidence store.
-- It also records forge state, posts the status and decision requests, reads approvals, observes trust, verifies merge-queue candidates, and on main publishes `board.json`.
+**Attest job** (recorder at `verify`): no cache; recompute the subject; accept only the named test workflow run for the same head SHA (check `workflow_run` run ID against the bundle); evaluate protected paths, replay events, sign evidence/observations, and write the evidence store. It also records forge state, posts status and decisions, reads approvals, observes trust, verifies merge-queue candidates, and publishes `board.json` on main.
 
-**Honest limit.** A check that runs the change's code can be subverted by that code. The jobs keep it away from credentials, policy and the store; independent tests, distinguishing evidence, review and external holdout cover the rest.
+**Honest limit:** change code can subvert its own check. Jobs keep it away from credentials, policy and the store; independent tests, distinguishing evidence, review and external holdout cover the rest.
 
-**Evidence store.** Each record carries a **signature only the attest job can make**, so it verifies wherever it is kept. CP-0040 confirms the defaults:
-- **public repositories:** a public signing service with a transparency log (Sigstore; GitHub artifact attestations)
-- **private repositories:** an Ed25519 key held as a secret only the protected workflow can read, signed with `node:crypto`, its public half pinned in `tenet.yaml`; public logs reveal the repository name, so private repositories never use them without consent (V-B5)
-- **only if both fail:** the forge's OIDC token, verified when recorded
+**Evidence store:** every record carries a signature only the attest job can make. Defaults: public repositories use a public signing service and transparency log (Sigstore/GitHub attestations); private repositories use a protected-workflow Ed25519 secret, signed with `node:crypto`, with the public half in `tenet.yaml` (no public log without consent, V-B5). If both fail, use a verified forge OIDC token.
 
-Records live at `refs/tenet/evidence` under `<subject-digest>/<id>.json`, written as in §4; write access alone can't forge one. The fallback is a store only the attest job can write (a protected branch or a separate repository).
+Records live at `refs/tenet/evidence/<subject-digest>/<id>.json`, written as in §4. Write access alone cannot forge a record; the fallback is a protected branch or separate repository writable only by the attest job.
 
 ## 6. Decisions and proof
 

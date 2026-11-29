@@ -1,0 +1,37 @@
+{
+  "scenarios": [
+    {
+      "name": "stale-older-timestamp-same-head",
+      "op": "recordForgeEvent",
+      "observation": {
+        "repository": "org/repo",
+        "pr": 22,
+        "action": "ready_for_review",
+        "delivery": "run-300",
+        "attempt": 1,
+        "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "current_head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "at": "2026-11-23T11:30:00Z",
+        "current_head_time": "2026-11-23T12:00:00Z"
+      }
+    },
+    {
+      "name": "illegal-pack-destination-stays-observation",
+      "op": "recordForgeEvent",
+      "pack": {
+        "stations": ["intake", "define", "build", "verify", "integrate", "close"],
+        "legal_edges": [["intake", "define"], ["define", "build"], ["build", "verify"], ["verify", "integrate"], ["integrate", "close"]]
+      },
+      "work_station": "intake",
+      "observation": {
+        "repository": "org/repo",
+        "pr": 23,
+        "action": "ready_for_review",
+        "delivery": "run-301",
+        "attempt": 1,
+        "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "at": "2026-11-23T12:10:00Z"
+      }
+    }
+  ]
+}

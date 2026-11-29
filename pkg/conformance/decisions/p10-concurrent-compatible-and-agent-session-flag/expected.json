@@ -7,6 +7,7 @@
       "observations_recorded": 2,
       "decision": {
         "kind": "approve",
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
         "evaluation_id": "1234567890abcdef"
       }
     },
@@ -15,6 +16,7 @@
       "decision": {
         "kind": "approve",
         "actor": "ved",
+        "request_id": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
         "evaluation_id": "abcdef1234567890"
       },
       "agent_session_flagged": true,

@@ -1,0 +1,44 @@
+{
+  "recorded": false,
+  "reason": "no-work-stream",
+  "observation_path": "observations/pr-30/de42f21b5d609aba9207456ee4c42d69db081eb581f7a9700f49c1d470dd150d.json",
+  "work_events_written": 0,
+  "observations_written": 1,
+  "redelivery_wrote_new_file": false,
+  "persisted_under_works": false,
+  "observation": {
+    "kind": "forge-observation",
+    "schema_version": 1,
+    "data": {
+      "reason": "no-work-stream",
+      "forge": {
+        "repository": "org/repo",
+        "pr": 30,
+        "action": "ready_for_review",
+        "delivery": "run-400",
+        "attempt": 1,
+        "head_sha": "dddddddddddddddddddddddddddddddddddddddd",
+        "recorded_at": "2026-11-23T13:00:05Z",
+        "signed": false
+      }
+    }
+  },
+  "read_proof_record": {
+    "kind": "forge-observation",
+    "schema_version": 1,
+    "unknown_fields": [],
+    "data": {
+      "reason": "no-work-stream",
+      "forge": {
+        "repository": "org/repo",
+        "pr": 30,
+        "action": "ready_for_review",
+        "delivery": "run-400",
+        "attempt": 1,
+        "head_sha": "dddddddddddddddddddddddddddddddddddddddd",
+        "recorded_at": "2026-11-23T13:00:05Z",
+        "signed": false
+      }
+    }
+  }
+}

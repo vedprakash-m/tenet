@@ -1,0 +1,36 @@
+{
+  "scenarios": [
+    {
+      "name": "multi-step-collision-and-complete-alias-compare",
+      "results": [
+        {
+          "name": "prefix-longer-only-does-not-collide",
+          "alias": "CP-KW7TS8"
+        },
+        {
+          "name": "two-step-collision-extends-two-chars",
+          "alias": "CP-KW7TS8R7"
+        }
+      ]
+    },
+    {
+      "name": "lease-directory-prefix-boundary",
+      "active_leases": [
+        {
+          "event_id": "01JDF000000000000000000002",
+          "by": "builder-a",
+          "paths": ["src/kernel/"],
+          "expires_at": "2026-11-23T16:00:00Z"
+        }
+      ],
+      "overlaps": [
+        {
+          "event_id": "01JDF000000000000000000002",
+          "path": "src/kernel/reduce.ts",
+          "advisory": true
+        }
+      ],
+      "blocks_gate": false
+    }
+  ]
+}
