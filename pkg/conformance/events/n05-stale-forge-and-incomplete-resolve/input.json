@@ -4,6 +4,7 @@
     "pr": 15,
     "action": "ready_for_review",
     "delivery": "del-old",
+    "attempt": 1,
     "head_sha": "0000000000000000000000000000000000000000",
     "current_head_sha": "ffffffffffffffffffffffffffffffffffffffff",
     "at": "2026-11-23T11:00:00Z"
