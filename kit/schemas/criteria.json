@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/criteria.json",
+  "title": "Tenet criteria",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": {}
+  },
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "work": {
+      "type": "string",
+      "pattern": "^(?:pr-[1-9][0-9]*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$"
+    },
+    "implements": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "acceptance": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        },
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "class": {
+            "type": "string",
+            "minLength": 1
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "pass_rule": {
+            "$ref": "https://vedprakash-m.github.io/tenet/schemas/0.1/claim.json#/$defs/passRule"
+          },
+          "test_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "class",
+          "methods",
+          "pass_rule",
+          "test_ids"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "work",
+    "implements",
+    "acceptance"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "id": "C-73",
+  "type": "check",
+  "selector": {
+    "x-expression": "sample"
+  },
+  "unexpected": true
+}

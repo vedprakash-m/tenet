@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/loop.json",
+  "title": "Tenet loop",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": {}
+  },
+  "properties": {
+    "loop": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "station",
+        "fix"
+      ]
+    },
+    "applies": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "station": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "station",
+        "lanes"
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "rounds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            },
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "const": "agent"
+              },
+              "card": {
+                "type": "string",
+                "minLength": 1
+              },
+              "inputs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "tools": {
+                "type": "string",
+                "minLength": 1
+              },
+              "lanes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "card",
+              "inputs",
+              "outputs"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            },
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "const": "script"
+              },
+              "run": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "run"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            },
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "const": "human_gate"
+              },
+              "decision": {
+                "type": "string",
+                "minLength": 1
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^x-": {}
+                  },
+                  "properties": {
+                    "option": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "goto": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "option",
+                    "goto"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "decision",
+              "options"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            },
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "const": "set"
+              },
+              "set": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "patternProperties": {
+                  "^x-": {}
+                }
+              },
+              "then": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "set",
+              "then"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            },
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "const": "route"
+              },
+              "on": {
+                "type": "object",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "properties": {
+                  "advance": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "patternProperties": {
+                          "^x-": {}
+                        },
+                        "properties": {
+                          "if": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "goto": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "else": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "if",
+                          "goto",
+                          "else"
+                        ]
+                      }
+                    ]
+                  },
+                  "refuse": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "patternProperties": {
+                          "^x-": {}
+                        },
+                        "properties": {
+                          "if": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "goto": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "else": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "if",
+                          "goto",
+                          "else"
+                        ]
+                      }
+                    ]
+                  },
+                  "human-gate": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "patternProperties": {
+                          "^x-": {}
+                        },
+                        "properties": {
+                          "if": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "goto": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "else": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "if",
+                          "goto",
+                          "else"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "advance",
+                  "refuse",
+                  "human-gate"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "on"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "loop",
+    "kind",
+    "applies",
+    "limits",
+    "steps"
+  ]
+}

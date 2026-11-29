@@ -26,6 +26,7 @@ import {
   type Requirement,
   type SpecSection,
 } from "./parse.js";
+import { packLoopFindings } from "./pack-loops.js";
 import { sectionDigest } from "./sections.js";
 
 export type CheckOptions = {
@@ -480,7 +481,7 @@ async function packFindings(cwd: string, pack: CheckOptions["pack"]): Promise<Fi
     : "kit/packs/minimal/pack.yaml";
   const text = await readOptional(path.join(cwd, ...filename.split("/")));
   if (text === null) return [];
-  return schemaFindings(filename, "pack", parseYaml(text));
+  return [...schemaFindings(filename, "pack", parseYaml(text)), ...await packLoopFindings(cwd)];
 }
 
 function selectedEntries(entries: LadderEntry[], paths: string[] | undefined): LadderEntry[] {

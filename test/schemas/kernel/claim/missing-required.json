@@ -1,0 +1,6 @@
+{
+  "type": "check",
+  "selector": {
+    "x-expression": "sample"
+  }
+}

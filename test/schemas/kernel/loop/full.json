@@ -1,0 +1,47 @@
+{
+  "loop": "sample",
+  "kind": "station",
+  "applies": {
+    "station": "build",
+    "lanes": [
+      "quick"
+    ]
+  },
+  "limits": {
+    "rounds": 2,
+    "steps": 6
+  },
+  "steps": [
+    {
+      "id": "author",
+      "kind": "agent",
+      "card": "builder",
+      "inputs": [
+        "assignment"
+      ],
+      "outputs": [
+        "result"
+      ]
+    },
+    {
+      "id": "bump",
+      "kind": "set",
+      "set": {
+        "rounds": "+1"
+      },
+      "then": "last"
+    },
+    {
+      "id": "last",
+      "kind": "route",
+      "on": {
+        "advance": "done",
+        "refuse": "stop",
+        "human-gate": "stop"
+      }
+    }
+  ],
+  "x-sample": {
+    "source": "local fixture"
+  }
+}

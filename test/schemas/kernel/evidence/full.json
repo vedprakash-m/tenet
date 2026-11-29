@@ -1,0 +1,58 @@
+{
+  "subject": {
+    "kind": "file-set",
+    "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "claims": [
+    "C-73"
+  ],
+  "method": "test",
+  "result": "pass",
+  "producer": {
+    "source": "local"
+  },
+  "id": "E-73",
+  "kind": "review",
+  "cases": {
+    "expected": 1,
+    "executed": 1,
+    "passed": 1,
+    "skipped": 0
+  },
+  "strength": {
+    "provenance": "local",
+    "independence": "self"
+  },
+  "inputs": {
+    "lockfile": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "valid_until": "2026-04-12T06:12:03Z",
+  "payload": {
+    "round": 3,
+    "judge": "reviewer",
+    "model_family": "example",
+    "status": "incomplete",
+    "findings": [
+      {
+        "id": "note-1",
+        "origin": "inherited",
+        "location": "lib/math.js:2-4"
+      }
+    ],
+    "invalid": [
+      {
+        "id": "note-2",
+        "origin": "uncertain"
+      }
+    ],
+    "resolved": [],
+    "requires_human": false
+  },
+  "identity": {
+    "run": "local-51",
+    "attempt": 1
+  },
+  "x-sample": {
+    "source": "local fixture"
+  }
+}
