@@ -76,7 +76,7 @@ function records(value: string, filename: string): Array<Record<string, unknown>
 
 function recordRule(row: Record<string, unknown>): string | undefined {
   if (typeof row.rule === "string") return row.rule;
-  for (const key of ["data", "scope", "finding"]) {
+  for (const key of ["data", "scope", "finding", "observation", "decision"]) {
     const nested = row[key];
     if (nested && typeof nested === "object" && !Array.isArray(nested) &&
         typeof (nested as { rule?: unknown }).rule === "string") {
@@ -86,22 +86,40 @@ function recordRule(row: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
+function isStoredPolicyRecord(itemPath: string): boolean {
+  return /^decisions\/[^/]+\.json$/.test(itemPath) ||
+    /^observations\/pr-\d+\/[^/]+\.json$/.test(itemPath);
+}
+
+function nestedRecord(
+  row: Record<string, unknown>,
+  key: "observation" | "decision",
+): Record<string, unknown> {
+  const nested = row[key];
+  return nested && typeof nested === "object" && !Array.isArray(nested)
+    ? nested as Record<string, unknown>
+    : row;
+}
+
 export async function ruleCounts(cwd: string): Promise<RuleCounts> {
   const tree = await recordsTree(cwd);
   if (!tree.tip) return {};
   const paths = tree.paths.filter((itemPath) =>
     /^rules\/\d{4}-\d{2}\.jsonl$/.test(itemPath) ||
-    /^(?:decisions|observations)\/[^/]+\.json$/.test(itemPath));
+    isStoredPolicyRecord(itemPath));
   const blobs = await catFileBatch(tree.tip, paths, { cwd });
   const result: RuleCounts = {};
   for (const [filename, bytes] of blobs) {
     for (const row of records(bytes.toString("utf8"), filename)) {
-      const rule = recordRule(row);
+      const observation = nestedRecord(row, "observation");
+      const rule = recordRule(observation);
       if (!rule) continue;
       const counts = result[rule] ?? { would_block_count: 0, not_useful_count: 0 };
       result[rule] = counts;
-      if (row.would_block === true) counts.would_block_count += 1;
-      if (row.not_useful === true || row.kind === "not-useful") counts.not_useful_count += 1;
+      if (observation.would_block === true) counts.would_block_count += 1;
+      if (observation.not_useful === true || observation.kind === "not-useful") {
+        counts.not_useful_count += 1;
+      }
     }
   }
   return result;
@@ -114,18 +132,19 @@ export async function storedPolicyDecision(
 ): Promise<PolicyDecision | undefined> {
   const tree = await recordsTree(cwd);
   if (!tree.tip) return undefined;
-  const paths = tree.paths.filter((itemPath) => /^decisions\/[^/]+\.json$/.test(itemPath));
+  const paths = tree.paths.filter(isStoredPolicyRecord);
   const blobs = await catFileBatch(tree.tip, paths, { cwd });
   const candidates: Array<{ decision: PolicyDecision; at: string }> = [];
   for (const [itemPath, bytes] of blobs) {
-    for (const decision of records(bytes.toString("utf8"), itemPath) as Array<PolicyDecision & {
+    for (const row of records(bytes.toString("utf8"), itemPath)) {
+      const decision = nestedRecord(row, "decision") as PolicyDecision & {
       at?: string;
       created_at?: string;
       recorded_at?: string;
       expiry?: string;
       data?: { rule?: string };
       scope?: { rule?: string };
-    }>) {
+    };
       const target = decision.data?.rule ?? decision.scope?.rule ?? decision.target;
       if (!isApprovedPolicyChange(decision) || rule && target && target !== rule) continue;
       if (decision.expiry && Date.parse(decision.expiry) <= now.getTime()) continue;

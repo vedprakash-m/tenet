@@ -457,6 +457,13 @@ test("[CP-0050] [R-215] rules reads real record counts and stored change-policy 
       target: "acceptance-passed",
       proof: { strength: "forge-verified" },
     })}\n`,
+    "observations/pr-10/not-useful.json": `${JSON.stringify({
+      observation: {
+        kind: "not-useful",
+        rule: "acceptance-passed",
+        finding_id: "FND-42",
+      },
+    })}\n`,
   };
   await writeRefFiles("refs/tenet/records", records, "tenet: policy records", {
     cwd: repo.path,
@@ -468,7 +475,7 @@ test("[CP-0050] [R-215] rules reads real record counts and stored change-policy 
     rule: "acceptance-passed",
     mode: "advise",
     would_block_count: 2,
-    not_useful_count: 1,
+    not_useful_count: 2,
   });
   const changed = await rules("acceptance-passed", "enforce", { cwd: repo.path });
   assert.deepEqual(changed, {
