@@ -4,7 +4,7 @@ sections:
   _preamble: {state: draft, digest: sha256:05c4e6215f121ab9e5de57dafa61a056e15488ec4adcc5cb8856c592b5d900b0, flags: []}
   1-one-shape-for-every-release: {state: draft, digest: sha256:9256c01e2eecf400a4d5729b6dfbedf067900bc73637fb7167de9fe2df7f7805, flags: []}
   2-running-checks: {state: draft, digest: sha256:537a6bba07b30f7f92d90f232af47893e75b21da69a08194c5aa7ec1e5aed823, flags: []}
-  3-workflows: {state: draft, digest: sha256:9297be6610d32c27624915705b0d77e67afe6fd3fc61217364db2b0366130a02, flags: []}
+  3-workflows: {state: draft, digest: sha256:4e5e2525c2bef63ab3cbc0a3d37900b2a3d944276fcf79ced7e35666917ce73c, flags: []}
   4-records-ref: {state: draft, digest: sha256:949207be5f84a65a873e824a9c46232a10f54e83137016859ddf5e609c147936, flags: []}
   5-verify-sealed-tests-and-signed-records-alpha2-on: {state: draft, digest: sha256:4f48c4c597126e518e134350975fe041ac89b57cb7d4fd1f0fbdacc31d6087eb, flags: []}
   6-decisions-and-proof: {state: draft, digest: sha256:affe8479bde2bee84b3f57c674cf7cff5582ce18c7ee00cb47928f10cac41b15, flags: []}
@@ -146,15 +146,21 @@ jobs:
 
 Both read `tenet.lock` from target (`base.sha`, else `event.before` or default-branch `HEAD`), install with `npm install --no-save --ignore-scripts` (for `x-integrity-source: "local"`, via registry, workspace `node_modules`, or repo/release `.tgz`), verify tarball `sha512` (registry) or installed-file `sha512` (local), and mark local locks advisory (`verify`/`assure` refuse).
 
-**Forge events (alpha.1; proposal · CP-0067, L-0043 OD-8).** One table for every forge event Tenet records. Each row runs without checking out or executing pull-request code, and CP-0019 must observe each row working in the sandbox repository before release.
+**Forge event triggers (alpha.1, L-0043 OD-8).** The recorder runs from the trusted workflow. Capture jobs have no secrets and neither check out nor execute pull-request code. The recorder reads the tested revision as data. CP-0019 verifies each lifecycle and decision trigger and its trusted token in the sandbox.
 
-| Event | Trigger | Permissions | Repeat-delivery key | When missing or degraded |
+| Event | GitHub trigger (non-normative) | Permissions | Capture key | When missing or degraded |
 |---|---|---|---|---|
 | Ready for review, converted to draft, closed | `pull_request_target: {types: [ready_for_review, converted_to_draft, closed]}` in `tenet.yml` | the recorder's | `{repository, pr, action, head_sha, at}` | no state change; the board shows the observation as missing |
 | Native review (submitted, edited, dismissed) | `pull_request_review` in a no-secret capture workflow; the recorder reads it through `workflow_run` | capture: `contents: read`; recorder: its own | `{repository, review_id, submitted_at, content_digest}` | an observation only; no decision |
 | `/tenet` reply comment (created, edited) | `issue_comment` in the same capture workflow, then `workflow_run` | as above | `{repository, comment_id, updated_at, content_digest}` | an observation only; no decision |
 
-An exact repeat delivery is a no-op. A forge event moves a work item only to a destination the selected pack defines as legal for that event; otherwise it is kept as an observation and changes nothing. Only `work.created` starts a work item: a forge event for an unknown work item is an observation.
+Each recorder key includes the capture key’s source identity (`{repository, review_id}`, `{repository, comment_id}`, or `{repository, pr, action, head_sha, at}`), and a redelivery reuses the original binding so one forge event produces at most one record and distinct events stay distinct.
+
+For lifecycle events, `data.forge.delivery` is the trusted workflow’s run ID. A rerun of the same run is exact redelivery. Record the attempt in `data.forge.attempt` for diagnosis only. The recorder key carries the source identity and run ID. Look up the original record by source identity across runs before appending.
+
+**GitHub mapping (non-normative).** Use `GITHUB_RUN_ID` for `delivery` and `GITHUB_RUN_ATTEMPT` for `attempt`.
+
+A forge event may move existing work only to a destination the selected pack defines as legal for that event. Otherwise record an observation and leave state unchanged. Only `work.created` starts work. A forge event for an unknown item is an observation.
 
 **`verify --record` steps.**
 1. **Find the change.**
@@ -166,7 +172,7 @@ An exact repeat delivery is a no-op. A forge event moves a work item only to a d
 5. **Post check run** `Tenet` on **head** SHA per §10 ($N > 1$ PRs sharing `head`: `Pull request #<number>\n` header, budget $\lfloor(60,000 - \text{overhead})/N\rfloor$, worst conclusion). Shed order at `60,000` chars: same-area requirements, passing test lists, passing requirements; failing items, weakening, protected files, blocking health lines ([health.md](health.md)) and "would have blocked" are never shed (overflow writes full card to `refs/tenet/records` `overflow_ref` keeping conclusion, or `renderCheckSummary` throws `RangeError`).
 6. **Append records** (§4).
 
-Alpha.1+ recorder also handles review, `/tenet` reply, ready-for-review, draft conversion and closing (alpha.0 closed-unmerged PRs stop at their last evaluation). **Merge queues** (L-0032): alpha.1 records candidates; alpha.2 verifies the exact candidate (`kernel §5`); 0.1.x adds full evidence and quarantine. CP-0040's event table sets trigger/token per event.
+Alpha.0 closed-unmerged PRs stop at their last evaluation. **Merge queues** (L-0032): alpha.1 records candidates. Alpha.2 verifies the exact candidate (kernel §5). 0.1.x adds full evidence and quarantine.
 
 ## 4. Records ref
 

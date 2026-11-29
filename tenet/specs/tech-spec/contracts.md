@@ -6,7 +6,7 @@ sections:
   2-pull-request-acceptance-block: {state: draft, digest: sha256:fca321e26a9226e1890aaca9b2b1463078b73d87f064b5a0a722507d44abc800, flags: []}
   3-specification-documents: {state: draft, digest: sha256:82d9839feb386783925c99a1dea0f49249268fc4eb79f98b81bc70f255d45976, flags: []}
   4-onboarding-files: {state: draft, digest: sha256:9dc9f5d6c7a2954a3dfd21e6b3543fad872ab72bbafef54c6888dfcf0169242b, flags: []}
-  5-proof-card-and-board-models: {state: draft, digest: sha256:c7d4bf5ebb25e60753f2d80670557ab5b255407cadaa7d3c4414ccf40371a0dc, flags: []}
+  5-proof-card-and-board-models: {state: draft, digest: sha256:acc3c358c4f11aaa3a02f8317f5607d1becef30dc7bcccad597eb7933ad3592d, flags: []}
   6-test-reports: {state: draft, digest: sha256:a86cd163bf29b176796f05cf50127c81a46c6afdc971ca645d3f10cda7164ac2, flags: []}
   7-ci: {state: draft, digest: sha256:bcd17f1134981f757c8da69bd332e10511f9772aef49d8440aa02d4e49e29445, flags: []}
   8-commands: {state: draft, digest: sha256:31d62bc6e6f37249f333f6ad721b1c33a938b23214a66854072b14eb776971ff, flags: []}
@@ -14,8 +14,8 @@ sections:
   10-install-manifest-and-hosts: {state: draft, digest: sha256:2872673d05e42172ebb73ebee1220ef6fa2754b032ed2fa843ae9b570f414f85, flags: []}
   11-determinism: {state: draft, digest: sha256:b86fa96c8e33512eb29329f45c30d9d22dbe7bbb158bb2fa5d5888a6b7401631, flags: []}
   12-evidence-payloads: {state: draft, digest: sha256:f85585320ac57d89a44c5c48490f09e432f242fc9e3d5875cec7445868f4d56a, flags: []}
-  13-error-codes: {state: draft, digest: sha256:788eba3df300447532f20e378fbf7f578922df70de735b8b219871f8341c0067, flags: []}
-  14-loops: {state: draft, digest: sha256:327cc1e7994b84e7e8c14c9abbf37c6f80dfb74006c7864e4fcfe0aa88cc8fa4, flags: []}
+  13-error-codes: {state: draft, digest: sha256:09ba7775c2c3040fddddcaf6c697fc16b0ab3ce2e6e6892b16689bc5ea02e8f7, flags: []}
+  14-loops: {state: draft, digest: sha256:7b88fc816937b7b71e0a0bed21bf0003e6ab9409b193e2265169aab16e49b88f, flags: []}
 ---
 # Tenet technical specification: contracts
 
@@ -108,7 +108,23 @@ Parsed entries: `{id, checked: bool, section: string|null, text, resolution?: st
 
 **Proof card** (`kit/schemas/proof-card.json`): `{schema_version, evaluation_id, tested: {commit, kind: merge-candidate|head, head, base}, acceptance_digest, requirements: [{id, excerpt, state, recorded, flags, why: implements|cited-code-changed|text-changed|same-area, tests: {expected, passed, failed, skipped, not_run}}], items: [{id, text, result: passed|failed|not-run|no-test|skipped, coverage: confirmed|not-confirmed, tests: {expected, passed, failed, skipped, not_run}, names: [full_name], authorship: written-here|tag-added-here|unknown, first_failure?}], tests: {report: ok|missing|malformed, total, passed, failed, skipped, failing: [full_name]}, weakening: {found, by: [{finding, file, names}], not_checked: [language]}, workflow_changed, protected: [path], blessings_changed: [{doc, section, blessed_by, commit_author}], deltas: [{doc, added, modified, removed}], health?: {totals: {holding, improved, regressed, waived, unknown, n_a}, sections: {blocking_regressed, tamper_watch, stale, config_changed, unknown, waived, advisory_regressed, improved, holding}}, tamper?: [path], overflow_ref?: string, rules: [{rule, mode, would_block, reason}], badge: advisory|verified-on-ci|intent-not-yet-blessed, why: [{text, class: checked|judge|host|not-tenet}], degraded: [reason]}`. `rules` keeps only `would_block === true` (pack order). `renderCard(model)` emits LF lines in order (UX Part 1A; templates in `plan/alpha.0b.md` CP-0051): (1) `### Tenet proof · <tested.commit.slice(0, 6)> (<merge candidate|head>) · <advisory|verified on CI|advisory · intent not yet blessed>`; (2) `Your intent this change touches` (non-`same-area`, then collapsed `same-area`); (3) `Acceptance` (or `! no acceptance items`); (4–6) `Tests … · … · …`, optional `Health:` / `! Tamper watch:` / sections (`overflow_ref` `proof/<work>/<evaluation_id>/<run_id>-<attempt>-card.md` on `refs/tenet/records` over `60,000` chars, [health.md](health.md)), optional `Blessings changed:`; (7) `Spec deltas:`; (8) `Would have blocked:`; (9) `Degraded:` and `Why:`. Goldens: `pkg/conformance/card{,s}/`.
 
-**`board.json`** (`schema_version` 1; `--since <rev>` returns changes only; `specs` uses the §3 specification set): `{schema_version, as_of, read: {main, branches, records}, pack: {phases}, specs: [{path, section, level, state, flags, recorded?}], pending_blessings: [{path, section, conflicts, open_questions}], spec_debt?: [{kind: broken-citation|untested-requirement|over-budget, path, id: string|null, message}], items: [{id, title, lane, station, status, branch, age, depends_on, replay, lease, next_actions: [{who, action, reason, command, dispatch?}], claims: {applicable, satisfied, waived, unsatisfied}, guarantee, cost: {amount, unit, status: known|estimated|unavailable, source}}], decision_queue, review_queue, campaigns, active_runs?, areas: [{name, owner, promises, health, readiness, quarantined, waivers}], conflicts, flow, escalations}`. Alpha.0 fills `as_of`, `read` (`{main: <default branch commit|null>, branches: [], records: null}`), `specs` (`recorded` when `blessed`), `pending_blessings`, and `spec_debt`. **Proposal · CP-0066 AB-A11.** Resolve `read.main` from the local `origin/HEAD` ref when available, then known local or remote-tracking default-branch candidates. Use `null` if none resolve. The working-tree view's header separately names the checked-out branch and its commit. **Proposal · CP-0067, L-0043 OD-10 to OD-12.** Alpha.1 (CP-0008) only adds fields, so `schema_version` stays 1: `items[]` gain `justified_station`, `tentative` and `self_accepted`; top level gains `modes`, `friction`, `findings` and `since`; `conflicts` becomes `[{work, heads}]`. `flow` covers a rolling 30-day window, and each metric is `{value, unit, sample_size}`, with median and 85th-percentile objects where a metric is a duration; no person is ranked. `campaigns` lists recorded campaigns read-only.
+**`board.json`** (`schema_version` 1; `--since <rev>` returns changes only; `specs` uses the §3 specification set): `{schema_version, as_of, read: {main, branches, records}, pack: {phases}, specs: [{path, section, level, state, flags, recorded?}], pending_blessings: [{path, section, conflicts, open_questions}], spec_debt?: [{kind: broken-citation|untested-requirement|over-budget, path, id: string|null, message}], items: [{id, title, lane, station, status, branch, age, depends_on, replay, lease, next_actions: [{who, action, reason, command, dispatch?}], claims: {applicable, satisfied, waived, unsatisfied}, guarantee, cost: {amount, unit, status: known|estimated|unavailable, source}}], decision_queue, review_queue, campaigns, active_runs?, areas: [{name, owner, promises, health, readiness, quarantined, waivers}], conflicts, flow, escalations}`. Alpha.0 fills `as_of`, `read` (`{main: <default branch commit|null>, branches: [], records: null}`), `specs` (`recorded` when `blessed`), `pending_blessings`, and `spec_debt`. **Proposal · CP-0066 AB-A11.** Resolve `read.main` from the local `origin/HEAD` ref when available, then known local or remote-tracking default-branch candidates. Use `null` if none resolve. The working-tree view's header separately names the checked-out branch and its commit.
+
+**Alpha.1 full board (CP-0008, OD-10–OD-12).** Extend the version 1 model. Alpha.0 output stays valid. Item additions are `justified_station: string|null` (kernel §1), `tentative: boolean`, and `self_accepted: boolean` for below-verify owner self-acceptance. Keep claim ID arrays. Top-level additions are `modes: Record<rule, RuleMode>`, `findings: Finding[]`, `since` (the requested reachable ref), and `friction`. The full board emits `conflicts: [{work, heads}]` with event head IDs.
+
+Version 1 readers accept legacy strings in `conflicts`, `decision_queue`, `review_queue`, and `active_runs`. Alpha.0 emits none of these top-level fields, so legacy strings come from hand-written or third-party version 1 files. For each legacy string `s`, normalize to the object below on load. Omit all fields not shown. Projections use objects only, and alpha.1 emits objects for all four fields. Removal of the string form is reserved for schema version 2.
+
+| Field | Normalized legacy row |
+|---|---|
+| `conflicts` | `{work: s, heads: null}` |
+| `decision_queue` | `{request_id: s}` |
+| `review_queue` | `{work: s}` |
+| `active_runs` | `{work: s}` |
+
+- `decision_queue[]: {request_id, work, target, decision_kind, actor_eligible, expires_at}`, `review_queue[]: {work, judge, round, status, requires_human}`, and optional `active_runs[]: {work, station, step, attempt, adapter, started_at}`.
+- `friction[]: {rule, refusals, overrides, waivers, not_useful, total_checks, not_useful_pct, false_blocks, false_blocks_per_100, flagged_for_demotion}`. Keep the minimum sample of 20 changes or 10 findings and the strict demotion thresholds in [CP-0008](../plan/alpha.1.md#cp-0008) (L-0048).
+- `flow` uses the UTC rolling window `asOf − 30 days <= at < asOf`. Fields are `verified_per_week_by_lane: {quick, careful, deep, express}`, `lead_time_hours: {median, p85}`, `lane_mix_quick_express_pct`, `decision_wait_hours: {median, p85}`, `cost`, `escapes`, and `autonomy_share`. Each reported metric is `{value, unit, sample_size}` with null value when the sample is empty. Cost is `{value, unit, status, source, sample_size}`. Apply CP-0008’s formulas and the L-0048 sample, availability, and rounding rules.
+- `campaigns` shows recorded campaigns read-only and is empty when none exist.
 
 **CP-0068 AC-B1 (L-0045).** The proof card’s `protected` paths omit the first-setup exemptions from CI §10. If any are omitted, `why` contains one `class: host` entry with `text: "First-time setup: protected Tenet files are expected in this pull request."`
 
@@ -162,7 +178,7 @@ In [evidence.md §1](evidence.md#1-evidence-payloads).
 
 Every error carries its code, plain words and a fix (R-083). What each situation concludes on the forge, at each level, is [ci.md §10](ci.md#10-outcomes). **Structural** codes always fail `check` (exit 1); **rule** codes fail only when `enforce` under `--ci --base`/gates (`observe`/`advise` advise exit 0); direct local `check` keeps `TN-CITE-*` as `error` (exit 1).
 
-Message and fix text for every code: [messages.md](messages.md).
+Use [messages §2](messages.md#2-message-and-fix-table) for the registered message and fix and [messages §3](messages.md#3-alpha1-message-templates) for the alpha.1 templates. CP-0007, CP-0050, CP-0019 and CP-0008 use those templates with the exits below.
 
 | Codes | Kind | Exit |
 |---|---|---|
@@ -170,9 +186,47 @@ Message and fix text for every code: [messages.md](messages.md).
 | `TN-ENV-NODE`, `TN-ENV-GIT`, `TN-ENV-NO-COMMIT`, `TN-ENV-NOT-GIT`, `TN-ENV-OFFLINE`, `TN-ENV-REGISTRY`, `TN-POLICY-MISSING` | environment | 3 |
 | `TN-POLICY-LOOSEN`, `TN-POLICY-INCOMPATIBLE`, `TN-POLICY-RULE`, `TN-POLICY-RULE-DECISION`, `TN-INIT-EXISTS`, `TN-BLESS-OPEN-CONFLICT`, `TN-BLESS-INFERRED` | policy refusal | 4 |
 | `TN-SCHEMA`, `TN-POLICY-SCHEMA`, `TN-BACKTEST-INCOMPLETE`, `TN-SEALED-DIRTY`, `TN-PATH-ESCAPE`, `TN-SPEC-NO-FRONT`, `TN-SPEC-DUP-SECTION`, `TN-SPEC-DUP-ID`, `TN-SPEC-MISSING-ID`, `TN-SPEC-REQ-META`, `TN-SPEC-BLESSED-COPY`, `TN-SPEC-UNCOVERED-VISION`, `TN-KIT-EDITED`, `TN-KIT-INVALID`, `TN-KIT-MISSING`, `TN-LOCK-INVALID`, `TN-LOCK-MISSING`, `TN-EV-DUP`, `TN-EV-CYCLE`, `TN-EV-CROSS-WORK`, `TN-EV-NO-CREATE`, `TN-EV-RESOLVE`, `TN-DEC-ACTOR`, `TN-DEC-CONFLICT`, `TN-DEC-KEY-REVOKED`, `TN-DEC-SELF-VERIFY`, `TN-ACC-MISSING-ID`, `TN-ACC-DUP-ID`, `TN-INTERNAL` | structural | 1 |
-| `TN-CITE-FILE`, `TN-CITE-RANGE`, `TN-CITE-HEADING`, `TN-CITE-TEST` (rule `citations-valid`); `TN-BUDGET` (`budget`); `TN-WEAK-*` (`tests-not-weakened`); `TN-PROTECTED` (`protected-surfaces`); `TN-ACC-UNPASSED` (`acceptance-passed`); `TN-HEALTH-*` (`TN-HEALTH-BASELINE`, `TN-HEALTH-CONFIG-CHANGED`, `TN-HEALTH-INCOMPATIBLE`, `TN-HEALTH-PROVENANCE`, `TN-HEALTH-REGRESSED`) and `TN-WAIVER-EXPIRED` (`health-ratchet`); `TN-GATE-*` (`TN-GATE-SELF-WAIVE`, the row's rule) | rule (`severity: "error"` in `enforce`, `"advise"` in `advise`) | 1 in `enforce`, else 0 |
+| `TN-CITE-FILE`, `TN-CITE-RANGE`, `TN-CITE-HEADING`, `TN-CITE-TEST` (rule `citations-valid`); `TN-BUDGET` (`budget`); `TN-WEAK-*` (`tests-not-weakened`); `TN-PROTECTED` (`protected-surfaces`); `TN-ACC-UNPASSED` (`acceptance-passed`); `TN-HEALTH-*` (`TN-HEALTH-BASELINE`, `TN-HEALTH-CONFIG-CHANGED`, `TN-HEALTH-INCOMPATIBLE`, `TN-HEALTH-PROVENANCE`, `TN-HEALTH-REGRESSED`) and `TN-WAIVER-EXPIRED` (`health-ratchet`); `TN-GATE-*` (`TN-GATE-APPROVE-NOT-EVIDENCE`, `TN-GATE-CLAIM`, `TN-GATE-CONFLICT`, `TN-GATE-FROZEN`, `TN-GATE-REVIEW`, `TN-GATE-SELF-WAIVE`, `TN-GATE-STOP`, `TN-GATE-TRUST`, `TN-GATE-UNKNOWN`, using the row's rule) | rule (`severity: "error"` in `enforce`, `"advise"` in `advise`) | 1 in `enforce`, else 0 |
 | `TN-REPORT-MISSING`, `TN-REPORT-MALFORMED`, `TN-RECORD-BUNDLE`, `TN-RECORD-TIP`, `TN-LOCK-MISMATCH`, `TN-POLICY-BRANCH`, `TN-POLICY-LEVEL-UNAVAILABLE`, `TN-POLICY-ALPHA0-CAP`, `TN-BUDGET-WARN`, `TN-SPEC-INFERRED`, `TN-SUBJ-DIRTY`, `TN-EV-ORPHAN`, `TN-DEC-STALE`, `TN-DEC-EXPIRED`, `TN-DEC-AMBIGUOUS` | warning, shown as degraded | 0 |
+
+**Alpha.1 contract diagnostics.** Fix text stays in the message templates linked above.
+
+| Code | Exit | Message |
+|---|---|---|
+| `TN-BACKTEST-INCOMPLETE` | 1 | Backtest cohort has incomplete coverage ({coverage} / {cohort_size} PRs). |
+| `TN-DEC-ACTOR` | 1 | Forge actor {actor} is not eligible to answer this request. |
+| `TN-DEC-AMBIGUOUS` | 0 | Unqualified reply matches {count} open decision requests. |
+| `TN-DEC-CONFLICT` | 1 | Competing decision choices ({choices}) leave request {id} unresolved. |
+| `TN-DEC-EXPIRED` | 0 | Decision reply arrived after request {id} expired at {expires_at}. |
+| `TN-DEC-KEY-REVOKED` | 1 | Signing key for actor {actor} was revoked at {revoked}. |
+| `TN-DEC-SELF-VERIFY` | 1 | Actor {actor} cannot approve their own pull request at level {level}. |
+| `TN-DEC-STALE` | 0 | Reply targets evaluation {actual}, but current evaluation is {expected}. |
+| `TN-EV-CROSS-WORK` | 1 | Event {id} references predecessor {prev} from another work item. |
+| `TN-EV-CYCLE` | 1 | Event {id} participates in a cycle or self-link. |
+| `TN-EV-DUP` | 1 | Duplicate event ID {id} has conflicting content. |
+| `TN-EV-NO-CREATE` | 1 | Work item {work} has no valid unique creation event. |
+| `TN-EV-ORPHAN` | 0 | Event {id} references unknown predecessor {prev}. |
+| `TN-EV-RESOLVE` | 1 | Resolution {id} omits one or more active conflict heads. |
+| `TN-GATE-APPROVE-NOT-EVIDENCE` | 1 in enforce, else 0 | Approval cannot satisfy evidence claim {claim}. |
+| `TN-GATE-CLAIM` | 1 in enforce, else 0 | Claim {claim} is {state}. |
+| `TN-GATE-CONFLICT` | 1 in enforce, else 0 | Work item has unresolved event conflicts ({ids}). |
+| `TN-GATE-FROZEN` | 1 in enforce, else 0 | Work item is frozen. |
+| `TN-GATE-REVIEW` | 1 in enforce, else 0 | Review is incomplete or requires adjudication ({reason}). |
+| `TN-GATE-SELF-WAIVE` | 1 in enforce, else 0 | Actor {actor} cannot waive claim {claim} broken by their own change. |
+| `TN-GATE-STOP` | 1 in enforce, else 0 | Stop threshold reached: {reason}. |
+| `TN-GATE-TRUST` | 1 in enforce, else 0 | Protected trust-surface claim {claim} is not satisfied. |
+| `TN-GATE-UNKNOWN` | 1 in enforce, else 0 | Policy applicability is unknown because {missing} is missing. |
+| `TN-POLICY-INCOMPATIBLE` | 4 | Claim requirements for {claim} have no compatible intersection. |
+| `TN-POLICY-RULE-DECISION` | 4 | Promoting rule {rule} to {mode} requires an approved change-policy decision. |
+| `TN-RECORD-TIP` | 0 | Records ref tip drifted from {expected} to {actual} during board read. |
+| `TN-SCHEMA` | 1 | File {path} failed {schema} schema validation at {pointer}. |
+| `TN-SUBJ-DIRTY` | 0 | Working tree has uncommitted changes. |
+| `TN-USAGE-REF` | 2 | The git ref is invalid. |
 
 ## 14. Loops
 
-In [agents.md §5](agents.md#5-loops): the loop format, step kinds, assignment and result records, static checks and the worked `define` and `build` loops.
+`kit/schemas/loop.json` (CP-0049) validates `{loop, kind, applies, limits, steps}`. `kind` is `station|fix`. Require `applies: {station, lanes}` and `limits: {rounds, steps?}`. A supplied step cap is a positive integer. The consumer uses 20 when it is absent (OD-2).
+
+Each step has an ID and one of `agent|script|human_gate|set|route`. A route requires all three `on` keys `advance`, `refuse` and `human-gate`. A route target is a string or `{if, goto, else}`.
+
+`tenet check --pack` checks graph rules, including existing targets, counters that only rise, backward `fix:<id>` references and `stop` first at each human gate. Step fields, assignment and result records, and the worked `define` and `build` loops are in [agents §5](agents.md#5-loops).
