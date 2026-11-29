@@ -50,9 +50,11 @@ export type GateOutcome = {
 };
 
 export function gateConclusion(gate: GateResult, level: Policy["level"]): GateOutcome {
-  const conclusion: Conclusion = gate.disposition === "blocks"
+  const blocked = gate.disposition === "blocks";
+  const advisory = gate.disposition === "advises";
+  const conclusion: Conclusion = blocked
     ? "failure"
-    : gate.disposition === "advises"
+    : advisory
       ? "neutral"
       : "success";
   const degraded = gate.disposition === "records" ? [] : [...gate.reasons];
