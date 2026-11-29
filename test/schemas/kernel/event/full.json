@@ -1,0 +1,18 @@
+{
+  "id": "01M83T4CM0T565B590NMSSKTZD",
+  "prev": [],
+  "type": "work.created",
+  "work": "CP-0123",
+  "by": "example-operator",
+  "time": "2026-04-12T06:12:03Z",
+  "data": {
+    "station": "intake",
+    "metadata": [
+      1,
+      null
+    ]
+  },
+  "x-sample": {
+    "source": "local fixture"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "subject": {
+    "kind": "file-set",
+    "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "claims": [
+    "C-73"
+  ],
+  "method": "test",
+  "result": "pass",
+  "producer": {
+    "source": "local"
+  }
+}

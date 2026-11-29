@@ -1,0 +1,23 @@
+{
+  "work": "CP-0123",
+  "step": "author",
+  "attempt": 1,
+  "assignment_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "outputs": [
+    "result"
+  ],
+  "proposed_events": [
+    {
+      "id": "01M83T4CM0T565B590NMSSKTZD",
+      "prev": [],
+      "type": "work.created",
+      "work": "CP-0123"
+    }
+  ],
+  "evidence": [
+    "E-73"
+  ],
+  "x-sample": {
+    "source": "local fixture"
+  }
+}

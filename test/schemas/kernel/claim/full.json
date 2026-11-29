@@ -1,0 +1,26 @@
+{
+  "id": "C-73",
+  "type": "check",
+  "selector": {
+    "station": "build",
+    "paths": [
+      "lib/**"
+    ],
+    "x-expression": "sample"
+  },
+  "class": "correctness",
+  "methods": [
+    "test"
+  ],
+  "pass_rule": {
+    "rate": 1,
+    "runs": 6
+  },
+  "lifetime": "continuing",
+  "owner": "maintainer",
+  "waivable": false,
+  "state": "held",
+  "x-sample": {
+    "source": "local fixture"
+  }
+}

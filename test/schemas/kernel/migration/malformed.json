@@ -1,0 +1,25 @@
+{
+  "id": "CP-0123",
+  "title": "Example migration",
+  "type": "spec",
+  "stage": "intake",
+  "status": "active",
+  "history": [
+    {
+      "at": "2026-04-12T06:12Z",
+      "to": "intake",
+      "by": "example-operator",
+      "reason": "seeded for test"
+    },
+    {
+      "at": "2026-02-30T06:12Z",
+      "to": "unknown-station"
+    },
+    {
+      "at": "2026-04-12T06:12Z",
+      "to": "triage",
+      "by": "example-operator",
+      "reason": "seeded for test"
+    }
+  ]
+}

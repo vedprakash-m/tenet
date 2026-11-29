@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/work.json",
+  "title": "Tenet work",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-(?!legacy-packet$)": {}
+  },
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "alias": {
+      "type": "string",
+      "pattern": "^(?:pr-[1-9][0-9]*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$"
+    },
+    "ulid": {
+      "type": "string",
+      "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "enum": [
+        "feature",
+        "defect",
+        "risk",
+        "debt",
+        "spec",
+        "experiment",
+        "ops",
+        "agent",
+        null
+      ]
+    },
+    "work_type": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "parent_campaign": {
+      "type": "string",
+      "pattern": "^(?:pr-[1-9][0-9]*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$"
+    },
+    "lane": {
+      "enum": [
+        "express",
+        "quick",
+        "careful",
+        "deep",
+        null
+      ]
+    },
+    "priority": {
+      "enum": [
+        "expedite",
+        "fixed-date",
+        "standard",
+        "background",
+        null
+      ]
+    },
+    "due": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "levels": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "L0",
+          "L1",
+          "L2",
+          "L3",
+          "L4"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "serves": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "implements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "milestone": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^M\\d+$"
+    },
+    "source": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where the signal came from: URL, issue, escalation or ledger ID"
+    },
+    "blocked_by": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?:E-[0-9]{4}|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$"
+      }
+    },
+    "unblocks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52})$"
+      }
+    },
+    "candidate": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{6,64}$"
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      }
+    },
+    "appetite": {
+      "$ref": "#/$defs/effort"
+    },
+    "spent": {
+      "$ref": "#/$defs/effort"
+    },
+    "owner_role": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "claimed_by": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "x-legacy-packet": {
+      "type": "object",
+      "additionalProperties": {}
+    }
+  },
+  "required": [
+    "schema_version",
+    "alias",
+    "ulid",
+    "title",
+    "type",
+    "work_type",
+    "created"
+  ],
+  "$defs": {
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "agent_hours": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sessions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "owner_minutes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "not": {
+          "required": [
+            "x-legacy-packet"
+          ],
+          "properties": {
+            "x-legacy-packet": {}
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "enum": [
+              "feature",
+              "defect",
+              "risk",
+              "debt",
+              "spec",
+              "experiment",
+              "ops",
+              "agent"
+            ]
+          },
+          "work_type": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ]
+}

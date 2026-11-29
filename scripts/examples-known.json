@@ -1,14 +1,1 @@
-[
-	{
-		"file": "tenet/specs/tech-spec/agents.md",
-		"line": 169,
-		"reason": "Schema example cannot be validated: loop is not registered",
-		"proposal": "CP-0049 should register kit/schemas/loop.json, validate the define loop and remove this entry."
-	},
-	{
-		"file": "tenet/specs/tech-spec/agents.md",
-		"line": 184,
-		"reason": "Schema example cannot be validated: loop is not registered",
-		"proposal": "CP-0049 should register kit/schemas/loop.json, validate the build loop and remove this entry."
-	}
-]
+[]

@@ -1,0 +1,30 @@
+{
+  "id": "CP-0123",
+  "title": "Example migration",
+  "type": "fix",
+  "stage": "build",
+  "status": "ready",
+  "history": [
+    {
+      "at": "2026-04-12T06:12Z",
+      "to": "intake",
+      "by": "example-operator",
+      "reason": "seeded for test"
+    },
+    {
+      "at": "2026-04-12T06:12Z",
+      "to": "build",
+      "by": "example-operator",
+      "reason": "seeded for test"
+    },
+    {
+      "at": "2026-04-12T06:12Z",
+      "to": "waiting-owner",
+      "by": "example-operator",
+      "reason": "seeded for test"
+    }
+  ],
+  "lane": "standard",
+  "priority": "high",
+  "candidate": "sample"
+}
