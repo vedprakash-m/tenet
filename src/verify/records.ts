@@ -571,10 +571,14 @@ export async function persistDecisionAnswer(input: {
         const request = JSON.parse(raw) as DecisionRequest;
         return [{ request, presentation }];
       });
+      const latestPath = "proof/pr-" + pr + "/latest";
+      const latest = snapshot.files[latestPath];
+      const evaluation = latest ? object(readProofRecord(latestPath, Buffer.from(latest)).data).evaluation_id : current.evaluation_id;
+      const currentEvaluation = typeof evaluation === "string" ? evaluation : "";
       const reply = event.kind === "issue_comment" ? parseDecisionReply(event.body) : null;
       const explicit = reply && "evaluation_id" in reply ? reply.evaluation_id : undefined;
       const eligible = bindings.filter(({ request, presentation }) =>
-        (explicit === undefined ? presentation.evaluation_id === current.evaluation_id : presentation.evaluation_id === explicit) &&
+        (explicit === undefined ? presentation.evaluation_id === currentEvaluation : presentation.evaluation_id === explicit) &&
         (reply?.kind !== "bless" || request.target === reply.doc + "#" + reply.section) &&
         (reply?.kind !== "not-useful" || presentation.proof.finding_ids?.includes(reply.finding_id)));
       const binding = eligible[0] ?? (bindings.length === 1 ? bindings[0] : undefined);
@@ -584,7 +588,7 @@ export async function persistDecisionAnswer(input: {
         ...(event.kind === "pull_request_review" ? { reviewed_commit: event.reviewed_commit, state: event.state } : {}),
       };
       result = binding ? recordAnswer(binding.request, event, {
-        current_evaluation_id: current.evaluation_id, current_tested_commit: current.commit,
+        current_evaluation_id: currentEvaluation, current_tested_commit: current.commit,
         presentation: binding.presentation, eligible_count: eligible.length,
       }) : { decision: null, observation, findings: [] };
       filename = binding ? stem + answerRecorderKey(binding.request, event) + ".json" : fallback;

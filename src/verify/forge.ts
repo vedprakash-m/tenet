@@ -102,34 +102,37 @@ export class GitHubForge implements ForgeAdapter {
       if (!["submitted", "edited", "dismissed"].includes(action)) return null;
       const review = object(await this.call("GET", "/pulls/" + number + "/reviews/" + id));
       const actor = text(object(review.user).login);
-      const state = text(review.state).toLowerCase();
+      const state = text(source.state).toLowerCase();
       const revision = text(review.commit_id);
       const submitted = text(review.submitted_at);
       if (review.id !== id || !actor || actor !== object(source.user).login ||
           revision !== source.commit_id || submitted !== source.submitted_at ||
-          !Number.isFinite(Date.parse(submitted)) || !/^[a-f0-9]{40,64}$/.test(revision) ||
-          text(review.body) !== text(source.body) || state !== text(source.state).toLowerCase()) return null;
+          !Number.isFinite(Date.parse(submitted)) || !/^[a-f0-9]{40,64}$/.test(revision) || !state) return null;
+      const changed = text(review.body) !== text(source.body) || state !== text(review.state).toLowerCase();
+      const observationOnly = action !== "submitted" || changed;
       if (action === "submitted" && object(trusted.actor).login !== actor) return null;
       return { number, event: {
         kind: "pull_request_review", repository: this.repository, source_id: String(id),
         actor_login: actor, reviewed_commit: revision, created_at: submitted, state,
-        edited: action !== "submitted", ...(action !== "submitted" ? { observed_at: run.startedAt } : {}),
-        content_digest: "sha256:" + sha256(jcs({ state, revision, submitted, action, body: text(review.body) })),
+        edited: observationOnly, ...(observationOnly ? { observed_at: run.startedAt } : {}),
+        content_digest: "sha256:" + sha256(jcs({ state, revision, submitted, action, body: text(source.body) })),
       } };
     }
     if (!["created", "edited"].includes(action) || !change.pull_request) return null;
     const comment = object(await this.call("GET", "/issues/comments/" + id));
     const actor = text(object(comment.user).login);
     const created = text(comment.created_at);
-    const updated = text(comment.updated_at);
-    const body = text(comment.body);
+    const updated = text(source.updated_at);
+    const liveUpdate = text(comment.updated_at);
+    const body = text(source.body);
     const issueUrl = new URL(text(comment.issue_url));
     if (issueUrl.pathname !== this.prefix + "/issues/" + number || comment.id !== id ||
         !actor || actor !== object(source.user).login || created !== source.created_at ||
-        updated !== source.updated_at || body !== source.body ||
         !Number.isFinite(Date.parse(created)) || !Number.isFinite(Date.parse(updated)) ||
+        !(Date.parse(liveUpdate) >= Date.parse(updated)) ||
+        (liveUpdate === updated && body !== text(comment.body)) ||
         !parseDecisionReply(body)) return null;
-    const edited = action === "edited" || created !== updated;
+    const edited = action === "edited" || created !== updated || liveUpdate !== updated;
     if (!edited && object(trusted.actor).login !== actor) return null;
     return { number, event: {
       kind: "issue_comment", repository: this.repository, source_id: String(id), actor_login: actor,

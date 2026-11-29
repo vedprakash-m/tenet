@@ -196,12 +196,13 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   const proof = presentation.proof;
   const owner = proof.owners.filter((candidate) => request.allowed_actors.includes(candidate.id) &&
     candidate.forge_accounts.includes(event.actor_login));
-  if (owner.length !== 1) {
+  const [authorized] = owner;
+  if (!authorized || owner.length !== 1) {
     observation.rejected = true;
     result.findings.push(decisionFinding("TN-DEC-ACTOR", { actor: event.actor_login }));
     return result;
   }
-  const actor = owner[0]!.id;
+  const actor = authorized.id;
   if (request.evaluation_id !== snapshot.current_evaluation_id ||
       (requestedEval !== undefined && requestedEval !== request.evaluation_id) ||
       presentation.commit !== snapshot.current_tested_commit ||
@@ -265,7 +266,7 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   } else if (request.decision_kind === "waive") {
     const reason = event.kind === "issue_comment" ? event.reason : undefined;
     const waiver = proof.waiver;
-    if (!reason?.trim() || !waiver || waiver.scope === undefined ||
+    if (!reason?.trim() || !waiver || waiver.scope === undefined || waiver.scope === null ||
         !(Date.parse(waiver.expiry) > time) || (self && high)) return result;
     result.decision = { ...base, kind: "waive", scope: waiver.scope, expiry: waiver.expiry, reason };
   } else if (request.decision_kind === "approve") {

@@ -231,8 +231,9 @@ test("[CP-0019] a mismatched workflow or changed reply cannot assert forge autho
     run_attempt: 1, repository: { full_name: repository }, head_sha: head,
     actor: source.user, event: "issue_comment",
   };
+  let live = source;
   const api = new GitHubForge(repository, async (_method, resource) => ({
-    status: 200, data: resource.endsWith("/actions/runs/5") ? recordedRun : source,
+    status: 200, data: resource.endsWith("/actions/runs/5") ? recordedRun : live,
   }));
   const run = { id: "5", attempt: 1, workflow: "Tenet decision capture", head, repository, startedAt: time };
   const payload = { repository: recordedRun.repository, issue: { number: 1, pull_request: {} }, action: "created", comment: source };
@@ -240,6 +241,9 @@ test("[CP-0019] a mismatched workflow or changed reply cannot assert forge autho
   assert.equal(await api.decisionCapture({ ...run, workflow: "another workflow" }, payload), null);
   assert.equal(await api.decisionCapture(run, { ...payload, comment: { ...source, body: "/tenet pick 1 @eval" } }), null);
   assert.equal(await api.decisionCapture(run, { ...payload, issue: { number: 2, pull_request: {} } }), null);
+  live = { ...source, updated_at: "2026-11-23T12:02:00Z", body: "/tenet pick 1 @eval" };
+  const superseded = await api.decisionCapture(run, payload);
+  assert.equal(superseded?.event.edited, true);
 });
 
 test("[CP-0019] a waiver needs the evaluation's pinned scope and expiry", async () => {
