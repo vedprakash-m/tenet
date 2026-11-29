@@ -15,7 +15,17 @@ import { citationParts } from "./anchors.js";
 import { resolveCitations } from "./citations.js";
 import { draftOutputPaths, validateSpecMatter } from "./front-matter.js";
 import { ladder, type LadderEntry } from "./ladder.js";
-import { parseDoc, itemLine, sectionLocation, specMatter, specificationBody, type ParsedDoc, type Requirement, type SpecSection } from "./parse.js";
+import {
+  isSpecificationDocument,
+  parseDoc,
+  itemLine,
+  sectionLocation,
+  specMatter,
+  specificationBody,
+  type ParsedDoc,
+  type Requirement,
+  type SpecSection,
+} from "./parse.js";
 import { sectionDigest } from "./sections.js";
 
 export type CheckOptions = {
@@ -484,10 +494,11 @@ async function configuredEntries(
   policy: Policy,
   filenames: string[],
   draftPaths: string[],
+  includeNonSpecifications: boolean,
 ): Promise<LadderEntry[]> {
   const selected = new Set(filenames.map(portable));
   const entries = new Map(
-    (await ladder({ cwd, files: filenames })).map((entry) => [entry.path, entry]),
+    (await ladder({ cwd, files: filenames, includeNonSpecifications })).map((entry) => [entry.path, entry]),
   );
   for (const document of policy.specs.documents) {
     const filename = portable(path.posix.join(policy.paths.records, document.path));
@@ -495,16 +506,18 @@ async function configuredEntries(
     if (entries.has(filename)) continue;
     const text = await readOptional(path.join(cwd, ...filename.split("/")));
     if (text === null) continue;
-    entries.set(filename, {
-      path: filename,
-      level: document.level,
-      doc: parseDoc(filename, text, { prefix: policy.specs.id_prefix }),
-    });
+    const doc = parseDoc(filename, text, { prefix: policy.specs.id_prefix });
+    if (!includeNonSpecifications && !isSpecificationDocument(doc)) continue;
+    entries.set(filename, { path: filename, level: document.level, doc });
   }
   for (const filename of draftPaths) {
     if (!selected.has(filename) || entries.has(filename)) continue;
     const text = await readOptional(await confine(filename, cwd));
-    if (text !== null) entries.set(filename, { path: filename, level: null, doc: parseDoc(filename, text, { prefix: policy.specs.id_prefix }) });
+    if (text !== null) {
+      const doc = parseDoc(filename, text, { prefix: policy.specs.id_prefix });
+      if (!includeNonSpecifications && !isSpecificationDocument(doc)) continue;
+      entries.set(filename, { path: filename, level: null, doc });
+    }
   }
   const rank = (level: string | null) => level && /^L\d$/.test(level) ? Number(level.slice(1)) : 5;
   return [...entries.values()].sort((left, right) =>
@@ -691,7 +704,13 @@ export async function check(options: CheckOptions = {}): Promise<CheckResult> {
   const selectedPaths = scoped
     ? (options.paths ?? []).map(portable)
     : [...new Set([...activePaths.files, ...draftPaths])];
-  const allEntries = await configuredEntries(cwd, policy, selectedPaths, draftPaths);
+  const allEntries = await configuredEntries(
+    cwd,
+    policy,
+    selectedPaths,
+    draftPaths,
+    scoped,
+  );
   const entries = selectedEntries(allEntries, options.paths);
   const findings: Finding[] = [...policy.findings];
   const sectionFindings = await checkSections(entries, cwd);

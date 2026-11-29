@@ -324,6 +324,17 @@ export function isOpenSpecItem(item: ConflictOrQuestion, field: "conflicts" | "q
   return !item.checked || !(field === "conflicts" ? item.resolution : item.answer);
 }
 
+export function isEscalationDocument(doc: ParsedDoc): boolean {
+  const tenet = doc.front?.tenet;
+  if (!tenet || typeof tenet !== "object" || Array.isArray(tenet)) return false;
+  return (tenet as Record<string, unknown>).spec !== undefined &&
+    (tenet as Record<string, unknown>).doc === "escalation";
+}
+
+export function isSpecificationDocument(doc: ParsedDoc): boolean {
+  return !isEscalationDocument(doc);
+}
+
 export function openItemsFor(doc: ParsedDoc, section: SpecSection, field: "conflicts" | "questions"): ConflictOrQuestion[] {
   return doc.sections.flatMap((part) => part[field]).filter((item) =>
     isOpenSpecItem(item, field) &&
