@@ -43,11 +43,13 @@ const defaultProtected = [
   ".github/workflows/tenet.yml", ".github/workflows/tenet-tests.yml",
 ];
 
-export function gateConclusion(gate: GateResult, level: Policy["level"]): {
+export type GateOutcome = {
   conclusion: Conclusion;
   badge: ProofCard["badge"];
   degraded: string[];
-} {
+};
+
+export function gateConclusion(gate: GateResult, level: Policy["level"]): GateOutcome {
   const conclusion: Conclusion = gate.disposition === "blocks"
     ? "failure"
     : gate.disposition === "advises"
