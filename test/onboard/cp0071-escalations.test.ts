@@ -45,7 +45,7 @@ sections:
 `;
 }
 
-test("[AC-1] [AC-2] [CP-0071] board, card, assignment and unscoped check exclude escalation reports", async (t) => {
+test("[AC-1] [AC-2] [CP-0071] board, card and assignment exclude escalations while unscoped check validates them", async (t) => {
   const repo = await tmpRepo("cp0071-spec-set");
   t.after(repo.cleanup);
   await repo.write("tenet.yaml", policy);
@@ -86,11 +86,13 @@ test("[AC-1] [AC-2] [CP-0071] board, card, assignment and unscoped check exclude
   assert.doesNotMatch(card, /E-0001|Synthetic cited finding/);
 
   const normal = await check({ cwd: repo.path });
-  assert.equal(normal.findings.some((finding) =>
-    finding.file === report), false);
-  const explicit = await check({ cwd: repo.path, paths: [report] });
-  assert.ok(explicit.findings.some((finding) =>
+  assert.ok(normal.findings.some((finding) =>
     finding.file === report && finding.code === "TN-SPEC-MISSING-ID"));
+  const explicit = await check({ cwd: repo.path, paths: [report] });
+  assert.deepEqual(
+    normal.findings.filter((finding) => finding.file === report),
+    explicit.findings.filter((finding) => finding.file === report),
+  );
 });
 
 test("[AC-3] [CP-0071] the repository board contains no escalation paths", async () => {

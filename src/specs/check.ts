@@ -700,7 +700,11 @@ export async function check(options: CheckOptions = {}): Promise<CheckResult> {
   }
   const policy = await loadPolicy({ cwd });
   const activePaths = await activeDocumentPaths(cwd, policy, hasConfiguredLadder);
-  const draftPaths = await draftOutputPaths(cwd, policy.paths.records);
+  const draftPaths = await draftOutputPaths(
+    cwd,
+    policy.paths.records,
+    { includeNonSpecifications: true },
+  );
   const selectedPaths = scoped
     ? (options.paths ?? []).map(portable)
     : [...new Set([...activePaths.files, ...draftPaths])];
@@ -709,7 +713,7 @@ export async function check(options: CheckOptions = {}): Promise<CheckResult> {
     policy,
     selectedPaths,
     draftPaths,
-    scoped,
+    true,
   );
   const entries = selectedEntries(allEntries, options.paths);
   const findings: Finding[] = [...policy.findings];
