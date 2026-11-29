@@ -17,7 +17,7 @@
       "pr": 12,
       "action": "converted_to_draft",
       "delivery": "del-2",
-      "recorded": true,
+      "recorded": false,
       "type": null,
       "state_moved": false,
       "station": "verify",
@@ -26,6 +26,22 @@
       "observation_kind": "forge-observation",
       "schema_version": 1,
       "persisted_under_works": false,
+      "observation": {
+        "kind": "forge-observation",
+        "schema_version": 1,
+        "data": {
+          "reason": "illegal-destination",
+          "forge": {
+            "repository": "org/repo",
+            "pr": 12,
+            "action": "converted_to_draft",
+            "delivery": "del-2",
+            "attempt": 1,
+            "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "signed": false
+          }
+        }
+      },
       "forge": {
         "delivery": "del-2",
         "attempt": 1,

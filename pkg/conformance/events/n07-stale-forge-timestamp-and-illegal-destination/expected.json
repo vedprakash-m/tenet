@@ -7,11 +7,27 @@
       "observation_path": "observations/pr-22/e64aca2222f87b494d15458bbc3a3608ce6bbe57646200b1a0256b1d026b26ab.json",
       "observation_kind": "forge-observation",
       "schema_version": 1,
-      "persisted_under_works": false
+      "persisted_under_works": false,
+      "observation": {
+        "kind": "forge-observation",
+        "schema_version": 1,
+        "data": {
+          "reason": "stale-forge-event",
+          "forge": {
+            "repository": "org/repo",
+            "pr": 22,
+            "action": "ready_for_review",
+            "delivery": "run-300",
+            "attempt": 1,
+            "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "signed": false
+          }
+        }
+      }
     },
     {
       "name": "illegal-pack-destination-stays-observation",
-      "recorded": true,
+      "recorded": false,
       "reason": "illegal-destination",
       "state_moved": false,
       "work_station": "intake",
@@ -19,7 +35,23 @@
       "observation_kind": "forge-observation",
       "schema_version": 1,
       "persisted_under_works": false,
-      "replayed": false
+      "replayed": false,
+      "observation": {
+        "kind": "forge-observation",
+        "schema_version": 1,
+        "data": {
+          "reason": "illegal-destination",
+          "forge": {
+            "repository": "org/repo",
+            "pr": 23,
+            "action": "ready_for_review",
+            "delivery": "run-301",
+            "attempt": 1,
+            "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "signed": false
+          }
+        }
+      }
     }
   ]
 }
