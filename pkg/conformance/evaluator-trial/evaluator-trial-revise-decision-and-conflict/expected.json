@@ -1,0 +1,44 @@
+{
+  "evaluations": [
+    {
+      "id": "needs-approval",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "next": {
+        "who": "owner",
+        "action": "request-decision",
+        "command": null
+      }
+    },
+    {
+      "id": "failed-with-rounds-left",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "next": {
+        "who": "builder",
+        "action": "revise",
+        "command": null
+      }
+    },
+    {
+      "id": "conflict-open",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "next": {
+        "who": "owner",
+        "action": "resolve",
+        "command": null
+      }
+    },
+    {
+      "id": "resolved-and-passing",
+      "verdict": "advance",
+      "disposition": "records",
+      "next": {
+        "who": null,
+        "action": "advance",
+        "command": null
+      }
+    }
+  ]
+}

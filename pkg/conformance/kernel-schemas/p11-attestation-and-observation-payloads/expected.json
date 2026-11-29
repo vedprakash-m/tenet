@@ -1,0 +1,8 @@
+{
+  "valid": true,
+  "schema": "evidence",
+  "validated_ids": [
+    "EV-ATT-1",
+    "EV-OBS-1"
+  ]
+}

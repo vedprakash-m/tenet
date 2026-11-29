@@ -1,0 +1,24 @@
+{
+  "scenarios": [
+    {
+      "name": "concurrent-compatible-replies",
+      "conflict": false,
+      "finding_codes": [],
+      "observations_recorded": 2,
+      "decision": {
+        "kind": "approve",
+        "evaluation_id": "1234567890abcdef"
+      }
+    },
+    {
+      "name": "owner-answer-on-own-agent-pr-flagged",
+      "decision": {
+        "kind": "approve",
+        "actor": "ved",
+        "evaluation_id": "abcdef1234567890"
+      },
+      "agent_session_flagged": true,
+      "guarantee_level": "detected"
+    }
+  ]
+}

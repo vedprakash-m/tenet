@@ -1,0 +1,38 @@
+{
+  "scenarios": [
+    {
+      "name": "concurrent-claim-stated-same-id",
+      "state": {
+        "title": "Claim stated conflict",
+        "station": "define",
+        "lane": "careful"
+      },
+      "conflicts": [
+        [
+          "01JDF000000000000000000002",
+          "01JDF000000000000000000003"
+        ]
+      ],
+      "applied": [
+        "01JDF000000000000000000001"
+      ]
+    },
+    {
+      "name": "concurrent-work-closed-vs-moved",
+      "state": {
+        "title": "Close vs move conflict",
+        "station": "build",
+        "lane": "careful"
+      },
+      "conflicts": [
+        [
+          "01JDF000000000000000000002",
+          "01JDF000000000000000000003"
+        ]
+      ],
+      "applied": [
+        "01JDF000000000000000000001"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "scenarios": [
+    {
+      "name": "mismatched-commit-native-review",
+      "decision": null,
+      "finding_codes": ["TN-DEC-STALE"],
+      "observation": {
+        "forge_source_id": "rev-stale-501",
+        "reviewed_revision": "9999999999999999999999999999999999999999"
+      }
+    },
+    {
+      "name": "two-pending-requests-native-review",
+      "decision": null,
+      "finding_codes": ["TN-DEC-AMBIGUOUS"],
+      "prompt_fresh_decision": true
+    }
+  ]
+}

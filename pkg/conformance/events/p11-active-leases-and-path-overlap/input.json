@@ -1,0 +1,84 @@
+{
+  "op": "activeLeasesAndOverlaps",
+  "as_of": "2026-11-23T14:00:00Z",
+  "candidate_paths": [
+    "src/kernel/reduce.ts",
+    "docs/guide.md"
+  ],
+  "events": [
+    {
+      "id": "01JDF000000000000000000001",
+      "prev": [],
+      "type": "work.created",
+      "work": "CP-1021",
+      "time": "2026-11-23T12:00:00Z",
+      "by": "ved",
+      "data": {
+        "title": "Active lease test",
+        "station": "build",
+        "lane": "careful"
+      }
+    },
+    {
+      "id": "01JDF000000000000000000002",
+      "prev": [
+        "01JDF000000000000000000001"
+      ],
+      "type": "lease.taken",
+      "work": "CP-1021",
+      "time": "2026-11-23T12:10:00Z",
+      "by": "builder-a",
+      "data": {
+        "paths": [
+          "src/kernel/"
+        ],
+        "expires_at": "2026-11-23T16:00:00Z"
+      }
+    },
+    {
+      "id": "01JDF000000000000000000003",
+      "prev": [
+        "01JDF000000000000000000002"
+      ],
+      "type": "lease.taken",
+      "work": "CP-1021",
+      "time": "2026-11-23T12:20:00Z",
+      "by": "builder-b",
+      "data": {
+        "paths": [
+          "src/cli.ts"
+        ],
+        "expires_at": "2026-11-23T18:00:00Z"
+      }
+    },
+    {
+      "id": "01JDF000000000000000000004",
+      "prev": [
+        "01JDF000000000000000000003"
+      ],
+      "type": "lease.released",
+      "work": "CP-1021",
+      "time": "2026-11-23T13:00:00Z",
+      "by": "builder-b",
+      "data": {
+        "lease_event": "01JDF000000000000000000003"
+      }
+    },
+    {
+      "id": "01JDF000000000000000000005",
+      "prev": [
+        "01JDF000000000000000000004"
+      ],
+      "type": "lease.taken",
+      "work": "CP-1021",
+      "time": "2026-11-23T12:30:00Z",
+      "by": "builder-c",
+      "data": {
+        "paths": [
+          "docs/guide.md"
+        ],
+        "expires_at": "2026-11-23T14:00:00Z"
+      }
+    }
+  ]
+}

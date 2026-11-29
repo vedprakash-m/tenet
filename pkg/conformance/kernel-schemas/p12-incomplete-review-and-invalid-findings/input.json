@@ -1,0 +1,50 @@
+{
+  "schema": "evidence",
+  "document": {
+    "id": "EV-REV-INCOMPLETE-1",
+    "subject": {
+      "kind": "git-tree",
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "claims": [
+      "CRITIC-1"
+    ],
+    "kind": "review",
+    "method": "critic-review",
+    "result": "inconclusive",
+    "strength": {
+      "provenance": "ci-observed",
+      "independence": "different-model-family"
+    },
+    "producer": {
+      "source": "ci",
+      "verifier_version": "0.1.2",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "workflow_run": "2003-1"
+    },
+    "payload": {
+      "round": 1,
+      "judge": "code-judge",
+      "model_family": "frontier-b",
+      "status": "incomplete",
+      "findings": [
+        {
+          "id": "F-1",
+          "origin": "introduced",
+          "location": "src/retry.ts:12-18",
+          "substantiated": true
+        }
+      ],
+      "invalid": [
+        {
+          "id": "F-2",
+          "origin": "uncertain"
+        }
+      ],
+      "resolved": [
+        "F-0"
+      ],
+      "requires_human": true
+    }
+  }
+}

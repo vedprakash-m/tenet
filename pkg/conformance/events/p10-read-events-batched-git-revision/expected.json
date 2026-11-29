@@ -1,0 +1,11 @@
+{
+  "revision": "rev-abc1234567890abcdef1234567890abcdef1234",
+  "batched_blob_reads": 1,
+  "per_event_subprocesses": 0,
+  "worktree_ignored": true,
+  "event_ids": [
+    "01JDF000000000000000000001",
+    "01JDF000000000000000000002"
+  ],
+  "findings": []
+}
