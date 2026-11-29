@@ -1,0 +1,25 @@
+{
+  "op": "recordForgeEvent",
+  "initial_events": [],
+  "recorded_at": "2026-11-23T13:00:05Z",
+  "deliveries": [
+    {
+      "repository": "org/repo",
+      "pr": 30,
+      "action": "ready_for_review",
+      "delivery": "run-400",
+      "attempt": 1,
+      "head_sha": "dddddddddddddddddddddddddddddddddddddddd",
+      "at": "2026-11-23T13:00:00Z"
+    },
+    {
+      "repository": "org/repo",
+      "pr": 30,
+      "action": "ready_for_review",
+      "delivery": "run-400",
+      "attempt": 1,
+      "head_sha": "dddddddddddddddddddddddddddddddddddddddd",
+      "at": "2026-11-23T13:00:00Z"
+    }
+  ]
+}

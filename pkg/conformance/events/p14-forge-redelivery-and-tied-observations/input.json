@@ -36,6 +36,31 @@
     {
       "name": "tied-equal-time-forge-events",
       "op": "recordForgeEvent",
+      "pack": {
+        "stations": ["intake", "define", "build", "verify", "integrate", "close"],
+        "legal_edges": [
+          ["intake", "define"],
+          ["define", "build"],
+          ["build", "define"],
+          ["build", "verify"],
+          ["verify", "integrate"],
+          ["integrate", "close"]
+        ]
+      },
+      "initial_events": [
+        {
+          "id": "01JDF000000000000000000210",
+          "prev": [],
+          "type": "work.created",
+          "work": "CP-1015",
+          "time": "2026-11-23T12:00:00Z",
+          "by": "ved",
+          "data": {
+            "title": "Tied forge events",
+            "station": "build"
+          }
+        }
+      ],
       "observations": [
         {
           "repository": "org/repo",

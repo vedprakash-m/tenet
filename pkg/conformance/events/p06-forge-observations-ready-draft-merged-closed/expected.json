@@ -21,6 +21,11 @@
       "type": null,
       "state_moved": false,
       "station": "verify",
+      "reason": "illegal-destination",
+      "observation_path": "observations/pr-12/9ee9e7494256e0f939ced0f6d925a1532071d4fc9323c5ab4f9f3efd01344e1e.json",
+      "observation_kind": "forge-observation",
+      "schema_version": 1,
+      "persisted_under_works": false,
       "forge": {
         "delivery": "del-2",
         "attempt": 1,

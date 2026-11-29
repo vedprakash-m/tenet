@@ -3,6 +3,7 @@
     {
       "name": "exact-redelivery-and-cross-run-rerun",
       "events_recorded": 1,
+      "observations_written": 0,
       "idempotent": true,
       "reused_original_binding": true,
       "forge": {
@@ -14,8 +15,14 @@
     },
     {
       "name": "tied-equal-time-forge-events",
-      "observations_recorded": 2,
-      "kept_as_observations": true
+      "events_recorded": 2,
+      "observations_written": 0,
+      "written_as_siblings": true,
+      "same_prev": ["01JDF000000000000000000210"],
+      "conflicts_count": 1,
+      "conflict_heads_count": 2,
+      "kept_station": "build",
+      "advancement_refused": true
     }
   ]
 }

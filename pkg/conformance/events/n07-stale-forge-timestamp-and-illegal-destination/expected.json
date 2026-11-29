@@ -3,13 +3,23 @@
     {
       "name": "stale-older-timestamp-same-head",
       "recorded": false,
-      "reason": "stale-forge-event"
+      "reason": "stale-forge-event",
+      "observation_path": "observations/pr-22/e64aca2222f87b494d15458bbc3a3608ce6bbe57646200b1a0256b1d026b26ab.json",
+      "observation_kind": "forge-observation",
+      "schema_version": 1,
+      "persisted_under_works": false
     },
     {
       "name": "illegal-pack-destination-stays-observation",
       "recorded": true,
+      "reason": "illegal-destination",
       "state_moved": false,
-      "work_station": "intake"
+      "work_station": "intake",
+      "observation_path": "observations/pr-23/3cc43258d980bb095d9c65d1b2fcec78da8061f83027937c348f97d066e4cc29.json",
+      "observation_kind": "forge-observation",
+      "schema_version": 1,
+      "persisted_under_works": false,
+      "replayed": false
     }
   ]
 }
