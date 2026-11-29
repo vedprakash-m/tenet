@@ -4,7 +4,7 @@ sections:
   _preamble: {state: draft, digest: sha256:26d538ceb8dca906e155bd8ee2209a4ef194ceac3f9e0e88616357a537553101, flags: []}
   1-placeholder-rules: {state: draft, digest: sha256:1e6a1cd11219981b7881f104b427d462b41e4b1d5a94909057cdead5325a084b, flags: []}
   2-message-and-fix-table: {state: draft, digest: sha256:efe407e09a19266b548f17e02a3d0bd74d575336294e4bad27244cadbe1f4754, flags: []}
-  3-alpha1-message-templates: {state: draft, digest: sha256:9c5e9d1516d8d7fb0a67f6eb698833f58dde1b9410011f6075f2728fb0735530, flags: []}
+  3-alpha1-message-templates: {state: draft, digest: sha256:9d1890e39bc6819df9a73252af56bac863402502a3a6c60025c906e419e3dd82, flags: []}
   4-01x-message-templates: {state: draft, digest: sha256:654fea1db55c4ca9d63acd84ea1f39951adfcb5e699eba2f01c0db40956e6422, flags: []}
 ---
 # Tenet technical specification: error messages
@@ -100,6 +100,7 @@ Move the templates into §2 as CP-0007, CP-0050, CP-0019 and CP-0008 add their e
 
 Use strict `finding.json` for migration and event findings. Migration puts the JSON Pointer in the `TN-SCHEMA` message (OD-4). Reuse the §2 templates for `TN-SCHEMA`, `TN-SUBJ-DIRTY`, `TN-USAGE-REF`, `TN-EV-DUP`, `TN-EV-ORPHAN`, `TN-POLICY-INCOMPATIBLE`, and the existing `TN-GATE-*` reasons. `TN-EV-ORPHAN` warns and holds causal descendants (OD-5). The other reduction errors use structural severity. In ALG-07 row 8, use the §2 `TN-GATE-APPROVE-NOT-EVIDENCE` template in place of `TN-GATE-CLAIM` for that claim (L-0048 Q-1). See [contracts §13](contracts.md#13-error-codes) for exits.
 
+- `TN-MIG-LEGACY`: "File {path} kept the legacy value at {pointer} only in the import snapshot." Fix: "Use a supported value at {pointer} in {path} if it should appear in imported work or events."
 - `TN-BACKTEST-INCOMPLETE`: `"Backtest cohort has incomplete coverage ({coverage} / {cohort_size} PRs)."` Fix: `"Complete missing PR records before claiming the 100-PR backtest threshold."`
 - `TN-EV-CROSS-WORK`: `"Event {id} references predecessor {prev} from another work item."` Fix: `"Fix predecessor link on {id} to reference an event in the same work item."`
 - `TN-EV-CYCLE`: `"Event {id} participates in a cycle or self-link."` Fix: `"Remove the cyclic predecessor edge on {id} before reducing."`
