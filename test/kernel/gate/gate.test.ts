@@ -393,23 +393,17 @@ test("[CP-0050] [R-215] level and rules persist authorized promotions in order",
   );
 });
 
-test("[CP-0050] [R-031] complete backtest manifest validates and clears thresholds", async () => {
+test("[CP-0050] [R-031] incomplete backtest manifest remains unclaimable", async () => {
   const manifest = await json(path.resolve(
     implementationRoot,
     "test/kernel/gate/backtest/manifest.json",
   )) as BacktestManifest;
-  assert.equal(manifest.prs.length, 100);
+  assert.equal(manifest.cohort_size, 100);
+  assert.equal(manifest.prs.length, 22);
+  assert.ok(manifest.prs.every((row) => row.repository !== "tenet"));
   assert.deepEqual(validateBacktest(manifest), {
-    valid: true,
-    summary: {
-      numerator: 1,
-      denominator: 100,
-      coverage: 100,
-      false_block_rate: 0.01,
-      total_active_minutes: 120,
-      mean_active_minutes_per_pr: 1.2,
-    },
-    passes_thresholds: true,
+    valid: false,
+    error_code: "TN-BACKTEST-INCOMPLETE",
   });
 });
 
