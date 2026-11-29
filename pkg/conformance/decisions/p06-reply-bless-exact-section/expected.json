@@ -4,7 +4,9 @@
     "name": "bless-section",
     "actor": "ved",
     "target": "tenet/intent.md#retry",
-    "recorded": "forge"
+    "recorded": "forge",
+    "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+    "evaluation_id": "1234567890abcdef"
   },
   "observation": {
     "forge_source_id": "cmt-902"

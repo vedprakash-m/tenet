@@ -4,13 +4,16 @@
       "name": "unqualified-reply-at-assure-rejected",
       "decision": null,
       "finding_codes": ["TN-DEC-AMBIGUOUS"],
-      "prompt_fresh_decision": true
+      "prompt_fresh_decision": true,
+      "record_kind": "decision-observation",
+      "observation_path_prefix": "observations/pr-12/"
     },
     {
       "name": "qualified-reply-at-assure-accepted",
       "decision": {
         "kind": "approve",
         "actor": "ved",
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
         "evaluation_id": "1234567890abcdef",
         "proof": {
           "strength": "forge-verified",

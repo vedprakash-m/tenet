@@ -1,0 +1,38 @@
+{
+  "scenarios": [
+    {
+      "name": "request-and-presentation-persisted-under-ci4-paths",
+      "request_path_prefix": "decisions/requests/",
+      "presentation_path_prefix": "decisions/presentations/",
+      "decision_path_prefix": "decisions/",
+      "presentation_pinned_fields": [
+        "request_id",
+        "work",
+        "evaluation_id",
+        "commit",
+        "visible_source_id",
+        "presented_at"
+      ],
+      "decision": {
+        "kind": "choose",
+        "choice_id": "2",
+        "actor": "ved",
+        "evaluation_id": "1234567890abcdef"
+      }
+    },
+    {
+      "name": "not-useful-persisted-under-observations-pr-n",
+      "decision": null,
+      "observation_path_prefix": "observations/pr-12/",
+      "record_kind": "decision-observation",
+      "observation": {
+        "kind": "not-useful",
+        "finding_id": "FND-99",
+        "actor": "ved",
+        "evaluation_id": "1234567890abcdef",
+        "reason": "out of scope",
+        "forge_source_id": "cmt-nu-99"
+      }
+    }
+  ]
+}

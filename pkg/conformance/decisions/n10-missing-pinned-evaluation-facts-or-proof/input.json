@@ -1,0 +1,82 @@
+{
+  "scenarios": [
+    {
+      "name": "gate-request-decision-missing-pinned-proof-issues-no-request",
+      "op": "gateHandoff",
+      "gate_next": { "who": "owner", "action": "request-decision", "command": "tenet decide" },
+      "pinned_request": null,
+      "pinned_proof": null
+    },
+    {
+      "name": "bless-missing-pinned-section-facts-stays-observation",
+      "op": "recordAnswer",
+      "request": {
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "repository": "vedprakash-m/tenet-sandbox",
+        "work": "pr-12",
+        "target": "tenet/intent.md#retry",
+        "subject": {
+          "kind": "git-tree",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "decision_kind": "approve",
+        "question": "Bless tenet/intent.md#retry?",
+        "choices": [{ "id": "1", "label": "stop" }, { "id": "2", "label": "approve" }],
+        "evaluation_id": "1234567890abcdef",
+        "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "allowed_actors": ["ved"],
+        "expires_at": "2026-11-24T12:00:00Z"
+      },
+      "section_context": null,
+      "event": {
+        "kind": "issue_comment",
+        "repository": "vedprakash-m/tenet-sandbox",
+        "source_id": "cmt-bless-missing-1",
+        "author_login": "vedprakash-m",
+        "body": "/tenet bless tenet/intent.md#retry @1234567890abcdef",
+        "created_at": "2026-11-23T12:07:00Z",
+        "content_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      },
+      "snapshot": {
+        "owners": [
+          {
+            "id": "ved",
+            "forge_accounts": ["vedprakash-m"],
+            "keys": [{ "public_key": "ssh-ed25519 AAAA1", "added": "2026-11-01T00:00:00Z" }]
+          }
+        ],
+        "level": "protect",
+        "pr_author": "tenet-bot",
+        "tested_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "not-useful-missing-pinned-finding-stays-observation",
+      "op": "recordAnswer",
+      "work": "pr-12",
+      "evaluation_id": "1234567890abcdef",
+      "findings": [],
+      "event": {
+        "kind": "issue_comment",
+        "repository": "vedprakash-m/tenet-sandbox",
+        "source_id": "cmt-nu-missing-1",
+        "author_login": "vedprakash-m",
+        "body": "/tenet not-useful FND-UNKNOWN false positive",
+        "created_at": "2026-11-23T12:08:00Z",
+        "content_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "snapshot": {
+        "owners": [
+          {
+            "id": "ved",
+            "forge_accounts": ["vedprakash-m"],
+            "keys": [{ "public_key": "ssh-ed25519 AAAA1", "added": "2026-11-01T00:00:00Z" }]
+          }
+        ],
+        "level": "protect",
+        "pr_author": "tenet-bot",
+        "tested_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ]
+}

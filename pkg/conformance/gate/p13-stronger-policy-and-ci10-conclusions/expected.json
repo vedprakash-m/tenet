@@ -1,0 +1,42 @@
+{
+  "scenarios": [
+    {
+      "name": "stronger-policy-promotes-advise-to-blocks",
+      "results": [
+        {
+          "label": "base-advise",
+          "verdict": "refuse",
+          "disposition": "advises",
+          "lead": "TN-GATE-CLAIM",
+          "blocking": null
+        },
+        {
+          "label": "stronger-project-enforce",
+          "verdict": "refuse",
+          "disposition": "blocks",
+          "lead": "TN-GATE-CLAIM",
+          "blocking": { "rule": "acceptance-passed" }
+        }
+      ]
+    },
+    {
+      "name": "rules-listing-counts",
+      "rules": [
+        {
+          "rule": "acceptance-passed",
+          "mode": "enforce",
+          "would_block_count": 3,
+          "not_useful_count": 1
+        }
+      ]
+    },
+    {
+      "name": "gate-conclusion-ci10-mapping",
+      "results": [
+        { "conclusion": "failure", "degraded": false },
+        { "conclusion": "neutral", "degraded": false },
+        { "conclusion": "success", "degraded": false }
+      ]
+    }
+  ]
+}

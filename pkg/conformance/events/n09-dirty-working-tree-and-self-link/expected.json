@@ -1,0 +1,29 @@
+{
+  "scenarios": [
+    {
+      "name": "dirty-working-tree-subject-refused",
+      "subject": null,
+      "finding_codes": [
+        "TN-SUBJ-DIRTY"
+      ]
+    },
+    {
+      "name": "one-node-self-link-cycle",
+      "state": {
+        "title": "Self link",
+        "station": "intake",
+        "lane": "careful"
+      },
+      "applied": [
+        "01JDF000000000000000000001"
+      ],
+      "held": [
+        "01JDF000000000000000000020",
+        "01JDF000000000000000000021"
+      ],
+      "finding_codes": [
+        "TN-EV-CYCLE"
+      ]
+    }
+  ]
+}
