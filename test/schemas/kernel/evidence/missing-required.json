@@ -1,0 +1,10 @@
+{
+  "claims": [
+    "C-73"
+  ],
+  "method": "test",
+  "result": "pass",
+  "producer": {
+    "source": "local"
+  }
+}

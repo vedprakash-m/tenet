@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/subject.json",
+  "title": "Tenet subject",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": {}
+  },
+  "properties": {
+    "kind": {
+      "type": "string",
+      "minLength": 1
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^(?:sha256[:-][a-f0-9]{64}|sha512:[a-f0-9]{128}|sha512-[A-Za-z0-9+/]{86}==|sha1[:-][a-f0-9]{40})$"
+    },
+    "base": {
+      "type": "string",
+      "pattern": "^(?:sha256[:-][a-f0-9]{64}|sha512:[a-f0-9]{128}|sha512-[A-Za-z0-9+/]{86}==|sha1[:-][a-f0-9]{40})$"
+    }
+  },
+  "required": [
+    "kind",
+    "digest"
+  ]
+}

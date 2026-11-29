@@ -1,0 +1,23 @@
+{
+  "work": "CP-0123",
+  "station": "build",
+  "step": "author",
+  "attempt": 1,
+  "card": "builder",
+  "inputs": [
+    {
+      "name": "definition",
+      "source": "definition.md",
+      "trust": "accepted",
+      "hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  ],
+  "allowed_paths": [
+    "lib/**"
+  ],
+  "budget_tokens": 9007199254740991,
+  "deadline": "2026-04-12T06:12:03Z",
+  "x-sample": {
+    "source": "local fixture"
+  }
+}

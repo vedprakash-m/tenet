@@ -1,0 +1,8 @@
+{
+  "kind": "file-set",
+  "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "base": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "x-sample": {
+    "source": "local fixture"
+  }
+}
