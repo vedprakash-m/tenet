@@ -1,9 +1,14 @@
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import type { Finding } from "../types/generated.js";
-import { itemLine, parseDoc, type ParsedDoc } from "./parse.js";
+import { isSpecificationDocument, itemLine, parseDoc, type ParsedDoc } from "./parse.js";
 
-type LadderOptions = { cwd?: string; specs_dir?: string; files?: string[] };
+type LadderOptions = {
+  cwd?: string;
+  specs_dir?: string;
+  files?: string[];
+  includeNonSpecifications?: boolean;
+};
 export type LadderEntry = { path: string; level: string | null; doc: ParsedDoc };
 
 function portable(value: string): string {
@@ -90,6 +95,7 @@ export async function ladder(options: LadderOptions = {}): Promise<LadderEntry[]
       if (!document.front || typeof document.front.tenet !== "object") continue;
       const tenet = document.front.tenet as Record<string, unknown>;
       if (tenet.spec === undefined) continue;
+      if (!options.includeNonSpecifications && !isSpecificationDocument(document)) continue;
       const level = typeof tenet.level === "string" ? tenet.level : null;
       result.push({ path: relative(cwd, filename), level, doc: document });
     } catch (error) {

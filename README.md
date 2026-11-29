@@ -124,7 +124,7 @@ npm install --global ./vedprakash-m-tenet-<version>.tgz
 On Windows PowerShell, verify the same tarball with:
 
 ~~~powershell
-$file = "vedprakash-m-tenet-<version>.tgz"; $expected = (Get-Content SHA256SUMS | Where-Object { $_ -match "  $([regex]::Escape($file))$" }).Split()[0]; if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
+$file = "vedprakash-m-tenet-<version>.tgz"; $line = Get-Content SHA256SUMS | Where-Object { $_ -match "  (?:\./)?$([regex]::Escape($file))$" } | Select-Object -First 1; if ($null -eq $line) { throw "No checksum found for $file in SHA256SUMS" }; $expected = $line.Split()[0]; if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
 ~~~
 
 You can also download both files from the GitHub release page. The tarball includes Tenet, but npm dependencies still come from the registry or mirror configured for npm.

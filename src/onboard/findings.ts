@@ -23,14 +23,20 @@ const names: Readonly<Record<string, TestReport["runner"]>> = {
   "jest-json.json": "jest-json",
 };
 
-function referencedPaths(text: string): string[] {
+type Reference = { value: string; link: boolean };
+
+function referencedPaths(text: string): Reference[] {
   const markdown = text.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, "");
   const links = [...markdown.matchAll(/\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))/g)]
-    .flatMap((entry) => entry[1] ?? entry[2] ?? []);
+    .flatMap((entry) => {
+      const value = entry[1] ?? entry[2];
+      return value === undefined ? [] : [{ value, link: true }];
+    });
   const named = [...markdown.matchAll(/(?<!`)`([^`\n]+)`(?!`)/g)]
     .map((entry) => entry[1] ?? "")
     .filter((entry) => /^(?!@)(?:\.\.?\/)?[\w./-]+(?::\d+(?:-\d+)?)?$/.test(entry))
-    .filter((entry) => looksLikePath(entry.replace(/:\d+(?:-\d+)?$/, ""), false));
+    .filter((entry) => looksLikePath(entry.replace(/:\d+(?:-\d+)?$/, ""), false))
+    .map((value) => ({ value, link: false }));
   return [...new Set([...links, ...named])];
 }
 
@@ -52,6 +58,15 @@ function localTarget(value: string): string | undefined {
   return target;
 }
 
+function routeLikeRootReference(target: string, link: boolean, rootDirectories: Set<string>): boolean {
+  if (link || !target.startsWith("/")) return false;
+  const stripped = target.slice(1);
+  const first = stripped.split("/", 1)[0] ?? "";
+  return !commonFile.test(stripped) &&
+    language(stripped) === undefined &&
+    !rootDirectories.has(first);
+}
+
 function deadPaths(facts: Facts, tracked: Set<string>): FirstFinding[] {
   const directories = new Set<string>(["."]);
   for (const file of tracked) {
@@ -60,13 +75,19 @@ function deadPaths(facts: Facts, tracked: Set<string>): FirstFinding[] {
     }
   }
   return facts.files.filter(({ kind }) => kind === "doc" || kind === "adr").flatMap((doc) => {
-    const targets = new Set(referencedPaths(doc.text).flatMap((reference) => localTarget(reference) ?? []));
+    const targets = new Map<string, boolean>();
+    for (const reference of referencedPaths(doc.text)) {
+      const target = localTarget(reference.value);
+      if (target) targets.set(target, (targets.get(target) ?? false) || reference.link);
+    }
     return [...targets].flatMap((target) => {
-      const local = path.posix.normalize(path.posix.join(path.posix.dirname(doc.path), target)).replace(/\/$/, "");
-      const root = path.posix.normalize(target.replace(/^\//, "")).replace(/\/$/, "");
-      const candidates = target.startsWith("/") ? [root] : target.startsWith(".") ? [local] : [local, root];
+      const [reference, link] = target;
+      if (routeLikeRootReference(reference, link, directories)) return [];
+      const local = path.posix.normalize(path.posix.join(path.posix.dirname(doc.path), reference)).replace(/\/$/, "");
+      const root = path.posix.normalize(reference.replace(/^\//, "")).replace(/\/$/, "");
+      const candidates = reference.startsWith("/") ? [root] : reference.startsWith(".") ? [local] : [local, root];
       if (candidates.some((candidate) => tracked.has(candidate) || directories.has(candidate))) return [];
-      return [{ kind: "dead-path", path: doc.path, message: onboardText.deadPath(doc.path, target) }];
+      return [{ kind: "dead-path", path: doc.path, message: onboardText.deadPath(doc.path, reference) }];
     });
   });
 }

@@ -1,17 +1,37 @@
 ---
-tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.12", owner: ved}
+tenet:
+  spec: 1
+  doc: tech-spec
+  level: L2
+  version: "0.12"
+  owner: ved
 sections:
-  _preamble: {state: draft, digest: sha256:64432fcf9a607a02fa01925145bc157293ccfb5b174e4e87d5efa8bece34936b, flags: []}
-  1-onboarding-and-blessing-r-223: {state: draft, digest: sha256:dff6730c4fb8e3c5567c21be17552fda976994b647f796c63bb76ef5152c6d7c, flags: []}
-  2-install-and-upgrade: {state: draft, digest: sha256:56c2297a10f56338bfbe34c766bf81aa0f588f673f346fe978e671070b2ab9b4, flags: []}
-  3-onboarding-measures-alg-13: {state: draft, digest: sha256:19eede5e04dfb76d4907f9059fb090b8e28a071c60556923d232e7b34bd19b7b, flags: []}
-  4-release-procedure: {state: draft, digest: sha256:180901eb6fa30719465059730c7f4a2577c013f2eb07a389ed9177f75e79d990, flags: []}
+  _preamble:
+    state: draft
+    digest: sha256:3d3a52d8f6af36df9d9dbe33a551aaab24f0b7664871597642799dd0af942f6a
+    flags: []
+  1-onboarding-and-blessing-r-223:
+    state: draft
+    digest: sha256:1696591a66c2a39b01903dac99221c7a96a6b5348039c6be64516c8b4015fde3
+    flags: []
+  2-install-and-upgrade:
+    state: draft
+    digest: sha256:98590d20266c4858ac6d8c96d2a18887af1e1a7cb6a6b7d0939273378b9190b2
+    flags: []
+  4-release-procedure:
+    state: draft
+    digest: sha256:134a03670a6388834d4f08f4031d38f8876b6a7f934712ea51568d95994129f0
+    flags: []
+  3-onboarding-measures-alg-13:
+    state: draft
+    digest: sha256:10e87cd24b7973f88dcc0be72763bbcd305f733894de94f640acfc48d720ef86
+    flags: []
 ---
 # Tenet technical specification: onboarding, install and upgrade
 
 > Level L2 · Version 0.12 · Part of [tech-spec.md](../tech-spec.md) · Status: **draft, awaiting the Owner's approval** · Budget: 6,000 tokens · Split from `tech-spec.md` §6.5 and §12 under the rollover rule (L-0022) · Previous version: `archive/specs/tech-spec/onboarding.md@0.11.md`
 
-**Context card.** Setup, drafting, blessing, upgrade and removal. Implements PRD R-223 and tooling R-020, R-021, R-025, R-051, R-221; experience: UX Parts 0, 1 and 4. Formats: [contracts.md](contracts.md) §1–§4 and §10; CI: [ci.md](ci.md); agents: [agents.md](agents.md); algorithms ALG-02, ALG-03, ALG-04, ALG-11, ALG-12, ALG-13.
+**Context card.** Setup, drafting, blessing, upgrade and removal; PRD R-223 and tooling R-020, R-021, R-025, R-051, R-221; UX Parts 0, 1 and 4. Formats: [contracts.md](contracts.md) §§1–4 and 10; [ci.md](ci.md); [agents.md](agents.md); ALG-02, ALG-03, ALG-04, ALG-11, ALG-12, ALG-13.
 
 ## 1. Onboarding and blessing (R-223)
 
@@ -37,7 +57,7 @@ sections:
 Repository facts and `assignment.json` are byte-identical over `(HEAD, working tenet.yaml)`. Local reports under `.tenet/reports/*` and `checks[].report_path` go only in `observations.reports` (`sha256` name; non-empty suppresses `no-test-report`; tracked reports remain in `sources.files`).
 
 **First findings** (the "first useful finding", V-V3). `init` and `onboard --inventory-only` print deterministic findings within ten minutes of install, sorted by `kind` below, then `path`, then `message`:
-- `dead-path`: links and inline path references name missing files (`./`/`../` resolve relative to `doc.path`; `/…` from root; bare names doc-relative first then repo-relative; `path`: doc path; `message: "<doc.path> links missing path <target>"`) **CP-0068 AC-B3 (L-0045).** Count a reference only if it has a path separator, a recognizable file suffix or a standard filename. An explicit Markdown link may name a file with another suffix. Skip URLs, inline identifiers and function names. The printed count uses these same findings.
+- `dead-path`: links and inline path references name missing files (`./`/`../` resolve relative to `doc.path`; `/…` from root; bare names doc-relative first then repo-relative; `path`: doc path; `message: "<doc.path> links missing path <target>"`) **CP-0070 AC-B1 (approved by the Owner, 2026-11-28); CP-0068 AC-B3 (L-0045).** A root-relative `/…` reference without a file suffix counts only when its first segment exists at the repository root, or when it is an explicit Markdown link. Count a reference only if it has a path separator, a recognizable file suffix or a standard filename. An explicit Markdown link may name a file with another suffix. Skip URLs, API-like routes, inline identifiers and function names. The printed count uses these same findings.
 - `skipped-tests`: skipped or focused tests present (`path`: test file; `message: "<count> skipped or focused test(s) in <test.path>"`)
 - `owners-unmatched`: CODEOWNERS patterns matching nothing (leading `/` root-anchored, trailing `/` subtree, bare name `**/…`; `path`: CODEOWNERS path; `message: "CODEOWNERS pattern <pattern> matches no tracked files"`)
 - `no-test-report`: whether a test report can be produced (`path`: first CI workflow path, else `"tenet.yaml"`; `message: "No machine-readable test report configured"`)
@@ -80,7 +100,7 @@ Conflict resolutions use `resolution:` on `CF` items (`Resolution:` accepted on 
 - the pull-request template block (GitHub) and the `.gitignore` and `.gitattributes` blocks
 - the host skills and MCP entries selected below; the plan lists every created or edited path with its short purpose
 
-**CP-0068 AC-E1 (L-0045).** `init` checks package integrity during preflight. A failed registry lookup gives a one-line cause and, in a terminal, offers local integrity before final confirmation. Full npm output requires `--verbose`. `--yes` requires explicit `--offline` to proceed after a transport error. When npm uses another registry, the plan explains that Tenet checks public npm for the published integrity CI verifies.
+`init` checks package integrity during preflight. A failed registry lookup gives a one-line cause and, in a terminal, offers local integrity before final confirmation. Full npm output requires `--verbose`. `--yes` requires explicit `--offline` to proceed after a transport error. When npm uses another registry, the plan explains that Tenet checks public npm for the published integrity CI verifies.
 
 `.tenet/manifest.json`: `{schema_version, version, created: [{path, sha256}], blocks: [{path, kind: markdown|yaml, marker, previous_block?, prefix_sep?}], keys: [{path, pointer, previous, installed, previous_raw?}]}` (repo-relative only). Windows outside-repo edits go only in git-ignored `.tenet/manifest.local.json` (`{schema_version: 1, profile_roots, keys: [{host, path, pointer, previous, installed, previous_raw?}]}`). `.tenet/manifest.pending.json` holds the full plan (ALG-12). Markdown markers: `<!-- tenet:begin v<version> -->` … `<!-- tenet:end -->`; YAML markers: `# tenet:begin` … `# tenet:end`. Owned JSON keys: `/mcpServers/tenet`, `/servers/tenet` in `.vscode/mcp.json`; preserve previous value and optional `previous_raw`.
 
@@ -92,7 +112,7 @@ Conflict resolutions use `resolution:` on `CF` items (`Resolution:` accepted on 
 | `.vscode/` | `.vscode/mcp.json` key |
 | always, for agent-neutral use | the `AGENTS.md` block ([agents.md](agents.md) §1); skills in `.agents/skills/tenet-*/SKILL.md`; a `.gitignore` block (`.tenet/*`, `!.tenet/manifest.json`, `!.tenet/kit/`); an `## Acceptance` block in `.github/pull_request_template.md`; a `.gitattributes` block marking every file Tenet writes `text eol=lf` (on Windows with `core.autocrlf=true` and `core.safecrlf=true`, `git add` otherwise refuses LF files, as Spike B hit) |
 
-**Proposal (CP-0066 AB-B4):** `init --host <name>` is repeatable; names are `claude`, `cursor`, `copilot` and `vscode`. A named host gets marker writes without an existing marker. With no detected or selected host, the repository stays agent-neutral with portable `.agents/skills/`; the plan recommends `--host claude` for Claude Code.
+`init --host <name>` is repeatable; names are `claude`, `cursor`, `copilot` and `vscode`. A named host gets marker writes without an existing marker. With no detected or selected host, the repository stays agent-neutral with portable `.agents/skills/`; the plan recommends `--host claude` for Claude Code.
 
 Host files above are repository writes covered by the normal `init` preflight. External local profile files still require the separate local-host consent described below; `--yes` alone does not grant that consent.
 
@@ -102,7 +122,7 @@ It prints findings and offers onboarding (empty repo: purpose and kind; `--yes`:
 
 `tenet remove` reverses the manifest (ALG-12), retires `.tenet/manifest.json` and `.tenet/manifest.pending.json`, keeps specifications, records and user-changed values, and returns `reminder: "If you made the Tenet check required in branch protection or rulesets, remove that rule in your forge settings."`. `tenet check` reports a package version differing from the lock ("run tenet upgrade").
 
-**Upgrade** (alpha.0 on): update the lock, regenerate `AGENTS.md`, workflows, skills and MCP pins, report `changed: [{path, action: created|replaced|kept}]`, and run `tenet check`. It never changes `tenet.yaml` (`level`, `rules`, `checks`, `owners`) or starts a rule beyond `observe`. **Proposal (CP-0066 AB-E1/E2; CP-0068 AC-C1):** matching versions preserve entries and unchanged bytes. The generated `AGENTS.md` document list names both the one-file and separate-document outputs, so onboarding may choose either layout without a later same-version upgrade rewriting that block. It replaces differing prior-owned files and rewrites legacy sidecars to hash-and-range records without cited text. M4 stages, migrates via the restricted API, regenerates, swaps, classifies fields and schedules a pull request.
+**Upgrade** (alpha.0 on): update the lock, regenerate `AGENTS.md`, workflows, skills and MCP pins, report `changed: [{path, action: created|replaced|kept}]`, and run `tenet check`. It never changes `tenet.yaml` (`level`, `rules`, `checks`, `owners`) or starts a rule beyond `observe`. Matching versions preserve entries and unchanged bytes. The generated `AGENTS.md` document list names both the one-file and separate-document outputs, so onboarding may choose either layout without a later same-version upgrade rewriting that block. It replaces differing prior-owned files and rewrites legacy sidecars to hash-and-range records without cited text. M4 stages, migrates via the restricted API, regenerates, swaps, classifies fields and schedules a pull request.
 
 **Install and removal (`ALG-12`).**
 - **Paths:** resolve every planned or recorded repo path inside the repository root. `local_key` entries resolve only inside `manifest.local.json`'s `profile_roots[host]`; reject absolute paths, `..`, and outside symlinks or junctions (`TN-PATH-ESCAPE`, before pending-plan write and `remove`).
@@ -121,15 +141,7 @@ It prints findings and offers onboarding (empty repo: purpose and kind; `--yes`:
 
 ## 3. Onboarding measures (ALG-13)
 
-- **A statement** is one requirement line, or one sentence in a vision, design, experience or plan section.
-- **Kept:** whitespace-collapsed, `{…}`-removed text identical in draft/blessed copy. Other text is substantive edit. Unchanged adoptions count in `kept` and `adopted`; deleted drafts count in `edited` (`kept + edited === drafted`). `bless` compares each finished section with `drafted_at_rev`, the commit holding the agent's draft, then writes `<records>/blessed/log.jsonl` (**proposal · CP-0066 AB-A5:** `minutes` tracks section review). Missing or unreachable `drafted_at_rev` after squash merge leaves all five `statements` counts `null`.
-- **Denominator:** statements in blessed or rejected sections (`defer` writes a log row but stays outside `ALG-13`).
-- **Recall:** human-scored answer-key obligations matched by a kept or edited statement.
-- **Invented:** statements found in neither sources nor answer key.
-- **Blessing minutes (proposal · CP-0066 AB-A5):** sum section review minutes in the log.
-- **Automatic checks:** every citation resolves; fixture conflicts appear as `CF` items; every fixture `asked` statement has an answer in `.tenet/onboard/interview.json`.
-- **Each run records** agent, model, effort and fixture revision.
-
+See [3. Onboarding measures (ALG-13)](onboarding/3-onboarding-measures-alg-13.md#3-onboarding-measures-alg-13).
 ## 4. Release procedure
 
 Each alpha is an `ops` work item:
