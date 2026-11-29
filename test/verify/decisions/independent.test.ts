@@ -62,8 +62,11 @@ function pinnedRequest(scene) {
 
 function fixtureProof(scene) {
   const snapshot = scene.snapshot;
-  const scope = scene.waiver_context?.scope ?? scene.request?.scope;
-  const expiry = scene.waiver_context?.expiry ?? scene.request?.expiry;
+  const shown = snapshot.presented_evaluation;
+  const pinned = shown && shown.evaluation_id === scene.request?.evaluation_id && shown.target === scene.request?.target
+    ? shown : scene.waiver_context;
+  const scope = pinned?.scope;
+  const expiry = pinned?.expiry;
   return {
     owners: snapshot.owners,
     level: snapshot.level, pr_author: snapshot.pr_author, minimum_strength: "forge-verified" as const,
