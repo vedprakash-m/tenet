@@ -219,6 +219,64 @@ test("[AC-C1] [R2-19] one-file onboarding keeps a same-version upgrade unchanged
   assert.deepEqual(await tree(repo.path), before);
 });
 
+test("[AC-D1] [CP-0070] same-version upgrade preserves prior manifest attributes and drops deleted paths", async (t) => {
+  const repo = await tmpRepo("install-upgrade-prior-manifest-paths");
+  t.after(repo.cleanup);
+  repo.git(["config", "user.name", "Fixture Owner"]);
+  repo.git(["config", "user.email", "fixture@example.invalid"]);
+  repo.git(["remote", "add", "origin", "https://github.com/fixture/checkout.git"]);
+
+  assert.equal(run(repo.path, "init", "--yes", "--offline").child.status, 0);
+  const manifest = JSON.parse(await readFile(path.join(repo.path, ".tenet/manifest.json"), "utf8")) as {
+    created: Array<{ path: string }>;
+  };
+  assert.ok(manifest.created.some(({ path: itemPath }) => itemPath === "tenet/intent.md"));
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "install"]);
+  assert.equal(run(repo.path, "onboard", "--inventory-only").child.status, 0);
+  const before = await readFile(path.join(repo.path, ".gitattributes"), "utf8");
+  assert.match(before, /^tenet\/intent\.md text eol=lf$/m);
+
+  const upgrade = run(repo.path, "upgrade", "--offline");
+  assert.equal(upgrade.child.status, 0, upgrade.child.stderr);
+  assert.deepEqual(upgrade.envelope.result, {
+    from: packageVersion,
+    to: packageVersion,
+    changed: [],
+  });
+  assert.equal(await readFile(path.join(repo.path, ".gitattributes"), "utf8"), before);
+
+  await rm(path.join(repo.path, "tenet/intent.md"));
+  const afterDelete = run(repo.path, "upgrade", "--offline");
+  assert.equal(afterDelete.child.status, 0, afterDelete.child.stderr);
+  await assert.rejects(readFile(path.join(repo.path, "tenet/intent.md")), { code: "ENOENT" });
+  assert.doesNotMatch(
+    await readFile(path.join(repo.path, ".gitattributes"), "utf8"),
+    /^tenet\/intent\.md text eol=lf$/m,
+  );
+});
+
+test("[AC-D2] [CP-0070] remove JSON lists the install manifest it deletes", async (t) => {
+  const repo = await tmpRepo("install-remove-json-manifest");
+  t.after(repo.cleanup);
+  repo.git(["config", "user.name", "Fixture Owner"]);
+  repo.git(["config", "user.email", "fixture@example.invalid"]);
+  repo.git(["remote", "add", "origin", "https://github.com/fixture/checkout.git"]);
+  await repo.write("README.md", "# Remove fixture\n");
+  repo.git(["add", "README.md"]);
+  repo.git(["commit", "-qm", "fixture"]);
+
+  assert.equal(run(repo.path, "init", "--yes", "--offline").child.status, 0);
+  const removed = run(repo.path, "remove", "--yes");
+  assert.equal(removed.child.status, 0, removed.child.stderr);
+  const result = removed.envelope.result as {
+    removed: Array<{ path: string; kind: string }>;
+  };
+  assert.ok(result.removed.some(({ path: itemPath, kind }) =>
+    itemPath === ".tenet/manifest.json" && kind === "file"));
+  await assert.rejects(readFile(path.join(repo.path, ".tenet/manifest.json")), { code: "ENOENT" });
+});
+
 test("dist CLI reports canonical command usage failures", async (t) => {
   const repo = await tmpRepo("install-cli-usage");
   t.after(repo.cleanup);
