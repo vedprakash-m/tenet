@@ -44,6 +44,55 @@ export async function git(args: string[], options: GitOptions = {}): Promise<str
   return (await runGit(args, options, false)).toString("utf8");
 }
 
+
+export type RawTreeEntry = { mode: string; type: string; oid: string; path: Buffer };
+
+export async function pinCommit(revision: string, options: GitOptions = {}): Promise<string> {
+  const oid = (await git(["rev-parse", "--verify", "--end-of-options", revision + "^{commit}"], options)).trim();
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid)) throw new Error("invalid git revision");
+  return oid;
+}
+
+export async function readRawTree(oid: string, options: GitOptions = {}): Promise<RawTreeEntry[]> {
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid)) throw new Error("expected a pinned git object ID");
+  const data = await runGit(["ls-tree", "-r", "-z", "--full-tree", oid], options, true);
+  const entries: RawTreeEntry[] = [];
+  for (let offset = 0; offset < data.length;) {
+    const end = data.indexOf(0, offset);
+    const separator = data.indexOf(9, offset);
+    if (end < 0 || separator < offset || separator >= end) throw new Error("invalid git tree entry");
+    const match = /^([0-7]{6}) (blob|tree|commit) ([0-9a-f]+)$/.exec(data.toString("ascii", offset, separator));
+    if (!match?.[1] || !match[2] || !match[3]) throw new Error("invalid git tree metadata");
+    entries.push({ mode: match[1], type: match[2], oid: match[3], path: data.subarray(separator + 1, end) });
+    offset = end + 1;
+  }
+  return entries;
+}
+
+export async function readBlobsById(
+  ids: Iterable<string>,
+  options: Omit<GitOptions, "input"> = {},
+): Promise<Map<string, Buffer>> {
+  const hashes = [...new Set(ids)];
+  if (!hashes.length) return new Map();
+  if (hashes.some((oid) => !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(oid))) throw new Error("invalid git blob ID");
+  const data = await runGit(["cat-file", "--batch"], { ...options, input: hashes.join("\n") + "\n" }, true);
+  const result = new Map<string, Buffer>();
+  let offset = 0;
+  for (const oid of hashes) {
+    const newline = data.indexOf(10, offset);
+    if (newline < 0) throw new Error("incomplete git blob batch");
+    const match = /^([0-9a-f]+) blob (\d+)$/.exec(data.toString("ascii", offset, newline));
+    if (match?.[1] !== oid || match[2] === undefined) throw new Error("invalid git blob response: " + oid);
+    const end = newline + 1 + Number(match[2]);
+    if (end >= data.length || data[end] !== 10) throw new Error("incomplete git blob: " + oid);
+    result.set(oid, data.subarray(newline + 1, end));
+    offset = end + 1;
+  }
+  if (offset !== data.length) throw new Error("unexpected data after git blob batch");
+  return result;
+}
+
 function portablePath(value: string): string {
   return value.replaceAll("\\", "/").replace(/^\.\/+/, "");
 }
