@@ -4,7 +4,7 @@ sections:
   _preamble: {state: draft, digest: sha256:05c4e6215f121ab9e5de57dafa61a056e15488ec4adcc5cb8856c592b5d900b0, flags: []}
   1-one-shape-for-every-release: {state: draft, digest: sha256:9256c01e2eecf400a4d5729b6dfbedf067900bc73637fb7167de9fe2df7f7805, flags: []}
   2-running-checks: {state: draft, digest: sha256:537a6bba07b30f7f92d90f232af47893e75b21da69a08194c5aa7ec1e5aed823, flags: []}
-  3-workflows: {state: draft, digest: sha256:4e5e2525c2bef63ab3cbc0a3d37900b2a3d944276fcf79ced7e35666917ce73c, flags: []}
+  3-workflows: {state: draft, digest: sha256:fedf9a748bc17e53f5f224aec7e8afe95060ab6f6780577257a109317af6c535, flags: []}
   4-records-ref: {state: draft, digest: sha256:949207be5f84a65a873e824a9c46232a10f54e83137016859ddf5e609c147936, flags: []}
   5-verify-sealed-tests-and-signed-records-alpha2-on: {state: draft, digest: sha256:4f48c4c597126e518e134350975fe041ac89b57cb7d4fd1f0fbdacc31d6087eb, flags: []}
   6-decisions-and-proof: {state: draft, digest: sha256:affe8479bde2bee84b3f57c674cf7cff5582ce18c7ee00cb47928f10cac41b15, flags: []}
@@ -154,11 +154,11 @@ Both read `tenet.lock` from target (`base.sha`, else `event.before` or default-b
 | Native review (submitted, edited, dismissed) | `pull_request_review` in a no-secret capture workflow; the recorder reads it through `workflow_run` | capture: `contents: read`; recorder: its own | `{repository, review_id, submitted_at, content_digest}` | an observation only; no decision |
 | `/tenet` reply comment (created, edited) | `issue_comment` in the same capture workflow, then `workflow_run` | as above | `{repository, comment_id, updated_at, content_digest}` | an observation only; no decision |
 
-Each recorder key includes the capture key’s source identity (`{repository, review_id}`, `{repository, comment_id}`, or `{repository, pr, action, head_sha, at}`), and a redelivery reuses the original binding so one forge event produces at most one record and distinct events stay distinct.
+Each recorder key includes the capture key’s source identity (`{repository, review_id}`, `{repository, comment_id}`, or `{repository, pr, action, head_sha, at}`), with `at` taken from the forge’s own event time in the trusted payload, and a redelivery reuses the original binding so one forge event produces at most one record and distinct events stay distinct.
 
 For lifecycle events, `data.forge.delivery` is the trusted workflow’s run ID. A rerun of the same run is exact redelivery. Record the attempt in `data.forge.attempt` for diagnosis only. The recorder key carries the source identity and run ID. Look up the original record by source identity across runs before appending.
 
-**GitHub mapping (non-normative).** Use `GITHUB_RUN_ID` for `delivery` and `GITHUB_RUN_ATTEMPT` for `attempt`.
+**GitHub mapping (non-normative).** Use `GITHUB_RUN_ID` for `delivery`, `GITHUB_RUN_ATTEMPT` for `attempt`, and the payload's `pull_request.updated_at` for `at`.
 
 A forge event may move existing work only to a destination the selected pack defines as legal for that event. Otherwise record an observation and leave state unchanged. Only `work.created` starts work. A forge event for an unknown item is an observation.
 
