@@ -550,7 +550,7 @@ test("[CP-0050] [R-202] recorder adapter maps enforced gate refusal to failure",
     {
       conclusion: "failure",
       badge: "advisory",
-      degraded: ["TN-GATE-CLAIM"],
+      degraded: [],
     },
   );
   assert.deepEqual(
@@ -562,7 +562,18 @@ test("[CP-0050] [R-202] recorder adapter maps enforced gate refusal to failure",
     {
       conclusion: "neutral",
       badge: "advisory",
-      degraded: ["TN-GATE-CLAIM"],
+      degraded: [],
+    },
+  );
+  assert.deepEqual(
+    gateConclusion({
+      verdict: "refuse",
+      disposition: "blocks",
+    }, "verify"),
+    {
+      conclusion: "failure",
+      badge: "advisory",
+      degraded: [],
     },
   );
 });
