@@ -80,6 +80,8 @@ export type Board = {
   state: "draft" | "blessed" | "rejected" | "deferred";
   flags: Array<string>;
   recorded?: "self" | "forge" | "signed";
+  open_conflicts?: Array<string>;
+  open_questions?: Array<string>;
 }>;
   pending_blessings: Array<{
   path: string;
@@ -100,9 +102,11 @@ export type Board = {
   station: string;
   status: string;
   branch: string | null;
-  age: number | null;
+  age: number | string | null;
   depends_on: Array<string>;
-  replay: string | null;
+  replay: string | {
+  [key: string]: unknown;
+} | null;
   lease: string | null;
   next_actions: Array<{
   who: string;
@@ -124,11 +128,34 @@ export type Board = {
   status: "known" | "estimated" | "unavailable";
   source: string | null;
 };
+  justified_station?: string | null;
+  tentative?: boolean;
+  self_accepted?: boolean;
+  changed_since?: boolean;
 }>;
-  decision_queue?: Array<string>;
-  review_queue?: Array<string>;
-  campaigns?: Array<string>;
-  active_runs?: Array<string>;
+  decision_queue?: Array<{
+  request_id: string;
+  work?: string;
+  target?: string;
+  decision_kind?: string;
+  actor_eligible?: boolean;
+  expires_at?: string;
+} | string>;
+  review_queue?: Array<{
+  work: string;
+  judge?: string;
+  round?: number;
+  status?: string;
+  requires_human?: boolean;
+} | string>;
+  active_runs?: Array<{
+  work: string;
+  station?: string;
+  step?: string;
+  attempt?: number;
+  adapter?: string;
+  started_at?: string;
+} | string>;
   areas?: Array<{
   name: string;
   owner: string;
@@ -138,9 +165,118 @@ export type Board = {
   quarantined: boolean;
   waivers: Array<string>;
 }>;
-  conflicts?: Array<string>;
-  flow?: Record<string, never>;
-  escalations?: Array<string>;
+  campaigns?: Array<string | {
+  id?: string;
+  title?: string;
+  station?: string;
+  read_only?: boolean;
+}>;
+  conflicts?: Array<{
+  work: string;
+  heads: Array<string> | null;
+} | string>;
+  flow?: {
+  window_days?: number;
+  verified_per_week_by_lane?: {
+  value: {
+  quick: number;
+  careful: number;
+  deep: number;
+  express: number;
+};
+  unit: "changes/week";
+  sample_size: number;
+};
+  lead_time_hours?: {
+  median: {
+  value: number | null;
+  unit: string;
+  sample_size: number;
+};
+  p85: {
+  value: number | null;
+  unit: string;
+  sample_size: number;
+};
+};
+  lane_mix_quick_express_pct?: {
+  value: number | null;
+  unit: string;
+  sample_size: number;
+};
+  decision_wait_hours?: {
+  median: {
+  value: number | null;
+  unit: string;
+  sample_size: number;
+};
+  p85: {
+  value: number | null;
+  unit: string;
+  sample_size: number;
+};
+};
+  cost?: {
+  value: number | null;
+  unit: string | null;
+  status: "known" | "estimated" | "unavailable";
+  source: string | null;
+  sample_size: number;
+};
+  escapes?: {
+  value: number | null;
+  unit: string;
+  sample_size: number;
+};
+  autonomy_share?: {
+  value: number | null;
+  unit: string;
+  sample_size: number;
+};
+};
+  escalations?: Array<string | {
+  work: string;
+  reason: string;
+  path?: string;
+}>;
+  modes?: {
+  [key: string]: "observe" | "advise" | "enforce";
+};
+  findings?: Array<{
+  code: string;
+  severity: "error" | "warning" | "advise";
+  rule: string | null;
+  file: string | null;
+  line: number | null;
+  message: string;
+  fix: string;
+}>;
+  since?: string;
+  friction?: Array<{
+  rule: string;
+  refusals: number;
+  overrides: number;
+  waivers: number;
+  not_useful: number;
+  total_checks: number;
+  not_useful_pct: number;
+  false_blocks: number;
+  false_blocks_per_100: number;
+  flagged_for_demotion: boolean;
+}>;
+  trust?: {
+  status: "enforced*" | "detected" | "unavailable";
+  observed_at?: string;
+};
+  observations?: Array<{
+  id?: string;
+  kind: string;
+  schema_version: 1;
+  data?: {
+  [key: string]: unknown;
+};
+  [key: string]: unknown;
+}>;
 };
 
 export type Bundle = {

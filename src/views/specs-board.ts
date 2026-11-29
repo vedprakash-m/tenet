@@ -586,5 +586,3 @@ export function renderSpecsBoard(board: SpecsBoard): string {
 	if (file === undefined && !board.spec_debt.length) lines.push("All blessed specifications are current.");
 	return `${lines.join("\n")}\n`;
 }
-
-export const renderBoard = renderSpecsBoard;

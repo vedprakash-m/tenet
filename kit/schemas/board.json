@@ -7,13 +7,24 @@
   "patternProperties": {
     "^x-": {}
   },
-  "properties": {
-    "schema_version": {
-      "const": 1
-    },
-    "as_of": {
-      "type": "string",
-      "format": "date-time"
+  "$defs": {
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": ["number", "null"]
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sample_size": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["value", "unit", "sample_size"]
     },
     "read": {
       "type": "object",
@@ -23,10 +34,7 @@
       },
       "properties": {
         "main": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "minLength": 1
         },
         "branches": {
@@ -37,25 +45,641 @@
           }
         },
         "records": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "minLength": 1
         }
       },
-      "required": [
-        "main",
-        "branches",
-        "records"
-      ]
+      "required": ["main", "branches", "records"]
     },
-    "pack": {
+    "spec": {
       "type": "object",
       "additionalProperties": false,
       "patternProperties": {
         "^x-": {}
       },
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "section": {
+          "type": "string",
+          "minLength": 1
+        },
+        "level": {
+          "enum": ["L0", "L1", "L2", "L3", "L4"]
+        },
+        "state": {
+          "enum": ["draft", "blessed", "rejected", "deferred"]
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "recorded": {
+          "enum": ["self", "forge", "signed"]
+        },
+        "open_conflicts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "open_questions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": ["path", "section", "level", "state", "flags"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "blessed"
+              }
+            },
+            "required": ["state"]
+          },
+          "then": {
+            "properties": {
+              "recorded": {
+                "enum": ["self", "forge", "signed"]
+              }
+            },
+            "required": ["recorded"]
+          }
+        }
+      ]
+    },
+    "pendingBlessing": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "section": {
+          "type": "string",
+          "minLength": 1
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "open_questions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": ["path", "section", "conflicts", "open_questions"]
+    },
+    "debt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["broken-citation", "untested-requirement", "over-budget"]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["kind", "path", "id", "message"]
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "unit": {
+          "type": ["string", "null"]
+        },
+        "status": {
+          "enum": ["known", "estimated", "unavailable"]
+        },
+        "source": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["amount", "unit", "status", "source"]
+    },
+    "nextAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "who": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dispatch": {
+          "type": ["boolean", "null"]
+        }
+      },
+      "required": ["who", "action", "reason", "command"]
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lane": {
+          "enum": ["express", "quick", "careful", "deep"]
+        },
+        "station": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "branch": {
+          "type": ["string", "null"]
+        },
+        "age": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {}
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lease": {
+          "type": ["string", "null"]
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nextAction"
+          }
+        },
+        "claims": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "applicable": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "satisfied": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "waived": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "unsatisfied": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": ["applicable", "satisfied", "waived", "unsatisfied"]
+        },
+        "guarantee": {
+          "type": ["string", "null"]
+        },
+        "cost": {
+          "$ref": "#/$defs/cost"
+        },
+        "justified_station": {
+          "type": ["string", "null"]
+        },
+        "tentative": {
+          "type": "boolean"
+        },
+        "self_accepted": {
+          "type": "boolean"
+        },
+        "changed_since": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "lane",
+        "station",
+        "status",
+        "branch",
+        "age",
+        "depends_on",
+        "replay",
+        "lease",
+        "next_actions",
+        "claims",
+        "guarantee",
+        "cost"
+      ]
+    },
+    "decisionQueue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "work": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decision_kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor_eligible": {
+          "type": "boolean"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["request_id"]
+    },
+    "reviewQueue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "work": {
+          "type": "string",
+          "minLength": 1
+        },
+        "judge": {
+          "type": "string",
+          "minLength": 1
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requires_human": {
+          "type": "boolean"
+        }
+      },
+      "required": ["work"]
+    },
+    "activeRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "work": {
+          "type": "string",
+          "minLength": 1
+        },
+        "station": {
+          "type": "string",
+          "minLength": 1
+        },
+        "step": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "adapter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["work"]
+    },
+    "conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "work": {
+          "type": "string",
+          "minLength": 1
+        },
+        "heads": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": ["work", "heads"]
+    },
+    "friction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "refusals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "overrides": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "waivers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_useful": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_checks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_useful_pct": {
+          "type": "number",
+          "minimum": 0
+        },
+        "false_blocks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "false_blocks_per_100": {
+          "type": "number",
+          "minimum": 0
+        },
+        "flagged_for_demotion": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rule",
+        "refusals",
+        "overrides",
+        "waivers",
+        "not_useful",
+        "total_checks",
+        "not_useful_pct",
+        "false_blocks",
+        "false_blocks_per_100",
+        "flagged_for_demotion"
+      ]
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "enum": ["error", "warning", "advise"]
+        },
+        "rule": {
+          "type": ["string", "null"]
+        },
+        "file": {
+          "type": ["string", "null"]
+        },
+        "line": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fix": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["code", "severity", "rule", "file", "line", "message", "fix"]
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "window_days": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "verified_per_week_by_lane": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "quick": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "careful": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "deep": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "express": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": ["quick", "careful", "deep", "express"]
+            },
+            "unit": {
+              "const": "changes/week"
+            },
+            "sample_size": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["value", "unit", "sample_size"]
+        },
+        "lead_time_hours": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "median": {
+              "$ref": "#/$defs/metric"
+            },
+            "p85": {
+              "$ref": "#/$defs/metric"
+            }
+          },
+          "required": ["median", "p85"]
+        },
+        "lane_mix_quick_express_pct": {
+          "$ref": "#/$defs/metric"
+        },
+        "decision_wait_hours": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "median": {
+              "$ref": "#/$defs/metric"
+            },
+            "p85": {
+              "$ref": "#/$defs/metric"
+            }
+          },
+          "required": ["median", "p85"]
+        },
+        "cost": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "type": ["number", "null"]
+            },
+            "unit": {
+              "type": ["string", "null"]
+            },
+            "status": {
+              "enum": ["known", "estimated", "unavailable"]
+            },
+            "source": {
+              "type": ["string", "null"]
+            },
+            "sample_size": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["value", "unit", "status", "source", "sample_size"]
+        },
+        "escapes": {
+          "$ref": "#/$defs/metric"
+        },
+        "autonomy_share": {
+          "$ref": "#/$defs/metric"
+        }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "as_of": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "read": {
+      "$ref": "#/$defs/read"
+    },
+    "pack": {
+      "type": "object",
+      "additionalProperties": false,
       "properties": {
         "phases": {
           "type": "array",
@@ -69,406 +693,67 @@
     "specs": {
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "patternProperties": {
-          "^x-": {}
-        },
-        "properties": {
-          "path": {
-            "type": "string",
-            "minLength": 1
-          },
-          "section": {
-            "type": "string",
-            "minLength": 1
-          },
-          "level": {
-            "enum": [
-              "L0",
-              "L1",
-              "L2",
-              "L3",
-              "L4"
-            ]
-          },
-          "state": {
-            "enum": [
-              "draft",
-              "blessed",
-              "rejected",
-              "deferred"
-            ]
-          },
-          "flags": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "recorded": {
-            "enum": [
-              "self",
-              "forge",
-              "signed"
-            ]
-          }
-        },
-        "required": [
-          "path",
-          "section",
-          "level",
-          "state",
-          "flags"
-        ],
-        "allOf": [
-          {
-            "if": {
-              "properties": {
-                "state": {
-                  "const": "blessed"
-                }
-              },
-              "required": [
-                "state"
-              ]
-            },
-            "then": {
-              "properties": {
-                "recorded": {
-                  "enum": [
-                    "self",
-                    "forge",
-                    "signed"
-                  ]
-                }
-              },
-              "required": [
-                "recorded"
-              ]
-            }
-          }
-        ]
+        "$ref": "#/$defs/spec"
       }
     },
     "pending_blessings": {
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "patternProperties": {
-          "^x-": {}
-        },
-        "properties": {
-          "path": {
-            "type": "string",
-            "minLength": 1
-          },
-          "section": {
-            "type": "string",
-            "minLength": 1
-          },
-          "conflicts": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "open_questions": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        },
-        "required": [
-          "path",
-          "section",
-          "conflicts",
-          "open_questions"
-        ]
+        "$ref": "#/$defs/pendingBlessing"
       }
     },
     "spec_debt": {
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "kind": {
-            "enum": [
-              "broken-citation",
-              "untested-requirement",
-              "over-budget"
-            ]
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1
-          },
-          "id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 1
-          },
-          "message": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "kind",
-          "path",
-          "id",
-          "message"
-        ]
+        "$ref": "#/$defs/debt"
       }
     },
     "items": {
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "patternProperties": {
-          "^x-": {}
-        },
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1
-          },
-          "lane": {
-            "enum": [
-              "express",
-              "quick",
-              "careful",
-              "deep"
-            ]
-          },
-          "station": {
-            "type": "string",
-            "minLength": 1
-          },
-          "status": {
-            "type": "string",
-            "minLength": 1
-          },
-          "branch": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "age": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "depends_on": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "replay": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "lease": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "next_actions": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "patternProperties": {
-                "^x-": {}
-              },
-              "properties": {
-                "who": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "action": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "reason": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "command": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "dispatch": {
-                  "type": [
-                    "boolean",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "who",
-                "action",
-                "reason",
-                "command"
-              ]
-            }
-          },
-          "claims": {
-            "type": "object",
-            "additionalProperties": false,
-            "patternProperties": {
-              "^x-": {}
-            },
-            "properties": {
-              "applicable": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "satisfied": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "waived": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "unsatisfied": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              }
-            },
-            "required": [
-              "applicable",
-              "satisfied",
-              "waived",
-              "unsatisfied"
-            ]
-          },
-          "guarantee": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "cost": {
-            "type": "object",
-            "additionalProperties": false,
-            "patternProperties": {
-              "^x-": {}
-            },
-            "properties": {
-              "amount": {
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "unit": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "status": {
-                "enum": [
-                  "known",
-                  "estimated",
-                  "unavailable"
-                ]
-              },
-              "source": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "amount",
-              "unit",
-              "status",
-              "source"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "lane",
-          "station",
-          "status",
-          "branch",
-          "age",
-          "depends_on",
-          "replay",
-          "lease",
-          "next_actions",
-          "claims",
-          "guarantee",
-          "cost"
-        ]
+        "$ref": "#/$defs/item"
       }
     },
     "decision_queue": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "anyOf": [
+          {
+            "$ref": "#/$defs/decisionQueue"
+          },
+          {
+            "type": "string",
+            "minLength": 1
+          }
+        ]
       }
     },
     "review_queue": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
-      }
-    },
-    "campaigns": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1
+        "anyOf": [
+          {
+            "$ref": "#/$defs/reviewQueue"
+          },
+          {
+            "type": "string",
+            "minLength": 1
+          }
+        ]
       }
     },
     "active_runs": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "anyOf": [
+          {
+            "$ref": "#/$defs/activeRun"
+          },
+          {
+            "type": "string",
+            "minLength": 1
+          }
+        ]
       }
     },
     "areas": {
@@ -476,9 +761,6 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "patternProperties": {
-          "^x-": {}
-        },
         "properties": {
           "name": {
             "type": "string",
@@ -496,16 +778,10 @@
             }
           },
           "health": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "readiness": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "quarantined": {
             "type": "boolean"
@@ -518,37 +794,145 @@
             }
           }
         },
-        "required": [
-          "name",
-          "owner",
-          "promises",
-          "health",
-          "readiness",
-          "quarantined",
-          "waivers"
+        "required": ["name", "owner", "promises", "health", "readiness", "quarantined", "waivers"]
+      }
+    },
+    "campaigns": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "station": {
+                "type": "string",
+                "minLength": 1
+              },
+              "read_only": {
+                "type": "boolean"
+              }
+            }
+          }
         ]
       }
     },
     "conflicts": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "anyOf": [
+          {
+            "$ref": "#/$defs/conflict"
+          },
+          {
+            "type": "string",
+            "minLength": 1
+          }
+        ]
       }
     },
     "flow": {
-      "type": "object",
-      "additionalProperties": false,
-      "patternProperties": {
-        "^x-": {}
-      },
-      "properties": {}
+      "$ref": "#/$defs/flow"
     },
     "escalations": {
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "work": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["work", "reason"]
+          }
+        ]
+      }
+    },
+    "modes": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": ["observe", "advise", "enforce"]
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "since": {
+      "type": "string",
+      "minLength": 1
+    },
+    "friction": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/friction"
+      }
+    },
+    "trust": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": ["enforced*", "detected", "unavailable"]
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["status"]
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": {},
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "schema_version": {
+            "const": 1
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": ["kind", "schema_version"]
       }
     }
   },
