@@ -17,8 +17,8 @@
           {
             "path": ".agents/skills/tenet-draft-specs/SKILL.md",
             "kind": "config",
-            "sha256": "abcfdd2f2bc29fbb6f3531618dae28f54dda1282eee9cafcb8c1272318a2e909",
-            "lines": 38
+            "sha256": "e4afc196b236201f4d6d5bde22bf995ff612239b35b3189b87a641770e86e929",
+            "lines": 39
           },
           {
             "path": ".agents/skills/tenet-review-with-findings/SKILL.md",
