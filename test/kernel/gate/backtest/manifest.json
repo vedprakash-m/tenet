@@ -25,6 +25,26 @@
     },
     {
       "repository": "vedprakash-m/tenet",
+      "pr": 94,
+      "head_sha": "6270a18175fa9f11370a973b45ff82b79e67a03a",
+      "decided_at": "2026-11-29T07:07:41Z",
+      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "d69c87db9d7afecc38fe5d7f00d527e8c2784843",
+        "base_commit": "b09710139cbe597e53d917c67ac0d4addb8d0608"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
       "pr": 103,
       "head_sha": "4f421648a893800fc1d82cb9cbcbefa084aa0ac3",
       "decided_at": "2026-11-29T05:18:26Z",
@@ -85,6 +105,26 @@
     },
     {
       "repository": "vedprakash-m/tenet",
+      "pr": 93,
+      "head_sha": "94f8e5f5b7fd07afaff5c4c8df18218d6f5c5851",
+      "decided_at": "2026-11-29T01:48:09Z",
+      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "cf14b224da55de366bf39539d9ef6a5ed79c9de5",
+        "base_commit": "14120c17baf179b37cb2877beb616f5f7b083262"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
       "pr": 97,
       "head_sha": "7972a857880549fd2e1ad7a2dfb1979e4829eb5e",
       "decided_at": "2026-11-29T01:39:58Z",
@@ -125,66 +165,6 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 95,
-      "head_sha": "3359841c73891dfcc89a45ce37d4e88c0190a125",
-      "decided_at": "2026-11-28T20:01:48Z",
-      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "0c0107d8381f4c6d3eb772d62e0a388c46514b7c",
-        "base_commit": "99a827d7c1a05e8bb772a99740a7053ee2f28d2e"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
-      "pr": 94,
-      "head_sha": "6270a18175fa9f11370a973b45ff82b79e67a03a",
-      "decided_at": "2026-11-29T07:07:41Z",
-      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "d69c87db9d7afecc38fe5d7f00d527e8c2784843",
-        "base_commit": "b09710139cbe597e53d917c67ac0d4addb8d0608"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
-      "pr": 93,
-      "head_sha": "94f8e5f5b7fd07afaff5c4c8df18218d6f5c5851",
-      "decided_at": "2026-11-29T01:48:09Z",
-      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "cf14b224da55de366bf39539d9ef6a5ed79c9de5",
-        "base_commit": "14120c17baf179b37cb2877beb616f5f7b083262"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
       "pr": 92,
       "head_sha": "abd84db5bd05a9aaf162c84e9fc63cb8fee4153c",
       "decided_at": "2026-11-29T00:40:24Z",
@@ -200,6 +180,26 @@
           "active_minutes"
         ],
         "merge_commit": "14120c17baf179b37cb2877beb616f5f7b083262",
+        "base_commit": "99a827d7c1a05e8bb772a99740a7053ee2f28d2e"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
+      "pr": 95,
+      "head_sha": "3359841c73891dfcc89a45ce37d4e88c0190a125",
+      "decided_at": "2026-11-28T20:01:48Z",
+      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "0c0107d8381f4c6d3eb772d62e0a388c46514b7c",
         "base_commit": "99a827d7c1a05e8bb772a99740a7053ee2f28d2e"
       }
     },
@@ -345,6 +345,26 @@
     },
     {
       "repository": "vedprakash-m/tenet",
+      "pr": 82,
+      "head_sha": "b06c05d47ef9b86c12563c1332895560dd6e6df2",
+      "decided_at": "2026-11-28T07:45:54Z",
+      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "f4d76b34b49aaa5d60ae8069fc90b6dcb4229619",
+        "base_commit": "817bf0db00c346d241f25d64d6927697403a9275"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
       "pr": 84,
       "head_sha": "b2f9ccf6ee52ef06cbb26973d98960218096657c",
       "decided_at": "2026-11-28T07:45:51Z",
@@ -381,26 +401,6 @@
         ],
         "merge_commit": "b873be3f9ec99ccd9a19ca794448e3ea14889828",
         "base_commit": "10cc8c69b6da295ae795a89f1e85f27ef1439417"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
-      "pr": 82,
-      "head_sha": "b06c05d47ef9b86c12563c1332895560dd6e6df2",
-      "decided_at": "2026-11-28T07:45:54Z",
-      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "f4d76b34b49aaa5d60ae8069fc90b6dcb4229619",
-        "base_commit": "817bf0db00c346d241f25d64d6927697403a9275"
       }
     },
     {
@@ -505,6 +505,26 @@
     },
     {
       "repository": "vedprakash-m/tenet",
+      "pr": 71,
+      "head_sha": "d101ca8cfa95d7b7dcb1ee84ef596b0dd84607c9",
+      "decided_at": "2026-11-27T10:55:48Z",
+      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "da74c9a3e7d0d2840629f3f30b9a8d192fbaeaab",
+        "base_commit": "13a4cf2368a40313c3e34e4cb66aff15e28b91d3"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
       "pr": 76,
       "head_sha": "93c5dc6c6db0a82cd6fae21bb3e7da47576c11bf",
       "decided_at": "2026-11-27T09:53:29Z",
@@ -521,6 +541,26 @@
         ],
         "merge_commit": "13a4cf2368a40313c3e34e4cb66aff15e28b91d3",
         "base_commit": "09bf59a00177842a25bca7e0c05025c372aa82e4"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
+      "pr": 70,
+      "head_sha": "77eb120868cf70b827f9e9aeab7aff498147b98a",
+      "decided_at": "2026-11-27T09:40:09Z",
+      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "a5246ce8191daa685a5bd85f98c8ef8e5f35b5cc",
+        "base_commit": "daf891fb61b9337ea1cb5d316d6b6c3e91ffff48"
       }
     },
     {
@@ -565,26 +605,6 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 73,
-      "head_sha": "a7dc112267b96487713d976a5e1d547c709c205b",
-      "decided_at": "2026-11-27T06:00:53Z",
-      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "09bf59a00177842a25bca7e0c05025c372aa82e4",
-        "base_commit": "daf891fb61b9337ea1cb5d316d6b6c3e91ffff48"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
       "pr": 72,
       "head_sha": "c7dee5cf960966f15ed286bb925c8df581588acd",
       "decided_at": "2026-11-27T09:39:24Z",
@@ -605,9 +625,9 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 71,
-      "head_sha": "d101ca8cfa95d7b7dcb1ee84ef596b0dd84607c9",
-      "decided_at": "2026-11-27T10:55:48Z",
+      "pr": 73,
+      "head_sha": "a7dc112267b96487713d976a5e1d547c709c205b",
+      "decided_at": "2026-11-27T06:00:53Z",
       "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
       "rules_triggered": [],
       "enforced_refused": false,
@@ -619,15 +639,15 @@
           "independent_adjudication",
           "active_minutes"
         ],
-        "merge_commit": "da74c9a3e7d0d2840629f3f30b9a8d192fbaeaab",
-        "base_commit": "13a4cf2368a40313c3e34e4cb66aff15e28b91d3"
+        "merge_commit": "09bf59a00177842a25bca7e0c05025c372aa82e4",
+        "base_commit": "daf891fb61b9337ea1cb5d316d6b6c3e91ffff48"
       }
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 70,
-      "head_sha": "77eb120868cf70b827f9e9aeab7aff498147b98a",
-      "decided_at": "2026-11-27T09:40:09Z",
+      "pr": 67,
+      "head_sha": "04461240b2c9880218075844f5200909f69d5579",
+      "decided_at": "2026-11-27T05:57:47Z",
       "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
       "rules_triggered": [],
       "enforced_refused": false,
@@ -639,8 +659,8 @@
           "independent_adjudication",
           "active_minutes"
         ],
-        "merge_commit": "a5246ce8191daa685a5bd85f98c8ef8e5f35b5cc",
-        "base_commit": "daf891fb61b9337ea1cb5d316d6b6c3e91ffff48"
+        "merge_commit": "2435e1a579fca00d05cabd5fc995e700db17c0d3",
+        "base_commit": "95a7e589e4680cd78208281651020a3cc171340c"
       }
     },
     {
@@ -681,26 +701,6 @@
         ],
         "merge_commit": "1be074addde369839677da875cfaad5756b4573d",
         "base_commit": "feba8136a732c958095de60049388599442faf1a"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
-      "pr": 67,
-      "head_sha": "04461240b2c9880218075844f5200909f69d5579",
-      "decided_at": "2026-11-27T05:57:47Z",
-      "policy_revision": "sha256:dda9e34dd923606afa97057f4ac36a63fda9d723c62e201223b3393847566315",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "2435e1a579fca00d05cabd5fc995e700db17c0d3",
-        "base_commit": "95a7e589e4680cd78208281651020a3cc171340c"
       }
     },
     {
@@ -801,6 +801,26 @@
         ],
         "merge_commit": "183eba2bcaf76fc3a54ce9c7de4ffad958ecc05e",
         "base_commit": "d9b526aa3ff66cc4ed009c399b00a25c0af92b20"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
+      "pr": 33,
+      "head_sha": "f76bee0f394b0b7375dea33c170eb0f702b654a1",
+      "decided_at": "2026-11-27T00:52:48Z",
+      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "d9b526aa3ff66cc4ed009c399b00a25c0af92b20",
+        "base_commit": "bc45b6b665267093e0aa2e1d31c5ecc4f24663b7"
       }
     },
     {
@@ -965,6 +985,26 @@
     },
     {
       "repository": "vedprakash-m/tenet",
+      "pr": 43,
+      "head_sha": "22b7541f5308a65e8ddfe56545517103d8cd76d0",
+      "decided_at": "2026-11-26T22:06:19Z",
+      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "6fb657fa03fe33ceff96267a1e690aeb920c4957",
+        "base_commit": "bf6ed8e2eaa60ea7fde389bbc6d5e0f3b081d79e"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
       "pr": 53,
       "head_sha": "099bd3800ca1f9a19278b09d9df3952f2d88d640",
       "decided_at": "2026-11-26T21:40:38Z",
@@ -985,9 +1025,9 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 52,
-      "head_sha": "54a6893e7b705c26564517c41b8f3b5c69e3a75f",
-      "decided_at": "2026-11-26T20:55:58Z",
+      "pr": 49,
+      "head_sha": "62667fda9db3c3a8cf91247fcc52f2cdca6ab888",
+      "decided_at": "2026-11-26T21:40:35Z",
       "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
       "rules_triggered": [],
       "enforced_refused": false,
@@ -999,7 +1039,7 @@
           "independent_adjudication",
           "active_minutes"
         ],
-        "merge_commit": "e838a479a58a6adc887d5dcdacde7f94e5bc091f",
+        "merge_commit": "2cb773ae2cb3c92e55480c1185113113c11b742e",
         "base_commit": "3677bc00598d8fe5ed7faddc4d22ce2f31fd8332"
       }
     },
@@ -1025,9 +1065,9 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 50,
-      "head_sha": "15bbc1ba38ca0424b062ba735d9c9cb61febaed7",
-      "decided_at": "2026-11-26T20:55:55Z",
+      "pr": 47,
+      "head_sha": "fdc91ea6fd8bfd2e1c662259f1003b23a945d451",
+      "decided_at": "2026-11-26T20:56:10Z",
       "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
       "rules_triggered": [],
       "enforced_refused": false,
@@ -1039,27 +1079,7 @@
           "independent_adjudication",
           "active_minutes"
         ],
-        "merge_commit": "f5bfd542a22261803232e663cf6200dd7afe29cd",
-        "base_commit": "3677bc00598d8fe5ed7faddc4d22ce2f31fd8332"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
-      "pr": 49,
-      "head_sha": "62667fda9db3c3a8cf91247fcc52f2cdca6ab888",
-      "decided_at": "2026-11-26T21:40:35Z",
-      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "2cb773ae2cb3c92e55480c1185113113c11b742e",
+        "merge_commit": "8a9928d0620f2fcbe1714094b8dfe672736a15a5",
         "base_commit": "3677bc00598d8fe5ed7faddc4d22ce2f31fd8332"
       }
     },
@@ -1085,26 +1105,6 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 47,
-      "head_sha": "fdc91ea6fd8bfd2e1c662259f1003b23a945d451",
-      "decided_at": "2026-11-26T20:56:10Z",
-      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "8a9928d0620f2fcbe1714094b8dfe672736a15a5",
-        "base_commit": "3677bc00598d8fe5ed7faddc4d22ce2f31fd8332"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
       "pr": 46,
       "head_sha": "ac53a8efc4426278ef6a1a662a8be5922ffe868a",
       "decided_at": "2026-11-26T20:56:02Z",
@@ -1125,9 +1125,9 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 45,
-      "head_sha": "b74685e69c4b15b95cd1ad44207b51dc3132ff67",
-      "decided_at": "2026-11-26T18:11:59Z",
+      "pr": 52,
+      "head_sha": "54a6893e7b705c26564517c41b8f3b5c69e3a75f",
+      "decided_at": "2026-11-26T20:55:58Z",
       "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
       "rules_triggered": [],
       "enforced_refused": false,
@@ -1139,8 +1139,28 @@
           "independent_adjudication",
           "active_minutes"
         ],
-        "merge_commit": "8ecf61df16406ab0659badfc228aef5183d872e2",
-        "base_commit": "f5df2c14fa3c1745f8b572675abf555e761197b1"
+        "merge_commit": "e838a479a58a6adc887d5dcdacde7f94e5bc091f",
+        "base_commit": "3677bc00598d8fe5ed7faddc4d22ce2f31fd8332"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
+      "pr": 50,
+      "head_sha": "15bbc1ba38ca0424b062ba735d9c9cb61febaed7",
+      "decided_at": "2026-11-26T20:55:55Z",
+      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "f5bfd542a22261803232e663cf6200dd7afe29cd",
+        "base_commit": "3677bc00598d8fe5ed7faddc4d22ce2f31fd8332"
       }
     },
     {
@@ -1165,26 +1185,6 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 43,
-      "head_sha": "22b7541f5308a65e8ddfe56545517103d8cd76d0",
-      "decided_at": "2026-11-26T22:06:19Z",
-      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "6fb657fa03fe33ceff96267a1e690aeb920c4957",
-        "base_commit": "bf6ed8e2eaa60ea7fde389bbc6d5e0f3b081d79e"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
       "pr": 42,
       "head_sha": "dcd048fda7f11de158131bb72b7654ec9ea0ff02",
       "decided_at": "2026-11-26T18:27:29Z",
@@ -1205,26 +1205,6 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 41,
-      "head_sha": "72c1b4d165272577dbb4069de1a6c7e615a8b192",
-      "decided_at": "2026-11-26T18:11:55Z",
-      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "fe688888e21265756798f746805b79c4379a8482",
-        "base_commit": "f5df2c14fa3c1745f8b572675abf555e761197b1"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
       "pr": 40,
       "head_sha": "df929a8ad9f4c5dbfc0b8bd23d4b7a7c1fa07f25",
       "decided_at": "2026-11-26T18:12:03Z",
@@ -1240,6 +1220,46 @@
           "active_minutes"
         ],
         "merge_commit": "3119f7f9d15a4e7c5e7b38ceed6e0be8b4019170",
+        "base_commit": "f5df2c14fa3c1745f8b572675abf555e761197b1"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
+      "pr": 45,
+      "head_sha": "b74685e69c4b15b95cd1ad44207b51dc3132ff67",
+      "decided_at": "2026-11-26T18:11:59Z",
+      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "8ecf61df16406ab0659badfc228aef5183d872e2",
+        "base_commit": "f5df2c14fa3c1745f8b572675abf555e761197b1"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
+      "pr": 41,
+      "head_sha": "72c1b4d165272577dbb4069de1a6c7e615a8b192",
+      "decided_at": "2026-11-26T18:11:55Z",
+      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "fe688888e21265756798f746805b79c4379a8482",
         "base_commit": "f5df2c14fa3c1745f8b572675abf555e761197b1"
       }
     },
@@ -1365,26 +1385,6 @@
     },
     {
       "repository": "vedprakash-m/tenet",
-      "pr": 33,
-      "head_sha": "f76bee0f394b0b7375dea33c170eb0f702b654a1",
-      "decided_at": "2026-11-27T00:52:48Z",
-      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "d9b526aa3ff66cc4ed009c399b00a25c0af92b20",
-        "base_commit": "bc45b6b665267093e0aa2e1d31c5ecc4f24663b7"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
       "pr": 32,
       "head_sha": "677cc4852b9eed8ea0ee34285c9f7e8b3f120fca",
       "decided_at": "2026-11-25T05:07:00Z",
@@ -1505,6 +1505,26 @@
     },
     {
       "repository": "vedprakash-m/tenet",
+      "pr": 24,
+      "head_sha": "e343407e30d94ec339e75c67640688a2f3bec27e",
+      "decided_at": "2026-11-25T01:26:18Z",
+      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "e0c18c84a2bec30dbc0711b319157e7eccd06a2b",
+        "base_commit": "cbb6d70ad86a49e3136639d78d0f1fbdc664629e"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
       "pr": 26,
       "head_sha": "c521a9dc1965dee23ca0beade4d2d4a2d7d2c72c",
       "decided_at": "2026-11-25T00:43:58Z",
@@ -1541,26 +1561,6 @@
         ],
         "merge_commit": "22a1a3934c442df2b46d84f455d2e45277d17e1e",
         "base_commit": "0e254734b7e1a6cfa22bc617759a02b21e3e4524"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
-      "pr": 24,
-      "head_sha": "e343407e30d94ec339e75c67640688a2f3bec27e",
-      "decided_at": "2026-11-25T01:26:18Z",
-      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "e0c18c84a2bec30dbc0711b319157e7eccd06a2b",
-        "base_commit": "cbb6d70ad86a49e3136639d78d0f1fbdc664629e"
       }
     },
     {
@@ -1745,6 +1745,26 @@
     },
     {
       "repository": "vedprakash-m/tenet",
+      "pr": 8,
+      "head_sha": "d55c936f54fe7add2539ed097569c811696800f1",
+      "decided_at": "2026-11-24T22:19:41Z",
+      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "40bf97111c37dab269befb9a3dc80c672aa2835b",
+        "base_commit": "dd03350f45c3c99ae175b4134c569f1359bfb1cb"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
       "pr": 14,
       "head_sha": "d6e175476eb67f263e0fdfb7b85b2df14f8b6efc",
       "decided_at": "2026-11-24T21:36:15Z",
@@ -1845,6 +1865,26 @@
     },
     {
       "repository": "vedprakash-m/tenet",
+      "pr": 3,
+      "head_sha": "5df814fab1d8bfd136233aa96c88bcf783e8c2a8",
+      "decided_at": "2026-11-24T19:03:01Z",
+      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "incomplete": true,
+      "x-history-adequacy": {
+        "adequate": false,
+        "missing": [
+          "gate_history",
+          "independent_adjudication",
+          "active_minutes"
+        ],
+        "merge_commit": "fda3fd933d3fdc93adc5ba30988473a48e646ecc",
+        "base_commit": "2c023b36b5d2e52c317d8e27b50f82f426cee471"
+      }
+    },
+    {
+      "repository": "vedprakash-m/tenet",
       "pr": 9,
       "head_sha": "2c39301d5d559954069e330e1777648547bce961",
       "decided_at": "2026-11-24T18:17:11Z",
@@ -1861,26 +1901,6 @@
         ],
         "merge_commit": "a64fdf22d74906aff3cf7b47cb83b89fefd908e7",
         "base_commit": "2c023b36b5d2e52c317d8e27b50f82f426cee471"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
-      "pr": 8,
-      "head_sha": "d55c936f54fe7add2539ed097569c811696800f1",
-      "decided_at": "2026-11-24T22:19:41Z",
-      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "40bf97111c37dab269befb9a3dc80c672aa2835b",
-        "base_commit": "dd03350f45c3c99ae175b4134c569f1359bfb1cb"
       }
     },
     {
@@ -1941,26 +1961,6 @@
         ],
         "merge_commit": "46cc88b66a52a5ebdd053ead58ee7b2972c41464",
         "base_commit": "62c316715a19e3795653337a1d9d2c2d2c436762"
-      }
-    },
-    {
-      "repository": "vedprakash-m/tenet",
-      "pr": 3,
-      "head_sha": "5df814fab1d8bfd136233aa96c88bcf783e8c2a8",
-      "decided_at": "2026-11-24T19:03:01Z",
-      "policy_revision": "sha256:a83179778ace5979a709f9b5df45a1f62810d0970c5c50163fc3965864749fe8",
-      "rules_triggered": [],
-      "enforced_refused": false,
-      "incomplete": true,
-      "x-history-adequacy": {
-        "adequate": false,
-        "missing": [
-          "gate_history",
-          "independent_adjudication",
-          "active_minutes"
-        ],
-        "merge_commit": "fda3fd933d3fdc93adc5ba30988473a48e646ecc",
-        "base_commit": "2c023b36b5d2e52c317d8e27b50f82f426cee471"
       }
     },
     {
