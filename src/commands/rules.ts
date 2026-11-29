@@ -8,7 +8,7 @@ import { fail, type Finding } from "../core/output.js";
 import type {
   GateRuleMode,
   PolicyDecision,
-} from "../kernel/cp0050-local-types.js";
+} from "../types/cp0050-local-types.js";
 import { loadPolicy } from "../policy/index.js";
 import {
   changeRule,

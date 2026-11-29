@@ -14,7 +14,7 @@ import type {
   GateVerdict,
   MergedPolicyClaim,
   PolicyLayer,
-} from "./cp0050-local-types.js";
+} from "../types/cp0050-local-types.js";
 
 export class GatePolicyError extends Error {
   constructor(readonly code: "TN-POLICY-INCOMPATIBLE" | "TN-POLICY-LOOSEN") {

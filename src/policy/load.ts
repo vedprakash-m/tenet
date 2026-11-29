@@ -12,7 +12,6 @@ import { finding, policyError } from "./errors.js";
 import { match } from "./selectors.js";
 import type { Policy, PolicyOptions, RuleMode } from "./types.js";
 import {
-  alpha0Cap,
   modeRank,
   rawRuleDefaults,
   ruleDefaults,
@@ -90,8 +89,8 @@ function rawDefaults(level: Level): Record<string, RuleMode> {
   return rawRuleDefaults(level);
 }
 
-function capMode(mode: RuleMode, standard: string): RuleMode {
-  return alpha0Cap(mode, standard);
+function capMode(mode: RuleMode): RuleMode {
+  return mode === "enforce" ? "advise" : mode;
 }
 
 function normalizePolicy(data: TenetYaml): Policy {
@@ -134,7 +133,7 @@ function normalizePolicy(data: TenetYaml): Policy {
   }
 
   for (const [rule, mode] of Object.entries(merged)) {
-    const capped = capMode(mode, standard);
+    const capped = capMode(mode);
     merged[rule] = capped;
     if (capped !== mode) {
       findings.push(

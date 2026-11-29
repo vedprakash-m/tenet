@@ -8,7 +8,7 @@ import { jcs, sha256 } from "../core/hash.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
 import type { Finding, ProofCard } from "../types/generated.js";
-import type { GateResult } from "../kernel/cp0050-local-types.js";
+import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { SummaryOverflow } from "./card.js";

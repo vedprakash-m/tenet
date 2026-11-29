@@ -2,7 +2,7 @@ import type {
   GateLevel,
   GateRuleMode,
   PolicyDecision,
-} from "../kernel/cp0050-local-types.js";
+} from "../types/cp0050-local-types.js";
 
 type Level = GateLevel;
 export type RuleMode = GateRuleMode;

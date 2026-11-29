@@ -12,7 +12,7 @@ import {
 import type {
   GateLevel,
   PolicyDecision,
-} from "../kernel/cp0050-local-types.js";
+} from "../types/cp0050-local-types.js";
 import { loadPolicy } from "../policy/index.js";
 
 type LevelOptions = {

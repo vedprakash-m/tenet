@@ -12,7 +12,7 @@ import type {
   GateResult,
   PolicyDecision,
   PolicyLayer,
-} from "../../../dist/kernel/cp0050-local-types.js";
+} from "../../../dist/types/cp0050-local-types.js";
 import {
   changeLevel,
   changeRule,

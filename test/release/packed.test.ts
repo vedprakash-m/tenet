@@ -160,6 +160,7 @@ test("the npm tarball has the release layout and runs the installed CLI", { time
   const sdk = execFileSync(process.execPath, ["--input-type=module", "-e",
     `console.log(JSON.stringify(Object.keys(await import(${JSON.stringify(manifest.name)})).sort()))`],
   { cwd: consumer, env, encoding: "utf8", windowsHide: true, timeout: 30_000 });
-  assert.deepEqual(JSON.parse(sdk), ["alias", "catFileBatch", "clockNow", "confine", "fail", "git", "jcs", "lastChangedMap",
-    "readYaml", "registerCommand", "result", "run", "sha256", "ulid", "utcSeconds", "writeAtomic", "writeRefFiles"]);
+  assert.deepEqual(JSON.parse(sdk), ["alias", "catFileBatch", "clockNow", "confine", "evaluateGate", "fail",
+    "gateConclusion", "git", "jcs", "lastChangedMap", "level", "readYaml", "registerCommand", "result", "ruleMode",
+    "rules", "run", "sha256", "ulid", "utcSeconds", "writeAtomic", "writeRefFiles"]);
 });
