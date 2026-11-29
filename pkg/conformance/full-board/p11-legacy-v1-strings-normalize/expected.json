@@ -1,0 +1,25 @@
+{
+  "valid": true,
+  "schema_version": 1,
+  "conflicts": [
+    {
+      "work": "pr-11",
+      "heads": null
+    }
+  ],
+  "decision_queue": [
+    {
+      "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+    }
+  ],
+  "review_queue": [
+    {
+      "work": "pr-12"
+    }
+  ],
+  "active_runs": [
+    {
+      "work": "CP-0050"
+    }
+  ]
+}
