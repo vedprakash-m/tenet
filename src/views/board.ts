@@ -1214,6 +1214,13 @@ function renderMarkdown(board: Board): string {
 		for (const item of ownerWaiting) {
 			lines.push(`  ${markdownEscape(item.id)} · ${markdownEscape(item.title)}`);
 		}
+		for (const blessing of pendingBlessings) {
+			lines.push(
+				`  Bless ${markdownEscape(blessing.path)}#${markdownEscape(
+					blessing.section,
+				)}`,
+			);
+		}
 	}
 	if (blocked.length > 0) {
 		lines.push(`Blocked (${blocked.length})`);

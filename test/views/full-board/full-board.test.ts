@@ -904,3 +904,40 @@ test("Waiting for you counts only eligible queue rows and unqueued owner actions
 	);
 	assert.match(renderBoard(board).markdown, /Waiting for you \(2\)/);
 });
+
+test("Waiting for you includes a row for every pending blessing it counts", () => {
+	const board = projectBoard(
+		{
+			specs: [],
+			pending_blessings: [
+				{
+					path: "tenet/specs/prd.md",
+					section: "requirements",
+					conflicts: [],
+					open_questions: [],
+				},
+				{
+					path: "tenet/specs/ux-spec.md",
+					section: "experience",
+					conflicts: [],
+					open_questions: ["Q-1"],
+				},
+			],
+		},
+		"2026-11-23T16:00:00Z",
+	);
+	const markdown = renderBoard(board).markdown;
+	assert.match(markdown, /Waiting for you \(2\)/);
+	assert.match(
+		markdown,
+		/  Bless tenet\/specs\/prd\.md#requirements/,
+	);
+	assert.match(
+		markdown,
+		/  Bless tenet\/specs\/ux-spec\.md#experience/,
+	);
+	assert.equal(
+		markdown.split("\n").filter((line) => line.startsWith("  Bless ")).length,
+		2,
+	);
+});
