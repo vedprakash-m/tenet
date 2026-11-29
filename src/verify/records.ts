@@ -416,6 +416,10 @@ function lifecycleWrite(input: LifecycleInput, snapshot: RecordsSnapshot, record
   return { result: { recorded: true, event }, files: { [path]: jcs(event) + "\n" } };
 }
 
+export class ForgeRecordsNotKept extends Error {
+  constructor() { super("results not kept"); }
+}
+
 export async function recordForgeEvent(input: LifecycleInput): Promise<LifecycleResult> {
   const { delivery, store } = input;
   const wait = input.waitForRetry ?? (() => delay(500 + Math.floor(Math.random() * 2501)));
@@ -428,5 +432,5 @@ export async function recordForgeEvent(input: LifecycleInput): Promise<Lifecycle
     }
     if (retry < 8) await wait();
   }
-  throw new Error("forge results not kept");
+  throw new ForgeRecordsNotKept();
 }
