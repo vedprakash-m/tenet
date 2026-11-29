@@ -4,7 +4,7 @@ sections:
   _preamble: {state: draft, digest: sha256:437c50b1c325dc75159652cdf187218ba1bf5c0d25e0fb4121a538e23956301e, flags: []}
   1-state-reduction-and-replay: {state: draft, digest: sha256:eb4152d92e5c40366a7e5edf958d834ef9ea87eaf1e1d573caba83532734edc5, flags: []}
   2-evaluation-inputs-and-evidence: {state: draft, digest: sha256:df0b02d396829a3f2ef6db289a88a9f6208e47e2fdca021c7839c638caa756ab, flags: []}
-  3-decision-requests-and-proof: {state: draft, digest: sha256:1e667298aab475fad1e09652c611079197bac610b8104a6e6441785c98f140dc, flags: []}
+  3-decision-requests-and-proof: {state: draft, digest: sha256:76959447cd179f345b67891fd47013f86e2bf504f4fae26b1a65a172fc14941c, flags: []}
   4-alpha1-backtest: {state: draft, digest: sha256:9bc5072ff0f9f9d46ac671a51fa8ef55e69eb29be3027e99f9b8932e691b5eb3, flags: []}
   5-merge-candidates-and-required-outcomes: {state: draft, digest: sha256:30fe23df8bde0d3b9a8385d70721fad1e366203c6229e1bad8aab3a42145e982, flags: []}
 ---
@@ -64,15 +64,21 @@ The R-009 and evaluator-trial YAML files supply fixture envelopes around the pri
 
 ## 3. Decision requests and proof
 
+**Work identity (TS §3).** A native work record requires `{schema_version: 1, alias, ulid, title, type, work_type, created}` and may carry `parent_campaign`. `type` uses the released `packet.json` type enum. `work_type` names a selected pack work type. Both require a value on native work.
+
+Imported work additionally requires the read-only `x-legacy-packet` parsed snapshot. Its alias is `old.id`. `created` is the first history timestamp normalized to UTC whole seconds. Encode its unsigned 48-bit millisecond timestamp in 10 uppercase Crockford characters with two leading zero bits. Encode the first ten bytes of SHA-256 of the UTF-8 string `tenet:work:` followed by the exact alias as the 16-character uppercase Crockford suffix. For `CP-0049` at `2026-11-23T09:00:00Z` the ULID is `01M83T4CM0T565B590NMSSKTZD`.
+
+Copy the legacy `type` to `type` if it is in the released enum and to `work_type` if it is in the supplied `workTypes`. Otherwise use null for the corresponding field. Only imported records allow these nulls. Copy observed native values of `lane, priority, due, levels, serves, implements, milestone, source, blocked_by, unblocks, candidate, appetite, spent, owner_role, claimed_by`. Omit missing values. Keep unsupported values in the snapshot, including `fix` when unsupported, `standard` lane, `high` priority and string candidates. Legacy stage, status, endpoint and extensions remain available from the snapshot. Emit `TN-MIG-LEGACY` only once per source pointer for a value rejected by the released `packet.json` or unrepresentable in native work (including `in_progress` and `ready`), with no warning for valid snapshot-only information such as superseded stage, status and endpoint or unpromoted history metadata (including the accepted legacy `define` skip).
+
 Persist the request and presentation before accepting an answer. Its identity is `sha256:` followed by the SHA-256 of the UTF-8 RFC 8785 serialization with domain `"tenet.decision.request.v1"` and repository, work, target, subject, decision kind, question, ordered `choices: [{id, label}]`, displayed evaluation, target policy revision, allowed actors sorted by ID and expiry. The selected choice binds that immutable request. Recompute authorization against its scope, proof minimum and permitted actor.
 
 Render LF-terminated Markdown with heading `### Tenet decision · <work> · <decision_kind>`, a blank line, the question, choices as `- <id>. <label>` in their original order, and a blank line before the footer. The footer is “Reply `/tenet approve @<evaluation_id>` or `/tenet pick <n> @<evaluation_id>` (expires <expires_at>).”
 
 Preserve the forge source ID, reviewed revision, creation time and observed content digest. The exact-redelivery key is forge source ID, request ID, evaluation ID and content digest. Exact redelivery returns the original result. Edits, dismissals, withdrawals and stale replies remain observations. A native review can count only when the reviewed commit and one request or evaluation can be established at submission. An unqualified reply can count only if the binding establishes one eligible presented request at submission. Explicit evaluation references cannot transfer between requests. Ambiguity or a late reply prompts a fresh decision. Concurrent compatible duplicates are equivalent. Competing answers leave the request unresolved until an authorized decision resolves the conflict. A waiver needs the eligible claim, matching scope, authorized actor, reason, strength and unexpired time. Follow R-203 for self-waivers and CI §6 for reserved rights.
 
-The exact decision findings are in messages §3. A reply expires at `created_at >= expires_at`. A signature from a revoked key is invalid at `signed_at >= key.revoked`. A below-verify owner self-acceptance uses `proof: {strength: "forge-verified", self_accepted: true, …}`.
+The exact decision findings are in messages §3. A reply expires at `created_at >= expires_at`. A signature from a revoked key is invalid at `signed_at >= key.revoked`. A below-verify owner self-acceptance uses `proof: {strength: "forge-verified", self_accepted: true, …}`. The decision schema accepts optional boolean `proof.self_accepted`.
 
-Store `/tenet bless <doc>#<slug>` as `{kind: "approve", name: "bless-section", target: "<doc>#<slug>", recorded: "forge", data: {doc, section, blessed_digest, signer, commit_author}}`. Store `/tenet not-useful <finding>` as an immutable `{kind: "not-useful", finding_id, reason, actor, evaluation_id, recorded_at}` observation.
+Store `/tenet bless <doc>#<slug>` as `{kind: "approve", name: "bless-section", target: "<doc>#<slug>", recorded: "forge", data: {doc, section, blessed_digest, signer, commit_author}}` alongside the required decision fields. The decision schema accepts `name`, `recorded: "forge"` and the shown `data` fields on this approval. Store `/tenet not-useful <finding>` as an immutable `{kind: "not-useful", finding_id, reason, actor, evaluation_id, recorded_at}` observation.
 
 ### Person-present wire payload
 

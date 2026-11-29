@@ -56,11 +56,11 @@ sections:
     flags: []
   13-error-codes:
     state: draft
-    digest: sha256:38c812510d44f243ae75d6ca7a496e06f5f4ac57c3df47863116b27960ca8ce5
+    digest: sha256:104d9d88cedfa45b7dc23265e79cd92443b01d18c699c79df171dd839622100d
     flags: []
   14-loops:
     state: draft
-    digest: sha256:7b88fc816937b7b71e0a0bed21bf0003e6ab9409b193e2265169aab16e49b88f
+    digest: sha256:f544e221eb7b653f0f1be421becace4861a9bb8b8ac524fa1cd6d2f8668196a1
     flags: []
   3-specification-documents:
     state: draft
@@ -194,7 +194,7 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 | `TN-SCHEMA`, `TN-POLICY-SCHEMA`, `TN-BACKTEST-INCOMPLETE`, `TN-SEALED-DIRTY`, `TN-PATH-ESCAPE`, `TN-SPEC-NO-FRONT`, `TN-SPEC-DUP-SECTION`, `TN-SPEC-DUP-ID`, `TN-SPEC-MISSING-ID`, `TN-SPEC-REQ-META`, `TN-SPEC-BLESSED-COPY`, `TN-SPEC-UNCOVERED-VISION`, `TN-KIT-EDITED`, `TN-KIT-INVALID`, `TN-KIT-MISSING`, `TN-LOCK-INVALID`, `TN-LOCK-MISSING`, `TN-EV-DUP`, `TN-EV-CYCLE`, `TN-EV-CROSS-WORK`, `TN-EV-NO-CREATE`, `TN-EV-RESOLVE`, `TN-DEC-ACTOR`, `TN-DEC-CONFLICT`, `TN-DEC-KEY-REVOKED`, `TN-DEC-SELF-VERIFY`, `TN-ACC-MISSING-ID`, `TN-ACC-DUP-ID`, `TN-INTERNAL` | structural | 1 |
 | `TN-GATE-FROZEN`, `TN-GATE-CONFLICT`, `TN-GATE-UNKNOWN`, `TN-POLICY-INCOMPATIBLE` | ALG-07 rows 1–4, `always-enforce` ([L-0043](../../ledger/L-0043-owner-decisions-0.2.0.md) OD-9) | 1 in every mode |
 | `TN-CITE-FILE`, `TN-CITE-RANGE`, `TN-CITE-HEADING`, `TN-CITE-TEST` (rule `citations-valid`); `TN-BUDGET` (`budget`); `TN-WEAK-*` (`tests-not-weakened`); `TN-PROTECTED` (`protected-surfaces`); `TN-ACC-UNPASSED` (`acceptance-passed`); `TN-HEALTH-*` (`TN-HEALTH-BASELINE`, `TN-HEALTH-CONFIG-CHANGED`, `TN-HEALTH-INCOMPATIBLE`, `TN-HEALTH-PROVENANCE`, `TN-HEALTH-REGRESSED`) and `TN-WAIVER-EXPIRED` (`health-ratchet`); `TN-GATE-STOP` (`stop-threshold`); `TN-GATE-TRUST` (`protected-surfaces`); `TN-GATE-REVIEW` (`review-converged`); `TN-GATE-CLAIM`, `TN-GATE-APPROVE-NOT-EVIDENCE`, `TN-GATE-SELF-WAIVE` (the claim's rule) | rule (`severity: "error"` in `enforce`, `"advise"` in `advise`) | 1 in `enforce`, else 0 |
-| `TN-REPORT-MISSING`, `TN-REPORT-MALFORMED`, `TN-RECORD-BUNDLE`, `TN-RECORD-TIP`, `TN-LOCK-MISMATCH`, `TN-POLICY-BRANCH`, `TN-POLICY-LEVEL-UNAVAILABLE`, `TN-POLICY-ALPHA0-CAP`, `TN-BUDGET-WARN`, `TN-SPEC-INFERRED`, `TN-SUBJ-DIRTY`, `TN-EV-ORPHAN`, `TN-DEC-STALE`, `TN-DEC-EXPIRED`, `TN-DEC-AMBIGUOUS` | warning, shown as degraded | 0 |
+| `TN-REPORT-MISSING`, `TN-REPORT-MALFORMED`, `TN-RECORD-BUNDLE`, `TN-RECORD-TIP`, `TN-LOCK-MISMATCH`, `TN-POLICY-BRANCH`, `TN-POLICY-LEVEL-UNAVAILABLE`, `TN-POLICY-ALPHA0-CAP`, `TN-BUDGET-WARN`, `TN-SPEC-INFERRED`, `TN-SUBJ-DIRTY`, `TN-EV-ORPHAN`, `TN-DEC-STALE`, `TN-DEC-EXPIRED`, `TN-DEC-AMBIGUOUS`, `TN-MIG-LEGACY` | warning, shown as degraded | 0 |
 
 **Alpha.1 contract diagnostics.** Fix text stays in the message templates linked above.
 
@@ -223,6 +223,7 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 | `TN-GATE-STOP` | 1 in enforce, else 0 | Stop threshold reached: {reason}. |
 | `TN-GATE-TRUST` | 1 in enforce, else 0 | Protected trust-surface claim {claim} is not satisfied. |
 | `TN-GATE-UNKNOWN` | 1 in every mode | Policy applicability is unknown because {missing} is missing. |
+| `TN-MIG-LEGACY` | 0 | File {path} kept the legacy value at {pointer} only in the import snapshot. |
 | `TN-POLICY-INCOMPATIBLE` | 1 in every mode | Claim requirements for {claim} have no compatible intersection. |
 | `TN-POLICY-RULE-DECISION` | 4 | Promoting rule {rule} to {mode} requires an approved change-policy decision. |
 | `TN-RECORD-TIP` | 0 | Records ref tip drifted from {expected} to {actual} during board read. |
@@ -232,8 +233,8 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 
 ## 14. Loops
 
-`kit/schemas/loop.json` (CP-0049) validates `{loop, kind, applies, limits, steps}`. `kind` is `station|fix`. Require `applies: {station, lanes}` and `limits: {rounds, steps?}`. A supplied step cap is a positive integer. The consumer uses 20 when it is absent (OD-2).
+`kit/schemas/loop.json` (CP-0049) validates `{loop, kind, applies, limits, steps}`. `kind` is `station|fix`. Require `applies: {station, lanes}` and `limits: {rounds?, steps?}`. Supplied caps are positive integers. The consumer defaults to 5 rounds and 20 steps (OD-2) without changing the source.
 
 Each step has an ID and one of `agent|script|human_gate|set|route`. A route requires all three `on` keys `advance`, `refuse` and `human-gate`. A route target is a string or `{if, goto, else}`.
 
-`tenet check --pack` checks graph rules, including existing targets, counters that only rise, backward `fix:<id>` references and `stop` first at each human gate. Step fields, assignment and result records, and the worked `define` and `build` loops are in [agents §5](agents.md#5-loops).
+The schema checks structure. `tenet check --pack` checks existing targets, counter direction, backward `fix:<id>` references and `stop` first at each human gate. Step fields, assignment and result records, and the worked `define` and `build` loops are in [agents §5](agents.md#5-loops). Assignment input `trust` is a nonempty pack-defined string. Assignment and result `attempt` and assignment `budget_tokens` are integers from 1 through 2^53−1, inclusive.
