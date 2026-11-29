@@ -1,0 +1,102 @@
+{
+  "op": "projectBoard",
+  "now": "2026-11-23T16:00:00Z",
+  "snapshot": {
+    "read": {
+      "main": "9f3c2e1abcdef0123456789abcdef01234567890",
+      "branches": ["tenet/CP-0050-gate"],
+      "records": "refs/tenet/records"
+    },
+    "works": [
+      {
+        "id": "CP-0050",
+        "title": "Gate evaluation",
+        "lane": "careful",
+        "station": "verify",
+        "status": "waiting",
+        "branch": "tenet/CP-0050-gate",
+        "age": "4h",
+        "depends_on": ["CP-0007"],
+        "replay": { "status": "justified" },
+        "lease": null,
+        "next_actions": [
+          {
+            "who": "owner",
+            "action": "approve",
+            "reason": "TN-GATE-REVIEW",
+            "command": "tenet decide"
+          }
+        ],
+        "claims": {
+          "applicable": ["AB-1", "AB-2"],
+          "satisfied": ["AB-1"],
+          "waived": [],
+          "unsatisfied": ["AB-2"]
+        },
+        "guarantee": "enforced*",
+        "cost": { "amount": 1.25, "unit": "USD", "status": "known", "source": "claude-code" }
+      }
+    ],
+    "decision_queue": [
+      {
+        "request_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "work": "CP-0050",
+        "target": "AB-2",
+        "decision_kind": "approve",
+        "actor_eligible": true,
+        "expires_at": "2026-11-24T16:00:00Z"
+      }
+    ],
+    "review_queue": [
+      {
+        "work": "CP-0050",
+        "judge": "code-judge",
+        "round": 1,
+        "status": "incomplete",
+        "requires_human": true
+      }
+    ],
+    "active_runs": [
+      {
+        "work": "CP-0050",
+        "station": "verify",
+        "step": "inspect",
+        "attempt": 1,
+        "adapter": "claude-code",
+        "started_at": "2026-11-23T15:30:00Z"
+      }
+    ],
+    "areas": [
+      {
+        "name": "kernel",
+        "owner": "ved",
+        "promises": ["P-1"],
+        "health": "holding",
+        "readiness": "ready",
+        "quarantined": false,
+        "waivers": []
+      }
+    ],
+    "campaigns": [
+      {
+        "id": "CP-0069",
+        "title": "Alpha.1 contracts blessed",
+        "station": "define",
+        "read_only": true
+      }
+    ],
+    "escalations": [
+      {
+        "work": "CP-0048",
+        "reason": "stop-threshold",
+        "path": "tenet/packets/CP-0048-onboarding/escalations/01.md"
+      }
+    ],
+    "flow_window_days": 30,
+    "verified_outcomes": [
+      { "lane": "quick", "lead_time_hours": 2.0, "decision_wait_hours": 1.0, "cost_usd": 0.4, "cost_unit": "USD", "cost_source": "claude-code", "autonomy": true, "escaped": false, "decided_at": "2026-11-20T12:00:00Z" },
+      { "lane": "careful", "lead_time_hours": 6.0, "decision_wait_hours": 2.0, "cost_usd": 1.0, "cost_unit": "USD", "cost_source": "claude-code", "autonomy": false, "escaped": false, "decided_at": "2026-11-21T12:00:00Z" },
+      { "lane": "express", "lead_time_hours": 10.0, "decision_wait_hours": 4.0, "cost_usd": 1.6, "cost_unit": "USD", "cost_source": "claude-code", "autonomy": true, "escaped": false, "decided_at": "2026-11-22T12:00:00Z" }
+    ]
+  }
+}

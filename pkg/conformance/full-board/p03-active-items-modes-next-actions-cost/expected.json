@@ -12,10 +12,19 @@
         "source": "claude-code"
       },
       "claims": {
-        "applicable": 3,
-        "satisfied": 2,
-        "waived": 0,
-        "unsatisfied": 1
+        "applicable": [
+          "AB-1",
+          "AB-2",
+          "AB-3"
+        ],
+        "satisfied": [
+          "AB-1",
+          "AB-2"
+        ],
+        "waived": [],
+        "unsatisfied": [
+          "AB-3"
+        ]
       }
     }
   ],

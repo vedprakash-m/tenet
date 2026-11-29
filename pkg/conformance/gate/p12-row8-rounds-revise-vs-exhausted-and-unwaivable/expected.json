@@ -1,0 +1,39 @@
+{
+  "scenarios": [
+    {
+      "name": "failed-with-rounds-remaining",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "lead": "TN-GATE-CLAIM",
+      "reasons": ["TN-GATE-CLAIM"],
+      "claims": [{ "id": "AB-1", "result": "failed" }],
+      "next": { "who": "builder", "action": "revise" }
+    },
+    {
+      "name": "failed-with-rounds-exhausted",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "lead": "TN-GATE-CLAIM",
+      "reasons": ["TN-GATE-CLAIM"],
+      "claims": [{ "id": "AB-1", "result": "failed" }],
+      "next": { "who": "owner", "action": "decide" }
+    },
+    {
+      "name": "unwaivable-claim-and-wrong-waiver-scope",
+      "verdict": "refuse",
+      "disposition": "blocks",
+      "lead": "TN-GATE-CLAIM",
+      "reasons": ["TN-GATE-CLAIM"],
+      "claims": [
+        { "id": "AB-1", "result": "unsatisfied" },
+        { "id": "WEAK-1", "result": "unsatisfied" }
+      ],
+      "blocking": {
+        "row": 8,
+        "rule": "acceptance-passed",
+        "claim_id": "AB-1",
+        "reason": "TN-GATE-CLAIM"
+      }
+    }
+  ]
+}

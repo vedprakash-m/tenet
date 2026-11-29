@@ -1,0 +1,17 @@
+{
+  "scenarios": [
+    {
+      "name": "invalid-since-ref-exits-2",
+      "exit_code": 2,
+      "error_code": "TN-USAGE-REF"
+    },
+    {
+      "name": "valid-since-filters-queues-and-specs",
+      "since": "commit-before-pr8",
+      "items": [{ "id": "pr-8", "title": "Changed work" }],
+      "decision_queue": [{ "request_id": "req-2", "work": "pr-8" }],
+      "review_queue": [{ "work": "pr-8", "status": "incomplete" }],
+      "specs": [{ "path": "tenet/intent.md", "section": "retry" }]
+    }
+  ]
+}

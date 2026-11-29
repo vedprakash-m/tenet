@@ -1,0 +1,190 @@
+{
+  "scenarios": [
+    {
+      "name": "omitted-steps-defaults-to-20",
+      "schema": "loop",
+      "document": {
+        "loop": "quick-build",
+        "kind": "station",
+        "applies": {
+          "station": "build",
+          "lanes": [
+            "quick"
+          ]
+        },
+        "limits": {
+          "rounds": 3
+        },
+        "steps": [
+          {
+            "id": "work",
+            "kind": "agent",
+            "card": "builder",
+            "inputs": [
+              "assignment"
+            ],
+            "outputs": [
+              "result"
+            ]
+          },
+          {
+            "id": "next",
+            "kind": "route",
+            "on": {
+              "advance": "done",
+              "refuse": "stop",
+              "human-gate": "stop"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid-script-missing-run",
+      "schema": "loop",
+      "document": {
+        "loop": "bad-script",
+        "kind": "station",
+        "applies": {
+          "station": "build",
+          "lanes": [
+            "careful"
+          ]
+        },
+        "limits": {
+          "rounds": 2,
+          "steps": 20
+        },
+        "steps": [
+          {
+            "id": "checks",
+            "kind": "script"
+          },
+          {
+            "id": "next",
+            "kind": "route",
+            "on": {
+              "advance": "done",
+              "refuse": "stop",
+              "human-gate": "stop"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid-set-counter-decrease",
+      "schema": "loop",
+      "document": {
+        "loop": "bad-set",
+        "kind": "fix",
+        "applies": {
+          "station": "build",
+          "lanes": [
+            "careful"
+          ]
+        },
+        "limits": {
+          "rounds": 2,
+          "steps": 20
+        },
+        "steps": [
+          {
+            "id": "dec",
+            "kind": "set",
+            "set": {
+              "rounds": "-1"
+            },
+            "then": "next"
+          },
+          {
+            "id": "next",
+            "kind": "route",
+            "on": {
+              "advance": "done",
+              "refuse": "stop",
+              "human-gate": "stop"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid-human-gate-missing-options",
+      "schema": "loop",
+      "document": {
+        "loop": "bad-human-gate",
+        "kind": "station",
+        "applies": {
+          "station": "define",
+          "lanes": [
+            "careful"
+          ]
+        },
+        "limits": {
+          "rounds": 2,
+          "steps": 20
+        },
+        "steps": [
+          {
+            "id": "approve",
+            "kind": "human_gate",
+            "decision": "approve-definition"
+          },
+          {
+            "id": "next",
+            "kind": "route",
+            "on": {
+              "advance": "done",
+              "refuse": "stop",
+              "human-gate": "approve"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid-conditional-route-missing-else",
+      "schema": "loop",
+      "document": {
+        "loop": "bad-route-cond",
+        "kind": "station",
+        "applies": {
+          "station": "build",
+          "lanes": [
+            "careful"
+          ]
+        },
+        "limits": {
+          "rounds": 2,
+          "steps": 20
+        },
+        "steps": [
+          {
+            "id": "work",
+            "kind": "agent",
+            "card": "builder",
+            "inputs": [
+              "assignment"
+            ],
+            "outputs": [
+              "result"
+            ]
+          },
+          {
+            "id": "next",
+            "kind": "route",
+            "on": {
+              "advance": "done",
+              "human-gate": "stop",
+              "refuse": {
+                "if": "rounds < limits.rounds",
+                "goto": "fix:work"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

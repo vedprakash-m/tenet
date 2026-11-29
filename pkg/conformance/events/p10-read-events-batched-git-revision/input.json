@@ -1,0 +1,58 @@
+{
+  "op": "readEvents",
+  "revision": "rev-abc1234567890abcdef1234567890abcdef1234",
+  "work": "CP-1020",
+  "packet_dir": "tenet/packets/CP-1020-retry",
+  "committed_files": [
+    {
+      "path": "tenet/packets/CP-1020-retry/events/01JDF000000000000000000001.json",
+      "event": {
+        "id": "01JDF000000000000000000001",
+        "prev": [],
+        "type": "work.created",
+        "work": "CP-1020",
+        "time": "2026-11-23T12:00:00Z",
+        "by": "ved",
+        "data": {
+          "title": "Committed stream",
+          "station": "intake",
+          "lane": "careful"
+        }
+      }
+    },
+    {
+      "path": "tenet/packets/CP-1020-retry/events/01JDF000000000000000000002.json",
+      "event": {
+        "id": "01JDF000000000000000000002",
+        "prev": [
+          "01JDF000000000000000000001"
+        ],
+        "type": "work.moved",
+        "work": "CP-1020",
+        "time": "2026-11-23T12:01:00Z",
+        "by": "ved",
+        "data": {
+          "station": "define"
+        }
+      }
+    }
+  ],
+  "worktree_uncommitted_files": [
+    {
+      "path": "tenet/packets/CP-1020-retry/events/01JDF000000000000000000003.json",
+      "event": {
+        "id": "01JDF000000000000000000003",
+        "prev": [
+          "01JDF000000000000000000002"
+        ],
+        "type": "work.moved",
+        "work": "CP-1020",
+        "time": "2026-11-23T12:02:00Z",
+        "by": "builder",
+        "data": {
+          "station": "build"
+        }
+      }
+    }
+  ]
+}

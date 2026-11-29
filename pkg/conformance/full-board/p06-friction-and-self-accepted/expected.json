@@ -1,9 +1,15 @@
 {
+  "items": [
+    {
+      "id": "pr-4",
+      "self_accepted": true
+    }
+  ],
   "friction": [
     {
       "rule": "citations-valid",
-      "would_block": 2,
-      "not_useful": 1,
+      "refusals": 20,
+      "not_useful": 10,
       "not_useful_pct": 50,
       "flagged_for_demotion": true
     },
@@ -12,8 +18,5 @@
       "refusals": 1,
       "waivers": 1
     }
-  ],
-  "merged_self_accepted": [
-    "pr-4"
   ]
 }

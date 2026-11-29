@@ -1,0 +1,25 @@
+{
+  "scenarios": [
+    {
+      "name": "omitted-steps-defaults-to-20",
+      "valid": true,
+      "effective_steps_limit": 20
+    },
+    {
+      "name": "invalid-script-missing-run",
+      "valid": false
+    },
+    {
+      "name": "invalid-set-counter-decrease",
+      "valid": false
+    },
+    {
+      "name": "invalid-human-gate-missing-options",
+      "valid": false
+    },
+    {
+      "name": "invalid-conditional-route-missing-else",
+      "valid": false
+    }
+  ]
+}

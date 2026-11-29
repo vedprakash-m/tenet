@@ -168,11 +168,37 @@ export function isDraftOutput(filename: string, records: string): boolean {
     !filename.split("/").some((part) => !part || part === "." || part === "..");
 }
 
-export async function draftOutputPaths(cwd: string, records: string): Promise<string[]> {
+type DraftOutputOptions = {
+  includeNonSpecifications?: boolean;
+};
+
+export async function draftOutputPaths(
+  cwd: string,
+  records: string,
+  options: DraftOutputOptions = {},
+): Promise<string[]> {
   const assignment = await onboardJson(cwd, assignmentPath);
   if (!validate("assignment", assignment).ok) return [];
   const { output } = assignment as Assignment;
-  return [...new Set(output.paths)].filter((filename) => isDraftOutput(filename, records));
+  const candidates = [...new Set(output.paths)].filter((filename) =>
+    isDraftOutput(filename, records));
+  const included: string[] = [];
+  for (const filename of candidates) {
+    try {
+      const matter = readSpecMatter(await readFile(await confine(filename, cwd), "utf8"));
+      const tenet = isRecord(matter.data) && isRecord(matter.data.tenet)
+        ? matter.data.tenet
+        : null;
+      if (options.includeNonSpecifications || !tenet || tenet.doc !== "escalation") {
+        included.push(filename);
+      }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") included.push(filename);
+      else throw error;
+    }
+  }
+  return included;
 }
 
 export async function inventoryRevision(cwd: string): Promise<string | undefined> {

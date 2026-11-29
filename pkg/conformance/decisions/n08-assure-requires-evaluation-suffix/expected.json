@@ -1,0 +1,25 @@
+{
+  "scenarios": [
+    {
+      "name": "unqualified-reply-at-assure-rejected",
+      "decision": null,
+      "finding_codes": ["TN-DEC-AMBIGUOUS"],
+      "prompt_fresh_decision": true
+    },
+    {
+      "name": "qualified-reply-at-assure-accepted",
+      "decision": {
+        "kind": "approve",
+        "actor": "ved",
+        "evaluation_id": "1234567890abcdef",
+        "proof": {
+          "strength": "forge-verified",
+          "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "observation": {
+        "forge_source_id": "cmt-assure-2"
+      }
+    }
+  ]
+}

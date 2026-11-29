@@ -9,6 +9,7 @@ import { citationParts } from "../specs/anchors.js";
 import { resolveCitations } from "../specs/citations.js";
 import { flags } from "../specs/flags.js";
 import { draftOutputPaths, validateSpecMatter } from "../specs/front-matter.js";
+import { isSpecificationDocument } from "../specs/parse.js";
 import { ladder } from "../specs/ladder.js";
 import {
 	type ParsedDoc,
@@ -338,6 +339,7 @@ export async function board(options: BoardOptions = {}): Promise<SpecsBoard> {
 		});
 		if (text === null) return null;
 		const doc = parseDoc(filename, text, { prefix: policy.specs.id_prefix });
+		if (!isSpecificationDocument(doc)) return null;
 		const { finding } = validateSpecMatter(filename, specMatter(doc));
 		if (finding) {
 			if (drafts.has(filename)) throw finding;

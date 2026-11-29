@@ -12,8 +12,116 @@
       {
         "rule": "citations-valid",
         "would_block": true,
-        "not_useful": false,
+        "not_useful": true,
         "pr": 3
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": true,
+        "pr": 5
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": true,
+        "pr": 6
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": true,
+        "pr": 7
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": true,
+        "pr": 8
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": true,
+        "pr": 9
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": true,
+        "pr": 10
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": true,
+        "pr": 11
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": true,
+        "pr": 12
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 13
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 14
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 15
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 16
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 17
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 18
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 19
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 20
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 21
+      },
+      {
+        "rule": "citations-valid",
+        "would_block": true,
+        "not_useful": false,
+        "pr": 22
       },
       {
         "rule": "tests-not-weakened",

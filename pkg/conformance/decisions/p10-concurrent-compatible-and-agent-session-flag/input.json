@@ -1,0 +1,103 @@
+{
+  "scenarios": [
+    {
+      "name": "concurrent-compatible-replies",
+      "op": "recordAnswerBatch",
+      "request": {
+        "request_id": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "repository": "vedprakash-m/tenet-sandbox",
+        "work": "pr-12",
+        "target": "AB-1",
+        "subject": {
+          "kind": "git-tree",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "decision_kind": "approve",
+        "question": "Approve definition for retry checkout?",
+        "choices": [{ "id": "1", "label": "stop" }, { "id": "2", "label": "approve" }],
+        "evaluation_id": "1234567890abcdef",
+        "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "allowed_actors": ["ved", "alice"],
+        "expires_at": "2026-11-24T12:00:00Z"
+      },
+      "events": [
+        {
+          "kind": "issue_comment",
+          "source_id": "cmt-910",
+          "author_login": "vedprakash-m",
+          "body": "/tenet approve @1234567890abcdef",
+          "created_at": "2026-11-23T12:00:00Z",
+          "content_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "kind": "issue_comment",
+          "source_id": "cmt-911",
+          "author_login": "alice-dev",
+          "body": "/tenet approve @1234567890abcdef",
+          "created_at": "2026-11-23T12:00:30Z",
+          "content_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+        }
+      ],
+      "snapshot": {
+        "owners": [
+          {
+            "id": "ved",
+            "forge_accounts": ["vedprakash-m"],
+            "keys": [{ "public_key": "ssh-ed25519 AAAA1", "added": "2026-11-01T00:00:00Z" }]
+          },
+          {
+            "id": "alice",
+            "forge_accounts": ["alice-dev"],
+            "keys": [{ "public_key": "ssh-ed25519 AAAA2", "added": "2026-11-01T00:00:00Z" }]
+          }
+        ],
+        "level": "protect",
+        "pr_author": "tenet-bot",
+        "tested_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "owner-answer-on-own-agent-pr-flagged",
+      "op": "recordAnswer",
+      "request": {
+        "request_id": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+        "repository": "vedprakash-m/tenet-sandbox",
+        "work": "pr-13",
+        "target": "AB-1",
+        "subject": {
+          "kind": "git-tree",
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "decision_kind": "approve",
+        "question": "Approve retry checkout implementation?",
+        "choices": [{ "id": "1", "label": "stop" }, { "id": "2", "label": "approve" }],
+        "evaluation_id": "abcdef1234567890",
+        "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "allowed_actors": ["ved", "alice"],
+        "expires_at": "2026-11-24T12:00:00Z"
+      },
+      "event": {
+        "kind": "issue_comment",
+        "source_id": "cmt-912",
+        "author_login": "vedprakash-m",
+        "body": "/tenet approve @abcdef1234567890",
+        "created_at": "2026-11-23T12:10:00Z",
+        "content_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "snapshot": {
+        "owners": [
+          {
+            "id": "ved",
+            "forge_accounts": ["vedprakash-m"],
+            "keys": [{ "public_key": "ssh-ed25519 AAAA1", "added": "2026-11-01T00:00:00Z" }]
+          }
+        ],
+        "level": "verify",
+        "pr_author": "tenet-bot",
+        "pr_agent_session_owner": "ved",
+        "host_credential_separation_attested": false,
+        "tested_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ]
+}
