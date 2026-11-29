@@ -904,4 +904,3 @@ test("Waiting for you counts only eligible queue rows and unqueued owner actions
 	);
 	assert.match(renderBoard(board).markdown, /Waiting for you \(2\)/);
 });
-
