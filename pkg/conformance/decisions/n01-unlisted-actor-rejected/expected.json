@@ -1,8 +1,8 @@
 {
   "decision": null,
-  "finding_codes": [
-    "TN-DEC-ACTOR"
-  ],
+  "finding_codes": ["TN-DEC-ACTOR"],
+  "record_kind": "decision-observation",
+  "observation_path_prefix": "observations/pr-12/",
   "observation": {
     "forge_source_id": "cmt-bad-1",
     "rejected": true

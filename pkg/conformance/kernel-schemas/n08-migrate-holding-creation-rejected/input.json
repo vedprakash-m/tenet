@@ -1,0 +1,17 @@
+{
+  "old": {
+    "id": "CP-0098",
+    "title": "Holding creation target test",
+    "type": "feature",
+    "stage": "intake",
+    "status": "parked",
+    "history": [
+      {
+        "at": "2026-11-28T10:00Z",
+        "to": "parked",
+        "by": "Ved",
+        "reason": "cannot start in holding status"
+      }
+    ]
+  }
+}

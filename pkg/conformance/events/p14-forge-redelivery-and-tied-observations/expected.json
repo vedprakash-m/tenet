@@ -1,0 +1,28 @@
+{
+  "scenarios": [
+    {
+      "name": "exact-redelivery-and-cross-run-rerun",
+      "events_recorded": 1,
+      "observations_written": 0,
+      "idempotent": true,
+      "reused_original_binding": true,
+      "forge": {
+        "delivery": "run-100",
+        "attempt": 1,
+        "signed": false,
+        "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "tied-equal-time-forge-events",
+      "events_recorded": 2,
+      "observations_written": 0,
+      "written_as_siblings": true,
+      "same_prev": ["01JDF000000000000000000210"],
+      "conflicts_count": 1,
+      "conflict_heads_count": 2,
+      "kept_station": "build",
+      "advancement_refused": true
+    }
+  ]
+}

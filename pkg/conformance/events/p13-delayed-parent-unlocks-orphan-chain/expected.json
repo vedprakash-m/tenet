@@ -1,0 +1,42 @@
+{
+  "scenarios": [
+    {
+      "name": "pass-1-orphan-held",
+      "state": {
+        "title": "Delayed parent",
+        "station": "intake",
+        "lane": "careful"
+      },
+      "justified_station": "intake",
+      "applied": [
+        "01JDF000000000000000000001"
+      ],
+      "held": [
+        "01JDF000000000000000000003",
+        "01JDF000000000000000000004"
+      ],
+      "finding_codes": [
+        "TN-EV-ORPHAN"
+      ]
+    },
+    {
+      "name": "pass-2-delayed-parent-arrives",
+      "state": {
+        "title": "Delayed parent",
+        "station": "build",
+        "lane": "careful",
+        "priority": "expedite"
+      },
+      "justified_station": "build",
+      "conflicts": [],
+      "applied": [
+        "01JDF000000000000000000001",
+        "01JDF000000000000000000002",
+        "01JDF000000000000000000003",
+        "01JDF000000000000000000004"
+      ],
+      "held": [],
+      "finding_codes": []
+    }
+  ]
+}

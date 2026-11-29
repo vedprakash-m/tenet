@@ -1,6 +1,6 @@
 # Evaluator trial runbook (`CP-0069`)
 
-> Procedure for running the alpha.1 independent evaluator consistency trial under [plan.md §4](../../specs/plan.md#4-validation-and-acceptance), [L-0037](../../ledger/L-0037-trial-accepted.md), and [L-0043](../../ledger/L-0043-owner-decisions-0.2.0.md) `OD-3`. Refreshed from [independent-cases-alpha.1.md](../CP-0067-groundwork-0.2.0/independent-cases-alpha.1.md#evaluator-trial-runbook) after aligning `pkg/conformance/evaluator-trial/` with `0.1.x` contracts and record formats.
+> Procedure for running the alpha.1 independent evaluator consistency trial under [plan.md §4](../../specs/plan.md#4-build-contract), [L-0037](../../ledger/L-0037-trial-accepted.md), and [L-0043](../../ledger/L-0043-owner-decisions-0.2.0.md) `OD-3`. Refreshed from [independent-cases-alpha.1.md](../CP-0067-groundwork-0.2.0/independent-cases-alpha.1.md#evaluator-trial-runbook) after aligning `pkg/conformance/evaluator-trial/` with `0.1.x` contracts and record formats (`TS §3`, `evidence.md §1`, `K §3`, `CP-0049`).
 
 ## Inputs
 
@@ -13,6 +13,7 @@
      - `tenet/specs/tech-spec/algorithms.md` `ALG-06`, `ALG-07`
      - `tenet/specs/tech-spec.md` §3–§4, §6.1
      - `tenet/specs/tech-spec/contracts.md` §1, §11
+     - `tenet/specs/tech-spec/evidence.md` §1, §3
      - `tenet/specs/tech-spec/ci.md` §1, §3, §6, §10
 4. Have Session A and Session B write their JSON output and assumption log outside git-tracked paths (for example `.tenet/cache/evaluator-trial/session-a.json` + `.tenet/cache/evaluator-trial/session-a-notes.md`, and `session-b.json` + `session-b-notes.md`). `.tenet/*` is git-ignored.
 
@@ -30,7 +31,8 @@ Rules:
   3. tenet/specs/tech-spec/algorithms.md (ALG-06 and ALG-07)
   4. tenet/specs/tech-spec.md (§3, §4, and §6.1)
   5. tenet/specs/tech-spec/contracts.md (§1 and §11)
-  6. tenet/specs/tech-spec/ci.md (§1, §3, §6, and §10)
+  6. tenet/specs/tech-spec/evidence.md (§1 and §3)
+  7. tenet/specs/tech-spec/ci.md (§1, §3, §6, and §10)
 - Do NOT read pkg/conformance/evaluator-trial/expected.json, pkg/conformance/gate/, pkg/evals/, or src/.
 - Do NOT modify any tracked repository file.
 
@@ -112,7 +114,7 @@ EOF
 
 ## Pass rule
 
-The trial passes only when all four conditions hold ([plan.md §4](../../specs/plan.md#4-validation-and-acceptance), [L-0037](../../ledger/L-0037-trial-accepted.md)):
+The trial passes only when all four conditions hold ([plan.md §4](../../specs/plan.md#4-build-contract), [L-0037](../../ledger/L-0037-trial-accepted.md)):
 
 1. `jcs(sessionA)` equals `jcs(expected.json)` byte for byte (`a_matches_expected: true`).
 2. `jcs(sessionB)` equals `jcs(expected.json)` byte for byte (`b_matches_expected: true`).

@@ -32,6 +32,11 @@ The release's `SHA256SUMS` lists `./vedprakash-m-tenet-<version>.tgz`. The Power
 
 - **AC-C1:** The PowerShell line accepts both forms (`  <file>` and `  ./<file>`), and fails with a clear message if no line matches. A test runs the documented line, or its regex, against a `SHA256SUMS` file in the release format.
 
+### D · Smoke findings on main (2026-11-28)
+
+- **AC-D1:** A same-version `upgrade` after onboarding leaves `.gitattributes` unchanged. The managed block keeps every path Tenet still manages, including those recorded in the prior manifest (such as `tenet/intent.md`), not only the paths in the fresh install plan. This closes CP-0068 AC-C1. [AC-D1] [CP-0070]
+- **AC-D2:** `remove --json` lists in `result.removed` every file it deletes, including `.tenet/manifest.json`, matching the human "Will delete" plan. [AC-D2] [CP-0070]
+
 ## Out of scope
 
 The interactive `bless` terminal (a host limitation in the run), npm mirrors, and GitHub Actions on the source project.
