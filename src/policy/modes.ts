@@ -63,16 +63,16 @@ export function ruleMode(
   rule: string,
 ): RuleMode {
   if (rule === "always-enforce") return "enforce";
+  const standard = policy.standard ?? "0.1.0";
+  const explicit = policy.rules?.[rule];
   const defaults = ruleDefaults[rule];
-  if (!defaults) {
+  if (!defaults && explicit === undefined) {
     const error = new Error(`Unknown policy rule ${rule}.`);
     Object.assign(error, { code: "TN-POLICY-RULE", rule });
     throw error;
   }
-  const standard = policy.standard ?? "0.1.0";
-  const explicit = policy.rules?.[rule];
   const level = effectivePolicyLevel(policy.level ?? "observe", standard);
-  return alpha0Cap(explicit ?? defaults[level], standard);
+  return alpha0Cap(explicit ?? defaults?.[level] ?? "observe", standard);
 }
 
 export function isApprovedPolicyChange(decision: PolicyDecision | undefined): boolean {

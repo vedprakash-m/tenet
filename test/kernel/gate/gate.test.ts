@@ -288,10 +288,15 @@ test("[CP-0050] [R-215] ruleMode resolves alpha.1 explicit modes and level defau
   assert.throws(
     () => ruleMode({
       level: "verify",
-      rules: { "unknown-rule": "enforce" },
+      rules: {},
     }, "unknown-rule"),
     (error: unknown) => (error as { code?: string }).code === "TN-POLICY-RULE",
   );
+  assert.equal(ruleMode({
+    standard: "0.1.0",
+    level: "verify",
+    rules: { "definition-approved": "enforce" },
+  }, "definition-approved"), "enforce");
 });
 
 test("[CP-0050] [R-031] gate lead prefers an enforcing claim on a row tie", () => {
