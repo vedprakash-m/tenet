@@ -15,7 +15,7 @@ sections:
   11-determinism: {state: draft, digest: sha256:b86fa96c8e33512eb29329f45c30d9d22dbe7bbb158bb2fa5d5888a6b7401631, flags: []}
   12-evidence-payloads: {state: draft, digest: sha256:f85585320ac57d89a44c5c48490f09e432f242fc9e3d5875cec7445868f4d56a, flags: []}
   13-error-codes: {state: draft, digest: sha256:104d9d88cedfa45b7dc23265e79cd92443b01d18c699c79df171dd839622100d, flags: []}
-  14-loops: {state: draft, digest: sha256:646e51f2a7cfc3bdb3b583b9ab1741ca1a7bfc047c579d0bcf86d86d5ac6c65d, flags: []}
+  14-loops: {state: draft, digest: sha256:f544e221eb7b653f0f1be421becace4861a9bb8b8ac524fa1cd6d2f8668196a1, flags: []}
 ---
 # Tenet technical specification: contracts
 
@@ -231,4 +231,4 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 
 Each step has an ID and one of `agent|script|human_gate|set|route`. A route requires all three `on` keys `advance`, `refuse` and `human-gate`. A route target is a string or `{if, goto, else}`.
 
-The schema checks structure. `tenet check --pack` checks existing targets, counter direction, backward `fix:<id>` references and `stop` first at each human gate. Step fields, assignment and result records, and the worked `define` and `build` loops are in [agents §5](agents.md#5-loops).
+The schema checks structure. `tenet check --pack` checks existing targets, counter direction, backward `fix:<id>` references and `stop` first at each human gate. Step fields, assignment and result records, and the worked `define` and `build` loops are in [agents §5](agents.md#5-loops). Assignment input `trust` is a nonempty pack-defined string. Assignment and result `attempt` and assignment `budget_tokens` are integers from 1 through 2^53−1, inclusive.
