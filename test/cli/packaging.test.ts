@@ -13,9 +13,9 @@ test("package metadata keeps the CP-0005 public surface exact", async () => {
   };
   assert.equal(manifest.license, "Apache-2.0");
   assert.deepEqual(manifest.bin, { tenet: "dist/cli.js" });
-  assert.deepEqual(manifest.exports, { ".": "./dist/sdk.js" });
+  assert.deepEqual(manifest.exports, { ".": "./dist/sdk.js", "./migrations": "./pkg/migrations/index.js" });
   assert.deepEqual(manifest.files, [
-    "dist", "kit", "pkg/conformance/alg-02", "pkg/conformance/alg-03", "pkg/conformance/alg-04",
+    "dist", "kit", "pkg/migrations", "pkg/conformance/alg-02", "pkg/conformance/alg-03", "pkg/conformance/alg-04",
     "pkg/conformance/alg-08", "pkg/conformance/alg-09", "pkg/conformance/alg-10", "pkg/conformance/alg-11",
     "pkg/conformance/alg-14", "pkg/conformance/board", "pkg/conformance/card", "pkg/conformance/check",
     "pkg/conformance/install", "pkg/conformance/scenarios",
