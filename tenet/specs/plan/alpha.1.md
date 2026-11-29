@@ -4,7 +4,7 @@ sections:
   _preamble: { state: draft, digest: sha256:11cc312a7d99e59508d78530be301e88a6d0ef0c731d0b33325377291be54392, flags: [] }
   cp-0049:
     state: draft
-    digest: sha256:cdf8472408c7fcac962c7d3b0d4cb670ddca2809c64cff016720b707c50b953f
+    digest: sha256:f8dc1fcc3825ce4410e79d0efb5dfa787288a09f78c1bf1f935eff1bc23b5d7c
     flags: []
   cp-0007:
     state: draft
@@ -41,7 +41,7 @@ sections:
    Imported **event** ULIDs have the unsigned 48-bit UTC epoch millisecond value followed by the first 10 bytes of SHA-256 of UTF-8 RFC 8785 `{work: old.id, index, entry}` in network order. Encode as 10 uppercase Crockford time characters (two leading zero bits) and 16 suffix characters. Use the original zero-based index and parsed row. Supply seconds to minute-only UTC values for the timestamp and emitted event time, leaving the original `entry.at` in the hash. Use ancestry for equal-time imported rows and C §1's monotonic rule for live events.
 5. *Edge cases:* Invalid identity, missing history or invalid creation returns `work: null`, no events and the known findings. A holding target in `history[0]` is an invalid creation with `TN-SCHEMA` at `/history/0/to`. Skip an invalid later row and keep its index for later IDs. Reject invalid calendar values and uncanonicalizable rows. Report one `TN-SCHEMA` per invalid field and sort all findings for the source file in JSON Pointer order. Use strict `finding.json` with `file: sourcePath`, `rule: null`, `line: null`, and message and fix naming the path and pointer (OD-4). Preserve duplicate history rows and leave source records intact. Reject incomplete claims and unknown fixed-shape keys, and accept valid extensions.
 6. *Out of scope:* Evaluation, signing and execution. Reserve proof, simulation and differential eligibility until their methods ship.
-7. *Fixtures:* In `test/schemas/kernel/<schema>/`, use `minimal`, `full`, `unknown-key`, `missing-required` and `invalid-value`. Include nested extensions, review location, reserved payloads, both worked loops and invalid routes. In `migration/`, cover `legacy`, `repeat`, `duplicate-history`, `malformed` and `all-current-packets`. Pin K §3's imported work ULID example. Use independent `pkg/conformance/kernel-schemas/` p01–p12 and n01–n07 by name.
+7. *Fixtures:* In `test/schemas/kernel/<schema>/`, use `minimal`, `full`, `unknown-key`, `missing-required` and `invalid-value`. Include nested extensions, review location, reserved payloads, both worked loops and invalid routes. In `migration/`, cover `legacy`, `repeat`, `duplicate-history`, `malformed` and `all-current-packets`. Pin K §3's imported work ULID example. Use independent `pkg/conformance/kernel-schemas/` p01–p12 and n01–n08 by name.
 8. *Proving:* `npm test -- test/schemas/kernel`. Named invalid fixtures fail as expected. Migrate all current packet files twice and compare the canonical bytes. Validate both runs.
 
 ## CP-0007
