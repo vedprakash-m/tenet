@@ -44,8 +44,10 @@ sections:
 | `TN-ENV-NOT-GIT` | Directory {path} is not a Git repository. | Run `git init` or run from inside a Git repository. |
 | `TN-ENV-OFFLINE` | Command `tenet {command}` requires network access, which is disabled by `--offline`. | Re-run `tenet {command}` without `--offline`. |
 | `TN-ENV-REGISTRY` | Could not reach the npm registry to verify {package}@{version}: {cause}. | Check your network or proxy, or run `tenet {command} --offline` to record local package integrity. |
+| `TN-EV-CYCLE` | Event {id} participates in a cycle or self-link. | Remove the cyclic predecessor edge on {id} before reducing. |
 | `TN-EV-DUP` | Duplicate event ID {id} has conflicting content. | Keep one canonical event for {id} and remove the conflicting entry. |
 | `TN-EV-ORPHAN` | Event {id} references unknown predecessor {prev}. | Include or fetch event {prev} before reducing work item events. |
+| `TN-EV-RESOLVE` | Resolution {id} omits one or more active conflict heads. | Record a `resolve` event whose `prev` includes every active conflict head. |
 | `TN-GATE-*` | Gate blocked or held by rule {rule}: {reason}. | Resolve {reason} and re-run the gate check. |
 | `TN-GATE-APPROVE-NOT-EVIDENCE` | Approval cannot satisfy evidence claim {claim}. | Supply required verification evidence for {claim} or request a time-boxed waiver via `tenet decide`. |
 | `TN-GATE-CLAIM` | Claim {claim} is {state}. | Satisfy {claim}, wait for CI verification, or request a waiver via `tenet decide`. |
@@ -104,9 +106,7 @@ Use strict `finding.json` for migration and event findings. Migration puts the J
 - `TN-MIG-LEGACY`: "File {path} kept the legacy value at {pointer} only in the import snapshot." Fix: "Use a supported value at {pointer} in {path} if it should appear in imported work or events."
 - `TN-BACKTEST-INCOMPLETE`: `"Backtest cohort has incomplete coverage ({coverage} / {cohort_size} PRs)."` Fix: `"Complete missing PR records before claiming the 100-PR backtest threshold."`
 - `TN-EV-CROSS-WORK`: `"Event {id} references predecessor {prev} from another work item."` Fix: `"Fix predecessor link on {id} to reference an event in the same work item."`
-- `TN-EV-CYCLE`: `"Event {id} participates in a cycle or self-link."` Fix: `"Remove the cyclic predecessor edge on {id} before reducing."`
 - `TN-EV-NO-CREATE`: `"Work item {work} has no valid unique creation event."` Fix: `"Supply or resolve the canonical \`work.created\` event for {work}."`
-- `TN-EV-RESOLVE`: `"Resolution {id} omits one or more active conflict heads."` Fix: `"Record a \`resolve\` event whose \`prev\` includes every active conflict head."`
 - `TN-GATE-SELF-WAIVE`: `"Actor {actor} cannot waive claim {claim} broken by their own change."` Fix: `"Have another authorized decision-maker waive {claim} or satisfy the check."`
 - `TN-POLICY-RULE-DECISION`: `"Promoting rule {rule} to {mode} requires an approved change-policy decision."` Fix: `"Record an approved \`change-policy\` decision first, then re-run \`tenet rules\`."`
 - `TN-DEC-ACTOR`: `"Forge actor {actor} is not eligible to answer this request."` Fix: `"Have an authorized owner from allowed_actors submit the decision."`

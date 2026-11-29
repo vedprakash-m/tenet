@@ -650,6 +650,112 @@ test("board consumes CP-0007 reduced tentative and conflict output", () => {
 	]);
 });
 
+test("compatibility replay handles cycles, closed events, resolve, and object replay", () => {
+	const cycled = projectBoard(
+		{
+			works: [
+				{
+					id: "pr-41",
+					events: [
+						{
+							id: "cycle-a",
+							prev: ["cycle-b"],
+							type: "work.changed",
+							work: "pr-41",
+							data: { station: "verify" },
+						},
+						{
+							id: "cycle-b",
+							prev: ["cycle-a"],
+							type: "work.changed",
+							work: "pr-41",
+							data: { station: "build" },
+						},
+					],
+				},
+			],
+		},
+		"2026-11-23T16:00:00Z",
+	);
+	assert.deepEqual(cycled.findings?.map(({ code }) => code), ["TN-EV-CYCLE"]);
+
+	const closed = projectBoard(
+		{
+			works: [
+				{
+					id: "pr-42",
+					replay: { status: "justified", pending: false },
+					events: [
+						{
+							id: "create-42",
+							prev: [],
+							type: "work.created",
+							work: "pr-42",
+							data: { station: "build", title: "Close me" },
+						},
+						{
+							id: "close-42",
+							prev: ["create-42"],
+							type: "work.closed",
+							work: "pr-42",
+							data: { station: "close", endpoint: "integrated" },
+						},
+					],
+				},
+			],
+		},
+		"2026-11-23T16:00:00Z",
+	);
+	assert.equal(closed.items?.[0]?.station, "close");
+	assert.deepEqual(closed.items?.[0]?.replay, {
+		status: "justified",
+		pending: false,
+	});
+
+	const resolved = projectBoard(
+		{
+			works: [
+				{
+					id: "pr-43",
+					events: [
+						{
+							id: "create-43",
+							prev: [],
+							type: "work.created",
+							work: "pr-43",
+							data: { station: "build", title: "Resolve me" },
+						},
+						{
+							id: "move-43-a",
+							prev: ["create-43"],
+							type: "work.moved",
+							work: "pr-43",
+							data: { station: "verify" },
+						},
+						{
+							id: "move-43-b",
+							prev: ["create-43"],
+							type: "work.moved",
+							work: "pr-43",
+							data: { station: "release" },
+						},
+						{
+							id: "resolve-43",
+							prev: ["move-43-a", "move-43-b"],
+							type: "decision.made",
+							work: "pr-43",
+							data: { kind: "resolve", keep: "move-43-a" },
+						},
+					],
+				},
+			],
+		},
+		"2026-11-23T16:00:00Z",
+	);
+	assert.equal(resolved.items?.[0]?.station, "verify");
+	assert.deepEqual(resolved.conflicts, []);
+});
+
 test("v1 string arrays validate and normalize to alpha.1 objects", async () => {
 	const legacy = normalizeBoard({
 		schema_version: 1,

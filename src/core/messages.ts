@@ -88,6 +88,14 @@ export const messageTemplates = {
     "message": "Duplicate event ID {id} has conflicting content.",
     "fix": "Keep one canonical event for {id} and remove the conflicting entry."
   },
+  "TN-EV-CYCLE": {
+    "message": "Event {id} participates in a cycle or self-link.",
+    "fix": "Remove the cyclic predecessor edge on {id} before reducing."
+  },
+  "TN-EV-RESOLVE": {
+    "message": "Resolution {id} omits one or more active conflict heads.",
+    "fix": "Record a `resolve` event whose `prev` includes every active conflict head."
+  },
   "TN-EV-ORPHAN": {
     "message": "Event {id} references unknown predecessor {prev}.",
     "fix": "Include or fetch event {prev} before reducing work item events."

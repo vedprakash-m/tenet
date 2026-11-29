@@ -55,13 +55,21 @@ function oneDecimal(value: number): number {
 }
 
 function finding(
-	code: "TN-EV-DUP" | "TN-RECORD-TIP",
+	code:
+		| "TN-EV-CYCLE"
+		| "TN-EV-DUP"
+		| "TN-EV-ORPHAN"
+		| "TN-EV-RESOLVE"
+		| "TN-RECORD-TIP",
 	values: Record<string, string>,
 ): Finding {
 	const words = message(code, values);
 	return {
 		code,
-		severity: code === "TN-EV-DUP" ? "error" : "warning",
+		severity:
+			code === "TN-EV-ORPHAN" || code === "TN-RECORD-TIP"
+				? "warning"
+				: "error",
 		rule: null,
 		file: null,
 		line: null,
@@ -150,95 +158,261 @@ function compatibilityReduce(
 	now: Date,
 ): BoardWorkSnapshot["reduced"] {
 	const distinct = distinctEvents(work.events ?? []);
-	const creation = distinct.events.filter(({ type }) => type === "work.created");
-	const canonicalCreation = creation.length === 1 ? creation[0] : undefined;
-	const base = canonicalCreation ? eventData(canonicalCreation) : {};
-	let station =
-		typeof work.station === "string"
-			? work.station
-			: typeof base.station === "string"
-				? base.station
-				: "intake";
-	let justifiedStation =
-		typeof base.station === "string" ? base.station : null;
-	let conflictHeads: string[] | null = null;
-	const tentativeMoves: NonNullable<BoardWorkSnapshot["reduced"]>["tentative_moves"] =
-		[];
-	const applied = new Set(creation.map(({ id }) => id));
+	const events = distinct.events;
+	const nodes = new Map(events.map((event) => [event.id, event]));
+	const ordered: BoardEventSnapshot[] = [];
+	const held = new Set<string>();
+	const reducerFindings: Finding[] = distinct.duplicates.map((id) =>
+		finding("TN-EV-DUP", { id }),
+	);
+	const children = new Map<string, string[]>();
+	for (const event of events) {
+		for (const predecessor of event.prev ?? []) {
+			const values = children.get(predecessor) ?? [];
+			values.push(event.id);
+			children.set(predecessor, values);
+		}
+	}
+	const missing = events.filter((event) =>
+		(event.prev ?? []).some((predecessor) => !nodes.has(predecessor)),
+	);
+	for (const event of missing) {
+		held.add(event.id);
+		const predecessor = (event.prev ?? []).find((id) => !nodes.has(id));
+		if (predecessor)
+			reducerFindings.push(finding("TN-EV-ORPHAN", { id: event.id, prev: predecessor }));
+	}
 
-	if (creation.length === 1) {
-		let remaining = distinct.events.filter(
-			({ id, type }) => !applied.has(id) && type !== "work.created",
-		);
-		for (;;) {
-			const eligible = remaining.filter((event) =>
-				(event.prev ?? []).every((previous) => applied.has(previous)),
-			);
-			if (eligible.length === 0) break;
-			const byParents = new Map<string, BoardEventSnapshot[]>();
-			for (const event of eligible) {
-				const key = JSON.stringify([...(event.prev ?? [])].sort());
-				byParents.set(key, [...(byParents.get(key) ?? []), event]);
-			}
-			const concurrent = [...byParents.values()].find((group) => group.length > 1);
-			if (concurrent) {
-				const states = new Set(
-					concurrent
-						.map((event) => canonical({ type: event.type, data: eventData(event) })),
-				);
-				if (states.size > 1) {
-					conflictHeads = concurrent.map(({ id }) => id).sort();
-					break;
-				}
-			}
-			const current = eligible[0];
-			if (!current) break;
-			const data = eventData(current);
-			if (current.type === "work.moved" && typeof data.station === "string") {
-				station = data.station;
-				const started = Date.parse(current.time ?? current.at ?? "");
-				const pendingHours =
-					typeof data.pending_hours === "number"
-						? data.pending_hours
-						: 24;
-				const liveTentative =
-					data.tentative === true &&
-					Number.isFinite(started) &&
-					now.getTime() < started + pendingHours * 60 * 60 * 1000;
-				if (data.tentative === true) {
-					tentativeMoves.push({
-						event_id: current.id,
-						station: data.station,
-						time: current.time ?? current.at ?? iso(now),
-						deadline: new Date(started + pendingHours * 3_600_000)
-							.toISOString()
-							.replace(".000Z", "Z"),
-						status: liveTentative ? "tentative" : "unjustified",
-					});
-					if (!liveTentative) station = justifiedStation ?? station;
-				} else {
-					justifiedStation = station;
-				}
-			} else if (current.type === "work.changed") {
-				if (typeof data.station === "string") station = data.station;
-				base.title = data.title ?? base.title;
-			}
-			applied.add(current.id);
-			remaining = remaining.filter(({ id }) => id !== current.id);
+	const visiting = new Set<string>();
+	const visited = new Set<string>();
+	const cycle = new Set<string>();
+	const visit = (id: string, path: string[]): void => {
+		if (visiting.has(id)) {
+			const start = path.indexOf(id);
+			for (const member of path.slice(Math.max(start, 0))) cycle.add(member);
+			return;
+		}
+		if (visited.has(id)) return;
+		visiting.add(id);
+		const event = nodes.get(id);
+		const nextPath = [...path, id];
+		for (const predecessor of event?.prev ?? []) {
+			if (nodes.has(predecessor)) visit(predecessor, nextPath);
+		}
+		visiting.delete(id);
+		visited.add(id);
+	};
+	for (const id of nodes.keys()) visit(id, []);
+	for (const id of cycle) held.add(id);
+	if (cycle.size > 0) {
+		const first = [...cycle].sort()[0];
+		if (first) reducerFindings.push(finding("TN-EV-CYCLE", { id: first }));
+	}
+	const queue = [...held];
+	for (let index = 0; index < queue.length; index += 1) {
+		const id = queue[index];
+		if (!id) continue;
+		for (const child of children.get(id) ?? []) {
+			if (held.has(child)) continue;
+			held.add(child);
+			queue.push(child);
 		}
 	}
 
+	const remaining = events.filter((event) => !held.has(event.id));
+	while (ordered.length < remaining.length) {
+		const ready = remaining
+			.filter(
+				(event) =>
+					!ordered.some(({ id }) => id === event.id) &&
+					(event.prev ?? []).every((predecessor) =>
+						ordered.some(({ id }) => id === predecessor),
+					),
+			)
+			.sort((left, right) => left.id.localeCompare(right.id));
+		const next = ready[0];
+		if (!next) break;
+		ordered.push(next);
+	}
+
+	const creations = ordered.filter(
+		(event) =>
+			event.type === "work.created" &&
+			(event.prev ?? []).length === 0 &&
+			typeof eventData(event).station === "string",
+	);
+	const creation = creations.length === 1 ? creations[0] : undefined;
+	const reaches = (ancestor: string, descendant: BoardEventSnapshot): boolean => {
+		const pending = [...(descendant.prev ?? [])];
+		const seen = new Set<string>();
+		while (pending.length > 0) {
+			const id = pending.pop();
+			if (!id || seen.has(id)) continue;
+			if (id === ancestor) return true;
+			seen.add(id);
+			pending.push(...(nodes.get(id)?.prev ?? []));
+		}
+		return false;
+	};
+	const tentativeMoves: NonNullable<BoardWorkSnapshot["reduced"]>["tentative_moves"] =
+		[];
+	type Edit = { event: BoardEventSnapshot; changes: [string, unknown][] };
+	const changesFor = (event: BoardEventSnapshot): [string, unknown][] => {
+		const data = eventData(event);
+		if (event.type === "work.created" || event.type === "work.changed")
+			return Object.entries(data);
+		if (event.type === "work.moved") {
+			return data.tentative === true || typeof data.station !== "string"
+				? []
+				: [["station", data.station]];
+		}
+		if (event.type === "work.status" && typeof data.status === "string")
+			return [["status", data.status]];
+		if (event.type === "work.closed") {
+			return [
+				...(typeof data.endpoint === "string"
+					? [["endpoint", data.endpoint] as [string, unknown]]
+					: []),
+				...(typeof data.station === "string"
+					? [["station", data.station] as [string, unknown]]
+					: []),
+			];
+		}
+		return [];
+	};
+	const heads = (edits: Edit[]): Map<string, Edit[]> => {
+		const result = new Map<string, Edit[]>();
+		for (const edit of edits) {
+			for (const [key] of edit.changes) {
+				result.set(
+					key,
+					[...(result.get(key) ?? []).filter((head) =>
+						!reaches(head.event.id, edit.event),
+					), edit],
+				);
+			}
+		}
+		return result;
+	};
+	const conflictsFor = (edits: Edit[]): string[][] => {
+		const groups = new Map<string, Set<string>>();
+		for (const [field, values] of heads(edits)) {
+			for (let left = 0; left < values.length; left += 1) {
+				for (let right = left + 1; right < values.length; right += 1) {
+					const a = values[left];
+					const b = values[right];
+					if (!a || !b) continue;
+					const aValue = a.changes.find(([key]) => key === field)?.[1];
+					const bValue = b.changes.find(([key]) => key === field)?.[1];
+					if (
+						a.event.type === "work.closed" ||
+						b.event.type === "work.closed" ||
+						canonical(aValue) !== canonical(bValue)
+					) {
+						const aPeers = groups.get(a.event.id) ?? new Set<string>();
+						const bPeers = groups.get(b.event.id) ?? new Set<string>();
+						aPeers.add(b.event.id);
+						bPeers.add(a.event.id);
+						groups.set(a.event.id, aPeers);
+						groups.set(b.event.id, bPeers);
+					}
+				}
+			}
+		}
+		const components: string[][] = [];
+		const visited = new Set<string>();
+		for (const id of groups.keys()) {
+			if (visited.has(id)) continue;
+			const pending = [id];
+			const component: string[] = [];
+			while (pending.length > 0) {
+				const member = pending.pop();
+				if (!member || visited.has(member)) continue;
+				visited.add(member);
+				component.push(member);
+				pending.push(...(groups.get(member) ?? []));
+			}
+			components.push(component.sort());
+		}
+		return components.sort((left, right) =>
+			(left[0] ?? "").localeCompare(right[0] ?? ""),
+		);
+	};
+
+	const edits: Edit[] = [];
+	const byId = new Map<string, Edit>();
+	const applied: string[] = [];
+	if (creation) {
+		for (const event of ordered) {
+			if (event.type === "work.created" && event.id !== creation.id) continue;
+			const data = eventData(event);
+			if (
+				event.type === "work.moved" &&
+				data.tentative === true &&
+				typeof data.station === "string"
+			) {
+				const time = event.time ?? event.at;
+				const started = Date.parse(time ?? "");
+				const deadline = new Date(
+					started +
+						(typeof data.pending_hours === "number" ? data.pending_hours : 24) *
+							3_600_000,
+				);
+				tentativeMoves.push({
+					event_id: event.id,
+					station: data.station,
+					time: time ?? iso(now),
+					deadline: deadline.toISOString().replace(".000Z", "Z"),
+					status: now.getTime() >= deadline.getTime()
+						? "unjustified"
+						: "tentative",
+				});
+			}
+			let changes = changesFor(event);
+			if (event.type === "decision.made" && data.kind === "resolve") {
+				const keep = typeof data.keep === "string" ? data.keep : "";
+				const group = conflictsFor(edits).find((heads) =>
+					heads.includes(keep),
+				);
+				const retained = byId.get(keep);
+				if (
+					!group ||
+					!retained ||
+					!group.every((id) => (event.prev ?? []).includes(id))
+				) {
+					held.add(event.id);
+					reducerFindings.push(finding("TN-EV-RESOLVE", { id: event.id }));
+					continue;
+				}
+				changes = retained.changes;
+			}
+			if (changes.length > 0) {
+				const edit = { event, changes };
+				edits.push(edit);
+				byId.set(event.id, edit);
+			}
+			applied.push(event.id);
+		}
+	}
+	const conflicts = conflictsFor(edits);
+	const blocked = new Set(conflicts.flat());
+	const state: Record<string, unknown> =
+		typeof work.station === "string" ? { station: work.station } : {};
+	for (const edit of edits) {
+		if (blocked.has(edit.event.id)) continue;
+		Object.assign(state, Object.fromEntries(edit.changes));
+	}
+	const finalized = applied.filter((id) => !blocked.has(id));
+	reducerFindings.sort((left, right) => left.code.localeCompare(right.code));
 	return {
-		state: {
-			...base,
-			station,
-		},
-		justified_station: work.justified_station ?? justifiedStation,
+		state: creation ? state : null,
+		justified_station:
+			typeof state.station === "string" ? state.station : null,
 		tentative_moves: tentativeMoves,
-		conflicts: conflictHeads ? [conflictHeads] : [],
-		findings: distinct.duplicates.map((id) => finding("TN-EV-DUP", { id })),
-		applied: [...applied],
-		held: conflictHeads ?? [],
+		conflicts,
+		findings: reducerFindings,
+		applied: finalized,
+		held: [...held].sort(),
 	};
 }
 
@@ -288,7 +462,9 @@ function eventState(
 		age: work.age ?? null,
 		depends_on: work.depends_on ?? [],
 		replay:
-			typeof work.replay === "string" || work.replay === null
+			typeof work.replay === "string" ||
+			work.replay === null ||
+			record(work.replay)
 				? work.replay
 				: null,
 		lease: work.lease ?? null,
