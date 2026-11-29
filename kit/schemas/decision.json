@@ -21,6 +21,18 @@
         "resolve"
       ]
     },
+    "request_id": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "evaluation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "choice_id": {
+      "type": "string",
+      "minLength": 1
+    },
     "subject": {
       "$ref": "https://vedprakash-m.github.io/tenet/schemas/0.1/subject.json"
     },
@@ -168,6 +180,49 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "required": [
+          "request_id"
+        ],
+        "properties": {
+          "kind": {
+            "const": "choose"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "choice_id"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "choice_id"
+        ]
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "choose"
+          }
+        }
+      }
     }
-  ]
+  ],
+  "dependentRequired": {
+    "request_id": [
+      "evaluation_id"
+    ],
+    "evaluation_id": [
+      "request_id"
+    ],
+    "choice_id": [
+      "request_id",
+      "evaluation_id"
+    ]
+  }
 }

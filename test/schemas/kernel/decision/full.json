@@ -23,5 +23,7 @@
   },
   "x-sample": {
     "source": "local fixture"
-  }
+  },
+  "request_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "evaluation_id": "sample-evaluation"
 }
