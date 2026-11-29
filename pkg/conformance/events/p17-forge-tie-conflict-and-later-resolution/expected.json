@@ -1,10 +1,12 @@
 {
   "after_initial": {
+    "recorded": true,
     "station": "verify",
     "conflicts": [],
     "prev": ["01JDF000000000000000000310"]
   },
   "after_tie_conflict": {
+    "recorded": true,
     "written_as_siblings": true,
     "same_prev": ["01JDF000000000000000000310"],
     "conflicts_count": 1,
@@ -12,12 +14,20 @@
     "kept_station": "build",
     "advancement_refused": true
   },
+  "after_later_illegal": {
+    "recorded": false,
+    "reason": "illegal-destination",
+    "conflicts_count": 1,
+    "conflict_heads_count": 2,
+    "kept_station": "build",
+    "persisted_under_works": false
+  },
   "after_later_event": {
+    "recorded": true,
     "prev_names_all_heads": true,
     "prev_heads_count": 2,
     "conflicts": [],
     "station": "verify",
-    "advancement_refused": false,
-    "observations_written": 0
+    "advancement_refused": false
   }
 }

@@ -9,6 +9,11 @@
     "current_head_sha": "ffffffffffffffffffffffffffffffffffffffff",
     "at": "2026-11-23T11:00:00Z"
   },
+  "incomplete_resolve_context": {
+    "eligible_resolve_ids": [
+      "01JDF000000000000000000005"
+    ]
+  },
   "incomplete_resolve_events": [
     {
       "id": "01JDF000000000000000000001",
