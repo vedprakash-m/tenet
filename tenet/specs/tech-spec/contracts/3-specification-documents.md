@@ -8,7 +8,7 @@ tenet:
 sections:
   3-specification-documents:
     state: draft
-    digest: sha256:cf63fee478c631264aac7421471341c9543d473c8fc48458c523ed1a192b2be9
+    digest: sha256:ceeba802458d6eb48b36ecb9c18bbf09e7efdc2e6921cc80cf3ba6148de52ee9
     flags: []
 ---
 ## 3. Specification documents
@@ -57,4 +57,3 @@ A requirement's metadata block is a trailing `{…}` outside inline code at the 
 ```
 
 Parsed entries: `{id, checked: bool, section: string|null, text, resolution?: string, answer?: string}` (stripping trailing `| 1: …`, and `resolution:`/`answer:` when preceded by start, whitespace, `;` or `|`). An open item (`[ ]`) blocks blessing its named section until checked with `resolution:`/`answer:`, or deferred.
-

@@ -24,7 +24,7 @@ sections:
     flags: []
   5-proof-card-and-board-models:
     state: draft
-    digest: sha256:06c55428f9d2f7aaf125d9b3c19ca8859607e3ac148b8267e38c36252f6c4163
+    digest: sha256:05388b3401084f973234b8fc4d2d0ab314683ff98e7fd1360fbe85f2545f104b
     flags: []
   6-test-reports:
     state: draft
@@ -64,7 +64,7 @@ sections:
     flags: []
   3-specification-documents:
     state: draft
-    digest: sha256:2ee1bad6c0a1a420cd5aa71e4402566df8e0c61c9ea4b137565a065122f8c661
+    digest: sha256:398783657a1bb7628ea14b5e79b5e17312da254d317244f746497b4c5990211b
     flags: []
 ---
 # Tenet technical specification: contracts

@@ -1,11 +1,31 @@
 ---
-tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.12", owner: ved}
+tenet:
+  spec: 1
+  doc: tech-spec
+  level: L2
+  version: "0.12"
+  owner: ved
 sections:
-  _preamble: {state: draft, digest: sha256:3d3a52d8f6af36df9d9dbe33a551aaab24f0b7664871597642799dd0af942f6a, flags: []}
-  1-onboarding-and-blessing-r-223: {state: draft, digest: sha256:659a627ae8c611cdbfa6d434ef1cd3da7d27780f5cac9c75ce0866764bf87d3f, flags: []}
-  2-install-and-upgrade: {state: draft, digest: sha256:98590d20266c4858ac6d8c96d2a18887af1e1a7cb6a6b7d0939273378b9190b2, flags: []}
-  3-onboarding-measures-alg-13: {state: draft, digest: sha256:4c2c5f7780c58dce52eafa59017ec755332cc43b67d006a0e08a1f745c498af9, flags: []}
-  4-release-procedure: {state: draft, digest: sha256:134a03670a6388834d4f08f4031d38f8876b6a7f934712ea51568d95994129f0, flags: []}
+  _preamble:
+    state: draft
+    digest: sha256:3d3a52d8f6af36df9d9dbe33a551aaab24f0b7664871597642799dd0af942f6a
+    flags: []
+  1-onboarding-and-blessing-r-223:
+    state: draft
+    digest: sha256:1696591a66c2a39b01903dac99221c7a96a6b5348039c6be64516c8b4015fde3
+    flags: []
+  2-install-and-upgrade:
+    state: draft
+    digest: sha256:98590d20266c4858ac6d8c96d2a18887af1e1a7cb6a6b7d0939273378b9190b2
+    flags: []
+  4-release-procedure:
+    state: draft
+    digest: sha256:134a03670a6388834d4f08f4031d38f8876b6a7f934712ea51568d95994129f0
+    flags: []
+  3-onboarding-measures-alg-13:
+    state: draft
+    digest: sha256:10e87cd24b7973f88dcc0be72763bbcd305f733894de94f640acfc48d720ef86
+    flags: []
 ---
 # Tenet technical specification: onboarding, install and upgrade
 
@@ -18,11 +38,11 @@ sections:
 <!-- provisional --> **Preflight and inventory.** `tenet onboard` needs at least one commit (else `TN-ENV-NO-COMMIT`: "make a first commit, then run tenet onboard"). It lists:
 - what it will read: code, configuration, tests, docs, CI, owners
 - skipped paths in `sources.skipped: [{path, reason}]`, sorted by `path` with the first matching reason: `"env"` (`.env`, `.env.*`), `"credentials"` (`*.pem`, `*.key`, `id_*`, `*credentials*`, `*secret*`), `"archive"` (`.archive/`, `archive/`, `old/` at any depth), `"vendored"` (`vendor/`, `node_modules/`, `dist/`, `build/`), `"generated"` (ALG-11), `"excluded"` (`onboard.exclude`), `"binary"` (NUL byte in first 8 KB or binary extension), `"oversize"` (`> 1_048_576` bytes); a negated `onboard.exclude` pattern ending in the archived paths (`!**/{.archive,archive,old}/**`) includes them again, and the human output prints that pattern when archive files were skipped; test files stay in `sources.files` (`kind: "test"`) and are excluded only from `size.source_lines`
-- drafting sends content to the user's agent
+- that drafting sends content to the user's own agent and its model provider
 
 `--inventory-only` writes `.tenet/onboard/inventory.json` and `.tenet/onboard/assignment.json` from `HEAD` (`inventory: ".tenet/onboard/inventory.json"`, contracts §4, atomic if un-ignored), flags uncommitted code (`dirty_warning: true`) and reads working `tenet.yaml`. Human output: `Will read: …`, `Will skip: …`, `Drafting sends project content to your agent and its model provider.`, `Read <read_count> files at <revision> and skipped <skipped_count>.`, optional `Working tree has uncommitted changes.`, `First findings: …`, and `Drafting assignment: .tenet/onboard/assignment.json`. Output is deterministic over `(HEAD, working tenet.yaml, .tenet/reports/*)`.
 - **Modules:** folders with a manifest (`package.json`, `pyproject.toml`, `setup.py`, `setup.cfg`, `go.mod`, `Cargo.toml`, `pom.xml`, `build.gradle`, `build.gradle.kts`, `Gemfile`, `composer.json`, `Package.swift`), otherwise top-level source folders. Languages: `ts/tsx → typescript`, `js/jsx/mjs/cjs → javascript`, `py → python`, `go → go`, `rs → rust`, `java → java`, `kt → kotlin`, `cs → csharp`, `rb → ruby`, `php → php`, `swift → swift`, `c/h → c`, `cc/cpp/hpp → cpp`, `scala → scala`.
-- The default layout is `separate` at 20,000 source lines, 4 owner areas, or 12,000 estimated documentation tokens (`ceil(project doc and adr characters / 4)`). Exclude Tenet records (`paths.records`, `tenet` by default) and specification documents from project documentation. Human output states the layout and why and lists every unit with paths. In `separate`, project documentation outside code units forms `docs` and is never merged into a code unit; root-level files keep their paths.
+- **CP-0068 AC-E4/E5 (L-0044).** The default layout is `separate` at 20,000 source lines, 4 owner areas, or 12,000 estimated documentation tokens (`ceil(project doc and adr characters / 4)`). Tenet's own records are not project documentation: exclude the records folder (`paths.records`, `tenet` by default) and the specification documents (Owner decision, 2026-11-27). Human output states the selected layout and why, and lists every unit with its paths. In `separate`, project documentation outside all code units forms a `docs` unit and is never merged into a code unit; root-level files keep their own paths.
 - **Project kind (first match wins):**
   - `cli`: a `bin` entry in `package.json`, or a `cmd/` folder
   - `service`: a server framework dependency or a `Dockerfile*` exposing a port
@@ -53,18 +73,18 @@ Repository facts and `assignment.json` are byte-identical over `(HEAD, working t
 | plan | `## Plan` | `tenet/specs/plan.md` (L2) |
 
 `intent.md` sections keep the shown levels (`sections.<slug>.level`, R-207). Vision items are `V-<n>` (groups may use `V-P18`). **Who writes what:**
-- The agent drafts Markdown, citations, origins, `scope`, conflicts and questions. `tenet fix` creates the YAML header. Add optional `applies_to` path globs to generated section entries.
+- **CP-0068 AC-A3 (L-0045).** The agent drafts the Markdown, citations, origins, `scope`, conflicts and questions. `tenet fix` creates the YAML header. Add optional `applies_to` path globs to the generated section entries.
 - `tenet fix` writes IDs, front matter, section entries, digests and `drafted_from` (the inventory's revision).
 - `tenet onboard --card` records `drafted_at_rev`, the commit holding the draft, which ALG-13 compares against.
 - The `draft-specs` skill ends with `fix`, `check`, a commit and `onboard --card` (agents.md §2). The drafter writes only the output paths.
 
 **Draft format.** Requirement lines, citations, conflicts, open questions and front matter follow contracts §3. In an `ID` table, text comes from `Requirement`, else `Rule`, else the first text column. `Serves`, `Origin`, `Cites`, `Scope` and `Adopted by` map case-insensitively (`—`, `-` or empty → `null`/`[]`); braces are optional. Other columns (`Release`, `Guarantee`, `Status`…) are kept and ignored. Vision tables (L0) use the same parse. `inferred` statements cannot be blessed until edited or adopted (origin becomes `asked`, with `adopted_by`).
 
-**The onboarding card.** No target Tenet workflow. `tenet onboard --card` checks uncommitted spec edits (`TN-SUBJ-DIRTY`), pins `drafted_at_rev` when unset (existing stamps remain unless `--refresh` or cleared), and renders reads, conflicts (zero omitted), section/origin counts, reading time (`Math.ceil(words / 200)` using `minute`/`minutes`; `"Sections (about <n> minutes)"` sums section minutes), and citation status. It groups sections by file, labels the preamble `intro` and a completeness checklist `checklist (<n> items)`, and excludes both from unlabelled counts and review time. A table with no requirement IDs is `table, no requirements`. `Available to the drafter:` replaces `Read:`; skipped reasons carry counts; `Cited:` counts distinct cited files. Combining `--card` with `--inventory-only`, `--refresh` or `--layout` returns `TN-USAGE-ONBOARD` exit 2. Open questions follow conflicts; stamped specifications and citations appear. The next step uses working-tree/upstream state. `--pr <number>` identifies a local pull request. Goldens: `pkg/conformance/cards/`; CI cards start after setup merges.
+**The onboarding card.** No target Tenet workflow. `tenet onboard --card` checks uncommitted spec edits (`TN-SUBJ-DIRTY`), pins `drafted_at_rev` when unset (existing stamps stay pinned unless `--refresh` or cleared), and renders reads, conflicts (omitted at zero), section/origin counts, reading times (`Math.ceil(words / 200)` using `minute`/`minutes`; `"Sections (about <n> minutes)"` sums section minutes), and citation check. **CP-0068 AC-E12/E13 (L-0045).** It groups sections under each file name, labels the preamble as `intro` and a completeness checklist as `checklist (<n> items)`, and leaves those two out of unlabelled counts and review time. A table with no requirement IDs is `table, no requirements`. `Available to the drafter:` replaces `Read:`, skipped reasons carry counts, and `Cited:` counts distinct cited files. Combining `--card` with `--inventory-only`, `--refresh` or `--layout` returns `TN-USAGE-ONBOARD` exit 2. **Proposal · CP-0066 AB-A8–A10.** Open questions follow conflicts; stamped specifications and citation resolution appear. The next step uses working-tree/upstream state. `--pr <number>` identifies an existing pull request locally. Goldens: `pkg/conformance/cards/`; CI cards start after setup merges. Supported starts: protected main (onboarding pull request), empty repository (commit to main), template clone, contributor without settings rights (pull request waits for someone with rights).
 
 **Checks and blessing.** `tenet check` resolves citations (ALG-04) and flags missing origins. Interactive `tenet bless` (ALG-03) shows conflicts, then sections with reading times (`bless`, `confirm`, `edit`, `reject`, `defer`). It uses `owners[]` (card gives `gh pr checkout <n>`), appends `<records>/blessed/log.jsonl`, and records `recorded: "self"` (advisory; cards list changes; `forge` in alpha.1, `signed` in alpha.2).
 
-The assignment output is checked even when front matter is missing or invalid. `board` reports the draft diagnostic instead of the empty-board message. `bless` validates selected specifications before asking questions; follow its repair steps, then retry.
+**CP-0068 AC-A1–A5 (L-0045).** The assignment output is checked even if its front matter is missing or invalid. `board` reports the draft’s diagnostic instead of the empty-board message. `bless` validates selected specifications before asking any questions. Follow the diagnostic’s repair steps, then retry.
 
 Conflict resolutions use `resolution:` on `CF` items (`Resolution:` accepted on read), optional `(section: <slug|heading>)` or `null`, and `(affects: ID1, ID2)`. A choice contradicting a drafted ID opens it for editing; the text must change or vanish before `resolution:` is written and blessing is allowed.
 
@@ -121,15 +141,7 @@ It prints findings and offers onboarding (empty repo: purpose and kind; `--yes`:
 
 ## 3. Onboarding measures (ALG-13)
 
-- **A statement** is one requirement line, or one sentence in a vision, design, experience or plan section.
-- **Kept:** whitespace-collapsed, `{…}`-removed text identical in draft/blessed copy. Other text is substantive edit. Unchanged adoptions count in `kept` and `adopted`; deleted drafts count in `edited` (`kept + edited === drafted`). `bless` compares each finished section with `drafted_at_rev`, the commit holding the agent's draft, then writes `<records>/blessed/log.jsonl` (`minutes` tracks section review). Missing or unreachable `drafted_at_rev` after squash merge leaves all five `statements` counts `null`.
-- **Denominator:** statements in blessed or rejected sections (`defer` writes a log row but stays outside `ALG-13`).
-- **Recall:** human-scored answer-key obligations matched by a kept or edited statement.
-- **Invented:** statements found in neither sources nor answer key.
-- **Blessing minutes:** sum section review minutes in the log.
-- **Automatic checks:** every citation resolves; fixture conflicts appear as `CF` items; every fixture `asked` statement has an answer in `.tenet/onboard/interview.json`.
-- **Each run records** agent, model, effort and fixture revision.
-
+See [3. Onboarding measures (ALG-13)](onboarding/3-onboarding-measures-alg-13.md#3-onboarding-measures-alg-13).
 ## 4. Release procedure
 
 Each alpha is an `ops` work item:
