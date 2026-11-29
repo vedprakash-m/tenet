@@ -1,0 +1,5 @@
+{
+  "id": "example-operator",
+  "kind": "service",
+  "unexpected": true
+}

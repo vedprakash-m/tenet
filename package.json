@@ -18,11 +18,13 @@
     "tenet": "dist/cli.js"
   },
   "exports": {
-    ".": "./dist/sdk.js"
+    ".": "./dist/sdk.js",
+    "./migrations": "./pkg/migrations/index.js"
   },
   "files": [
     "dist",
     "kit",
+    "pkg/migrations",
     "pkg/conformance/alg-02",
     "pkg/conformance/alg-03",
     "pkg/conformance/alg-04",

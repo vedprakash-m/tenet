@@ -1,0 +1,7 @@
+{
+  "id": null,
+  "type": "check",
+  "selector": {
+    "x-expression": "sample"
+  }
+}

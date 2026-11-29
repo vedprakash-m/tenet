@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/step-result.json",
+  "title": "Tenet step-result",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": {}
+  },
+  "properties": {
+    "work": {
+      "type": "string",
+      "pattern": "^(?:pr-[1-9][0-9]*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$"
+    },
+    "step": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "assignment_digest": {
+      "type": "string",
+      "pattern": "^(?:sha256[:-][a-f0-9]{64}|sha512:[a-f0-9]{128}|sha512-[A-Za-z0-9+/]{86}==|sha1[:-][a-f0-9]{40})$"
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "proposed_events": {
+      "type": "array",
+      "items": {
+        "$ref": "https://vedprakash-m.github.io/tenet/schemas/0.1/event.json"
+      }
+    }
+  },
+  "required": [
+    "work",
+    "step",
+    "attempt",
+    "assignment_digest",
+    "outputs",
+    "proposed_events"
+  ]
+}

@@ -65,9 +65,9 @@ test("the npm tarball has the release layout and runs the installed CLI", { time
   await mkdir(destination, { recursive: true });
   const manifest = JSON.parse(await readFile(path.join(project, "package.json"), "utf8"));
   assert.deepEqual(manifest.bin, { tenet: "dist/cli.js" });
-  assert.deepEqual(manifest.exports, { ".": "./dist/sdk.js" });
+  assert.deepEqual(manifest.exports, { ".": "./dist/sdk.js", "./migrations": "./pkg/migrations/index.js" });
   assert.deepEqual(Object.keys(manifest.dependencies).sort(), dependencies);
-  assert.deepEqual(manifest.files, ["dist", "kit", ...suites.map((suite) => `pkg/conformance/${suite}`)]);
+  assert.deepEqual(manifest.files, ["dist", "kit", "pkg/migrations", ...suites.map((suite) => `pkg/conformance/${suite}`)]);
 
   // npm test builds dist before starting Node's test runner.
   const packRecord = path.join(destination, "pack.json");
@@ -84,8 +84,11 @@ test("the npm tarball has the release layout and runs the installed CLI", { time
   assert.deepEqual([...new Set(files.map((file) => file.split("/")[0]))].sort(),
     ["LICENSE", "README.md", "dist", "kit", "package.json", "pkg"]);
   const shippedPkg = files.filter((file) => file.startsWith("pkg/"));
-  assert.ok(shippedPkg.every((file) => file.startsWith("pkg/conformance/")));
-  assert.deepEqual([...new Set(shippedPkg.map((file) => file.split("/")[2]))].sort(), suites);
+  const shippedCases = shippedPkg.filter((file) => file.startsWith("pkg/conformance/"));
+  assert.deepEqual([...new Set(shippedCases.map((file) => file.split("/")[2]))].sort(), suites);
+  assert.deepEqual(shippedPkg.filter((file) => !file.startsWith("pkg/conformance/")).sort(), [
+    "pkg/migrations/index.d.ts", "pkg/migrations/index.js",
+  ]);
   for (const forbidden of ["tenet/", "test/", "pkg/evals/", "src/", ".github/", "package-lock.json", "LICENSE-docs", "runner/"]) {
     assert.ok(files.every((file) => file !== forbidden && !file.startsWith(forbidden)), `Leaked ${forbidden}`);
   }

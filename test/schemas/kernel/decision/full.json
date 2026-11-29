@@ -1,0 +1,29 @@
+{
+  "kind": "approve",
+  "subject": {
+    "kind": "file-set",
+    "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "target": "C-73",
+  "actor": "example-operator",
+  "proof": {
+    "strength": "channel",
+    "via": "reply",
+    "policy_revision": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "self_accepted": true
+  },
+  "name": "bless-section",
+  "recorded": "forge",
+  "data": {
+    "doc": "specs/example.md",
+    "section": "intent",
+    "blessed_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "signer": "sample-a",
+    "commit_author": "sample-b"
+  },
+  "x-sample": {
+    "source": "local fixture"
+  },
+  "request_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "evaluation_id": "sample-evaluation"
+}
