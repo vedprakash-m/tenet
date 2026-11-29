@@ -140,6 +140,8 @@ export type Board = {
   decision_kind?: string;
   actor_eligible?: boolean;
   expires_at?: string;
+  changed_since?: boolean;
+  changed_since_rev?: boolean;
 } | string>;
   review_queue?: Array<{
   work: string;
@@ -147,6 +149,8 @@ export type Board = {
   round?: number;
   status?: string;
   requires_human?: boolean;
+  changed_since?: boolean;
+  changed_since_rev?: boolean;
 } | string>;
   active_runs?: Array<{
   work: string;

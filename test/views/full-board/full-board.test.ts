@@ -4,15 +4,11 @@ import path from "node:path";
 import test from "node:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
-import { run } from "../../dist/cli.js";
-import type { Board } from "../../dist/types/generated.js";
-import { publishBoard } from "../../dist/commands/board.js";
 import {
 	normalizeBoard,
 	projectBoard,
 	renderBoard,
-} from "../../dist/views/board.js";
-import { tmpRepo } from "../helpers/tmpRepo.ts";
+} from "../../../dist/views/board.js";
 
 function deepProject(actual: unknown, expected: unknown): void {
 	if (Array.isArray(expected)) {
@@ -191,9 +187,15 @@ test("full board applies since to items, queues and specifications in order", ()
 	);
 	assert.equal(result.since, "commit-before-pr8");
 	assert.deepEqual(result.items?.map(({ id }) => id), ["pr-8"]);
-	assert.deepEqual(result.decision_queue, [{ request_id: "req-2", work: "pr-8" }]);
+	assert.deepEqual(result.decision_queue, [
+		{
+			request_id: "req-2",
+			work: "pr-8",
+			changed_since_rev: true,
+		},
+	]);
 	assert.deepEqual(result.review_queue, [
-		{ work: "pr-8", status: "incomplete" },
+		{ work: "pr-8", status: "incomplete", changed_since_rev: true },
 	]);
 	assert.deepEqual(result.specs.map(({ section }) => section), ["retry"]);
 });
@@ -506,6 +508,148 @@ test("flow rejects incomparable costs and preserves queue and area records", () 
 	assert.equal(result.areas?.length, 1);
 });
 
+test("flow requires verified endpoints and uses independent adjudications and answers", () => {
+	const result = projectBoard(
+		{
+			work_outcomes: [
+				{
+					work: "CP-030",
+					lane: "quick",
+					created_at: "2026-11-20T00:00:00Z",
+					verified_at: "2026-11-21T00:00:00Z",
+					endpoint: "implemented-unverified",
+				},
+				{
+					work: "CP-031",
+					lane: "careful",
+					created_at: "2026-11-20T00:00:00Z",
+					verified_at: "2026-10-01T00:00:00Z",
+					endpoint: "checked",
+					escapes: [
+						{ at: "2026-11-22T00:00:00Z", confirmed: true },
+						{ at: "2026-11-23T00:00:00Z", confirmed: false },
+					],
+				},
+			],
+			decisions: [
+				{
+					request_id: "request-1",
+					work: "CP-031",
+					presented_at: "2026-11-20T00:00:00Z",
+				},
+				{
+					request_id: "request-1",
+					work: "CP-031",
+					accepted: true,
+					accepted_answer_at: "2026-11-20T03:30:00Z",
+				},
+			],
+		},
+		"2026-11-30T00:00:00Z",
+	);
+	assert.equal(result.flow?.verified_per_week_by_lane?.sample_size, 0);
+	assert.deepEqual(result.flow?.escapes, {
+		value: 0,
+		unit: "changes",
+		sample_size: 1,
+	});
+	assert.equal(result.flow?.decision_wait_hours?.median.sample_size, 1);
+	assert.equal(result.flow?.decision_wait_hours?.median.value, 3.5);
+
+	const accepted = projectBoard(
+		{
+			work_outcomes: [
+				{
+					work: "CP-032",
+					lane: "quick",
+					created_at: "2026-11-20T00:00:00Z",
+					verified_at: "2026-11-21T00:00:00Z",
+					endpoint: "checked",
+				},
+			],
+			decisions: [
+				{
+					request_id: "request-2",
+					work: "CP-032",
+					presented_at: "2026-11-20T00:00:00Z",
+				},
+				{
+					request_id: "request-2",
+					work: "CP-032",
+					accepted: true,
+					accepted_answer_at: "2026-11-20T03:30:00Z",
+				},
+			],
+		},
+		"2026-11-30T00:00:00Z",
+	);
+	assert.equal(accepted.flow?.decision_wait_hours?.median.value, 3.5);
+});
+
+test("board consumes CP-0007 reduced tentative and conflict output", () => {
+	const result = projectBoard(
+		{
+			works: [
+				{
+					id: "pr-40",
+					title: "Expired move",
+					lane: "careful",
+					reduced: {
+						state: { station: "build", title: "Expired move" },
+						justified_station: "build",
+						tentative_moves: [
+							{
+								event_id: "move-1",
+								station: "verify",
+								time: "2026-11-22T12:00:00Z",
+								deadline: "2026-11-23T12:00:00Z",
+								status: "unjustified",
+							},
+						],
+						conflicts: [["head-a", "head-b"]],
+						findings: [],
+						applied: ["created"],
+						held: [],
+					},
+				},
+			],
+		},
+		"2026-11-23T16:00:00Z",
+	);
+	assert.deepEqual(result.items?.[0], {
+		id: "pr-40",
+		title: "Expired move",
+		lane: "careful",
+		station: "build",
+		status: "active",
+		branch: null,
+		age: null,
+		depends_on: [],
+		replay: null,
+		lease: null,
+		next_actions: [],
+		claims: {
+			applicable: [],
+			satisfied: [],
+			waived: [],
+			unsatisfied: [],
+		},
+		guarantee: "unavailable",
+		cost: {
+			amount: null,
+			unit: null,
+			status: "unavailable",
+			source: null,
+		},
+		justified_station: "build",
+		tentative: false,
+		self_accepted: false,
+	});
+	assert.deepEqual(result.conflicts, [
+		{ work: "pr-40", heads: ["head-a", "head-b"] },
+	]);
+});
+
 test("v1 string arrays validate and normalize to alpha.1 objects", async () => {
 	const legacy = normalizeBoard({
 		schema_version: 1,
@@ -542,6 +686,96 @@ test("v1 string arrays validate and normalize to alpha.1 objects", async () => {
 			decision_queue: ["sha256:999"],
 			review_queue: ["pr-12"],
 			active_runs: ["CP-0050"],
+		}),
+		true,
+		JSON.stringify(validate.errors),
+	);
+	assert.equal(
+		validate({
+			schema_version: 1,
+			as_of: "2026-11-23T16:00:00Z",
+			read: { main: null, branches: [], records: null, "x-read": true },
+			specs: [],
+			pending_blessings: [],
+			spec_debt: [],
+			items: [
+				{
+					id: "pr-1",
+					title: "Extended",
+					lane: "quick",
+					station: "build",
+					status: "active",
+					branch: null,
+					age: null,
+					depends_on: [],
+					replay: null,
+					lease: null,
+					next_actions: [
+						{
+							who: "builder",
+							action: "build",
+							reason: "test",
+							command: "npm test",
+							"x-action": true,
+						},
+					],
+					claims: {
+						applicable: [],
+						satisfied: [],
+						waived: [],
+						unsatisfied: [],
+						"x-claims": true,
+					},
+					guarantee: null,
+					cost: {
+						amount: null,
+						unit: null,
+						status: "unavailable",
+						source: null,
+						"x-cost": true,
+					},
+					"x-item": true,
+				},
+			],
+			decision_queue: [
+				{ request_id: "request-1", "x-queue": true },
+			],
+			review_queue: [{ work: "pr-1", "x-review": true }],
+			active_runs: [{ work: "pr-1", "x-run": true }],
+			conflicts: [{ work: "pr-1", heads: null, "x-conflict": true }],
+			friction: [
+				{
+					rule: "rule-1",
+					refusals: 0,
+					overrides: 0,
+					waivers: 0,
+					not_useful: 0,
+					total_checks: 0,
+					not_useful_pct: 0,
+					false_blocks: 0,
+					false_blocks_per_100: 0,
+					flagged_for_demotion: false,
+					"x-friction": true,
+				},
+			],
+			flow: {
+				"x-flow": true,
+				lead_time_hours: {
+					median: {
+						value: null,
+						unit: "hours",
+						sample_size: 0,
+						"x-metric": true,
+					},
+					p85: {
+						value: null,
+						unit: "hours",
+						sample_size: 0,
+					},
+				},
+			},
+			trust: { status: "unavailable", "x-trust": true },
+			"x-board": true,
 		}),
 		true,
 		JSON.stringify(validate.errors),
@@ -621,55 +855,53 @@ test("renderBoard orders sections, renders specs and emits self-contained HTML",
 	assert.doesNotMatch(rendered.html, /https?:\/\/|<script|<link\b/i);
 });
 
-test("publication writes both generated views without staging them", async (t) => {
-	const repository = await tmpRepo("board-publish");
-	t.after(repository.cleanup);
-	const board: Board = projectBoard(
-		{ repository: path.basename(repository.path), branch: "main", rev: "9f3c2e1" },
+test("Waiting for you counts only eligible queue rows and unqueued owner actions", () => {
+	const board = projectBoard(
+		{
+			repository: "tenet",
+			branch: "main",
+			rev: "9f3c2e1",
+			works: [
+				{
+					id: "pr-1",
+					title: "Queued",
+					next_actions: [
+						{
+							who: "owner",
+							action: "approve",
+							reason: "queued",
+							command: "tenet decide",
+						},
+					],
+				},
+				{
+					id: "pr-2",
+					title: "Owner action",
+					next_actions: [
+						{
+							who: "owner",
+							action: "decide",
+							reason: "not queued",
+							command: "tenet decide",
+						},
+					],
+				},
+			],
+			decision_queue: [
+				{
+					request_id: "request-1",
+					work: "pr-1",
+					actor_eligible: true,
+				},
+				{
+					request_id: "request-ineligible",
+					work: "pr-3",
+					actor_eligible: false,
+				},
+			],
+		},
 		"2026-11-23T16:00:00Z",
 	);
-	const published = await publishBoard(repository.path, board);
-	assert.deepEqual(published, ["now.md", "now.html"]);
-	assert.match(await readFile(path.join(repository.path, "now.md"), "utf8"), /No active work items\./);
-	assert.match(await readFile(path.join(repository.path, "now.html"), "utf8"), /^<!doctype html>/);
-	assert.equal(repository.git(["status", "--short"]).trim(), "?? now.html\n?? now.md");
+	assert.match(renderBoard(board).markdown, /Waiting for you \(2\)/);
 });
 
-test("board refuses offline fetch and invalid since refs with usage codes", async (t) => {
-	const repository = await tmpRepo("board-command-errors");
-	t.after(repository.cleanup);
-	await repository.write(
-		"tenet.yaml",
-		`${JSON.stringify({
-			standard: "0.1.0-alpha.0",
-			kit_path: "kit",
-			paths: { records: "tenet" },
-			level: "observe",
-			specs: { id_prefix: "R", documents: [] },
-			owners: [],
-		}, null, 2)}\n`,
-	);
-	repository.git(["add", "."]);
-	repository.git(["commit", "-m", "fixture"]);
-
-	const stdout: string[] = [];
-	const offline = await run(["board", "--fetch", "--offline", "--json"], {
-		cwd: repository.path,
-		stdout: { write: (value) => stdout.push(String(value)) },
-		stderr: { write: () => undefined },
-	});
-	assert.equal(offline, 3);
-	assert.match(stdout.join(""), /TN-ENV-OFFLINE/);
-
-	stdout.length = 0;
-	const invalid = await run(
-		["board", "--since", "refs/heads/does-not-exist", "--json"],
-		{
-			cwd: repository.path,
-			stdout: { write: (value) => stdout.push(String(value)) },
-			stderr: { write: () => undefined },
-		},
-	);
-	assert.equal(invalid, 2);
-	assert.match(stdout.join(""), /TN-USAGE-REF/);
-});

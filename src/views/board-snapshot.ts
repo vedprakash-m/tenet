@@ -60,7 +60,24 @@ export type BoardWorkSnapshot = {
 	self_accepted?: boolean;
 	changed_since_rev?: boolean;
 	changed_since?: boolean;
+	reduced?: ReducedWorkSnapshot;
 	[key: string]: unknown;
+};
+
+export type ReducedWorkSnapshot = {
+	state: Record<string, unknown> | null;
+	justified_station: string | null;
+	tentative_moves: Array<{
+		event_id: string;
+		station: string;
+		time: string;
+		deadline: string;
+		status: "tentative" | "unjustified";
+	}>;
+	conflicts: string[][];
+	findings: Array<Record<string, unknown>>;
+	applied: string[];
+	held: string[];
 };
 
 export type BoardCostSnapshot = {
@@ -79,6 +96,7 @@ export type BoardDecisionQueueSnapshot = {
 	actor_eligible?: boolean;
 	expires_at?: string;
 	changed_since_rev?: boolean;
+	changed_since?: boolean;
 	[key: string]: unknown;
 };
 
@@ -89,6 +107,7 @@ export type BoardReviewQueueSnapshot = {
 	status?: string;
 	requires_human?: boolean;
 	changed_since_rev?: boolean;
+	changed_since?: boolean;
 	[key: string]: unknown;
 };
 
@@ -139,6 +158,8 @@ export type BoardOutcomeSnapshot = {
 	endpoint?: "checked" | "integrated" | string;
 	lead_time_hours?: number;
 	decision_wait_hours?: number;
+	presentation_at?: string;
+	accepted_answer_at?: string;
 	cost?: BoardCostSnapshot | null;
 	cost_usd?: number;
 	cost_unit?: string;
@@ -146,6 +167,8 @@ export type BoardOutcomeSnapshot = {
 	autonomy?: boolean;
 	escaped?: boolean;
 	escapes?: Array<{ at: string; confirmed: boolean }>;
+	escape_at?: string;
+	adjudicated_at?: string;
 	attribution?: {
 		selection?: string | null;
 		authorship?: string | null;

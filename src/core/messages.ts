@@ -204,6 +204,10 @@ export const messageTemplates = {
     "message": "Recorded CI bundle {run_id} failed verification: {reason}.",
     "fix": "Re-run the CI verification workflow and check bundle integrity."
   },
+  "TN-RECORD-TIP": {
+    "message": "Records ref tip drifted from {expected} to {actual} during board read.",
+    "fix": "Re-run `tenet board --fetch` to read a consistent snapshot."
+  },
   "TN-REPORT-MALFORMED": {
     "message": "Test report {path} is not valid {kind} input.",
     "fix": "Fix the {kind} report format, XML entity rules, or size/case limits for {path}."

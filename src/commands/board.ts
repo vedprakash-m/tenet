@@ -299,10 +299,89 @@ async function applySince(
 ): Promise<void> {
 	const specPaths = [...new Set((snapshot.specs ?? []).map(({ path }) => path))];
 	const changed = await changedPaths(cwd, resolvedSince, specPaths);
+	const recordChanges = await git(
+		[
+			"diff-tree",
+			"--no-commit-id",
+			"--name-only",
+			"-r",
+			`${resolvedSince}..HEAD`,
+		],
+		{ cwd },
+	);
+	const changedRecords = new Set(recordChanges.split(/\r?\n/).filter(Boolean));
 	snapshot.specs = (snapshot.specs ?? []).map((spec) => ({
 		...spec,
-		changed_since_rev: spec.changed_since_rev ?? changed.has(spec.path),
+		changed_since_rev: changedSince(spec) ?? changed.has(spec.path),
 	}));
+	snapshot.works = (snapshot.works ?? []).map((work) => {
+		const changedWork =
+			[...changedRecords].some(
+				(filename) =>
+					filename.startsWith(`works/${work.id}/`) ||
+					filename.includes(`/events/`) && filename.includes(work.id),
+			) || work.changed_since === true || work.changed_since_rev === true;
+		return {
+			...work,
+			changed_since: changedWork,
+			changed_since_rev: changedWork,
+		};
+	});
+	snapshot.decision_queue = (snapshot.decision_queue ?? []).map((row) =>
+		typeof row === "string"
+			? row
+			: {
+					...row,
+					changed_since:
+						row.changed_since === true ||
+						row.changed_since_rev === true ||
+						[...changedRecords].some(
+							(filename) =>
+								filename.startsWith("decisions/") &&
+								filename.includes(row.request_id),
+						),
+					changed_since_rev:
+						row.changed_since === true ||
+						row.changed_since_rev === true ||
+						[...changedRecords].some(
+							(filename) =>
+								filename.startsWith("decisions/") &&
+								filename.includes(row.request_id),
+						),
+				},
+	);
+	const reviews = snapshot.review_queue ?? snapshot.reviews ?? [];
+	const markedReviews = reviews.map((row) =>
+		typeof row === "string"
+			? row
+			: {
+					...row,
+					changed_since:
+						row.changed_since === true ||
+						row.changed_since_rev === true ||
+						[...changedRecords].some((filename) =>
+							filename.includes(row.work),
+						),
+					changed_since_rev:
+						row.changed_since === true ||
+						row.changed_since_rev === true ||
+						[...changedRecords].some((filename) =>
+							filename.includes(row.work),
+						),
+				},
+	);
+	if (snapshot.review_queue) snapshot.review_queue = markedReviews;
+	else snapshot.reviews = markedReviews;
+}
+
+function changedSince(value: {
+	changed_since?: boolean;
+	changed_since_rev?: boolean;
+}): boolean | undefined {
+	if (value.changed_since === true || value.changed_since_rev === true) return true;
+	return value.changed_since === false || value.changed_since_rev === false
+		? false
+		: undefined;
 }
 
 async function openView(filename: string): Promise<void> {

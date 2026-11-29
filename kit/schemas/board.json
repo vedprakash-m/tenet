@@ -11,6 +11,9 @@
     "metric": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "value": {
           "type": ["number", "null"]
@@ -154,6 +157,9 @@
     "debt": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "kind": {
           "enum": ["broken-citation", "untested-requirement", "over-budget"]
@@ -176,6 +182,9 @@
     "cost": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "amount": {
           "type": ["number", "null"],
@@ -196,6 +205,9 @@
     "nextAction": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "who": {
           "type": "string",
@@ -295,6 +307,9 @@
         "claims": {
           "type": "object",
           "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
           "properties": {
             "applicable": {
               "type": "array",
@@ -366,6 +381,9 @@
     "decisionQueue": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "request_id": {
           "type": "string",
@@ -389,6 +407,12 @@
         "expires_at": {
           "type": "string",
           "format": "date-time"
+        },
+        "changed_since": {
+          "type": "boolean"
+        },
+        "changed_since_rev": {
+          "type": "boolean"
         }
       },
       "required": ["request_id"]
@@ -396,6 +420,9 @@
     "reviewQueue": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "work": {
           "type": "string",
@@ -415,6 +442,12 @@
         },
         "requires_human": {
           "type": "boolean"
+        },
+        "changed_since": {
+          "type": "boolean"
+        },
+        "changed_since_rev": {
+          "type": "boolean"
         }
       },
       "required": ["work"]
@@ -422,6 +455,9 @@
     "activeRun": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "work": {
           "type": "string",
@@ -453,6 +489,9 @@
     "conflict": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "work": {
           "type": "string",
@@ -471,6 +510,9 @@
     "friction": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "rule": {
           "type": "string",
@@ -528,6 +570,9 @@
     "finding": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "code": {
           "type": "string",
@@ -571,10 +616,16 @@
         "verified_per_week_by_lane": {
           "type": "object",
           "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
           "properties": {
             "value": {
               "type": "object",
               "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {}
+              },
               "properties": {
                 "quick": {
                   "type": "number",
@@ -608,6 +659,9 @@
         "lead_time_hours": {
           "type": "object",
           "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
           "properties": {
             "median": {
               "$ref": "#/$defs/metric"
@@ -624,6 +678,9 @@
         "decision_wait_hours": {
           "type": "object",
           "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
           "properties": {
             "median": {
               "$ref": "#/$defs/metric"
@@ -637,6 +694,9 @@
         "cost": {
           "type": "object",
           "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          },
           "properties": {
             "value": {
               "type": ["number", "null"]
@@ -680,6 +740,9 @@
     "pack": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "phases": {
           "type": "array",
@@ -761,6 +824,9 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        },
         "properties": {
           "name": {
             "type": "string",
@@ -807,6 +873,9 @@
           {
             "type": "object",
             "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            },
             "properties": {
               "id": {
                 "type": "string",
@@ -855,6 +924,9 @@
           {
             "type": "object",
             "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            },
             "properties": {
               "work": {
                 "type": "string",
@@ -876,6 +948,9 @@
     },
     "modes": {
       "type": "object",
+      "patternProperties": {
+        "^x-": {}
+      },
       "additionalProperties": {
         "enum": ["observe", "advise", "enforce"]
       }
@@ -899,6 +974,9 @@
     "trust": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
       "properties": {
         "status": {
           "enum": ["enforced*", "detected", "unavailable"]

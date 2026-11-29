@@ -1,4 +1,5 @@
 import type { Finding } from "../core/output.js";
+import { message } from "../core/messages.js";
 import type { Board } from "../types/generated.js";
 import type {
 	BoardEventSnapshot,
@@ -57,25 +58,14 @@ function finding(
 	code: "TN-EV-DUP" | "TN-RECORD-TIP",
 	values: Record<string, string>,
 ): Finding {
-	if (code === "TN-EV-DUP") {
-		return {
-			code,
-			severity: "error",
-			rule: null,
-			file: null,
-			line: null,
-			message: `Duplicate event ID ${values.id} has conflicting content.`,
-			fix: `Keep one canonical event for ${values.id} and remove the conflicting entry.`,
-		};
-	}
+	const words = message(code, values);
 	return {
 		code,
-		severity: "warning",
+		severity: code === "TN-EV-DUP" ? "error" : "warning",
 		rule: null,
 		file: null,
 		line: null,
-		message: `Records ref tip drifted from ${values.expected} to ${values.actual} during board read.`,
-		fix: "Re-run `tenet board --fetch` to read a consistent snapshot.",
+		...words,
 	};
 }
 
@@ -148,20 +138,21 @@ function directClaims(work: BoardWorkSnapshot): BoardItem["claims"] {
 	};
 }
 
-function eventState(
+function reducedState(work: BoardWorkSnapshot, now: Date): BoardWorkSnapshot["reduced"] {
+	if (work.reduced) return work.reduced;
+	return compatibilityReduce(work, now);
+}
+
+// Standalone raw-event fixtures predate the CP-0007 integration boundary. This
+// adapter emits the CP-0007 output shape; integrated snapshots supply `reduced`.
+function compatibilityReduce(
 	work: BoardWorkSnapshot,
 	now: Date,
-): { item: BoardItem; conflictHeads: string[] | null; duplicates: string[] } {
+): BoardWorkSnapshot["reduced"] {
 	const distinct = distinctEvents(work.events ?? []);
 	const creation = distinct.events.filter(({ type }) => type === "work.created");
 	const canonicalCreation = creation.length === 1 ? creation[0] : undefined;
 	const base = canonicalCreation ? eventData(canonicalCreation) : {};
-	let title =
-		typeof work.title === "string"
-			? work.title
-			: typeof base.title === "string"
-				? base.title
-				: work.id;
 	let station =
 		typeof work.station === "string"
 			? work.station
@@ -170,8 +161,9 @@ function eventState(
 				: "intake";
 	let justifiedStation =
 		typeof base.station === "string" ? base.station : null;
-	let tentative = false;
 	let conflictHeads: string[] | null = null;
+	const tentativeMoves: NonNullable<BoardWorkSnapshot["reduced"]>["tentative_moves"] =
+		[];
 	const applied = new Set(creation.map(({ id }) => id));
 
 	if (creation.length === 1) {
@@ -213,21 +205,83 @@ function eventState(
 					data.tentative === true &&
 					Number.isFinite(started) &&
 					now.getTime() < started + pendingHours * 60 * 60 * 1000;
-				tentative = liveTentative;
-				if (!liveTentative && data.tentative !== true) justifiedStation = station;
+				if (data.tentative === true) {
+					tentativeMoves.push({
+						event_id: current.id,
+						station: data.station,
+						time: current.time ?? current.at ?? iso(now),
+						deadline: new Date(started + pendingHours * 3_600_000)
+							.toISOString()
+							.replace(".000Z", "Z"),
+						status: liveTentative ? "tentative" : "unjustified",
+					});
+					if (!liveTentative) station = justifiedStation ?? station;
+				} else {
+					justifiedStation = station;
+				}
 			} else if (current.type === "work.changed") {
 				if (typeof data.station === "string") station = data.station;
-				if (typeof data.title === "string") title = data.title;
+				base.title = data.title ?? base.title;
 			}
 			applied.add(current.id);
 			remaining = remaining.filter(({ id }) => id !== current.id);
 		}
 	}
 
+	return {
+		state: {
+			...base,
+			station,
+		},
+		justified_station: work.justified_station ?? justifiedStation,
+		tentative_moves: tentativeMoves,
+		conflicts: conflictHeads ? [conflictHeads] : [],
+		findings: distinct.duplicates.map((id) => finding("TN-EV-DUP", { id })),
+		applied: [...applied],
+		held: conflictHeads ?? [],
+	};
+}
+
+function eventState(
+	work: BoardWorkSnapshot,
+	now: Date,
+): {
+	item: BoardItem;
+	conflicts: string[][];
+	duplicates: string[];
+	findings: Finding[];
+} {
+	const reduced = reducedState(work, now);
+	const state = reduced?.state ?? {};
+	const pending = reduced?.tentative_moves.filter(
+		(move) =>
+			move.status === "tentative" && Date.parse(move.deadline) > now.getTime(),
+	);
+	const latestPending = pending?.at(-1);
+	const expiredMove = reduced?.tentative_moves.some(
+		(move) =>
+			move.status === "unjustified" ||
+			(move.status === "tentative" && Date.parse(move.deadline) <= now.getTime()),
+	);
+	const station =
+		latestPending?.station ??
+		(expiredMove && typeof reduced?.justified_station === "string"
+			? reduced.justified_station
+			: null) ??
+		(typeof state.station === "string" ? state.station : work.station) ??
+		(typeof reduced?.justified_station === "string"
+			? reduced.justified_station
+			: "intake");
+	const title =
+		typeof work.title === "string"
+			? work.title
+			: typeof state.title === "string"
+				? state.title
+				: work.id;
 	const item: BoardItem = {
 		id: work.id,
 		title,
-		lane: lane(work.lane ?? base.lane),
+		lane: lane(work.lane ?? state.lane),
 		station,
 		status: work.status ?? "active",
 		branch: work.branch ?? null,
@@ -242,17 +296,26 @@ function eventState(
 		claims: directClaims(work),
 		guarantee: work.guarantee ?? work.guarantee_basis ?? null,
 		cost: normalizedCost(work.cost ?? work.run_cost),
-		justified_station:
-			work.justified_station !== undefined
-				? work.justified_station
-				: justifiedStation,
-		tentative: work.tentative ?? tentative,
+		justified_station: work.justified_station ?? reduced?.justified_station ?? null,
+		tentative: work.tentative ?? Boolean(latestPending),
 		self_accepted: work.self_accepted ?? false,
 		...(work.changed_since !== undefined || work.changed_since_rev !== undefined
 			? { changed_since: work.changed_since ?? work.changed_since_rev ?? false }
 			: {}),
 	};
-	return { item, conflictHeads, duplicates: distinct.duplicates };
+	return {
+		item,
+		conflicts: reduced?.conflicts ?? [],
+		duplicates: (reduced?.findings ?? [])
+			.filter((entry) => entry.code === "TN-EV-DUP")
+			.flatMap((entry) => {
+				const id = /event ID ([^ ]+)/.exec(String(entry.message ?? ""));
+				return id?.[1] ? [id[1]] : [];
+			}),
+		findings: (reduced?.findings ?? []).filter(
+			(entry): entry is Finding => snapshotFindings({ findings: [entry] }).length > 0,
+		),
+	};
 }
 
 function trustStatus(snapshot: BoardSnapshot, now: Date): NonNullable<Board["trust"]> {
@@ -291,6 +354,12 @@ function decisionQueue(
 					...(entry.expires_at === undefined
 						? {}
 						: { expires_at: entry.expires_at }),
+					...(entry.changed_since === undefined
+						? {}
+						: { changed_since: entry.changed_since }),
+					...(entry.changed_since_rev === undefined
+						? {}
+						: { changed_since_rev: entry.changed_since_rev }),
 				},
 	);
 }
@@ -309,6 +378,12 @@ function reviewQueue(
 					...(entry.requires_human === undefined
 						? {}
 						: { requires_human: entry.requires_human }),
+					...(entry.changed_since === undefined
+						? {}
+						: { changed_since: entry.changed_since }),
+					...(entry.changed_since_rev === undefined
+						? {}
+						: { changed_since_rev: entry.changed_since_rev }),
 				},
 	);
 }
@@ -464,8 +539,13 @@ function modes(snapshot: BoardSnapshot): NonNullable<Board["modes"]> {
 	return { ...result, ...(snapshot.modes ?? {}) };
 }
 
-function outcomeEnd(outcome: BoardOutcomeSnapshot): Date | null {
-	const raw = outcome.verified_at ?? outcome.decided_at;
+function outcomeEnd(outcome: BoardOutcomeSnapshot, verified = true): Date | null {
+	if (
+		verified &&
+		(outcome.endpoint !== "checked" && outcome.endpoint !== "integrated")
+	)
+		return null;
+	const raw = outcome.verified_at;
 	if (!raw) return null;
 	const parsed = new Date(raw);
 	return Number.isNaN(parsed.getTime()) ? null : parsed;
@@ -493,39 +573,155 @@ function meanMetric(samples: number[], unit: string) {
 	};
 }
 
+function decisionWaitSamples(
+	snapshot: BoardSnapshot,
+	outcomes: readonly BoardOutcomeSnapshot[],
+	start: number,
+	asOf: number,
+): number[] {
+	const records = [...(snapshot.decisions ?? []), ...(snapshot.cp0049_decisions ?? [])];
+	const waits: number[] = [];
+	const requests = new Map<string, { presented: number[]; accepted: number[] }>();
+	for (const record of records) {
+		const request =
+			typeof record.request_id === "string"
+				? record.request_id
+				: typeof record.id === "string"
+					? record.id
+					: null;
+		if (!request) continue;
+		const row = requests.get(request) ?? { presented: [], accepted: [] };
+		const presented = record.presented_at ?? record.presentation_at;
+		if (typeof presented === "string") {
+			const at = Date.parse(presented);
+			if (Number.isFinite(at)) row.presented.push(at);
+		}
+		if (record.accepted === true || record.status === "accepted") {
+			const accepted =
+				record.accepted_answer_at ??
+				record.answered_at ??
+				record.accepted_at ??
+				record.recorded_at;
+			if (typeof accepted === "string") {
+				const at = Date.parse(accepted);
+				if (Number.isFinite(at)) row.accepted.push(at);
+			}
+		}
+		requests.set(request, row);
+	}
+	for (const row of requests.values()) {
+		row.presented.sort((left, right) => left - right);
+		for (const accepted of row.accepted.sort((left, right) => left - right)) {
+			if (accepted < start || accepted >= asOf) continue;
+			const presented = row.presented.find((at) => at <= accepted);
+			if (presented !== undefined) {
+				waits.push((accepted - presented) / 3_600_000);
+				break;
+			}
+		}
+	}
+	for (const outcome of outcomes) {
+		const accepted = outcome.accepted_answer_at ?? outcome.decided_at;
+		const acceptedAt = accepted ? Date.parse(accepted) : Number.NaN;
+		if (
+			typeof outcome.decision_wait_hours === "number" &&
+			outcome.decision_wait_hours >= 0 &&
+			Number.isFinite(acceptedAt) &&
+			acceptedAt >= start &&
+			acceptedAt < asOf
+		) {
+			waits.push(outcome.decision_wait_hours);
+		}
+	}
+	return waits;
+}
+
+function inWindowEscapeCount(
+	outcomes: readonly BoardOutcomeSnapshot[],
+	preselectedFrom: number,
+	start: number,
+	asOf: number,
+): { count: number; sampleSize: number } {
+	const adjudicated = new Map<string, { at: number; confirmed: boolean }>();
+	for (const [index, outcome] of outcomes.entries()) {
+		const work = outcome.work ?? `@outcome-${index}`;
+		const inWindow = (outcome.escapes ?? [])
+			.map((escapeRecord) => ({
+				...escapeRecord,
+				time: Date.parse(escapeRecord.at),
+			}))
+			.filter(
+				(escapeRecord) =>
+					Number.isFinite(escapeRecord.time) &&
+					escapeRecord.time >= start &&
+					escapeRecord.time < asOf,
+			)
+			.sort((left, right) => left.time - right.time);
+		const latest = inWindow.at(-1);
+		const summaryAt =
+			outcome.escape_at ??
+			outcome.adjudicated_at ??
+			(index >= preselectedFrom
+				? outcome.verified_at ?? outcome.decided_at
+				: undefined);
+		const summaryTime = summaryAt ? Date.parse(summaryAt) : Number.NaN;
+		const candidates = latest
+			? [{ time: latest.time, confirmed: latest.confirmed }]
+			: [];
+		if (
+			typeof outcome.escaped === "boolean" &&
+			Number.isFinite(summaryTime) &&
+			summaryTime >= start &&
+			summaryTime < asOf
+		) {
+			candidates.push({ time: summaryTime, confirmed: outcome.escaped });
+		}
+		const selected = candidates
+			.sort((left, right) => left.time - right.time)
+			.at(-1);
+		if (!selected) continue;
+		const previous = adjudicated.get(work);
+		const adjudication = { at: selected.time, confirmed: selected.confirmed };
+		if (!previous || adjudication.at > previous.at)
+			adjudicated.set(work, adjudication);
+	}
+	return {
+		count: [...adjudicated.values()].filter(({ confirmed }) => confirmed).length,
+		sampleSize: adjudicated.size,
+	};
+}
+
 function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 	const windowDays = snapshot.flow_window_days ?? 30;
 	const start = asOf.getTime() - windowDays * day;
-	const byWork = new Map<string, BoardOutcomeSnapshot>();
-	const outcomes = [
-		...(snapshot.work_outcomes ?? []),
-		...(snapshot.verified_outcomes ?? []),
-	];
+	const byWork = new Map<string, { outcome: BoardOutcomeSnapshot; end: Date }>();
+	const strictOutcomes = snapshot.work_outcomes ?? [];
+	const preselectedOutcomes = snapshot.verified_outcomes ?? [];
+	const outcomes = [...strictOutcomes, ...preselectedOutcomes];
 	for (const [index, outcome] of outcomes.entries()) {
-		const end = outcomeEnd(outcome);
+		const isPreselected = index >= strictOutcomes.length;
+		const verifiedAt = outcome.verified_at ?? outcome.decided_at;
+		const normalized: BoardOutcomeSnapshot =
+			isPreselected
+				? {
+						...outcome,
+						endpoint: outcome.endpoint ?? "checked",
+						...(verifiedAt ? { verified_at: verifiedAt } : {}),
+					}
+				: outcome;
+		const end = outcomeEnd(normalized);
 		if (!end || end.getTime() < start || end.getTime() >= asOf.getTime()) continue;
-		if (
-			outcome.endpoint &&
-			outcome.endpoint !== "checked" &&
-			outcome.endpoint !== "integrated" &&
-			!outcome.decided_at
-		)
-			continue;
 		const key = outcome.work ?? `@outcome-${index}`;
 		const previous = byWork.get(key);
-		const previousEnd = previous ? outcomeEnd(previous) : null;
-		if (!previousEnd || end.getTime() < previousEnd.getTime()) {
-			byWork.set(key, outcome);
+		if (!previous || end.getTime() < previous.end.getTime()) {
+			byWork.set(key, { outcome: normalized, end });
 		}
 	}
-	const selected = [...byWork.values()];
+	const selected = [...byWork.values()].map(({ outcome }) => outcome);
 	const laneCounts = { quick: 0, careful: 0, deep: 0, express: 0 };
 	const leads: number[] = [];
-	const waits: number[] = [];
 	let autonomous = 0;
 	let autonomySample = 0;
-	let escaped = 0;
-	let escapeSample = 0;
 	const costs: Array<{
 		value: number;
 		unit: string;
@@ -543,12 +739,6 @@ function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 				? (end.getTime() - created.getTime()) / (60 * 60 * 1000)
 				: undefined);
 		if (typeof lead === "number" && lead >= 0) leads.push(lead);
-		if (
-			typeof outcome.decision_wait_hours === "number" &&
-			outcome.decision_wait_hours >= 0
-		) {
-			waits.push(outcome.decision_wait_hours);
-		}
 		const costValue = outcome.cost?.value ?? outcome.cost?.amount ?? outcome.cost_usd;
 		const costUnit = outcome.cost?.unit ?? outcome.cost_unit;
 		const costSource = outcome.cost?.source ?? outcome.cost_source;
@@ -565,25 +755,6 @@ function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 				source: costSource,
 				status: costStatus,
 			});
-		}
-		const inWindowEscapes = (outcome.escapes ?? [])
-			.map((escapeRecord) => ({
-				...escapeRecord,
-				time: Date.parse(escapeRecord.at),
-			}))
-			.filter(
-				(escapeRecord) =>
-					Number.isFinite(escapeRecord.time) &&
-					escapeRecord.time >= start &&
-					escapeRecord.time < asOf.getTime(),
-			)
-			.sort((left, right) => left.time - right.time);
-		if (inWindowEscapes.length > 0) {
-			escapeSample += 1;
-			if (inWindowEscapes.at(-1)?.confirmed) escaped += 1;
-		} else if (typeof outcome.escaped === "boolean") {
-			escapeSample += 1;
-			if (outcome.escaped) escaped += 1;
 		}
 		const attribution = outcome.attribution;
 		let autonomousValue: boolean | null = null;
@@ -638,6 +809,13 @@ function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 					sample_size: 0,
 				};
 	const weeklyDenominator = windowDays / 7;
+	const waits = decisionWaitSamples(snapshot, outcomes, start, asOf.getTime());
+	const escapeMetric = inWindowEscapeCount(
+		outcomes,
+		strictOutcomes.length,
+		start,
+		asOf.getTime(),
+	);
 
 	return {
 		window_days: windowDays,
@@ -666,9 +844,9 @@ function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 		decision_wait_hours: meanMetric(waits, "hours"),
 		cost,
 		escapes: {
-			value: escaped,
+			value: escapeMetric.count,
 			unit: "changes",
-			sample_size: escapeSample,
+			sample_size: escapeMetric.sampleSize,
 		},
 		autonomy_share: {
 			value:
@@ -694,6 +872,10 @@ function boardSpecs(snapshot: BoardSnapshot): Board["specs"] {
 			? { open_questions: [...spec.open_questions] }
 			: {}),
 	}));
+}
+
+function changedSince(value: { changed_since?: boolean; changed_since_rev?: boolean }): boolean {
+	return value.changed_since === true || value.changed_since_rev === true;
 }
 
 function snapshotFindings(snapshot: BoardSnapshot): Finding[] {
@@ -788,8 +970,19 @@ export function projectBoard(
 					? "detected"
 					: reduced.item.guarantee ?? trust.status;
 		items.push(reduced.item);
-		if (reduced.conflictHeads)
-			conflicts.push({ work: work.id, heads: reduced.conflictHeads });
+		for (const heads of reduced.conflicts)
+			conflicts.push({ work: work.id, heads });
+		for (const boardFinding of reduced.findings) {
+			if (
+				!findings.some(
+					(current) =>
+						current.code === boardFinding.code &&
+						current.message === boardFinding.message,
+				)
+			) {
+				findings.push(boardFinding);
+			}
+		}
 		for (const id of reduced.duplicates) {
 			if (!findings.some((candidate) => candidate.code === "TN-EV-DUP" && candidate.message.includes(id))) {
 				findings.push(finding("TN-EV-DUP", { id }));
@@ -814,7 +1007,10 @@ export function projectBoard(
 			records: snapshot.read?.records ?? null,
 		},
 		specs: since
-			? specs.filter((_, index) => snapshot.specs?.[index]?.changed_since_rev === true)
+			? specs.filter((_, index) => {
+					const spec = snapshot.specs?.[index];
+					return spec ? changedSince(spec) : false;
+				})
 			: specs,
 		pending_blessings: [...(snapshot.pending_blessings ?? [])].map((item) => ({
 			...item,
@@ -823,28 +1019,21 @@ export function projectBoard(
 		})),
 		spec_debt: [...(snapshot.spec_debt ?? [])],
 		items: since
-			? items.filter((item) => item.changed_since === true)
+			? items.filter((item) => changedSince(item))
 			: items,
 		decision_queue: since
 			? decisionRows.filter(
-					(_, index) =>
-						typeof snapshot.decision_queue?.[index] !== "string" &&
-						(snapshot.decision_queue?.[index] as Exclude<
-							NonNullable<BoardSnapshot["decision_queue"]>[number],
-							string
-						>)?.changed_since_rev === true,
+					(_, index) => {
+						const row = snapshot.decision_queue?.[index];
+						return typeof row === "object" && changedSince(row);
+					},
 				)
 			: decisionRows,
 		review_queue: since
-			? reviewRows.filter(
-					(_, index) =>
-						typeof (snapshot.review_queue ?? snapshot.reviews)?.[index] !==
-							"string" &&
-						((snapshot.review_queue ?? snapshot.reviews)?.[index] as Exclude<
-							NonNullable<BoardSnapshot["review_queue"]>[number],
-							string
-						>)?.changed_since_rev === true,
-				)
+			? reviewRows.filter((_, index) => {
+					const row = (snapshot.review_queue ?? snapshot.reviews)?.[index];
+					return typeof row === "object" && changedSince(row);
+				})
 			: reviewRows,
 		active_runs: activeRuns(snapshot.active_runs),
 		areas: [...(snapshot.areas ?? [])],
@@ -965,13 +1154,37 @@ function renderMarkdown(board: Board): string {
 				(conflict) => typeof conflict !== "string" && conflict.work === item.id,
 			),
 	);
+	const eligibleDecisions = decisions.filter(
+		(entry) => typeof entry === "string" || entry.actor_eligible !== false,
+	);
+	const humanReviews = reviews.filter(
+		(entry) => typeof entry !== "string" && entry.requires_human === true,
+	);
+	const queuedWorks = new Set(
+		[
+			...eligibleDecisions.map((entry) =>
+				typeof entry === "string"
+					? entry
+					: entry.work ?? entry.request_id,
+			),
+			...humanReviews.map((entry) =>
+				typeof entry === "string" ? entry : entry.work,
+			),
+		],
+	);
+	const pendingBlessings = value.pending_blessings ?? [];
+	const ownerWaiting = items.filter(
+		(item) =>
+			!queuedWorks.has(item.id) &&
+			item.next_actions.some(
+				(action) => action.who === "owner" || action.who === "human",
+			),
+	);
 	const pendingCount =
-		decisions.filter(
-			(entry) => typeof entry === "string" || entry.actor_eligible !== false,
-		).length +
-		reviews.filter(
-			(entry) => typeof entry !== "string" && entry.requires_human === true,
-		).length;
+		eligibleDecisions.length +
+		humanReviews.length +
+		ownerWaiting.length +
+		pendingBlessings.length;
 	const header = `${details.repository} · ${[
 		details.branch,
 		details.revision?.slice(0, 7),
@@ -983,7 +1196,7 @@ function renderMarkdown(board: Board): string {
 	if (items.length === 0) lines.push("No active work items.");
 	if (pendingCount > 0) {
 		lines.push(`Waiting for you (${pendingCount})`);
-		for (const entry of decisions) {
+		for (const entry of eligibleDecisions) {
 			if (typeof entry === "string") {
 				lines.push(`  Decision ${markdownEscape(entry)}`);
 				continue;
@@ -994,10 +1207,12 @@ function renderMarkdown(board: Board): string {
 				)}${entry.target ? ` · ${markdownEscape(entry.target)}` : ""}`,
 			);
 		}
-		for (const entry of reviews) {
-			if (typeof entry !== "string" && entry.requires_human === true) {
+		for (const entry of humanReviews) {
+			if (typeof entry !== "string")
 				lines.push(`  Review ${markdownEscape(entry.work)}`);
-			}
+		}
+		for (const item of ownerWaiting) {
+			lines.push(`  ${markdownEscape(item.id)} · ${markdownEscape(item.title)}`);
 		}
 	}
 	if (blocked.length > 0) {
