@@ -41,7 +41,7 @@ const noTests = { expected: 0, passed: 0, failed: 0, skipped: 0, not_run: 0 };
 const rules = ["tests-not-weakened", "protected-surfaces", "acceptance-passed", "citations-valid", "budget"] as const;
 const defaultProtected = [
   "tenet.yaml", "tenet.lock", "CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS",
-  ".github/workflows/tenet.yml", ".github/workflows/tenet-tests.yml",
+  ".github/workflows/tenet.yml", ".github/workflows/tenet-tests.yml", ".github/workflows/tenet-decision-capture.yml",
 ];
 
 export function evaluationId(input: {

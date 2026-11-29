@@ -241,3 +241,27 @@ test("[CP-0019] a mismatched workflow or changed reply cannot assert forge autho
   assert.equal(await api.decisionCapture(run, { ...payload, comment: { ...source, body: "/tenet pick 1 @eval" } }), null);
   assert.equal(await api.decisionCapture(run, { ...payload, issue: { number: 2, pull_request: {} } }), null);
 });
+
+test("[CP-0019] a waiver needs the evaluation's pinned scope and expiry", async () => {
+  const request = makeRequest({
+    repository: "fixture/project", work: "pr-1", target: "AB-1",
+    subject: { kind: "git-tree", digest: "sha256:" + "b".repeat(64) },
+    decision_kind: "waive", question: "Waive this check?", choices: [], evaluation_id: "eval",
+    policy_revision: "sha256:" + "c".repeat(64), allowed_actors: ["owner"], expires_at: "2026-11-24T00:00:00Z",
+  });
+  const scene = {
+    request,
+    snapshot: { owners: [{ id: "owner", forge_accounts: ["reviewer"] }], level: "protect",
+      pr_author: "builder", tested_commit: "b".repeat(40) },
+    event: { kind: "issue_comment", source_id: "42", author_login: "reviewer",
+      body: "/tenet approve @eval", reason: "An approved exception", created_at: "2026-11-23T12:00:00Z",
+      content_digest: "sha256:" + "d".repeat(64) },
+  };
+  const expiry = "2026-11-24T00:00:00Z";
+  assert.equal((await prove({ ...scene, waiver_context: { expiry } })).decision, null);
+  const scope = { claim: "AB-1" };
+  const recorded = await prove({ ...scene, waiver_context: { scope, expiry } });
+  assert.equal(recorded.decision?.kind, "waive");
+  assert.deepEqual(recorded.decision?.scope, scope);
+  assert.equal(recorded.decision?.expiry, expiry);
+});

@@ -104,7 +104,8 @@ export class GitRecords implements RecordsStore {
     const tip = await this.tip();
     if (!tip) return { tip: null, files: {} };
     const options = { cwd: this.cwd };
-    const candidates = (await readRawTree(tip, options)).filter(({ path: filename }) => {
+    const candidates = (await readRawTree(tip, options)).filter(({ path: filename, mode }) => {
+      if (mode !== "100644" && mode !== "100755") return false;
       const value = filename.toString("utf8");
       return value.startsWith("observations/pr-" + pr + "/") || value.startsWith("decisions/requests/") ||
         value.startsWith("decisions/presentations/") || value === "proof/pr-" + pr + "/latest";
@@ -112,7 +113,8 @@ export class GitRecords implements RecordsStore {
     const blobs = await readBlobsById(candidates.map(({ oid }) => oid), options);
     return { tip, files: Object.fromEntries(candidates.flatMap(({ oid, path: filename }) => {
       const bytes = blobs.get(oid);
-      return bytes ? [[filename.toString("utf8"), bytes.toString("utf8")]] : [];
+      if (!bytes) throw new Error("missing pinned decision record");
+      return [[filename.toString("utf8"), textDecoder.decode(bytes)]];
     })) };
   }
 
