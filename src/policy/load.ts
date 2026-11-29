@@ -11,6 +11,13 @@ import type { Finding, TenetYaml } from "../types/generated.js";
 import { finding, policyError } from "./errors.js";
 import { match } from "./selectors.js";
 import type { Policy, PolicyOptions, RuleMode } from "./types.js";
+import {
+  alpha0Cap,
+  modeRank,
+  rawRuleDefaults,
+  ruleDefaults,
+  ruleMode as resolveRuleMode,
+} from "./modes.js";
 
 type Level = Policy["level"];
 
@@ -22,27 +29,9 @@ export type PolicyContext = {
   frontMatterOwners?: Map<string, string>;
 };
 
-type RuleDefaults = Record<Level, RuleMode>;
-
 const contexts = new Map<string, PolicyContext>();
 const policyContexts = new WeakMap<Policy, PolicyContext>();
 let lastContext: PolicyContext | undefined;
-
-const registry: Record<string, RuleDefaults> = {
-  "tests-not-weakened": { observe: "advise", protect: "enforce", verify: "enforce", assure: "enforce" },
-  "protected-surfaces": { observe: "advise", protect: "enforce", verify: "enforce", assure: "enforce" },
-  "acceptance-passed": { observe: "advise", protect: "advise", verify: "enforce", assure: "enforce" },
-  "citations-valid": { observe: "advise", protect: "advise", verify: "enforce", assure: "enforce" },
-  budget: { observe: "advise", protect: "advise", verify: "advise", assure: "enforce" },
-  "stop-threshold": { observe: "advise", protect: "enforce", verify: "enforce", assure: "enforce" },
-  "review-converged": { observe: "observe", protect: "advise", verify: "enforce", assure: "enforce" },
-  "spec-approval": { observe: "advise", protect: "enforce", verify: "enforce", assure: "enforce" },
-  "distinguishing-evidence": { observe: "observe", protect: "advise", verify: "enforce", assure: "enforce" },
-  "signed-evidence": { observe: "observe", protect: "observe", verify: "enforce", assure: "enforce" },
-  "person-present-policy": { observe: "observe", protect: "observe", verify: "observe", assure: "enforce" },
-};
-
-const modeRank: Record<RuleMode, number> = { observe: 0, advise: 1, enforce: 2 };
 
 const defaultDocuments: Policy["specs"]["documents"] = [
   { path: "vision.md", level: "L0" },
@@ -98,11 +87,11 @@ function effectivePolicyLevel(level: Level, standard: string): Level {
   return levelAvailable(level, standard) ? level : "observe";
 }
 function rawDefaults(level: Level): Record<string, RuleMode> {
-  return Object.fromEntries(Object.entries(registry).map(([rule, defaults]) => [rule, defaults[level]]));
+  return rawRuleDefaults(level);
 }
 
-function capMode(mode: RuleMode): RuleMode {
-  return mode === "enforce" ? "advise" : mode;
+function capMode(mode: RuleMode, standard: string): RuleMode {
+  return alpha0Cap(mode, standard);
 }
 
 function normalizePolicy(data: TenetYaml): Policy {
@@ -145,7 +134,7 @@ function normalizePolicy(data: TenetYaml): Policy {
   }
 
   for (const [rule, mode] of Object.entries(merged)) {
-    const capped = capMode(mode);
+    const capped = capMode(mode, standard);
     merged[rule] = capped;
     if (capped !== mode) {
       findings.push(
@@ -364,18 +353,15 @@ export async function loadPolicy(options: PolicyOptions = {}): Promise<Policy> {
 }
 
 export function ruleMode(policy: Pick<TenetYaml, "level" | "rules" | "standard">, rule: string): RuleMode {
-  const defaults = registry[rule];
-  if (!defaults) {
+  try {
+    return resolveRuleMode(policy, rule);
+  } catch (error) {
     throw policyError(
       "TN-POLICY-RULE",
       message("TN-POLICY-RULE", { name: rule }),
       { rule },
     );
   }
-  const level = effectivePolicyLevel(policy.level ?? "observe", policy.standard ?? defaultStandard());
-  const override = policy.rules?.[rule];
-  if (override && isKnownRuleMode(override)) return capMode(override);
-  return capMode(defaults[level]);
 }
 
 function activeContext(cwd = process.cwd()): PolicyContext {
@@ -488,7 +474,7 @@ export function ownersFor(filename: string): string[] {
 }
 
 export function registryRules(): readonly string[] {
-  return Object.keys(registry);
+  return Object.keys(ruleDefaults);
 }
 
 export function contextForPolicy(policy: Policy): PolicyContext {
