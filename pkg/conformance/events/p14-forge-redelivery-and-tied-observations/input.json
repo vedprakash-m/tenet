@@ -1,0 +1,61 @@
+{
+  "scenarios": [
+    {
+      "name": "exact-redelivery-and-cross-run-rerun",
+      "op": "recordForgeEvent",
+      "observations": [
+        {
+          "repository": "org/repo",
+          "pr": 20,
+          "action": "ready_for_review",
+          "delivery": "run-100",
+          "attempt": 1,
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "at": "2026-11-23T12:00:00Z"
+        },
+        {
+          "repository": "org/repo",
+          "pr": 20,
+          "action": "ready_for_review",
+          "delivery": "run-100",
+          "attempt": 1,
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "at": "2026-11-23T12:00:00Z"
+        },
+        {
+          "repository": "org/repo",
+          "pr": 20,
+          "action": "ready_for_review",
+          "delivery": "run-100",
+          "attempt": 2,
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "at": "2026-11-23T12:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "tied-equal-time-forge-events",
+      "op": "recordForgeEvent",
+      "observations": [
+        {
+          "repository": "org/repo",
+          "pr": 21,
+          "action": "ready_for_review",
+          "delivery": "run-201",
+          "attempt": 1,
+          "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "at": "2026-11-23T12:05:00Z"
+        },
+        {
+          "repository": "org/repo",
+          "pr": 21,
+          "action": "converted_to_draft",
+          "delivery": "run-202",
+          "attempt": 1,
+          "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "at": "2026-11-23T12:05:00Z"
+        }
+      ]
+    }
+  ]
+}

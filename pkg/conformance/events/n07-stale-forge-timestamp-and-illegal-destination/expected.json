@@ -1,0 +1,15 @@
+{
+  "scenarios": [
+    {
+      "name": "stale-older-timestamp-same-head",
+      "recorded": false,
+      "reason": "stale-forge-event"
+    },
+    {
+      "name": "illegal-pack-destination-stays-observation",
+      "recorded": true,
+      "state_moved": false,
+      "work_station": "intake"
+    }
+  ]
+}

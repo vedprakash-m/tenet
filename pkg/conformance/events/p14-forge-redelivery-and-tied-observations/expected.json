@@ -1,0 +1,21 @@
+{
+  "scenarios": [
+    {
+      "name": "exact-redelivery-and-cross-run-rerun",
+      "events_recorded": 1,
+      "idempotent": true,
+      "reused_original_binding": true,
+      "forge": {
+        "delivery": "run-100",
+        "attempt": 1,
+        "signed": false,
+        "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "tied-equal-time-forge-events",
+      "observations_recorded": 2,
+      "kept_as_observations": true
+    }
+  ]
+}

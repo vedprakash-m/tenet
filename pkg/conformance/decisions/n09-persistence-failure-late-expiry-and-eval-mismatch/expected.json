@@ -1,0 +1,26 @@
+{
+  "scenarios": [
+    {
+      "name": "failed-persistence-yields-no-decision",
+      "decision": null
+    },
+    {
+      "name": "late-reply-explicit-expired-code",
+      "decision": null,
+      "finding_codes": [
+        "TN-DEC-EXPIRED"
+      ],
+      "observation": {
+        "forge_source_id": "cmt-late-after",
+        "expired": true
+      }
+    },
+    {
+      "name": "explicit-eval-cannot-transfer",
+      "decision": null,
+      "finding_codes": [
+        "TN-DEC-STALE"
+      ]
+    }
+  ]
+}
