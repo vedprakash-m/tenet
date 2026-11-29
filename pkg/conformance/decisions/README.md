@@ -4,7 +4,7 @@ Independent conformance cases for `CP-0019` (`src/verify/decisions.ts`, forge re
 
 Every case now carries its exact settled `expected.json` projection.
 
-## Cases (12 positive, 9 negative)
+## Cases (13 positive, 9 negative)
 
 | Case | Kind | Spec section exercised | Expected output |
 |---|---|---|---|
@@ -29,3 +29,4 @@ Every case now carries its exact settled `expected.json` projection.
 | [p11-scoped-two-requests-and-earlier-key-signature](p11-scoped-two-requests-and-earlier-key-signature/input.json) | positive | [CP-0019](../../../tenet/specs/plan/alpha.1.md#cp-0019), [K §3](../../../tenet/specs/tech-spec/kernel.md#3-decision-requests-and-proof), [CI §6](../../../tenet/specs/tech-spec/ci.md#6-decisions-and-proof) · Qualified `@<eval>` resolves only the targeted pending request, and signatures dated before `key.revoked` remain valid. | [expected.json](p11-scoped-two-requests-and-earlier-key-signature/expected.json) |
 | [p12-cross-repo-same-source-id-distinct](p12-cross-repo-same-source-id-distinct/input.json) | positive | [CP-0019](../../../tenet/specs/plan/alpha.1.md#cp-0019), [CI §3](../../../tenet/specs/tech-spec/ci.md#3-workflows) · Repository-scoped source identity keeps identical `source_id` values distinct across separate repositories. | [expected.json](p12-cross-repo-same-source-id-distinct/expected.json) |
 | [n09-persistence-failure-late-expiry-and-eval-mismatch](n09-persistence-failure-late-expiry-and-eval-mismatch/input.json) | negative | [CP-0019](../../../tenet/specs/plan/alpha.1.md#cp-0019), [K §3](../../../tenet/specs/tech-spec/kernel.md#3-decision-requests-and-proof) · Failed request persistence yields no decision, past-expiry reply emits `TN-DEC-EXPIRED`, and mismatched `@<eval>` cannot transfer between requests (`TN-DEC-STALE`). | [expected.json](n09-persistence-failure-late-expiry-and-eval-mismatch/expected.json) |
+| [p13-bless-metadata-and-conflict-resolution](p13-bless-metadata-and-conflict-resolution/input.json) | positive | [CP-0019](../../../tenet/specs/plan/alpha.1.md#cp-0019), [K §3](../../../tenet/specs/tech-spec/kernel.md#3-decision-requests-and-proof) · `/tenet bless` records `data.{doc, section, blessed_digest, signer, commit_author}` and an authorized resolution clears competing pick conflicts. | [expected.json](p13-bless-metadata-and-conflict-resolution/expected.json) |
