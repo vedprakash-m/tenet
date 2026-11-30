@@ -126,7 +126,7 @@ export class GitRecords implements RecordsStore {
     const options = { cwd: this.cwd };
     const oid = await this.tip();
     if (!oid) return { tip: null, files: {} };
-    const blobs = await catFileBatch(oid, paths, options);
+    const blobs = await catFileBatch(oid, paths, { ...options, allowMissing: true });
     return { tip: oid, files: Object.fromEntries([...blobs].map(([key, bytes]) => [key, bytes.toString("utf8")])) };
   }
 

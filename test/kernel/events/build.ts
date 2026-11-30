@@ -5,6 +5,7 @@ import { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const repository = fileURLToPath(new URL("../../../", import.meta.url));
+export const eventCases = process.env.TENET_EVENTS_CASES_DIR ?? path.join(repository, "pkg/conformance/events");
 const temp = path.join(repository, ".test-tmp");
 mkdirSync(temp, { recursive: true });
 const scratch = mkdtempSync(path.join(temp, "cp0007-"));

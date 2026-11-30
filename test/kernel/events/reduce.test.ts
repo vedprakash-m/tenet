@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
-import { built } from "./build.ts";
+import { built, eventCases } from "./build.ts";
 
 const { readEvents } = await import(built("kernel/events.js"));
 const { reduce, replayWorkGraph } = await import(built("kernel/reduce.js"));
 const { activeLeases } = await import(built("kernel/leases.js"));
-const cases = process.env.TENET_EVENTS_CASES_DIR;
+const cases = eventCases;
 
 function eventId(index: number): string {
   return "01JDF" + String(index).padStart(21, "0");

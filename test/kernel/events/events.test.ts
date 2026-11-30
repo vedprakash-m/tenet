@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
-import { built } from "./build.ts";
+import { built, eventCases } from "./build.ts";
 
 const { readEvents } = await import(built("kernel/events.js"));
 const { activeLeases, overlaps } = await import(built("kernel/leases.js"));
 const { GitRecords, observationFiles, readProofRecord, recordForgeEvent } = await import(built("verify/records.js"));
 const { reduce } = await import(built("kernel/reduce.js"));
 const { lifecycleDelivery, lifecycleDestination, observationPath, staleLifecycleDelivery } = await import(built("verify/forge.js"));
-const cases = process.env.TENET_EVENTS_CASES_DIR;
+const cases = eventCases;
 
 test("[CP-0007] one pinned batch ignores dirty files and diagnoses a mismatched event filename", async () => {
   const repo = await tmpRepo("event-blob");
@@ -290,6 +290,8 @@ test("[CP-0007] recorder writes an observation to the actual records ref without
     assert.equal(first.recorded, false);
     const files = origin.git(["ls-tree", "-r", "--name-only", "refs/tenet/records"]).trim().split("\n");
     assert.deepEqual(files, [observationPath(delivery)]);
+    const snapshot = await store.read(["proof/pr-31/latest", files[0]]);
+    assert.deepEqual(Object.keys(snapshot.files), files);
     const tip = origin.git(["rev-parse", "refs/tenet/records"]).trim();
     const repeat = await recordForgeEvent({ delivery: { ...delivery, attempt: 2 }, pack, store, now });
     assert.deepEqual(repeat, first);
@@ -335,6 +337,39 @@ if (cases) {
     for (const result of results.slice(1)) assert.deepEqual(result, results[0]);
     const actual = results[0].event.data.forge;
     for (const [key, value] of Object.entries(expected.forge)) assert.equal(actual[key], value);
+  });
+
+
+  test("[CP-0007 independent] n05 retains stale forge input without starting work", async () => {
+    const name = "n05-stale-forge-and-incomplete-resolve";
+    const { stale_forge: entry } = json(name, "input.json");
+    const { stale_forge: expected } = json(name, "expected.json");
+    const store = storeFor(entry.pr, []);
+    const actual = await recordForgeEvent({ delivery: entry, pack, store, now,
+      current: { head_sha: entry.current_head_sha } });
+    assert.equal(actual.recorded, expected.recorded);
+    assert.equal(actual.reason, expected.reason);
+    assert.ok(store.files[observationPath(entry)]);
+    assert.deepEqual(stream(store), []);
+  });
+
+  test("[CP-0007 independent] p14 equal-time deliveries preserve both heads", async () => {
+    const name = "p14-forge-redelivery-and-tied-observations";
+    const { scenarios: [, input] } = json(name, "input.json");
+    const { scenarios: [, expected] } = json(name, "expected.json");
+    const store = storeFor(input.observations[0].pr, input.initial_events);
+    const outcomes = [];
+    for (const delivery of input.observations) {
+      outcomes.push(await recordForgeEvent({ delivery, pack: input.pack, store, now }));
+    }
+    assert.ok(outcomes.every((value) => value.recorded));
+    assert.equal(store.writes(), expected.events_recorded);
+    for (const outcome of outcomes) assert.deepEqual(outcome.event.prev, expected.same_prev);
+    const replay = reduce(stream(store), input.pack, input.observations.at(-1).at);
+    assert.equal(replay.justified_station, expected.kept_station);
+    assert.equal(replay.conflicts.length, expected.conflicts_count);
+    assert.equal(replay.conflicts[0].length, expected.conflict_heads_count);
+    assert.deepEqual(replay.held, outcomes.map(({ event }) => event.id).sort());
   });
 
   test("[CP-0007 independent] p17 persists sibling conflicts and closes them with a later causal head", async () => {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
-import { built } from "../events/build.ts";
+import { built, eventCases } from "../events/build.ts";
 
 const { subject, subjectForTree } = await import(built("kernel/subjects.js"));
 const { deriveAlias } = await import(built("kernel/aliases.js"));
@@ -47,7 +47,7 @@ test("[CP-0007] raw tree subject preserves non-UTF-8 bytes and byte-order bounda
   })), exclusion));
 });
 
-const cases = process.env.TENET_EVENTS_CASES_DIR;
+const cases = eventCases;
 if (cases) {
   const json = (name: string, file: string) => JSON.parse(readFileSync(path.join(cases, name, file), "utf8"));
   function tree(entries: { mode: string; type: string; oid: string; path: string }[]) {
@@ -68,6 +68,19 @@ if (cases) {
     assert.equal(deriveAlias(input.ulid, input.existing_aliases), expected.alias);
     assert.equal(deriveAlias(input.ulid, [...input.existing_aliases, expected.alias]), expected.collided_alias);
     assert.equal(subjectForTree(tree(input.tree), { records_dir: "records" }).digest, expected.subject_digest);
+  });
+
+
+  test("[CP-0007 independent] n09 refuses a dirty working-tree subject", async (t) => {
+    const name = "n09-dirty-working-tree-and-self-link";
+    const { scenarios: [input] } = json(name, "input.json");
+    const { scenarios: [expected] } = json(name, "expected.json");
+    const repo = await tmpRepo("dirty-subject");
+    t.after(repo.cleanup);
+    repo.git(["commit", "--allow-empty", "-qm", "base"]);
+    if (input.dirty_working_tree) await repo.write("change.ts", "export const change = true;\n");
+    await assert.rejects(subject({ kind: "working-tree" }, input.exclusions, { cwd: repo.path }),
+      { code: expected.finding_codes[0] });
   });
 
   test("[CP-0007 independent] p16 complete aliases and multi-step collisions", () => {
