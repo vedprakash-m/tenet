@@ -16,7 +16,7 @@ Users get one replay model for work events, deterministic reduction, aliases, le
 
 ## CP-0050 · Gate, levels and rule modes
 
-Users get enforce and advise rule modes, `tenet level` and `tenet rules`, complete gate results and recorder conclusions. A stricter rule mode needs an approved policy decision. Requirements: R-031, R-202, R-215.
+Users get enforce and advise rule modes, `tenet level` and `tenet rules`, complete gate results and recorder conclusions. A stricter rule mode needs an approved policy decision. The backtest covers `tests-not-weakened` and `protected-surfaces` only (L-0052). Requirements: R-031, R-202, R-215.
 
 ## CP-0019 · Decisions on pull requests
 
