@@ -107,7 +107,7 @@ function batchName(ref: string, filename: string): string {
 export async function catFileBatch(
   ref: string,
   paths: string[],
-  options: Omit<GitOptions, "input"> = {},
+  options: Omit<GitOptions, "input"> & { allowMissing?: boolean } = {},
 ): Promise<Map<string, Buffer>> {
   if (paths.length === 0) return new Map();
   const requests = paths.map((filename) => batchName(ref, filename));
@@ -121,6 +121,7 @@ export async function catFileBatch(
     const header = data.subarray(offset, newline).toString("utf8");
     offset = newline + 1;
     if (header.endsWith(" missing")) {
+      if (options.allowMissing) continue;
       throw new Error(`git object is missing: ${requests[index]}`);
     }
     const match = /^(?:[0-9a-f]+) ([^ ]+) (\d+)$/.exec(header);

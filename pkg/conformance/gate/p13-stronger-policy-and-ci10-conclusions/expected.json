@@ -33,9 +33,9 @@
     {
       "name": "gate-conclusion-ci10-mapping",
       "results": [
-        { "conclusion": "failure", "degraded": false },
-        { "conclusion": "neutral", "degraded": false },
-        { "conclusion": "success", "degraded": false }
+        { "conclusion": "failure", "degraded": [] },
+        { "conclusion": "neutral", "degraded": [] },
+        { "conclusion": "success", "degraded": [] }
       ]
     }
   ]
