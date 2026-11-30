@@ -1,4 +1,5 @@
 import { jcs, sha256 } from "../core/hash.js";
+import { parseDecisionReply, type DecisionAnswerEvent } from "./decisions.js";
 import { bundleLimit, readArtifact, type BundleData } from "./bundle.js";
 
 export type PullRequest = { number: number; body: string; head: string; base: string; updatedAt?: string };
@@ -75,6 +76,69 @@ export class GitHubForge implements ForgeAdapter {
       result.push(...entries);
       if (entries.length < 100) return result;
     }
+  }
+
+
+  async decisionCapture(run: WorkflowRun, captured: unknown): Promise<{
+    number: number; event: DecisionAnswerEvent;
+  } | null> {
+    if (run.repository !== this.repository || run.workflow !== "Tenet decision capture") return null;
+    const trusted = object(await this.call("GET", "/actions/runs/" + run.id));
+    if (trusted.path !== ".github/workflows/tenet-decision-capture.yml" || trusted.conclusion !== "success" ||
+        Number(trusted.run_attempt) !== run.attempt || object(trusted.repository).full_name !== this.repository ||
+        trusted.head_sha !== run.head) return null;
+    const payload = object(captured);
+    if (object(payload.repository).full_name !== this.repository) return null;
+    const action = text(payload.action);
+    const isReview = trusted.event === "pull_request_review";
+    if (!isReview && trusted.event !== "issue_comment") return null;
+    const source = object(isReview ? payload.review : payload.comment);
+    const change = object(isReview ? payload.pull_request : payload.issue);
+    const number = change.number;
+    const id = source.id;
+    if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1 ||
+        typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) return null;
+    if (isReview) {
+      if (!["submitted", "edited", "dismissed"].includes(action)) return null;
+      const review = object(await this.call("GET", "/pulls/" + number + "/reviews/" + id));
+      const actor = text(object(review.user).login);
+      const state = text(source.state).toLowerCase();
+      const revision = text(review.commit_id);
+      const submitted = text(review.submitted_at);
+      if (review.id !== id || !actor || actor !== object(source.user).login ||
+          revision !== source.commit_id || submitted !== source.submitted_at ||
+          !Number.isFinite(Date.parse(submitted)) || !/^[a-f0-9]{40,64}$/.test(revision) || !state) return null;
+      const changed = text(review.body) !== text(source.body) || state !== text(review.state).toLowerCase();
+      const observationOnly = action !== "submitted" || changed;
+      if (action === "submitted" && object(trusted.actor).login !== actor) return null;
+      return { number, event: {
+        kind: "pull_request_review", repository: this.repository, source_id: String(id),
+        actor_login: actor, reviewed_commit: revision, created_at: submitted, state,
+        edited: observationOnly, ...(observationOnly ? { observed_at: run.startedAt } : {}),
+        content_digest: "sha256:" + sha256(jcs({ state, revision, submitted, action, body: text(source.body) })),
+      } };
+    }
+    if (!["created", "edited"].includes(action) || !change.pull_request) return null;
+    const comment = object(await this.call("GET", "/issues/comments/" + id));
+    const actor = text(object(comment.user).login);
+    const created = text(comment.created_at);
+    const updated = text(source.updated_at);
+    const liveUpdate = text(comment.updated_at);
+    const body = text(source.body);
+    const issueUrl = new URL(text(comment.issue_url));
+    if (issueUrl.pathname !== this.prefix + "/issues/" + number || comment.id !== id ||
+        !actor || actor !== object(source.user).login || created !== source.created_at ||
+        !Number.isFinite(Date.parse(created)) || !Number.isFinite(Date.parse(updated)) ||
+        !(Date.parse(liveUpdate) >= Date.parse(updated)) ||
+        (liveUpdate === updated && body !== text(comment.body)) ||
+        !parseDecisionReply(body)) return null;
+    const edited = action === "edited" || created !== updated || liveUpdate !== updated;
+    if (!edited && object(trusted.actor).login !== actor) return null;
+    return { number, event: {
+      kind: "issue_comment", repository: this.repository, source_id: String(id), actor_login: actor,
+      body, created_at: created, edited, ...(edited ? { observed_at: updated } : {}),
+      content_digest: "sha256:" + sha256(jcs({ body, updated })),
+    } };
   }
 
   async findPullRequests(head: string): Promise<PullRequest[]> {

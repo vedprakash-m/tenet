@@ -582,7 +582,7 @@ export async function preflight(options: PreflightOptions = {}): Promise<Preflig
     ...hostPlan.blocks,
   ];
   if (forge === "github") {
-    created.push(".github/workflows/tenet.yml");
+    created.push(".github/workflows/tenet.yml", ".github/workflows/tenet-decision-capture.yml");
     blocks.push({ path: await pullRequestTemplatePath(cwd), kind: "markdown" });
     if (ciMode === "tenet-workflow") created.push(".github/workflows/tenet-tests.yml");
     if (ciMode === "existing-ci" && selected) blocks.push({ path: selected.workflow, kind: "yaml" });

@@ -1,0 +1,298 @@
+import { jcs, sha256 } from "../core/hash.js";
+import { message } from "../core/messages.js";
+import type { Decision, Finding, Subject } from "../types/generated.js";
+
+export interface DecisionRequestInput {
+  repository: string;
+  work: string;
+  target: string;
+  subject: Subject;
+  decision_kind: Decision["kind"];
+  question: string;
+  choices: readonly { id: string; label: string }[];
+  evaluation_id: string;
+  policy_revision: string;
+  allowed_actors: readonly string[];
+  expires_at: string;
+}
+
+export interface DecisionRequest extends DecisionRequestInput {
+  request_id: string;
+}
+
+export function makeRequest(input: DecisionRequestInput): DecisionRequest {
+  const { kind, digest, base } = input.subject;
+  const request = {
+    repository: input.repository,
+    work: input.work,
+    target: input.target,
+    subject: { kind, digest, ...(base === undefined ? {} : { base }) },
+    decision_kind: input.decision_kind,
+    question: input.question,
+    choices: input.choices.map(({ id, label }) => ({ id, label })),
+    evaluation_id: input.evaluation_id,
+    policy_revision: input.policy_revision,
+    allowed_actors: [...input.allowed_actors].sort(),
+    expires_at: input.expires_at,
+  };
+  const key = jcs({ domain: "tenet.decision.request.v1", ...request });
+  return { ...request, request_id: `sha256:${sha256(key)}` };
+}
+
+export function renderRequest(request: DecisionRequest): string {
+  const evaluation = request.evaluation_id;
+  return [
+    `### Tenet decision · ${request.work} · ${request.decision_kind}`,
+    "",
+    request.question,
+    ...request.choices.map(({ id, label }) => `- ${id}. ${label}`),
+    "",
+    `Reply \`/tenet approve @${evaluation}\` or \`/tenet pick <n> @${evaluation}\` (expires ${request.expires_at}).`,
+    "",
+  ].join("\n").replace(/\r\n?/gu, "\n");
+}
+
+export interface ForgeAnswerSource {
+  kind: "pull_request_review" | "issue_comment";
+  repository: string;
+  source_id: string;
+  content_digest: string;
+}
+
+export function answerRecorderKey(request: DecisionRequest, source: ForgeAnswerSource): string {
+  return sha256(jcs({
+    repository: source.repository,
+    source_kind: source.kind,
+    source_id: source.source_id,
+    request_id: request.request_id,
+    evaluation_id: request.evaluation_id,
+    content_digest: source.content_digest,
+  }));
+}
+
+export function keyWasRevoked(signedAt: string, revokedAt: string | undefined): boolean {
+  return revokedAt !== undefined && Date.parse(signedAt) >= Date.parse(revokedAt);
+}
+
+export type DecisionReply =
+  | { kind: "approve"; evaluation_id?: string }
+  | { kind: "pick"; choice_id: string; evaluation_id?: string }
+  | { kind: "bless"; doc: string; section: string; evaluation_id?: string }
+  | { kind: "not-useful"; finding_id: string; reason: string };
+
+export function parseDecisionReply(body: string): DecisionReply | null {
+  const line = body.trim();
+  if (/[\r\n]/u.test(line)) return null;
+  const notUseful = /^\/tenet[ \t]+not-useful[ \t]+(\S+)[ \t]+(.+)$/u.exec(line);
+  if (notUseful?.[1] && notUseful[2]) {
+    return { kind: "not-useful", finding_id: notUseful[1], reason: notUseful[2] };
+  }
+  const reply = /^\/tenet[ \t]+(approve|pick[ \t]+([1-9][0-9]*)|bless[ \t]+([^\s#]+)#([^\s#]+))(?:[ \t]+@(\S+))?$/u.exec(line);
+  if (!reply) return null;
+  const evaluation = reply[5] ? { evaluation_id: reply[5] } : {};
+  if (reply[2]) return { kind: "pick", choice_id: reply[2], ...evaluation };
+  if (reply[3] && reply[4]) return { kind: "bless", doc: reply[3], section: reply[4], ...evaluation };
+  return { kind: "approve", ...evaluation };
+}
+
+export type DecisionAnswerEvent = ForgeAnswerSource & {
+  created_at: string;
+  observed_at?: string;
+  edited?: boolean;
+  actor_login: string;
+} & ({ kind: "issue_comment"; body: string; reason?: string } |
+  { kind: "pull_request_review"; state: string; reviewed_commit: string });
+
+export type DecisionProof = {
+  owners: ReadonlyArray<{ id: string; forge_accounts: readonly string[] }>;
+  level: "observe" | "protect" | "verify" | "assure";
+  pr_author: string;
+  minimum_strength: "forge-verified" | "person-present";
+  blessing?: { doc: string; section: string; blessed_digest: string; commit_author: string };
+  waiver?: { scope: unknown; expiry: string; reason?: string };
+  finding_ids?: readonly string[];
+  agent_session_owner?: string;
+  credential_separation_attested?: boolean;
+  resolve_source_ids?: readonly string[];
+};
+
+export type DecisionPresentation = {
+  request_id: string;
+  repository: string;
+  work: string;
+  evaluation_id: string;
+  commit: string;
+  presented_at: string;
+  visible_source_id: string;
+  proof: DecisionProof;
+};
+
+export type DecisionSnapshot = {
+  current_evaluation_id: string;
+  current_tested_commit: string;
+  presentation: DecisionPresentation | null;
+  eligible_count: number;
+};
+
+export type DecisionObservation = {
+  forge_source_id: string;
+  created_at: string;
+  content_digest: string;
+  observed_at?: string;
+  reviewed_commit?: string;
+  reviewed_revision?: string;
+  state?: string;
+  stale?: true;
+  expired?: true;
+  rejected?: true;
+  kind?: "not-useful";
+  finding_id?: string;
+  reason?: string;
+  actor?: string;
+  evaluation_id?: string;
+  recorded_at?: string;
+  agent_session?: "detected" | "unavailable";
+};
+
+export type DecisionAnswer = {
+  decision: Decision | null;
+  observation: DecisionObservation;
+  findings: Finding[];
+  prompt_fresh_decision?: true;
+};
+
+type DecisionFindingCode =
+  | "TN-DEC-ACTOR" | "TN-DEC-AMBIGUOUS" | "TN-DEC-CONFLICT" | "TN-DEC-EXPIRED"
+  | "TN-DEC-KEY-REVOKED" | "TN-DEC-SELF-VERIFY" | "TN-DEC-STALE";
+
+function decisionFinding(code: DecisionFindingCode, vars: Record<string, string | number>): Finding {
+  return {
+    code, severity: code === "TN-DEC-AMBIGUOUS" || code === "TN-DEC-EXPIRED" || code === "TN-DEC-STALE"
+      ? "warning" : "error",
+    rule: null, file: null, line: null, ...message(code, vars),
+  };
+}
+
+export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEvent, snapshot: DecisionSnapshot): DecisionAnswer {
+  const review = event.kind === "pull_request_review" ? event : null;
+  const observation: DecisionObservation = {
+    forge_source_id: event.source_id, created_at: event.created_at, content_digest: event.content_digest,
+    ...(event.observed_at ? { observed_at: event.observed_at } : {}),
+    ...(review ? { reviewed_commit: review.reviewed_commit, state: review.state } : {}),
+  };
+  const result: DecisionAnswer = { decision: null, observation, findings: [] };
+  const presentation = snapshot.presentation;
+  if (event.edited || (review && review.state !== "approved") || !presentation) return result;
+  const time = Date.parse(event.created_at);
+  const presented = Date.parse(presentation.presented_at);
+  const expires = Date.parse(request.expires_at);
+  if (![time, presented, expires].every(Number.isFinite) || time < presented ||
+      presentation.repository !== event.repository || request.repository !== event.repository ||
+      presentation.request_id !== request.request_id || presentation.work !== request.work ||
+      presentation.evaluation_id !== request.evaluation_id) return result;
+  const reply = review ? { kind: "approve" as const } : parseDecisionReply(event.kind === "issue_comment" ? event.body : "");
+  if (!reply) return result;
+  const requestedEval = "evaluation_id" in reply ? reply.evaluation_id : undefined;
+  const proof = presentation.proof;
+  const owner = proof.owners.filter((candidate) => request.allowed_actors.includes(candidate.id) &&
+    candidate.forge_accounts.includes(event.actor_login));
+  const [authorized] = owner;
+  if (!authorized || owner.length !== 1) {
+    observation.rejected = true;
+    result.findings.push(decisionFinding("TN-DEC-ACTOR", { actor: event.actor_login }));
+    return result;
+  }
+  const actor = authorized.id;
+  if (request.evaluation_id !== snapshot.current_evaluation_id ||
+      (requestedEval !== undefined && requestedEval !== request.evaluation_id) ||
+      presentation.commit !== snapshot.current_tested_commit ||
+      (review && review.reviewed_commit !== presentation.commit)) {
+    observation.stale = true;
+    if (review) observation.reviewed_revision = review.reviewed_commit;
+    result.findings.push(decisionFinding("TN-DEC-STALE", {
+      actual: requestedEval ?? (review && review.reviewed_commit !== presentation.commit
+        ? review.reviewed_commit : request.evaluation_id),
+      expected: review && review.reviewed_commit !== presentation.commit
+        ? presentation.commit : snapshot.current_evaluation_id,
+    }));
+    return result;
+  }
+  if (time >= expires) {
+    observation.expired = true;
+    result.prompt_fresh_decision = true;
+    result.findings.push(decisionFinding("TN-DEC-EXPIRED", { id: request.request_id, expires_at: request.expires_at }));
+    return result;
+  }
+  if (snapshot.eligible_count !== 1 || (!review && !requestedEval &&
+      proof.level === "assure" && (reply.kind === "approve" || reply.kind === "pick"))) {
+    result.prompt_fresh_decision = true;
+    result.findings.push(decisionFinding("TN-DEC-AMBIGUOUS", { count: snapshot.eligible_count }));
+    return result;
+  }
+  if (reply.kind === "not-useful") {
+    if (proof.finding_ids?.includes(reply.finding_id)) {
+      Object.assign(observation, {
+        kind: reply.kind, finding_id: reply.finding_id, reason: reply.reason,
+        actor, evaluation_id: request.evaluation_id, recorded_at: event.created_at,
+      });
+    }
+    return result;
+  }
+  if (proof.minimum_strength !== "forge-verified") return result;
+  const self = proof.pr_author === event.actor_login;
+  const high = proof.level === "verify" || proof.level === "assure";
+  if (self && high && (reply.kind === "approve" || reply.kind === "bless")) {
+    result.findings.push(decisionFinding("TN-DEC-SELF-VERIFY", { actor, level: proof.level }));
+    return result;
+  }
+  if (proof.agent_session_owner === actor && proof.credential_separation_attested !== true) {
+    observation.agent_session = "detected";
+  }
+  const base: Omit<Decision, "kind"> = {
+    actor, target: request.target, subject: request.subject, request_id: request.request_id, evaluation_id: request.evaluation_id,
+    proof: { strength: "forge-verified", via: review ? "review" : "reply", policy_revision: request.policy_revision },
+  };
+  if (reply.kind === "pick") {
+    if ((request.decision_kind !== "choose" && request.decision_kind !== "approve") ||
+        !request.choices.some(({ id }) => id === reply.choice_id)) return result;
+    result.decision = { ...base, kind: "choose", choice_id: reply.choice_id };
+  } else if (reply.kind === "bless") {
+    const pinned = proof.blessing;
+    const target = reply.doc + "#" + reply.section;
+    if (request.decision_kind !== "approve" || request.target !== target ||
+        pinned?.doc !== reply.doc || pinned.section !== reply.section) return result;
+    result.decision = { ...base, kind: "approve", name: "bless-section", recorded: "forge",
+      data: { ...pinned, signer: actor } };
+  } else if (request.decision_kind === "waive") {
+    const waiver = proof.waiver;
+    const reason = (event.kind === "issue_comment" ? event.reason : undefined) ?? waiver?.reason;
+    if (!reason?.trim() || !waiver || waiver.scope === undefined || waiver.scope === null ||
+        !(Date.parse(waiver.expiry) > time) || (self && high)) return result;
+    result.decision = { ...base, kind: "waive", scope: waiver.scope, expiry: waiver.expiry, reason };
+  } else if (request.decision_kind === "approve") {
+    result.decision = { ...base, kind: "approve" };
+  }
+  if (result.decision?.kind === "approve" && self) result.decision.proof.self_accepted = true;
+  return result;
+}
+
+export function decisionConsensus(request: DecisionRequest, candidates: readonly Decision[],
+  resolutions: readonly Decision[] = []): {
+  decision: Decision | null; findings: Finding[];
+} {
+  const valid = candidates.filter((candidate) => candidate.request_id === request.request_id &&
+    candidate.evaluation_id === request.evaluation_id);
+  const authorized = resolutions.filter((candidate) => valid.includes(candidate));
+  const choices = authorized.length ? authorized : valid;
+  const variants = new Map(choices.map((candidate) => [
+    jcs({ kind: candidate.kind, choice_id: candidate.choice_id ?? null, target: candidate.target,
+      scope: candidate.scope ?? null, expiry: candidate.expiry ?? null, data: candidate.data ?? null }),
+    candidate,
+  ]));
+  if (variants.size > 1) {
+    return { decision: null, findings: [decisionFinding("TN-DEC-CONFLICT", {
+      id: request.request_id, choices: [...new Set(choices.map((choice) => choice.choice_id ?? choice.kind))].sort().join(", "),
+    })] };
+  }
+  return { decision: choices[0] ?? null, findings: [] };
+}

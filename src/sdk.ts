@@ -6,6 +6,13 @@ export { catFileBatch, git, lastChangedMap, writeRefFiles, type GitOptions } fro
 export { alias, jcs, sha256, ulid } from "./core/hash.js";
 export { fail, result, type Envelope, type Finding, type Severity } from "./core/output.js";
 export { readYaml } from "./core/yaml.js";
+export {
+  normalizeBoard,
+  projectBoard,
+  renderBoard,
+} from "./views/board.js";
+export { board, renderSpecsBoard } from "./views/specs-board.js";
+export type { BoardSnapshot } from "./views/board-snapshot.js";
 export { evaluateGate } from "./kernel/gate.js";
 export type {
   BacktestManifest,

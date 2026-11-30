@@ -4,6 +4,13 @@ export type DiagnosticText = { message: string; fix: string };
 export type MessageVars = Readonly<Record<string, string | number>>;
 
 export const messageTemplates = {
+  "TN-DEC-ACTOR": { message: "Forge actor {actor} is not eligible to answer this request.", fix: "Have an authorized owner from allowed_actors submit the decision." },
+  "TN-DEC-AMBIGUOUS": { message: "Unqualified reply matches {count} open decision requests.", fix: "Specify @<evaluation_id> or target choice on the reply." },
+  "TN-DEC-CONFLICT": { message: "Competing decision choices ({choices}) leave request {id} unresolved.", fix: "Record an authorized resolve decision or issue a fresh request." },
+  "TN-DEC-EXPIRED": { message: "Decision reply arrived after request {id} expired at {expires_at}.", fix: "Open a fresh decision request before replying." },
+  "TN-DEC-KEY-REVOKED": { message: "Signing key for actor {actor} was revoked at {revoked}.", fix: "Sign with an active registered owner key." },
+  "TN-DEC-SELF-VERIFY": { message: "Actor {actor} cannot approve their own pull request at level {level}.", fix: "Have another owner or reviewer submit the decision." },
+  "TN-DEC-STALE": { message: "Reply targets evaluation {actual}, but current evaluation is {expected}.", fix: "Review the latest card and reply against {expected}." },
   "TN-ACC-DUP-ID": {
     "message": "Duplicate acceptance item ID {id}.",
     "fix": "Renumber or remove the repeated {id} item."
@@ -91,6 +98,14 @@ export const messageTemplates = {
   "TN-EV-DUP": {
     "message": "Duplicate event ID {id} has conflicting content.",
     "fix": "Keep one canonical event for {id} and remove the conflicting entry."
+  },
+  "TN-EV-CYCLE": {
+    "message": "Event {id} participates in a cycle or self-link.",
+    "fix": "Remove the cyclic predecessor edge on {id} before reducing."
+  },
+  "TN-EV-RESOLVE": {
+    "message": "Resolution {id} omits one or more active conflict heads.",
+    "fix": "Record a `resolve` event whose `prev` includes every active conflict head."
   },
   "TN-EV-ORPHAN": {
     "message": "Event {id} references unknown predecessor {prev}.",
@@ -211,6 +226,10 @@ export const messageTemplates = {
   "TN-RECORD-BUNDLE": {
     "message": "Recorded CI bundle {run_id} failed verification: {reason}.",
     "fix": "Re-run the CI verification workflow and check bundle integrity."
+  },
+  "TN-RECORD-TIP": {
+    "message": "Records ref tip drifted from {expected} to {actual} during board read.",
+    "fix": "Re-run `tenet board --fetch` to read a consistent snapshot."
   },
   "TN-REPORT-MALFORMED": {
     "message": "Test report {path} is not valid {kind} input.",
