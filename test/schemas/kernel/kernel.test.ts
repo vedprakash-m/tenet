@@ -149,6 +149,21 @@ test("[CP-0049] migration keeps the source and omits absent fields", () => {
   assert.equal(first.events[0]?.type, "work.created");
 });
 
+test("[CP-0049] a valid parent campaign reaches both imported work and its creation event", () => {
+  const old = local<RecordInput>("migration/legacy");
+  const valid = migrate({ ...old, parent_campaign: "CP-1234" }, "fixtures/campaign.yaml");
+  validateMigration(valid);
+  assert.equal(valid.work?.parent_campaign, "CP-1234");
+  assert.equal(valid.events[0]?.data.parent_campaign, "CP-1234");
+  assert.ok(!valid.problems.some(({ message }) => message.includes("/parent_campaign")));
+  const invalid = migrate({ ...old, parent_campaign: "invalid" }, "fixtures/campaign.yaml");
+  validateMigration(invalid);
+  assert.equal(invalid.work?.parent_campaign, undefined);
+  assert.equal(invalid.events[0]?.data.parent_campaign, undefined);
+  assert.equal(invalid.work?.["x-legacy-packet"].parent_campaign, "invalid");
+  assert.ok(invalid.problems.some(({ code, message }) => code === "TN-MIG-LEGACY" && message.includes("/parent_campaign")));
+});
+
 test("[CP-0049] migration repeats byte for byte and warns only about incompatible values", () => {
   const old = local<RecordInput>("migration/repeat");
   const first = migrate(old, "fixtures/repeat.yaml");
