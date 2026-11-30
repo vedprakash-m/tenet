@@ -1,0 +1,154 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5650,
+  "title": "Bump valibot@1.2.0",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Changed\r\n\r\n- Bumped to [`valibot@1.2.0`](https://npmjs.com/package/valibot/v/1.2.0), in PR [#5650](https://github.com/microsoft/BotFramework-WebChat/pull/5650), by [@compulim](https://github.com/compulim)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nBumping to `valibot@1.2.0`.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Bump `valibot@1.2.0`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] ~I have added tests and executed them locally~\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] ~Tests reviewed (coverage, legitimacy)~\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-12-09T22:11:14Z",
+  "merged_at": "2025-12-10T00:47:54Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "bump-valibot-1.2.0",
+  "head": "bump-valibot-1.2.0",
+  "base_sha": "1c4fe5d22b26550b592837ac5b290691c756c939",
+  "head_sha": "327316629ad969ccb3499b1f773ac8978d277f78",
+  "merge_sha": "879dedf4ffa56ec350fee6a500c44098f28d4405",
+  "diff_sha256": "7f6c9c5ee4d44cf2824d5c4bacc85037221662e7b41649027f6b291c73f514c8",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-12-09T22:12:58Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "5475c143bd41c4849750c8e2b8c688df8ca1a299",
+      "message": "Bump valibot@1.2.0",
+      "author": "compulim"
+    },
+    {
+      "sha": "7ed67e9980f81c3fd5973a763afd35cb5336d579",
+      "message": "Add PR number",
+      "author": "compulim"
+    },
+    {
+      "sha": "ade5872292c8be573e2e762a12a75a9e84caa421",
+      "message": "Merge branch 'main' into bump-valibot-1.2.0",
+      "author": "compulim"
+    },
+    {
+      "sha": "327316629ad969ccb3499b1f773ac8978d277f78",
+      "message": "Merge branch 'main' into bump-valibot-1.2.0",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 14,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/base/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-valibot/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/redux-store/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-09T22:17:10Z"
+    }
+  ],
+  "check_runs": []
+}

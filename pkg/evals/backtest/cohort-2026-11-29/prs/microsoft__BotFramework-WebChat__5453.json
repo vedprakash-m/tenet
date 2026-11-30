@@ -1,0 +1,158 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5453,
+  "title": "[Fluent] Fixed typing indicator padding not being squashed",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #5452.\r\n\r\n## Changelog Entry\r\n\r\n### Fixed\r\n\r\n- Fixed [#5452](https://github.com/microsoft/BotFramework-WebChat/issues/5452). With Fluent/Copilot theme, the typing indicator padding should not be squashed, in PR [#5453](https://github.com/microsoft/BotFramework-WebChat/pull/5453), by [@compulim](https://github.com/compulim)\r\n\r\n## Description\r\n\r\nWith Fluent/Copilot theme, the typing indicator padding is being squashed by the chat history flex box.\r\n\r\n## Specific Changes\r\n\r\n- Set `flex-shrink: 0` to the typing indicator to prevent it from squashed\r\n- Changed legacy test `index.html` to use UNPKG with `?browser`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] ~`package.json` and `package-lock.json` reviewed~\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-03-24T17:21:30Z",
+  "merged_at": "2025-03-25T17:41:50Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-sliding-dots-3",
+  "head": "feat-sliding-dots-3",
+  "base_sha": "abcd9e74a1f8da76c25823489ef34595aa8ad1db",
+  "head_sha": "36e4d9534144bc6a6fbb6a74f0be0297bec21fc7",
+  "merge_sha": "438c779e446e1c964979e55c43595ca43a527ccf",
+  "diff_sha256": "50eada1318d62d5f8fa754f8942d7afee2fb6b575e6b2049184a08686274d730",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/fluentTheme/typingIndicator.html.snap-1.png",
+    "__tests__/html2/fluentTheme/typingIndicator.html.snap-2.png",
+    "__tests__/html2/fluentTheme/typingIndicator.livestream.html.snap-1.png",
+    "__tests__/html2/fluentTheme/typingIndicator.livestream.html.snap-2.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-03-24T17:25:28Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "92b6da87f12ed125ba0b1564dddb91d54d402c2c",
+      "message": "Prevent typing indicator padding from squashed",
+      "author": "compulim"
+    },
+    {
+      "sha": "211d535bdf4706aa1c1aa008371f29f6394752ad",
+      "message": "Update PR number",
+      "author": "compulim"
+    },
+    {
+      "sha": "f6750695fdca0221cfb36db343b15f24f8dad169",
+      "message": "Update tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "d4e26300ce4c8f17927079b46dbfdeeed8106413",
+      "message": "Add \"browser\" search params to unpkg.com",
+      "author": "compulim"
+    },
+    {
+      "sha": "36e4d9534144bc6a6fbb6a74f0be0297bec21fc7",
+      "message": "Use flex: none",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/basic/sendBox.trimOutgoing.html",
+      "status": "added",
+      "additions": 55,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/typingIndicator.html",
+      "status": "modified",
+      "additions": 22,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/typingIndicator.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/typingIndicator.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/typingIndicator.livestream.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/typingIndicator.livestream.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/sendBox.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 20,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/web/index.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/typingIndicator/SlidingDotsTypingIndicator.module.css",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-03-24T17:37:22Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-03-24T17:37:30Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-03-25T01:44:18Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-03-25T17:41:27Z"
+    }
+  ],
+  "check_runs": []
+}

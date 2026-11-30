@@ -1,0 +1,521 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5879,
+  "title": "Fix contrast of keyboard focus indicator on card action buttons",
+  "body": "> Fixes #5742\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed the keyboard focus indicator of card action buttons, such as hero card buttons, having less than 3:1 contrast against a pressed button: it is now a two-tone ring that is visible against both the button and the card, fixes [#5742](https://github.com/microsoft/BotFramework-WebChat/issues/5742), in PR [#5879](https://github.com/microsoft/BotFramework-WebChat/pull/5879), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nCard action buttons (`.ac-pushButton`, used for hero card buttons) had no focus style, so they showed the browser default focus ring. The dark part of that ring sits right on the button. On a pressed button (`#0063B1`), the contrast is about 3:1: the tester measured 2.76:1 in Edge. The ring cannot simply move outside the button, because the Adaptive Cards action set has `overflow: hidden` and clips it. This PR draws a two-tone focus ring inside the button. The default theme and the Fluent theme are both fixed.\n\n## Design\n\nThe ring is drawn inside the button: an outer ring on the edge of the button and an inner 2px band between the ring and the button fill.\n\n- The outer ring uses the transcript keyboard indicator style options (2px solid black by default), the same as the carousel flipper fix in #5876. Against the card (white), the contrast is 21:1.\n- The inner band uses `cardPushButtonTextColor` (white by default). This color is chosen to contrast with `cardPushButtonBackgroundColor`, so the band stays visible on a pressed button when these options are customized. Against `#0063B1`, the contrast is 6.14:1.\n\nThe rule applies to all card action buttons, not only pressed ones. The focus ring keeps the same shape when a button changes between pressed and not pressed. Also, some unpressed buttons fail on main: a destructive button on hover (`#BF0000`) with the browser ring is 2.91:1.\n\nThe Copilot variant of the Fluent theme has its own, more specific focus style for card buttons, and it looks the same in normal mode (byte-identical screenshots). It still gets `outline-offset: -2px` from the new rule, which improves forced colors: its focus ring is now drawn inside the button, where before the action set clipped it.\n\nThe legacy `styleSet.adaptiveCardRenderer` (`StyleSet/AdaptiveCardRenderer.ts`) is unchanged because the renderer no longer uses it (it uses the CSS module).\n\nQuestion for maintainers: should the inner band use `currentColor` instead of `cardPushButtonTextColor`? With a custom `cardPushButtonTextColor`, unpressed buttons show the band in that color.\n\n## Specific Changes\n\n- `AdaptiveCardRenderer.module.css`: added a `:focus-visible` style to `.ac-pushButton`: an outline with negative offset and an inset `box-shadow` band\n- `AdaptiveCardsStyleOptions.ts`: updated the JSDoc of `cardPushButtonTextColor`, which now also colors the inner band of the focus indicator\n- Added `__tests__/html2/richCard/heroCard.pushButton.focusVisible.html` (and the `.fluent.html` variant), which uses the same carousel as the mock bot: it focuses \"Places To Buy\" with the keyboard, presses it, checks that it keeps the focus, and relies on snapshots for the focus indicator\n- `__tests__/assets/focusManagement.css`: the test stylesheet no longer overrides the focus style of keyboard-focused card action buttons with its `!important` dotted outline and yellow fill, so the tests that use it show the real focus ring\n- Updated the snapshots of 8 existing tests that show a focused card action button (only the focus ring changed)\n\n- [x] I have added tests and executed them locally\n- [x] I have updated `CHANGELOG.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-17T02:56:36Z",
+  "merged_at": "2026-10-17T08:02:17Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-5742-card-button-focus-contrast",
+  "head": "OEvgeny/fix-5742-card-button-focus-contrast",
+  "base_sha": "93aac51d764940979ffb14d4bab89476f0926bc4",
+  "head_sha": "9a65306ff62517bb57e2a6f88654d93e4cf47572",
+  "merge_sha": "99a73f5704b88cd5b84ca081beef08c241c6feb6",
+  "diff_sha256": "68e36e7484f660068c9873986105ad75a5fc266f9f3613b756be2be51eaf4f41",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/accessibility/adaptiveCard/disabled.focus.html.snap-1.png",
+    "__tests__/html2/accessibility/adaptiveCard/disabled.focus.html.snap-2.png",
+    "__tests__/html2/accessibility/adaptiveCard/disabled.focus.withShowCard.html.snap-1.png",
+    "__tests__/html2/accessibility/adaptiveCard/disabled.focus.withShowCard.html.snap-2.png",
+    "__tests__/html2/accessibility/liveRegion/newMessages.html.snap-1.png",
+    "__tests__/html2/carousel/navigation.tab.cardInput.html.snap-1.png",
+    "__tests__/html2/focusManagement/disableHeroCard.obsolete.html.snap-1.png",
+    "__tests__/html2/focusManagement/disableHeroCard.obsolete.html.snap-2.png",
+    "__tests__/html2/focusManagement/disableHeroCard.obsolete.html.snap-5.png",
+    "__tests__/html2/focusManagement/preserve.html.snap-1.png",
+    "__tests__/html2/focusManagement/preserve.html.snap-3.png",
+    "__tests__/html2/focusManagement/preserve.html.snap-4.png",
+    "__tests__/html2/focusManagement/preserve.html.snap-5.png",
+    "__tests__/html2/focusManagement/preserve.html.snap-6.png",
+    "__tests__/html2/focusManagement/preserve.html.snap-7.png",
+    "__tests__/html2/focusManagement/preserve.html.snap-8.png",
+    "__tests__/html2/focusManagement/scrollToEndButton.receiveHeroCard.html.snap-1.png",
+    "__tests__/html2/richCard/heroCard.pushButton.focusVisible.fluent.html.snap-1.png",
+    "__tests__/html2/richCard/heroCard.pushButton.focusVisible.fluent.html.snap-2.png",
+    "__tests__/html2/richCard/heroCard.pushButton.focusVisible.html.snap-1.png",
+    "__tests__/html2/richCard/heroCard.pushButton.focusVisible.html.snap-2.png",
+    "__tests__/html2/transcript/navigation/focusActivity.focusCard.html.snap-11.png",
+    "__tests__/html2/transcript/navigation/focusActivity.focusCard.html.snap-7.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-17T03:50:26Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "bf0c7c0649e4212f10eb484bbcf55093b075a5ce",
+      "message": "Fix contrast of keyboard focus indicator on card action buttons (#5742)",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "d7ee01830d134397c2719752bbbe8e0beb03d27b",
+      "message": "Add PR number to changelog",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "82c049f5a9caa0803970661867aeec7154cbf6dc",
+      "message": "Do not override card button focus ring in focusManagement.css test stylesheet",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "0b535da3ca028ad1eec1335ed8ac414c47703298",
+      "message": "Rely on snapshots in card push button focus test",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "9a65306ff62517bb57e2a6f88654d93e4cf47572",
+      "message": "Merge branch 'main' into OEvgeny/fix-5742-card-button-focus-contrast",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/assets/focusManagement.css",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/adaptiveCard/disabled.focus.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/adaptiveCard/disabled.focus.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/adaptiveCard/disabled.focus.withShowCard.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/adaptiveCard/disabled.focus.withShowCard.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/liveRegion/newMessages.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/navigation.tab.cardInput.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/disableHeroCard.obsolete.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/disableHeroCard.obsolete.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/disableHeroCard.obsolete.html.snap-5.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/preserve.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/preserve.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/preserve.html.snap-4.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/preserve.html.snap-5.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/preserve.html.snap-6.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/preserve.html.snap-7.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/preserve.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/scrollToEndButton.receiveHeroCard.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/heroCard.pushButton.focusVisible.fluent.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/heroCard.pushButton.focusVisible.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/heroCard.pushButton.focusVisible.fluent.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/heroCard.pushButton.focusVisible.html",
+      "status": "added",
+      "additions": 99,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/heroCard.pushButton.focusVisible.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/heroCard.pushButton.focusVisible.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/transcript/navigation/focusActivity.focusCard.html.snap-11.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/transcript/navigation/focusActivity.focusCard.html.snap-7.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/AdaptiveCardsStyleOptions.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AdaptiveCardRenderer.module.css",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-17T03:53:53Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T04:20:52Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T04:21:30Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T04:22:36Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T04:26:07Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T05:27:25Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T05:27:27Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T05:27:29Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T05:27:30Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T05:35:51Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T05:37:01Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-17T06:44:31Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-17T07:13:02Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-17T07:47:40Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:02:45Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:02:18Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:22Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:02:11Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:02Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:00:42Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:59:49Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:00:55Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:28Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:23Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:03Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:00:55Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:01Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:17Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:47Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:59:58Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:00:39Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:42Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T08:01:00Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:56:32Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:57:19Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:54:19Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:49:37Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:49:03Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:50:21Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:50:08Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:50:07Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:49:56Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:52:59Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:49:32Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:49:51Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-17T07:49:44Z"
+    }
+  ]
+}

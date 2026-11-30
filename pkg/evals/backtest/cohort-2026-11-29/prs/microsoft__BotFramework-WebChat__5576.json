@@ -1,0 +1,283 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5576,
+  "title": "Port tests to `html2` (a)",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n## Description\r\n\r\nPorting more tests to `html2`.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Ported `html/adaptiveCards*` and `html/attachment*`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] ~I have updated `CHANGELOG.md`~\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] ~`package.json` and `package-lock.json` reviewed~\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-09-12T05:00:07Z",
+  "merged_at": "2025-09-12T18:15:08Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-html2-a",
+  "head": "feat-html2-a",
+  "base_sha": "5d2e95f5e7738869eb467e2496254fd710054ecf",
+  "head_sha": "3974afd95996735710c3e684e36f04272abe473c",
+  "merge_sha": "d7576cc9003a45982077e9861155570096ffb11f",
+  "diff_sha256": "842570b6dcb47619be84a43ba01d651f50b1d735b5d09df69d13100ff5c29bbb",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/{__image_snapshots__/html/adaptive-cards-assume-border-box-js-adaptive-cards-assumes-the-container-is-using-forced-border-box-mode-1-snap.png => html2/adaptiveCard/assumeBorderBox.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/adaptive-cards-parser-max-version-js-adaptive-cards-with-adaptive-cards-parser-max-version-style-options-1-snap.png => html2/adaptiveCard/parserMaxVersion.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/adaptive-cards-parser-max-version-js-adaptive-cards-with-adaptive-cards-parser-max-version-style-options-2-snap.png => html2/adaptiveCard/parserMaxVersion.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/adaptive-cards-parser-max-version-js-adaptive-cards-with-adaptive-cards-parser-max-version-style-options-3-snap.png => html2/adaptiveCard/parserMaxVersion.html.snap-3.png}",
+    "__tests__/html2/adaptiveCard/renderError.html.snap-1.png",
+    "__tests__/{__image_snapshots__/html/adaptive-cards-tap-action-js-adaptive-cards-with-tap-action-prop-should-react-to-click-enter-and-spacebar-1-snap.png => html2/adaptiveCard/tapAction.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/attachment-allowed-protocol-js-attachment-with-content-url-of-allowed-protocols-1-snap.png => html2/attachment/allowedProtocol.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/attachment-file-content-blob-url-js-file-attachment-with-blob-url-should-be-downloadable-1-snap.png => html2/attachment/fileContent.blobURL.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/attachment-forbidden-protocol-js-attachment-with-content-url-of-forbidden-protocols-1-snap.png => html2/attachment/forbiddenProtocol.html.snap-1.png}"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-09-12T05:00:39Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "726c4f3a45a092e25c21a24c4da915b6e3f60013",
+      "message": "Port tests to html2",
+      "author": "compulim"
+    },
+    {
+      "sha": "f1c15a4bce233ca1bc67518b1d610424c70b179a",
+      "message": "Port tests to html2",
+      "author": "compulim"
+    },
+    {
+      "sha": "98f76fe7a752d52e59c01884d2ed6470132a8b22",
+      "message": "Merge branch 'main' into feat-html2-a",
+      "author": "compulim"
+    },
+    {
+      "sha": "3974afd95996735710c3e684e36f04272abe473c",
+      "message": "Merge branch 'main' into feat-html2-a",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "__tests__/html/adaptiveCards.assumeBorderBox.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/adaptiveCards.parserMaxVersion.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/adaptiveCards.renderError.html",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 47,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/adaptiveCards.renderError.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/adaptiveCards.tapAction.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/attachment.allowedFileTypes.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/attachment.allowedProtocol.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/attachment.allowedProtocol.oauthCard.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/attachment.fileContent.blobURL.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/attachment.forbiddenProtocol.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/attachment.forbiddenProtocol.oauthCard.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/assumeBorderBox.html",
+      "status": "renamed",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": "__tests__/html/adaptiveCards.assumeBorderBox.html"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/assumeBorderBox.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/adaptive-cards-assume-border-box-js-adaptive-cards-assumes-the-container-is-using-forced-border-box-mode-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/parserMaxVersion.html",
+      "status": "renamed",
+      "additions": 3,
+      "deletions": 3,
+      "previous_path": "__tests__/html/adaptiveCards.parserMaxVersion.html"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/parserMaxVersion.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/adaptive-cards-parser-max-version-js-adaptive-cards-with-adaptive-cards-parser-max-version-style-options-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/parserMaxVersion.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/adaptive-cards-parser-max-version-js-adaptive-cards-with-adaptive-cards-parser-max-version-style-options-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/parserMaxVersion.html.snap-3.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/adaptive-cards-parser-max-version-js-adaptive-cards-with-adaptive-cards-parser-max-version-style-options-3-snap.png"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/renderError.html",
+      "status": "added",
+      "additions": 85,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/renderError.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/tapAction.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/adaptiveCards.tapAction.html"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/tapAction.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/adaptive-cards-tap-action-js-adaptive-cards-with-tap-action-prop-should-react-to-click-enter-and-spacebar-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/attachment/allowedFileTypes.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/attachment.allowedFileTypes.html"
+    },
+    {
+      "path": "__tests__/html2/attachment/allowedProtocol.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/attachment.allowedProtocol.html"
+    },
+    {
+      "path": "__tests__/html2/attachment/allowedProtocol.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/attachment-allowed-protocol-js-attachment-with-content-url-of-allowed-protocols-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/attachment/allowedProtocol.oauthCard.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/attachment.allowedProtocol.oauthCard.html"
+    },
+    {
+      "path": "__tests__/html2/attachment/fileContent.blobURL.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/attachment.fileContent.blobURL.html"
+    },
+    {
+      "path": "__tests__/html2/attachment/fileContent.blobURL.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/attachment-file-content-blob-url-js-file-attachment-with-blob-url-should-be-downloadable-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/attachment/forbiddenProtocol.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/attachment.forbiddenProtocol.html"
+    },
+    {
+      "path": "__tests__/html2/attachment/forbiddenProtocol.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/attachment-forbidden-protocol-js-attachment-with-content-url-of-forbidden-protocols-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/attachment/forbiddenProtocol.oauthCard.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/attachment.forbiddenProtocol.oauthCard.html"
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-12T14:48:38Z"
+    }
+  ],
+  "check_runs": []
+}

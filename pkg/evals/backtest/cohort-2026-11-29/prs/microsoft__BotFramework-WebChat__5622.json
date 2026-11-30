@@ -1,0 +1,1385 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5622,
+  "title": "Graph backend phase 1",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Added\r\n\r\n- New JSON-LD graph backend, by [@compulim](https://github.com/compulim) in PR [#5622](https://github.com/microsoft/BotFramework-WebChat/pull/5622)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\n> This is phase 1 of the work. More phases are coming soon.\r\n\r\nWe are introducing a new JSON-LD graph backend. This new backend is paving the way towards replacing Redux as the single source of truth. And in future, next generation chat adapter will emit nodes and edges, instead of activities.\r\n\r\nThe graph backend use JSON-LD to ensure data are linked in a standardized manner. The schema will be largely backed by Schema.org along with some custom fields to support backward compatibility.\r\n\r\nIn this pull request:\r\n\r\n- (Existing) Chat adapter insert activities into Redux store, as single source of truth\r\n   - 🆕 `channelData['webchat:internal:id']: string` keeps the (semi-)permanent ID, similar to `<ActivityKeyer>` and is intended to replace `<ActivityKeyer>` in the future\r\n   - 🆕 `channelData['webchat:internal:position']: number` keeps the positional index of the activity in the chat history\r\n- 🆕 Activities from Redux store transform into JSON-LD node and inserted into graph\r\n   - Activity (as JS object) is kept as-is under custom property named `urn:microsoft:webchat:direct-line-activity:raw-json`\r\n- 🆕 On graph change, query all `Message` nodes and sort them into an array `orderedActivities: readonly WebChatActivity[]`\r\n- 🆕 `useActivities()` will read from the new `orderedActivities`, instead of from Redux store state\r\n   - Assertion is added to make sure result from `orderedActivities` is 100% same as Redux store state\r\n   - The assertion will be removed once Redux store is no longer the single source of truth\r\n\r\nWhat is (obviously) missing from this phase:\r\n\r\n- Web Chat still use Direct Line Activity for everything, instead of JSON-LD nodes\r\n- `activity.attachments[]` and `activity.entities[]` are not serialized to the graph yet\r\n- No new hooks to access JSON-LD nodes\r\n- Message schema is not formalized yet\r\n- `node.sender` property is of type `Audience` and this is not coerrect, should be more targeted thing, such as `Person` or `Organization`\r\n- No way to dump graph and incoming activities\r\n- `activity:raw-json` should be JSON literals (all values must be serializable as JSON)\r\n- Replace `<ActivityKeyer>` with the new permanent ID\r\n- How to modify polymiddleware to support node while keeping backward compatibility\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n### JSON-LD Opinions: halfway between styles\r\n\r\nJSON-LD is great for storing node and edges. However, to effectively access and retrieve data from the graph for our use, the data is shaped with opinions, around a few principles:\r\n\r\n- Simplifying downstream logics\r\n   - Must have `@id`: every node in the graph must be identifiable\r\n   - Uniform getter/setter: every property value is an array, except `@context` and `@id`\r\n   - Unique typing: node reference must be `{ \"@id\": string }` to reduce confusion with plain string\r\n   - Support multiple types: every `@type` must be an array of string\r\n   - Reduce confusion: property value with empty array and `null` is removed\r\n      - `[]` and `null` are same as if the property is removed\r\n   - Flattened: property values must be non-null literals, node reference, or JSON literals\r\n      - Any array containing `null` is not supported and will throw unless it is JSON literal, as it is likely a bug in code\r\n   - JSON literals will have boxing kept: `{ '@type': '@json', '@value': JSONValue }`\r\n      - `@value` could be null, if unwrapped, will be confusing as we removed nulls\r\n   - Do not handle full JSON-LD spec: `@context` is an opaque string and its schema is not honored\r\n   - Node reference only has `@id` and it should not contain `@type`\r\n   - Reduce confusion: node reference must not appear at the root of the flattened graph, they are semantically empty\r\n- Auto-linking for Schema.org: `hasPart` and `isPartOf` are auto-inversed\r\n- Keep its root: every node is compliant to JSON-LD, understood by standard parsers\r\n- Debuggability: must have at least one `@type`\r\n\r\nThe end result is *still 100% legit JSON-LD*. However, they are not 100% styled as flattened nor compact. In other words, the final data shape is not absolutely styled, but halfway between each style to better fit our scenario.\r\n\r\n### Refactoring insertion sort algorithm\r\n\r\n1. By part grouping ID/position\r\n2. By livestreaming session ID/position\r\n3. By sequence ID coalesced with Unix epoch timestamp\r\n   - If sequence ID is unset, use Unix epoch timestamp instead\r\n   - When inserting, ignore existing activities where they have no sequence ID nor timestamp\r\n4. Otherwise, append to the chat history\r\n\r\nThis refactoring allows us to have a new `channelData['webchat:internal:position']: number` property to keep the positional index of the activity. We will put this number into `Message.position` property.\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n## -\r\n\r\n-\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-10-24T23:51:48Z",
+  "merged_at": "2025-11-12T19:27:17Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-graph",
+  "head": "feat-graph",
+  "base_sha": "228887d13de99fd3af372a42e1df8002642f077b",
+  "head_sha": "850640cc3b4769b57774fc95fcd9cf94f692a14a",
+  "merge_sha": "13f9a8eb39d4962cd32fd7dfe031db980268961d",
+  "diff_sha256": "73a939edaec5d0dc32d4975020fa4e64d68fa403fd633ddbc7a09a872a9ca848",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/activityOrdering/mixingMessagesWithAndWithoutTimestamp.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-11-12T09:32:57Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "52869bf19d5dd9efa635fc7b9ef731b88d3f681e",
+      "message": "Add api-graph",
+      "author": "compulim"
+    },
+    {
+      "sha": "131dd7c65354d8093e309805a745470d351db437",
+      "message": "Add JSON-LD schemas",
+      "author": "compulim"
+    },
+    {
+      "sha": "c9c81b05de4cfbf650758753879d28d6b6874374",
+      "message": "Add flattenedNodeObject",
+      "author": "compulim"
+    },
+    {
+      "sha": "09f0bfd471c7416a79bb859ede04cf3f332cfaef",
+      "message": "Fail when flattening array",
+      "author": "compulim"
+    },
+    {
+      "sha": "f00bda8129eb1417fef30c34716bdad2183efb9a",
+      "message": "Add more tests for flattening",
+      "author": "compulim"
+    },
+    {
+      "sha": "80638e4854f74d6a8362e628d77218b977e8d9a8",
+      "message": "Expect no warn/error",
+      "author": "compulim"
+    },
+    {
+      "sha": "a4fb13ed4cedb46123f3e64d8b9904be17cb49f8",
+      "message": "Add doc",
+      "author": "compulim"
+    },
+    {
+      "sha": "937118ae5e858c7390d7dd8d41c5575b19fa5663",
+      "message": "Add expandArray",
+      "author": "compulim"
+    },
+    {
+      "sha": "f82e8ac0126b22bc2838a30f88a22cd3bdd9d38d",
+      "message": "Add doc",
+      "author": "compulim"
+    },
+    {
+      "sha": "7b39c488dd3c0db912e17d901f6bd2e47e8f9fbd",
+      "message": "Add test",
+      "author": "compulim"
+    },
+    {
+      "sha": "0f2fa870ee43fe708eae55bcaddb2df19165d112",
+      "message": "Add isOfType",
+      "author": "compulim"
+    },
+    {
+      "sha": "fab9225bdacde7e8a63cc8ad4e5916b014b10494",
+      "message": "Rename to FlatNodeObject",
+      "author": "compulim"
+    },
+    {
+      "sha": "f24dd7ba77277dd48cc9101e97d27507368bc3bc",
+      "message": "Comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "14b0e3427813c8c50d37ee344b391f2e7a62b003",
+      "message": "Use flatNodeObject",
+      "author": "compulim"
+    },
+    {
+      "sha": "66e7cb02e81e9fb490f189f21eb2b83f9cbeb8aa",
+      "message": "Add GraphProvider.mergeNode",
+      "author": "compulim"
+    },
+    {
+      "sha": "7857c1caebdf8bd909840d8a2cb99893a89df422",
+      "message": "Add graph",
+      "author": "compulim"
+    },
+    {
+      "sha": "7331b9691ed5958b7c8b6294db5ac5020367eb89",
+      "message": "Add isPartOf auto-linking",
+      "author": "compulim"
+    },
+    {
+      "sha": "858ecd73a0c6024a43376f773df2eb1e1d990e46",
+      "message": "More opinions",
+      "author": "compulim"
+    },
+    {
+      "sha": "3b2229fcd387d5e6de99aaccc5a049e5ef05a5e2",
+      "message": "Update comments",
+      "author": "compulim"
+    },
+    {
+      "sha": "3a4b2a6ab5f39c6fd6fab33e4d27c2d62c609a69",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "f69b9b07f34bbee1937e8ff401edc33fe47e138d",
+      "message": "Add test",
+      "author": "compulim"
+    },
+    {
+      "sha": "bbd7e0c17e0d7e2fb25e1f14d67ee72001cf23a9",
+      "message": "Remove edge if needed",
+      "author": "compulim"
+    },
+    {
+      "sha": "66bc3aafe0a1476d5a99cae4e9c8a2fd00eef0b1",
+      "message": "Add specific test case for coloring",
+      "author": "compulim"
+    },
+    {
+      "sha": "2a6e3d280dc5c287a77723560720ccaa4f0122dd",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "66cb6f46b73c2566aa68a0edd111f75b18d9e194",
+      "message": "Better test result",
+      "author": "compulim"
+    },
+    {
+      "sha": "84906e46431f1eb571fdac3a6f72500dd2f266e8",
+      "message": "Add slantNodeWithFix schema",
+      "author": "compulim"
+    },
+    {
+      "sha": "7b8d2dbe41f89e672135bb5f9d1276317fb483ec",
+      "message": "Simplify",
+      "author": "compulim"
+    },
+    {
+      "sha": "c6b46471353e23cfd297407171eec9cd389e4ce0",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "0297d58b2fd4ac9439bdc3477cb009395124a806",
+      "message": "Clean up comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "0cde4b28e715ccc9b490d9e5aaa298fa37acf4bc",
+      "message": "Reorder",
+      "author": "compulim"
+    },
+    {
+      "sha": "f2c41c06b4bad4442fe171eadfef5f745ec26fa7",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "fdffab29bfb83cf6cda74dade12729d327db693a",
+      "message": "Fix comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "05a81023e06a6a00349216ede253b6d26f26096e",
+      "message": "Fix comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "f9e5691cd8ebf65a4621a4a66e36af335da31dd7",
+      "message": "Fix comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "4b17bab656b3611960168e68c46742561d2cb738",
+      "message": "First working graph",
+      "author": "compulim"
+    },
+    {
+      "sha": "93814ea6b048a751817dea3b1c6fcca040b2904c",
+      "message": "Add react-hooks",
+      "author": "compulim"
+    },
+    {
+      "sha": "75b4309b6d6c3b7d3b4f9744634ad85588c78781",
+      "message": "Add Graph2",
+      "author": "compulim"
+    },
+    {
+      "sha": "5ffecc633488ce1c4c934bfda6ffa39136fd948c",
+      "message": "Add Graph2.middleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "9ef8d52675f98be6c097c64e4718b6fe5fa53f12",
+      "message": "Use Map for middleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "8008d9c3d455b45ac4177b7e1767da6508a2f4e0",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "d9aab0e9bf791cffa1ad78e623f5e65ca7de86e2",
+      "message": "Support JSON literals",
+      "author": "compulim"
+    },
+    {
+      "sha": "8d1a72bcc3298c8b39f1fdd8889d4a28c0c90b8c",
+      "message": "Update npm start dependencies",
+      "author": "compulim"
+    },
+    {
+      "sha": "9005f472e85527c67f165218e227046019c84b97",
+      "message": "Activity as JSON literal",
+      "author": "compulim"
+    },
+    {
+      "sha": "a7c3a4edc7896eb32d048f58a1843fc49a1217b7",
+      "message": "Sort",
+      "author": "compulim"
+    },
+    {
+      "sha": "197b9813bd1a00d0557caf69d9848d4d4d748971",
+      "message": "Test assumptions",
+      "author": "compulim"
+    },
+    {
+      "sha": "809f976947754919cdebe789474978ecf47b53dc",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "b475097e2edc81e179f9cfcfdf354c1911aa4425",
+      "message": "Fixed node reference",
+      "author": "compulim"
+    },
+    {
+      "sha": "4782887063c8c6b801059a2c37ac65b478e089f9",
+      "message": "Clean up schema",
+      "author": "compulim"
+    },
+    {
+      "sha": "9aba4e1b78fc88a183746069dd21fa82052ace0a",
+      "message": "Add @see",
+      "author": "compulim"
+    },
+    {
+      "sha": "2dbb694d3aa0c46bb34a434a0f836c89fdf882e7",
+      "message": "Add validation schema",
+      "author": "compulim"
+    },
+    {
+      "sha": "aa1c9ad35d5f45af37b08aa7beb0e86569db3d47",
+      "message": "Move to SlantGraph",
+      "author": "compulim"
+    },
+    {
+      "sha": "9c1ebe284c412389d437b046a8eb72d05d666e87",
+      "message": "Validate middleware result",
+      "author": "compulim"
+    },
+    {
+      "sha": "338865f77145325fc4b54ba1a6a6e6e2c4828ada",
+      "message": "Validate middleware request/result",
+      "author": "compulim"
+    },
+    {
+      "sha": "670360e4db3df1c702ee11076c0c42939b91e901",
+      "message": "Auto-inversing and no flatten node reference",
+      "author": "compulim"
+    },
+    {
+      "sha": "9d39b09977a93fd36ffd8eea0cc495a580c5e3a3",
+      "message": "Update opinion text",
+      "author": "compulim"
+    },
+    {
+      "sha": "8bf7d0798694b1419a86cdbc25ea733faae5f95d",
+      "message": "npm start without transient local dependencies",
+      "author": "compulim"
+    },
+    {
+      "sha": "0f7c7e4f5eb9ec205ea3ae7be3eb9aaabe146ec4",
+      "message": "Deprecate Graph1",
+      "author": "compulim"
+    },
+    {
+      "sha": "c63740f5fe43191149e0ba66a6a5fe52731783c0",
+      "message": "Reorganize files",
+      "author": "compulim"
+    },
+    {
+      "sha": "1bd02459251e8d219488aa15c92218a70273c29f",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "8121870ff8e3f3a24740f6f9e3b8023ce364a6d4",
+      "message": "Clean up auto-inversion",
+      "author": "compulim"
+    },
+    {
+      "sha": "f6b2845c8c9b03f1014cbbd170a19f57a21bca08",
+      "message": "Add crypto.randomUUID",
+      "author": "compulim"
+    },
+    {
+      "sha": "0d22179451fdfef35529102ebfba8968bc03ff38",
+      "message": "Fix randomUUID",
+      "author": "compulim"
+    },
+    {
+      "sha": "5c4e6811583a5c46ac1e7c975eea1c14c37af966",
+      "message": "Hide console log",
+      "author": "compulim"
+    },
+    {
+      "sha": "1a73f32b1a4bdc8be0b36692115d7897133bf4e2",
+      "message": "Remove obsoleted Graph1",
+      "author": "compulim"
+    },
+    {
+      "sha": "92b4648135d27467f8c15dd48b33c95fd36c982e",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "a8a446febbbdca50096264bf7bfa6ae6e8f4d5d2",
+      "message": "Ponyfill",
+      "author": "compulim"
+    },
+    {
+      "sha": "6f57585a366cedff705e6f5f2d433d4058d8a781",
+      "message": "Use uuid.v4()",
+      "author": "compulim"
+    },
+    {
+      "sha": "5a63e12c03c8900ce6fa1ff26b824edd9c4f973b",
+      "message": "Handle event activity",
+      "author": "compulim"
+    },
+    {
+      "sha": "20977e2dc509f33f6748443445dea4ed86efc6ae",
+      "message": "Fix race condition on setOrderedActivities",
+      "author": "compulim"
+    },
+    {
+      "sha": "ec0a8d6aed5b4db7482a88d5ed14dadb6bfc4d14",
+      "message": "readonly activities[]",
+      "author": "compulim"
+    },
+    {
+      "sha": "7eb48c2202ca9428f39fa0e4f6905319a0ec8449",
+      "message": "Skip test",
+      "author": "compulim"
+    },
+    {
+      "sha": "d1b67d1d4e5b8b9c734d704fae3089ba2c4ab9b1",
+      "message": "Allow typing activity",
+      "author": "compulim"
+    },
+    {
+      "sha": "bcaf98cbf69513d1bd7a3d5f62959e6a635bb196",
+      "message": "Allow optional identifier",
+      "author": "compulim"
+    },
+    {
+      "sha": "820be3ff65dc1f0185bd5420cef0e89ff7fdf280",
+      "message": "Fix freeze SlantNode",
+      "author": "compulim"
+    },
+    {
+      "sha": "491f88bf01838104bcf5132170b0aaea59b6e9e0",
+      "message": "Fix initial subscribe not processing graph",
+      "author": "compulim"
+    },
+    {
+      "sha": "e1c0cd2a8bdc61457ab02918537886cca004f7b3",
+      "message": "Fix duplicated line",
+      "author": "compulim"
+    },
+    {
+      "sha": "cb84eb5d9da5f367a6334a7d897f5dc9d1a41a41",
+      "message": "Use sequence ID to sort, add webchat:internal:position",
+      "author": "compulim"
+    },
+    {
+      "sha": "664a744816cf0a2c2c67ce6cd6dd0d8ae625ce53",
+      "message": "Fix ESLint",
+      "author": "compulim"
+    },
+    {
+      "sha": "f27ee437eb41dec7447c04ec07361e41d6216dd0",
+      "message": "Graph to support replace activity",
+      "author": "compulim"
+    },
+    {
+      "sha": "c1b4eee46c2d417bc19854f3ca0550d5ced9aea5",
+      "message": "Fix replace activity for activity without ID",
+      "author": "compulim"
+    },
+    {
+      "sha": "7e80acc36f4b2869d40486afc0b83a553d0c7c1f",
+      "message": "Support replace activity with clientActivityId",
+      "author": "compulim"
+    },
+    {
+      "sha": "2b22862ce7f35d9d6d85f7a4bd5e421ed3a0bd2f",
+      "message": "Fix replacing undefined client activity ID",
+      "author": "compulim"
+    },
+    {
+      "sha": "07c8480b78eb5a93443d50334988518b7503b397",
+      "message": "Add permanent ID",
+      "author": "compulim"
+    },
+    {
+      "sha": "255454346587915f1b52e257f15af4552c88edb2",
+      "message": "Clean u9p",
+      "author": "compulim"
+    },
+    {
+      "sha": "ec17dc6cde7ea68397d0181c3b47d209eae6e920",
+      "message": "Add comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "ca84d7fb9fe99f52ae2f99f9e376970e29afbaf2",
+      "message": "Use uuid instead of crypto.randomUUID",
+      "author": "compulim"
+    },
+    {
+      "sha": "16ecbe8312025d8a463c2a34ab34a2c55b395c76",
+      "message": "Add new property to fix typing",
+      "author": "compulim"
+    },
+    {
+      "sha": "654466ceab376fce20caa871a149abf25c962c9b",
+      "message": "Assign random value if no activity.id",
+      "author": "compulim"
+    },
+    {
+      "sha": "e3246614fd03ad99677604bf2bd13369e2f49698",
+      "message": "Keep activity when receive echoback",
+      "author": "compulim"
+    },
+    {
+      "sha": "da0e41d09d5fc40f53d5f7d491de14b5eb28d40d",
+      "message": "Keep outgoing pending activity at same position",
+      "author": "compulim"
+    },
+    {
+      "sha": "10e156f3961b1790ed94642933136550cd963fe3",
+      "message": "Set outgoing pending with sequence ID instead of timestamp",
+      "author": "compulim"
+    },
+    {
+      "sha": "4149789148c3d2fec38e5bb412d04aa6d9456cbb",
+      "message": "Fix sort fallback properly",
+      "author": "compulim"
+    },
+    {
+      "sha": "bd4dd9663dd99d312990dc2720758a3afc474719",
+      "message": "Fix get timestamp of 0",
+      "author": "compulim"
+    },
+    {
+      "sha": "d6a70679507701c6c878198b1be9cc3b5f2a3356",
+      "message": "Trigger subscriber after transaction is closed",
+      "author": "compulim"
+    },
+    {
+      "sha": "ba22d00a927cd3fb0ef6f7c428924668eb581a4e",
+      "message": "Handle unknown activity type",
+      "author": "compulim"
+    },
+    {
+      "sha": "a544bcfb8a8736245a1f5dae182edf739a02559c",
+      "message": "Add activity.id for dedupe while remount",
+      "author": "compulim"
+    },
+    {
+      "sha": "678a072b6365ecd0b88e8f8c108fd169991f5adc",
+      "message": "Allow activity.timestamp: undefined",
+      "author": "compulim"
+    },
+    {
+      "sha": "282c7822c380b2be6a8c2810720b67a3b947044e",
+      "message": "Ordering should not take account into activities without timestamp",
+      "author": "compulim"
+    },
+    {
+      "sha": "68b1600e95156db71578f0cf44d80a3f517ba6f2",
+      "message": "Add snapshot",
+      "author": "compulim"
+    },
+    {
+      "sha": "33c67495e227ec3e384b88e4c768271fa4408ec9",
+      "message": "Fix ESLint",
+      "author": "compulim"
+    },
+    {
+      "sha": "e7fd41267bcd1fa82fc4dcab297a0c424bf569a6",
+      "message": "Allow-warn timestamp of type Date",
+      "author": "compulim"
+    },
+    {
+      "sha": "6d099971af233a1bb297d5a615c48ea1d60e9c7d",
+      "message": "Allow act/upsert during subscribe() call",
+      "author": "compulim"
+    },
+    {
+      "sha": "a15ea19da90f79be79848bcafcb7a899931c41f4",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "86b4afd9267e6f9929224d7094a3ca3f4b60b324",
+      "message": "Compare position",
+      "author": "compulim"
+    },
+    {
+      "sha": "5fa31eaf90abee9abdc384023f1c8a1aa3d9f42e",
+      "message": "Add debugging",
+      "author": "compulim"
+    },
+    {
+      "sha": "fd8b54542349e73b4667800b28d943aeefb5ffab",
+      "message": "Revert debugging",
+      "author": "compulim"
+    },
+    {
+      "sha": "9c81085fae49463b675c898665ac50ced8bfd9ea",
+      "message": "Assert with Redux",
+      "author": "compulim"
+    },
+    {
+      "sha": "c4cec3fa515eba15569b8d885eeffd1fa2444252",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "84ad788b1f9e4e2bc9339368c2587e5162f6bf4a",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "f6cd2728173e6ba4784fe5b949a16b90691916c3",
+      "message": "Add freeze and clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "ae3eecad9d0b7f020760e75d2f4a6c3d483ac013",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "b593eb5f1f5c7b1f29605ef8cca9803fbb12bedd",
+      "message": "Fix typing",
+      "author": "compulim"
+    },
+    {
+      "sha": "6478f45673e4aba22b9559caf1bb4e51753afad5",
+      "message": "Move freeze to base/valibot",
+      "author": "compulim"
+    },
+    {
+      "sha": "d0386e5a1e03de1a90b1f93d7dbeee301d0e8b3a",
+      "message": "Typo",
+      "author": "compulim"
+    },
+    {
+      "sha": "0f6f4f04db6601a79e2fbc515d432d52f3b589ee",
+      "message": "Remove TODO",
+      "author": "compulim"
+    },
+    {
+      "sha": "8f9680721d4f9db7e2c28473c084b4531412c466",
+      "message": "Add terminator middleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "d88f3ac23f9ce80eb7651e0d2f320bac0936da27",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "17e0ad6d359345363fbbd7b61ed43e142a524b7c",
+      "message": "Fix assertion, clean ordered activities on remount",
+      "author": "compulim"
+    },
+    {
+      "sha": "c25355a2114e4a9082607b64adc985f5e7153170",
+      "message": "Clean up internal properties if passed in",
+      "author": "compulim"
+    },
+    {
+      "sha": "42c72bd9a563a5c22a137500ce0bb7dc6f569425",
+      "message": "Rename to upserting from incoming",
+      "author": "compulim"
+    },
+    {
+      "sha": "3fde106c69cd12b0ed2b9e891866e53a27342c71",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "d87815998a1706fe6567d4912d9a3492eb87ba7c",
+      "message": "Clean up by removing compose()",
+      "author": "compulim"
+    },
+    {
+      "sha": "d24ce157f0fabdbb67a4cecb6cb467405f713b55",
+      "message": "Merge branch 'main' into feat-graph",
+      "author": "compulim"
+    },
+    {
+      "sha": "e40270371a094aa74a9f3d5f35a08677b1a4d989",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "55013d69d6a39d7cd53317a12ad1ae5f011885e0",
+      "message": "Extract and cache schema object",
+      "author": "compulim"
+    },
+    {
+      "sha": "850640cc3b4769b57774fc95fcd9cf94f692a14a",
+      "message": "Remove commented code",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activityOrdering/mixingMessagesWithAndWithoutTimestamp.html",
+      "status": "added",
+      "additions": 87,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activityOrdering/mixingMessagesWithAndWithoutTimestamp.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activityOrdering/twoOutgoingMessage.html",
+      "status": "added",
+      "additions": 50,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/basic/remount.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/chatAdapter/sequenceId.directLine.outgoing.html",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/position.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/preact/activity/feedback.status.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/setupCryptoRandomUUID.js",
+      "status": "added",
+      "additions": 11,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "jest.legacy.config.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "lint-staged.config.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 120,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/.eslintrc.yml",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/.gitignore",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/README.md",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/package.json",
+      "status": "added",
+      "additions": 78,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/src/index.ts",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/src/private/GraphContext.ts",
+      "status": "added",
+      "additions": 33,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/src/private/GraphProvider.tsx",
+      "status": "added",
+      "additions": 105,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/src/private/useOrderedActivities.ts",
+      "status": "added",
+      "additions": 6,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/tsup.config.ts",
+      "status": "added",
+      "additions": 23,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/graph.js",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/package.json",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/boot/graph.ts",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/Composer.tsx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/internal/WebChatReduxContext.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useActivities.ts",
+      "status": "modified",
+      "additions": 58,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/providers/ActivityListener/ActivityListenerComposer.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/providers/ActivityTyping/private/useReduceActivities.spec.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/tsup.config.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/base/package.json",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/base/src/valibot/freeze.ts",
+      "status": "added",
+      "additions": 12,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/base/src/valibot/index.ts",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/base/tsup.config.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/.eslintrc.yml",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/.gitignore",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/README.md",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/package.json",
+      "status": "added",
+      "additions": 77,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/index.ts",
+      "status": "added",
+      "additions": 21,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/Graph2.act.spec.ts",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/Graph2.getState.spec.ts",
+      "status": "added",
+      "additions": 13,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/Graph2.middleware.spec.ts",
+      "status": "added",
+      "additions": 332,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/Graph2.subscribe.spec.ts",
+      "status": "added",
+      "additions": 124,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/Graph2.ts",
+      "status": "added",
+      "additions": 151,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/Graph2.upsert.spec.ts",
+      "status": "added",
+      "additions": 59,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/SlantGraph/SlantGraph.autoInversion.spec.ts",
+      "status": "added",
+      "additions": 283,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/SlantGraph/SlantGraph.spec.ts",
+      "status": "added",
+      "additions": 146,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/SlantGraph/SlantGraph.ts",
+      "status": "added",
+      "additions": 23,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/SlantGraph/private/assertSlantNode.ts",
+      "status": "added",
+      "additions": 26,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/SlantGraph/private/autoInversion.ts",
+      "status": "added",
+      "additions": 154,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/SlantGraph/private/color.ts",
+      "status": "added",
+      "additions": 19,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/SlantGraph/private/terminator.ts",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/BlankNodeIdentifier.ts",
+      "status": "added",
+      "additions": 17,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/DirectLineActivityNode.ts",
+      "status": "added",
+      "additions": 39,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/FlatNodeObject.ts",
+      "status": "added",
+      "additions": 57,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/Identifier.spec.ts",
+      "status": "added",
+      "additions": 21,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/Identifier.ts",
+      "status": "added",
+      "additions": 22,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/JSONLiteral.ts",
+      "status": "added",
+      "additions": 24,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/JSONValue.ts",
+      "status": "added",
+      "additions": 56,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/JSONValueSchema.spec.ts",
+      "status": "added",
+      "additions": 28,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/Literal.ts",
+      "status": "added",
+      "additions": 17,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/MessageNode.ts",
+      "status": "added",
+      "additions": 35,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/NodeReference.ts",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/colorNode.opinion.spec.ts",
+      "status": "added",
+      "additions": 327,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/colorNode.spec.ts",
+      "status": "added",
+      "additions": 126,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/colorNode.ts",
+      "status": "added",
+      "additions": 160,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/flattenNodeObject.conversation.spec.ts",
+      "status": "added",
+      "additions": 212,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/flattenNodeObject.spec.ts",
+      "status": "added",
+      "additions": 230,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/flattenNodeObject.ts",
+      "status": "added",
+      "additions": 183,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/isOfType.spec.ts",
+      "status": "added",
+      "additions": 34,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/isOfType.ts",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/private/expectExtendValibot.ts",
+      "status": "added",
+      "additions": 26,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/private/expectIsFrozen.ts",
+      "status": "added",
+      "additions": 17,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/private/schemas/private/isPlainObject.ts",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/tsup.config.ts",
+      "status": "added",
+      "additions": 23,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/graph.js",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/package.json",
+      "status": "modified",
+      "additions": 21,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/graph/createGraphFromStore.ts",
+      "status": "added",
+      "additions": 122,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/graph/index.ts",
+      "status": "added",
+      "additions": 18,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/reducers/createActivitiesReducer.ts",
+      "status": "modified",
+      "additions": 220,
+      "deletions": 91,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/types/WebChatActivity.ts",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/test-d/direct-line-activity-from-user-send-failed.test-d.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/test-d/direct-line-activity-from-user-sending.test-d.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/test-d/direct-line-activity-from-user-sent.test-d.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/tsup.config.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/redux-store/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/src/globals/testHelpers/createDirectLineEmulator.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-11-12T18:20:39Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-11-12T18:34:20Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-11-12T18:35:02Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-11-12T18:35:54Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-11-12T18:39:03Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-11-12T18:47:27Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-11-12T19:00:56Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-11-12T19:01:24Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-11-12T19:04:23Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-11-12T19:07:01Z"
+    }
+  ],
+  "check_runs": []
+}

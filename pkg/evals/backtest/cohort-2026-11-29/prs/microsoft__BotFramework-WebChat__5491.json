@@ -1,0 +1,336 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5491,
+  "title": "Migrate attachments to CSS modules",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n(no changelog entry for the refactor)\r\n\r\n## Description\r\n\r\nThis migrates the recently done attachments work over to CSS modules because now we can.\r\n\r\n## Design\r\n\r\nRefactored the icon component into a HOC as well:\r\n- reusable icons can be added into centralized CSS module\r\n- configurable via CSS only\r\n- can later be exposed to be used e.g. in Fluent theme package\r\n- uses valibot to validate passed props\r\n\r\n## Specific Changes\r\n\r\n- migrated related components to CSS modules\r\n- removed previous CSS-in-JS modules\r\n- cleaned-up the styleSets\r\n- refactored ComponentIcon\r\n- added missing theme styles\r\n- fixed component build missing plugins from the base config\r\n\r\n## -\r\n\r\n-\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] ~I have added tests and executed them locally~\r\n-  [x] ~I have updated `CHANGELOG.md`~\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n-  [x] Browser and platform compatibilities reviewed\r\n-  [x] CSS styles reviewed (minimal rules, no `z-index`)\r\n-  [x] Documents reviewed (docs, samples, live demo)\r\n-  [x] Internationalization reviewed (strings, unit formatting)\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] Security reviewed (no data URIs, check for nonce leak)\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-05-31T01:35:22Z",
+  "merged_at": "2025-05-31T02:49:47Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "cssm/attachments",
+  "head": "cssm/attachments",
+  "base_sha": "85d7da83e38cf0a2b620370a04207c9662c8c781",
+  "head_sha": "2d043fcdceb6c3e13c0b08e4fcd7cffc362d5428",
+  "merge_sha": "51b05bb5cb4f90200e073b934c5fdb1fa2f09d79",
+  "diff_sha256": "3f796815e0f330f419588fe421156ea0c649b29b80053e0a1aff7581efbac524",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-05-31T01:58:07Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "b68799ecf658637a13e41d826d160039dc7e1bac",
+      "message": "Migrate attachments to CSS modules",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "02b639b4857aedcf9a5357e8ad9a32d089311ae8",
+      "message": "Fix useInjectStyles tests",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "3285d8b74fd5c5ef84a5deb3a864826c42ec61ab",
+      "message": "Fix nits",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "2d043fcdceb6c3e13c0b08e4fcd7cffc362d5428",
+      "message": "Fix naming",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "packages/component/src/Composer.tsx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Icon/ComponentIcon.module.css",
+      "status": "added",
+      "additions": 36,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Icon/ComponentIcon.tsx",
+      "status": "added",
+      "additions": 35,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Icon/index.ts",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ModdableIcon/ModdableIcon.tsx",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 41,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ModdableIcon/ModdableIconStyle.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 25,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/AttachmentBar.module.css",
+      "status": "added",
+      "additions": 32,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/AttachmentBar.tsx",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/AttachmentBarItem.module.css",
+      "status": "added",
+      "additions": 135,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/AttachmentBarItem.tsx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 11,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/AttachmentBarItemStyle.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 143,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/AttachmentBarStyle.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 39,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/ItemDeleteButton.tsx",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/ItemPreview.tsx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/Preview/FilePreview.module.css",
+      "status": "added",
+      "additions": 35,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/Preview/FilePreview.tsx",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 18,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/Preview/FilePreviewStyle.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 100,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/Preview/ImagePreview.module.css",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/Preview/ImagePreview.tsx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AttachmentBar/Preview/ImagePreviewStyle.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/CustomPropertyNames.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/WebChatTheme.tsx",
+      "status": "added",
+      "additions": 17,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/createStyleSet.ts",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/useCustomPropertiesClassName.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/createIconComponent.tsx",
+      "status": "added",
+      "additions": 44,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/decorator/private/WebChatTheme.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/tsup.config.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/private/FluentThemeProvider.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/src/private/makeCreateStyles.ts",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 3,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:12:39Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:13:17Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:14:28Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:15:09Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:17:16Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:17:34Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:18:43Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:22:52Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:23:01Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:24:38Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:25:48Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-05-31T02:28:27Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:32:14Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:32:23Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2025-05-31T02:35:42Z"
+    }
+  ],
+  "check_runs": []
+}
