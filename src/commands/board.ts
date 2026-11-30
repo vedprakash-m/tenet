@@ -292,24 +292,47 @@ async function changedPaths(
 	return new Set(output.split(/\r?\n/).filter(Boolean));
 }
 
-async function applySince(
+export async function changedRecordPaths(
+	cwd: string,
+	resolvedSince: string,
+): Promise<Set<string>> {
+	const recordsRef = (
+		await git(["rev-parse", "--verify", "--quiet", "refs/tenet/records"], {
+			cwd,
+		}).catch(() => "")
+	).trim();
+	if (!recordsRef) return new Set();
+	const boundary = (
+		await git(["show", "-s", "--format=%ct", resolvedSince], { cwd })
+	).trim();
+	const baseline = (
+		await git(
+			[
+				"rev-list",
+				"--first-parent",
+				"--before",
+				`@${boundary}`,
+				"-n",
+				"1",
+				recordsRef,
+			],
+			{ cwd },
+		).catch(() => "")
+	).trim();
+	const output = baseline
+		? await git(["diff", "--name-only", baseline, recordsRef], { cwd })
+		: await git(["ls-tree", "-r", "--name-only", recordsRef], { cwd });
+	return new Set(output.split(/\r?\n/).filter(Boolean));
+}
+
+export async function applySince(
 	snapshot: BoardSnapshot,
 	cwd: string,
 	resolvedSince: string,
 ): Promise<void> {
 	const specPaths = [...new Set((snapshot.specs ?? []).map(({ path }) => path))];
 	const changed = await changedPaths(cwd, resolvedSince, specPaths);
-	const recordsRef = (
-		await git(["rev-parse", "--verify", "--quiet", "refs/tenet/records"], {
-			cwd,
-		}).catch(() => "")
-	).trim();
-	const recordChanges = recordsRef
-		? await git(["diff", "--name-only", resolvedSince, recordsRef], { cwd })
-		: "";
-	const changedRecords = new Set(
-		recordChanges.split(/\r?\n/).filter(Boolean),
-	);
+	const changedRecords = await changedRecordPaths(cwd, resolvedSince);
 	snapshot.specs = (snapshot.specs ?? []).map((spec) => ({
 		...spec,
 		changed_since_rev: changedSince(spec) ?? changed.has(spec.path),
