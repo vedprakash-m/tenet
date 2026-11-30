@@ -275,6 +275,107 @@ test("weakening ignores init deletion and moves but notes consolidation", async 
   }
 });
 
+test("[AB-1] [AB-2] weakening notes renamed tests without reporting removals", async (t) => {
+  const fixtures = [
+    {
+      name: "rename with assertions intact",
+      before: [
+        'it("old name", () => {',
+        '  assert.equal(value, expected);',
+        "});",
+        "",
+      ].join("\n"),
+      after: [
+        'it("new name", () => {',
+        '  assert.equal(value, expected);',
+        "});",
+        "",
+      ].join("\n"),
+      expected: {
+        found: false,
+        by: [],
+        notes: [{ name: "old name", renamed_to: "new name" }],
+      },
+    },
+    {
+      name: "rename with an assertion removed",
+      before: [
+        'it("old guarded name", () => {',
+        '  assert.equal(value, expected);',
+        '  assert.equal(other, another);',
+        "});",
+        "",
+      ].join("\n"),
+      after: [
+        'it("new guarded name", () => {',
+        '  assert.equal(value, expected);',
+        "});",
+        "",
+      ].join("\n"),
+      expected: {
+        found: true,
+        by: [{ finding: "removed-tests", file: "rename.test.ts", names: ["old guarded name"] }],
+        notes: [],
+      },
+    },
+    {
+      name: "rename with extra assertions",
+      before: [
+        'it("old concise name", () => {',
+        '  assert.equal(value, expected);',
+        "});",
+        "",
+      ].join("\n"),
+      after: [
+        'it("new expanded name", () => {',
+        '  assert.equal(value, expected);',
+        '  assert.equal(other, another);',
+        "});",
+        "",
+      ].join("\n"),
+      expected: {
+        found: false,
+        by: [],
+        notes: [{ name: "old concise name", renamed_to: "new expanded name" }],
+      },
+    },
+    {
+      name: "new assertion does not make an empty test a rename",
+      before: [
+        'it("empty test", () => {',
+        "  value();",
+        "});",
+        "",
+      ].join("\n"),
+      after: [
+        'it("asserted test", () => {',
+        "  expect(value()).toBe(1);",
+        "});",
+        "",
+      ].join("\n"),
+      expected: {
+        found: true,
+        by: [{ finding: "removed-tests", file: "rename.test.ts", names: ["empty test"] }],
+        notes: [],
+      },
+    },
+  ];
+  for (const fixture of fixtures) {
+    await t.test(fixture.name, async () => {
+      await withDiff(
+        { "rename.test.ts": fixture.before },
+        { "rename.test.ts": fixture.after },
+        async (base, head, cwd) => {
+          const weak = await reports.weakening(base, head, { cwd });
+          assert.equal(weak.found, fixture.expected.found);
+          assert.deepEqual(weak.by, fixture.expected.by);
+          assert.deepEqual(weak.notes, fixture.expected.notes);
+        },
+      );
+    });
+  }
+});
+
 test("weakening tracks multiline titles across removals and renames", async () => {
   const repository = await tmpRepo("reports-multiline-removal");
   try {

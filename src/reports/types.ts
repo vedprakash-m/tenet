@@ -82,6 +82,9 @@ export type ItemResult = {
 export type Weakening = {
   found: boolean;
   by: Array<{ finding: "removed-tests" | "skip-added" | "file-deleted"; file: string; names: string[] }>;
-  notes: Array<{ note: "tests-consolidated"; file: string; names: string[] }>;
+  notes: Array<
+    | { note: "tests-consolidated"; file: string; names: string[] }
+    | { name: string; renamed_to: string }
+  >;
   not_checked: string[];
 };
