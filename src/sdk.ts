@@ -6,3 +6,13 @@ export { catFileBatch, git, lastChangedMap, writeRefFiles, type GitOptions } fro
 export { alias, jcs, sha256, ulid } from "./core/hash.js";
 export { fail, result, type Envelope, type Finding, type Severity } from "./core/output.js";
 export { readYaml } from "./core/yaml.js";
+export { evaluateGate } from "./kernel/gate.js";
+export type {
+  BacktestManifest,
+  GateInput,
+  GateResult,
+} from "./types/cp0050-local-types.js";
+export { level } from "./commands/level.js";
+export { rules } from "./commands/rules.js";
+export { ruleMode } from "./policy/modes.js";
+export { gateConclusion, type GateOutcome } from "./verify/record.js";

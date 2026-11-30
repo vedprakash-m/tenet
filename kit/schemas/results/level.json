@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/results/level.json",
+  "title": "Policy level result",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "previous_level": {
+      "enum": ["observe", "protect", "verify", "assure"]
+    },
+    "level": {
+      "enum": ["observe", "protect", "verify", "assure"]
+    },
+    "mode_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "previous_mode": {
+            "enum": ["observe", "advise", "enforce"]
+          },
+          "mode": {
+            "enum": ["observe", "advise", "enforce"]
+          }
+        },
+        "required": ["rule", "previous_mode", "mode"]
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": ["previous_level", "level", "mode_changes", "warnings"]
+}
