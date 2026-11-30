@@ -1,0 +1,431 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5898,
+  "title": "Announce each message with its own bot initials and, on arrow keys, its time",
+  "body": "> Addresses #5803, #5715 and #5735\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed [#5803](https://github.com/microsoft/BotFramework-WebChat/issues/5803), screen readers announcing all bot messages with the same initials, such as \"Bot JO said:\" for both a bot and a live agent: the text before each message, the name of the message when navigating with arrow keys, and the live region now prefer the per-activity `channelData.webChat.styleOptions.botAvatarInitials` over `styleOptions.botAvatarInitials`, in PR [#5898](https://github.com/microsoft/BotFramework-WebChat/pull/5898), by [@OEvgeny](https://github.com/OEvgeny)\n- Fixed [#5715](https://github.com/microsoft/BotFramework-WebChat/issues/5715) and [#5735](https://github.com/microsoft/BotFramework-WebChat/issues/5735), screen readers not announcing the time of a message when navigating the transcript with arrow keys: the name of each sent message now ends with the same \"Sent at\" text as its timestamp, in PR [#5898](https://github.com/microsoft/BotFramework-WebChat/pull/5898), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nScreen readers read every bot message with the global `botAvatarInitials` (e.g. \"Bot JO said:\" for a bot and a live agent), and arrow-key navigation did not read the time. The greeting now prefers per-activity initials, and a sent message's name ends with \"Sent at\".\n\n## Design\n\n- `useLocalizeActivityGreetingAlt()` returns a function of the activity and derives \"from user\" from it.\n\n## Specific Changes\n\n- `useActivityStyleOptions`: moved from Fluent to the internal entry (`CopilotMessageHeader` imports it), frozen\n- `useLocalizeActivityGreetingAlt`: new, used in `StackedLayout`, `CarouselFilmStrip`, `LiveRegionActivity`, `useActivityAccessibleName` (which appends \"Sent at\" once sent)\n- `StyleOptions`: `botAvatarInitials` JSDoc\n- `botAvatarInitials.perActivity.html`: initials in scan mode, carousel, arrow keys, live region\n- `accessibleName.simple.html`, `accessibleName.activityStatus.sendFailed.html`: time read only once sent\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-18T08:57:30Z",
+  "merged_at": "2026-10-21T09:22:57Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-5803-sender-initials",
+  "head": "OEvgeny/fix-5803-sender-initials",
+  "base_sha": "c9ef556d489e52e94776e760a7f3d2844ae336af",
+  "head_sha": "d5588f67369a829acce7d427f07df3e2ab22aa32",
+  "merge_sha": "209c9928cbfdd2274ce5c3938f777f4845411d4f",
+  "diff_sha256": "cd1064c858904b58738d095faca35d42892b322ed417e3ea52a90928cd11bc1c",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-19T19:29:06Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "81b8d87bf08c7af0bedc65fb6a2a325f6b685002",
+      "message": "Narrate per-activity bot initials before each message",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "4766cdcbc32091e673b26405c8bbf98b88cd89da",
+      "message": "Narrate the time of a message when navigating with arrow keys",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "1d29a31c6057efb2fda051c97493e308786d80f7",
+      "message": "Add PR number to changelog",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "625fbe5ee34a9d83a43288f5dabfb52b3a03d8d7",
+      "message": "Type hook return values",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "6c2851cd49a7cda921f76d31c7eaab2e7fa4531c",
+      "message": "Merge branch 'main' into OEvgeny/fix-5803-sender-initials",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "d6671e3e5eede7d855f66ede0ad65a0cb88c8abc",
+      "message": "Freeze the merged style options of an activity",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "5617ee00c9ec320ebe1c1ff3a294d8d2dc72b51a",
+      "message": "Derive the sender from the activity when localizing the greeting",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "f2b0b95b582272b9647d05c7010c5e65c44c69bc",
+      "message": "Merge branch 'main' into OEvgeny/fix-5803-sender-initials",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "ee06b732a7a1e5fbcf0e218e58c54ca99f9834d0",
+      "message": "Merge branch 'main' into OEvgeny/fix-5803-sender-initials",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "28aa235a2ce0e127b265c945bdbc5ab027a6d129",
+      "message": "Merge branch 'main' into OEvgeny/fix-5803-sender-initials",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "b5348d1ccf5299d631eaea64543aee9b82db11d9",
+      "message": "Merge branch 'main' into OEvgeny/fix-5803-sender-initials",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "a313c0957dfb7a3231afc19c3bd3cbd7ca839473",
+      "message": "Expect the message time in the link accessible name test",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "325b144a2dc01a2f2316aaca9e91c6c7c783993e",
+      "message": "Move the changelog entry to .changelog/",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "0ff8c885deda9dc5e290f4f6e1c58e32a5aaab18",
+      "message": "Merge branch 'main' into OEvgeny/fix-5803-sender-initials",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "d5588f67369a829acce7d427f07df3e2ab22aa32",
+      "message": "Merge branch 'main' into OEvgeny/fix-5803-sender-initials",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5898-fix-5803-sender-initials.md",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.activityStatus.sendFailed.html",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.link.html",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.simple.html",
+      "status": "modified",
+      "additions": 34,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/botAvatarInitials.perActivity.html",
+      "status": "added",
+      "additions": 117,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/StyleOptions.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/actual/internal.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselFilmStrip.js",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/StackedLayout.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/LiveRegion/LiveRegionActivity.tsx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Transcript/useActivityAccessibleName.ts",
+      "status": "modified",
+      "additions": 26,
+      "deletions": 19,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/boot/internal.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/internal/useActivityStyleOptions.ts",
+      "status": "added",
+      "additions": 25,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/internal/useLocalizeActivityGreetingAlt.ts",
+      "status": "added",
+      "additions": 33,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/activity/CopilotMessageHeader.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/activity/private/useActivityStyleOptions.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 19,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-19T19:29:13Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T21:44:43Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T21:47:09Z"
+    },
+    {
+      "state": "CHANGES_REQUESTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T21:58:04Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T23:20:43Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T23:20:46Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "compulim",
+      "submitted_at": "2026-10-20T22:35:15Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-21T09:21:56Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:10:00Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:10:24Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:07:50Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:28Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:07:50Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:03Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:28Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:26Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:39Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:50Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:31Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:09:15Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:09:43Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:43Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:07:52Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:14Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:07:06Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:09:52Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:08:16Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:02:43Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:01:42Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T08:03:30Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:55:10Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:54:38Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:55:56Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:55:40Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:55:27Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:55:35Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:56:22Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:54:59Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:59:17Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:55:56Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T07:55:16Z"
+    }
+  ]
+}

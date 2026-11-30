@@ -1,0 +1,632 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5863,
+  "title": "Handle `postMessage` from trusted popup of `webchat:callURL`",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Related to #5862.\r\n\r\n## Changelog Entry\r\n\r\n### Added\r\n\r\n- Added card action `webchat:callURL` and [Adaptive Card action `Action.OpenUrlDialog`](https://adaptivecards.microsoft.com/?topic=Action.OpenUrlDialog)\r\n   - The card action is designed to host popup for authentication and authorization (call-and-return pattern), it can optionally send a postback message to the bot\r\n   - Open in popup, in PR [#5862](https://github.com/microsoft/BotFramework-WebChat/pull/5862), by [@compulim](https://github.com/compulim)\r\n      - Added `styleOptions.callURLActionPopupWindowHeight/Width` for sizing the popup window\r\n      - URL must be absolute with scheme of either http:// or https://\r\n      - Reference payload for Direct Line `webchat:callURL` card action can be found in [this test](./__tests__/html2/adaptiveCard/openUrlDialog/heroCard.html)\r\n      - Reference payload for Adaptive Card `Action.OpenUrlDialog` can be found in [this test](./__tests__/html2/adaptiveCard/openUrlDialog/simple.html)\r\n      - Note: the Adaptive Card implementation is based on observation of how other apps behave and could deviate from their official implementation\r\n      - Adaptive Card: `dialogHeight`, `dialogTitle`, and `dialogWidth` are ignored, use `styleOptions.callURLActionPopupWindowHeight/Width` for dialog sizing instead\r\n   - Trusted popup can send postback message, in PR [#5863](https://github.com/microsoft/BotFramework-WebChat/pull/5863), by [@compulim](https://github.com/compulim)\r\n      - Popup window can be opened as trusted or untrusted based on their origin\r\n         - Trusted popup will have access to `window.opener` and can send postback value\r\n         - Untrusted popup will be opened with `noopener noreferer` and they cannot send postback value\r\n      - Same origin is always trusted, multiple cross origins can be trusted via the new `styleOptions.callURLActionTrustedOrigin` style option\r\n      - Content in trusted popup could potentially access data and manipulate the page in the origin where Web Chat is hosted. Content must be well-maintained and frequently audited. In a trusted popup, never redirect to an untrusted cross origin\r\n      - To send a postback value, call `window.opener.postMessage({ type: 'postback', value: {} | string }, '...')`\r\n         - Postback is only accepted within 5 minutes after the popup window is opened and from a trusted origin\r\n         - Each popup window can only send atmost one postback, subsequent postbacks are ignored\r\n         - `replyToId` will be automatically filled in by the ID of the originating activity\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nThis is an extension to #5862.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n### Reliability of `postMessage`\r\n\r\nDespite we are opening a URL that we trust, `postMessage` can still fail in the following cases, and not limited to these cases:\r\n\r\n- Popup blocker intervened\r\n   - Despite the popup can be manually allowed by C2, the popup will no longer have access to `opener` object, which means the popup will not be able to send `MessageEvent` to Web Chat\r\n- `Cross-Origin-Opener-Policy` (a.k.a. COOP) could one-sidedly impact the `opener` object\r\n   - If COOP is enforced, the returning `Window` object from the `window.open` call could set to `closed` to `true` asynchronously (a.k.a. sever) and Web Chat will stop listening to `\"message\"` event because the popup is consider closed\r\n\r\nReturn the value on client-side is only best effort. To push for 100% reliability, bot developer should return the value on the service side.\r\n\r\n### Resource management\r\n\r\nRationale:\r\n\r\n- `addEventListener('message')` is taking some resources, we should not keep it forever\r\n   - `removeEventListener('message')` should be called when the event listener is no longer needed\r\n- `MessageEvent` listener is no longer needed, when:\r\n   - The popup is closed: no more `MessageEvent` will be dispatched\r\n   - The value has been returned: we only handle the very first `MessageEvent`\r\n      - This is regardless whether the `MessageEvent.data` has valid or invalid data, we will remove event listener in both cases\r\n- To detect if the popup is closed, the only method is to periodically poll `window.open().closed` property, which is very expensive operation\r\n\r\nThus, we only listen to `MessageEvent` for 5 minutes after the popup is open. After 5 minutes, we will remove the `closed` property check and assume the dialog is staled/closed.\r\n\r\n### Web security: cross origin\r\n\r\n#### `window.opener` property\r\n\r\nWe are defining what popups are safe to communicate with Web Chat and what are not (trusted vs. untrusted). This is because the trusted popup will have access to the `opener` object for `postMessage`. However, it also have some access to the parent `Window` object, which means the popup can replace the parent page by calling `opener.location.replace('...')`.\r\n\r\nTrusted popup means the URL opened in the popup is either:\r\n\r\n- Same origin, or\r\n- Cross origin but in the allow list defined in the style options\r\n\r\nWeb developer must explicitly allowlisting the URL to opt into the trusted popup feature to prevent rogue bot from randomly opening any URLs.\r\n\r\nWeb developer must also make sure the trusted popup should not redirect to other untrusted URLs.\r\n\r\nTo trust an URL, put it inside the new style option named `callURLActionTrustedOrigin`.\r\n\r\n#### Redirection in the popup\r\n\r\nWhen a `MessageEvent` is received, Web Chat will check if the `event.origin` is from an origin we trust in style options or same origin.\r\n\r\nIt is not necessarily that the `event.origin` match the opening origin. The popup can redirect to other origins before requesting for a post back.\r\n\r\n### Notes to UI implementors\r\n\r\n> Note: web security is a broad topic and we cannot fully illustrates in this section. When implementing this feature yourself, please consult with your web security team.\r\n\r\nThis section is for implementors who are working on a similar feature with their own web UI.\r\n\r\n#### Showing the content as a popup\r\n\r\n- When rendering the Adaptive Card, handle the `Action.OpenUrlDialog` call\r\n   - Bring-your-own Adaptive Card renderer\r\n      - Official spec at https://adaptivecards.microsoft.com/?topic=Action.OpenUrlDialog\r\n      - Minimally handle the `url` property with an absolute URL\r\n      - When the Adaptive Card action is triggered, use `window.open()` call with `features` of `\"popup\"` to show the content as a popup\r\n      - Omit `noopener` and `noreferrer`, the popup need to communicate with your chat UI later\r\n      - Make sure the URL is pointing to a trusted site, the content of the site could \"escape\" the popup and impact the security of your website\r\n   - Official Adaptive Card JavaScript SDK\r\n      - `Action.OpenUrlDialog` is not implemented in the official SDK yet\r\n      - Extends the SDK by using `SerializationContext.actionRegistry` to register the new `Action.OpenUrlDialog` action\r\n      - For details, please refer to #5862 and look at the changes at [`useParseAdaptiveCardJSON.ts`](https://github.com/microsoft/BotFramework-WebChat/pull/5862/changes#diff-97c1bcd5a6aee17046d90e651bc83f04e11733190dccfd017e86f6be2b73c7d5R55) on how to extend AC SDK\r\n      - Follow the rest of the steps in \"bring-your-own Adaptive Card renderer\" section\r\n\r\nNotes:\r\n\r\n- Only open trusted URLs without `\"noopener noreferrer\"`\r\n   - In other words, all untrusted URLs must be opened with `\"noopener noreferrer\"`\r\n- Content from the trusted URL must not perform redirection to an untrusted URL\r\n- Adaptive Card SDK is extensible thru `SerializationContext` and it can cover our scenario\r\n\r\n#### Handling response from the popup window\r\n\r\nThe popup window can request Web Chat to send a \"post back\" message to the agent with a specific value. The popup window use the following code to communicate with Web Chat.\r\n\r\n```js\r\nwindow.opener?.postMessage({\r\n  type: 'postback',\r\n  value: { hello: 'World!' } // or \"Hello, World!\"\r\n}, '<origin-domain-of-web-chat>');\r\n```\r\n\r\n- Attach a [message event handler](https://developer.mozilla.org/en-US/docs/Web/API/Window/message_event)\r\n- After calling `window.open()`, retains the return value, which is a [`Window` object](https://developer.mozilla.org/en-US/docs/Web/API/Window)\r\n   - The value can be `null` because of various reason, including but not limited to web security and popup blocker\r\n- In the message event handler, filter out `MessageEvent` originated from the popup:\r\n   1. `MessageEvent.source` must be same instance as the `Window` object of the popup window\r\n   2. `MessageEvent.origin` must be a trusted origin\r\n   3. `MessageEvent.data` must be in the format mentioned above\r\n- Send the `MessageEvent.data.value` via the \"postback\" mechanism\r\n   - Official spec at https://github.com/microsoft/botframework-sdk/blob/main/specs/botframework-activity/botframework-activity.md#post-back\r\n   - `replyToId` property must be filled with the ID of the activity which the Adaptive Card originates from\r\n- After the first `MessageEvent` is handled, ignore subsequent `MessageEvent`\r\n   - Only one response is allowed for every popup window\r\n\r\nNotes:\r\n\r\n- `window.open()` may return `null`\r\n   - In this case, do not handle `message` event, we have no way to verify the legitimacy of the `MessageEvent`\r\n- Do not handle the `message` event after the popup window is closed\r\n   - `Window.closed` property could become `true` when `Cross-Origin-Opener-Policy` is set\r\n- The popup window should close itself or thru user gesture, chat UI should not handle the lifecycle of the popup window\r\n- The popup window may close itself without any response\r\n- The popup window could redirect to an untrusted URL, do not handle the response from untrusted URL\r\n- Handling of popup response is \"best effort\" and not a guarantee, agent should provide another mechanism in case the handling fail silently\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Added style option named `callURLActionTrustedOrigin` (delimited by comma)\r\n- For trusted popup, listen to `MessageEvent` and postback as directed\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n- [x] I have added tests and executed them locally\r\n- [x] I have updated `CHANGELOG.md`\r\n- [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n- [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n- [x] Browser and platform compatibilities reviewed\r\n- [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n- [x] ~Documents reviewed (docs, samples, live demo)~\r\n- [x] ~Internationalization reviewed (strings, unit formatting)~\r\n- [x] ~`package.json` and `package-lock.json` reviewed~\r\n- [x] Security reviewed (no data URIs, check for nonce leak)\r\n- [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-09-24T20:51:16Z",
+  "merged_at": "2026-09-25T04:40:40Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-call-url-return",
+  "head": "feat-call-url-return",
+  "base_sha": "e6aa759b1bc933310fe37c3dfb546968bbc363cc",
+  "head_sha": "5c3b7ac2c104f271f47e2dc1bbaa328a03d2eb08",
+  "merge_sha": "bdb243cc17d4ccb072633455d7cbf319962e796b",
+  "diff_sha256": "e3b0da2fd5d9d8c74ecca262cc227af61451ef304ea9af0b4f719bfb3249afcc",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-09-24T22:26:08Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "02875e250145c279fba2c8914bb23332f30f7f2d",
+      "message": "Initial commit",
+      "author": "compulim"
+    },
+    {
+      "sha": "c9e8799091413e361fef9b0ed83b8f3e4fbaeb10",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "74ae3ecafc424b1737db1278565f71553c49dc3d",
+      "message": "Rename to callURLActionTrustedOrigin",
+      "author": "compulim"
+    },
+    {
+      "sha": "25e1434b8a53990b7041473d196a24c4278f5995",
+      "message": "Set to 5 minutes",
+      "author": "compulim"
+    },
+    {
+      "sha": "591c49726d8cc6fa4013113df1244ea98e124138",
+      "message": "Update entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "2873cd9280bf61af0d578e74e544ead97f94f483",
+      "message": "Update entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "67c57d9b6e039e949a6222ff420f065bf8b0df48",
+      "message": "Update payload",
+      "author": "compulim"
+    },
+    {
+      "sha": "58e0e29e94c140c2574456ba198efc9cc5d78db6",
+      "message": "Fix tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "6b542e6af4daa2c43292c0a222713d57af3df783",
+      "message": "Add test",
+      "author": "compulim"
+    },
+    {
+      "sha": "7d2580a626f86ff5805562a8fbc2ce312187356c",
+      "message": "Add PR number",
+      "author": "compulim"
+    },
+    {
+      "sha": "047ee65b95b2a0be161f035e8747debcc651d8b8",
+      "message": "Check message event handlers",
+      "author": "compulim"
+    },
+    {
+      "sha": "24973ef211e5097018065b9e904ed2f19d5a6821",
+      "message": "Use optional chaining for replyToId in payload",
+      "author": "compulim"
+    },
+    {
+      "sha": "dc9f9c08b5c0f8447ebc2a1c39f9fc6135e69128",
+      "message": "Update message event listener timeout to 5 minutes",
+      "author": "compulim"
+    },
+    {
+      "sha": "562c0901b57519d68d0d7e79da4faefd3b04bd4d",
+      "message": "Update trusted origin URLs for cross-origin requests",
+      "author": "compulim"
+    },
+    {
+      "sha": "c6e92be127dbedf7e9110b53909c1bfb38aafa64",
+      "message": "Update replyToId to be optional",
+      "author": "compulim"
+    },
+    {
+      "sha": "04a5c6f9f01bc44dfb9244132f42c31b77ff9a36",
+      "message": "noreferer -> noreferrer",
+      "author": "compulim"
+    },
+    {
+      "sha": "cac14a271ec18a8163064cc1c870129bd530a716",
+      "message": "Fix grammar and clarify postback rules in CHANGELOG",
+      "author": "compulim"
+    },
+    {
+      "sha": "8bb7a7d3b695381152fd0748accaeb0fd9add8d0",
+      "message": "Add className prop to SuggestedAction component",
+      "author": "compulim"
+    },
+    {
+      "sha": "34f404d070fd33e3a1a7a0efb90f8b607fa2a985",
+      "message": "Fix URL",
+      "author": "compulim"
+    },
+    {
+      "sha": "40d7a79b358217d2f4714308f5982ce919f2421b",
+      "message": "Use string for window.open",
+      "author": "compulim"
+    },
+    {
+      "sha": "406e53054d8a50b83de2558725dca77ea2657c2e",
+      "message": "Fix URL",
+      "author": "compulim"
+    },
+    {
+      "sha": "5c3b7ac2c104f271f47e2dc1bbaa328a03d2eb08",
+      "message": "Add noopener noreferrer",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialog.skip.html",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/closePopup/dialog.skip.html",
+      "status": "added",
+      "additions": 13,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/closePopup/test.html",
+      "status": "added",
+      "additions": 130,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/crossOrigin/failOnPostMessage/dialog1.skip.html",
+      "status": "added",
+      "additions": 22,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/crossOrigin/failOnPostMessage/dialog2.skip.html",
+      "status": "added",
+      "additions": 18,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/crossOrigin/failOnPostMessage/test.html",
+      "status": "added",
+      "additions": 115,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/crossOrigin/trusted/dialog1.skip.html",
+      "status": "added",
+      "additions": 22,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/crossOrigin/trusted/dialog2.skip.html",
+      "status": "added",
+      "additions": 18,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/crossOrigin/trusted/test.html",
+      "status": "added",
+      "additions": 132,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/crossOrigin/untrusted/dialog.skip.html",
+      "status": "added",
+      "additions": 12,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/crossOrigin/untrusted/test.html",
+      "status": "added",
+      "additions": 108,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/invalidPayload/dialog.skip.html",
+      "status": "added",
+      "additions": 18,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/invalidPayload/test.html",
+      "status": "added",
+      "additions": 136,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/popupBlocker/test.html",
+      "status": "added",
+      "additions": 101,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/postMessageTwice/dialog.skip.html",
+      "status": "added",
+      "additions": 20,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/postMessageTwice/test.html",
+      "status": "added",
+      "additions": 148,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/simple/dialog.skip.html",
+      "status": "added",
+      "additions": 18,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/simple/test.html",
+      "status": "added",
+      "additions": 155,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/timeout/dialog.skip.html",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialogReturn/timeout/test.html",
+      "status": "added",
+      "additions": 144,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/cardAction/heroCard.webchatCallURL.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "docker-compose-wsl2.yml",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/private/templatePolymiddleware.test.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/StyleOptions.ts",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/defaultStyleOptions.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/Composer.tsx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/internal/WebChatAPIContext.ts",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/middleware/createDefaultCardActionMiddleware.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useSendPostBack.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/middleware/private/templateMiddleware.test.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/types/CardActionMiddleware.ts",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AdaptiveCardAttachment.tsx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AdaptiveCardContent.tsx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AdaptiveCardRenderer.tsx",
+      "status": "modified",
+      "additions": 47,
+      "deletions": 29,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/createAdaptiveCardsAttachmentForScreenReaderMiddleware.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/createAdaptiveCardsAttachmentMiddleware.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.rel.spec.ts",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.target.spec.ts",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Middleware/CardAction/createCoreMiddleware.ts",
+      "status": "modified",
+      "additions": 100,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/actions/sendPostBack.ts",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/index.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/sagas/sendPostBackToPostActivitySaga.ts",
+      "status": "renamed",
+      "additions": 11,
+      "deletions": 5,
+      "previous_path": "packages/core/src/sagas/sendPostBackToPostActivitySaga.js"
+    },
+    {
+      "path": "serve-test.json",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-09-24T21:05:55Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-09-24T22:24:46Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-09-25T02:08:40Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-09-25T04:28:48Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-09-25T04:28:36Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:01:56Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:02:44Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:13:50Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:12Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:13:20Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:18Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:13:00Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:36Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:07Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:45Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:15:08Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:57Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:15:02Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:32Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:37Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:36Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-25T04:28:03Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:00Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:14:32Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:10:42Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:08:26Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:09:56Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:02:59Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:06:34Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:01:38Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:02:02Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:01:52Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:01:07Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:02:00Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-09-24T23:02:23Z"
+    }
+  ]
+}

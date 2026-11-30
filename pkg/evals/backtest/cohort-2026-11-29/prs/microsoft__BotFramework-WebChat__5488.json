@@ -1,0 +1,72 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5488,
+  "title": "Add achievements",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n(no changelog entry for the update)\r\n\r\n## Description\r\n\r\nThis adds a summary of our achievements, so we can better recognise where we're at.\r\n\r\n## Design\r\n\r\nThe design is simple: just a markdown file of a certain structure\r\n\r\n## Specific Changes\r\n\r\n- Added `ACHIEVEMENTS.md`\r\n- Added a link to `README.md`\r\n\r\n## -\r\n\r\n-\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [ ] I have added tests and executed them locally\r\n-  [ ] I have updated `CHANGELOG.md`\r\n-  [ ] I have updated documentation\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n-  [x] Browser and platform compatibilities reviewed\r\n-  [x] CSS styles reviewed (minimal rules, no `z-index`)\r\n-  [x] Documents reviewed (docs, samples, live demo)\r\n-  [x] Internationalization reviewed (strings, unit formatting)\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] Security reviewed (no data URIs, check for nonce leak)\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-05-27T23:05:31Z",
+  "merged_at": "2025-05-28T00:37:06Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "achievements",
+  "head": "achievements",
+  "base_sha": "11f25a2c8b3da8e9e7b62abd37ca88b7955ef9fa",
+  "head_sha": "8cac726727dde93738eeafa681bb021012e2d79c",
+  "merge_sha": "0230b9a85e28abb5e59c422f5c5c1c97ee70c33f",
+  "diff_sha256": "1f57f160a1e339dc433130d23e34dd1ad1e813a83c3aff0bd08735b970076ddf",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-05-28T00:10:06Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "16e6dbc84783e95022180db03884fde7324d949e",
+      "message": "Add achievements",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "c9130716a9daf4c39f09c91c79855e4ce4099902",
+      "message": "Add more",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "8cac726727dde93738eeafa681bb021012e2d79c",
+      "message": "Add new lines",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "ACHIEVEMENTS.md",
+      "status": "added",
+      "additions": 151,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "README.md",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 17,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2025-05-28T00:34:36Z"
+    }
+  ],
+  "check_runs": []
+}

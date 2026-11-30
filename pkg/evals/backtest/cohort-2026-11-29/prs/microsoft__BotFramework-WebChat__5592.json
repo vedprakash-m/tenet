@@ -1,0 +1,997 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5592,
+  "title": "Add support for <script type=\"module\"> (a.k.a. fat module)",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Added\r\n\r\n- (Experimental) Added support for importing via `<script type=\"module\">`, by [@compulim](https://github.com/compulim) in PR [#5592](https://github.com/microsoft/BotFramework-WebChat/pull/5592)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nIn this pull request, we are adding support of `<script type=\"module\">`, in additional to existing IIFE and ESM for bundlers.\r\n\r\nThe new \"ESM for `<script>`\" loading mechanism enables web developers to load and customize Web Chat in pure HTML/JS, without any bundlers. The ESM package is also code-split into hundreds of chunk and can be downloaded efficiently over HTTP/2+.\r\n\r\nIn future, \"ESM for `<script>`\" will enable lazy-loading and many modern scenarios.\r\n\r\n### ESM for `<script>`\r\n\r\n> Notes: your import map must include `react` and `react-dom`. Both are peer dependencies of Web Chat.\r\n\r\nOnce this feature leaves the experimental phase, it will become the recommended mechanism over IIFE/UMD. We will migrate our samples and documentations to use ESM for `<script>`.\r\n\r\n```html\r\n<script type=\"importmap\">\r\n  {\r\n    \"imports\": {\r\n      \"botframework-webchat\": \"https://.../static/botframework-webchat.js\",\r\n      \"react\": \"https://esm.sh/react@18\",\r\n      \"react-dom\": \"https://esm.sh/react-dom@18\"\r\n    }\r\n  }\r\n</script>\r\n<script type=\"module\">\r\n  import { renderWebChat } from 'botframework-webchat';\r\n\r\n  renderWebChat({\r\n    ...\r\n  }, document.getElementById('webchat'));\r\n</script>\r\n```\r\n\r\n#### Sovereign cloud and air-gapped environment\r\n\r\nIn the previous code snippet, we rely on [esm.sh](https://esm.sh/) to load React into browser. As [esm.sh](https://esm.sh/) is an Internet-facing service, this will not work for sovereign cloud and air-gapped environment.\r\n\r\nFor conveniences, Web Chat is re-exporting React 16.8.6 in ESM format. This will help web developers hosting Web Chat in limited environment.\r\n\r\nFor most scenarios, web devs should use production-grade CDN/ESM services for serving React, such as [esm.sh](https://esm.sh/) and [esm.run](https://esm.run/).\r\n\r\n```html\r\n<script type=\"importmap\">\r\n  {\r\n    \"imports\": {\r\n      \"botframework-webchat\": \"https://.../static/botframework-webchat.js\",\r\n      \"react\": \"https://.../static/react.js\",\r\n      \"react-dom\": \"https://.../static/react-dom.js\"\r\n    }\r\n  }\r\n</script>\r\n```\r\n\r\n### IIFE/UMD\r\n\r\n> Notes: this is unchanged.\r\n\r\nLoading via IIFE/UMD is no longer recommended. ESM for `<script>` is preferred.\r\n\r\n```html\r\n<script src=\"https://.../dist/botframework-webchat.js\"></script>\r\n<script>\r\n  window.WebChat.renderWebChat({\r\n    ...\r\n  }, document.getElementById('webchat'));\r\n</script>\r\n```\r\n\r\nIn IIFE, Web Chat will use React from `window.React` if available, otherwise, it will use a bundled version of React 16.8.6. Internally, we call this mechanism \"isomorphic React\".\r\n\r\n### ESM for bundler\r\n\r\n> Notes: this is unchanged.\r\n\r\n```sh\r\nnpm install botframework-webchat\r\n```\r\n\r\n```ts\r\nimport { renderWebChat } from 'botframework-webchat';\r\n\r\nrenderWebChat({\r\n  ...\r\n}, document.getElementById('webchat'));\r\n```\r\n\r\nThen, build the project with a bundler.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n### CommonJS in ESM\r\n\r\nCommonJS can be loaded by ESM code. However, due to technical limitations, CommonJS code cannot be re-exported as ESM.\r\n\r\nWe did a special esbuild plugin to convert CommonJS into ESM for re-exporting. However, this is fragile and very limited to a few packages, such as `html-react-parser` and `react-dom`, which load `react` via `require()`, they will be converted to `import` statement.\r\n\r\nFor best compatibility, CommonJS packages are bundled in ESM packages. Thus, CommonJS packages are duplicated on a per ESM package basis. There are [some tricks done by esm.sh](https://github.com/esm-dev/esm.sh/blob/5cc3937618bdb4e65ade4df4b64de532cd456b51/server/build.go#L1262) to re-export CommonJS as ESM forcibly. We may follow their implementation in future releases.\r\n\r\n### Re-packing\r\n\r\nSome CommonJS packages are re-packed, so they can be imported properly by ESM packages.\r\n\r\nTo reduce footprint, `object-assign` is re-packed by exporting `Object.assign()`.\r\n\r\n### Supporting CDN and static CMS\r\n\r\nWe expect web developers to copy-deploy the `/static/` folder to their CDN and static content management system (CMS).\r\n\r\n### Browser has stricter rules for ESM than bundler\r\n\r\nBundler allows this statement: `export default fn()` and `fn()` will be expanded on execute, enabling `import { something }` scenarios.\r\n\r\nHowever, browser do not allow the same statement because `fn()` is not declarative, thus, `import { something }` would fail.\r\n\r\nThus, we need to re-pack some packages to export them declaratively.\r\n\r\n### Import maps\r\n\r\nIf we would like to enable web devs to override some of our dependencies via import map, we will need to publish an import map of about 50-100 packages. This is proven difficult to maintain. Thus, currently, we are limited our import map to 3 entries: `botframework-webchat`, `react`, and `react-dom`.\r\n\r\n### Loading React\r\n\r\nReact must be singular in the system. Loading multiple versions of React will fail the rule of hooks.\r\n\r\nThus, we designed this loading mechanism which allow web devs to select their version of React while maintaining singularity:\r\n\r\n- ESM for `<script>`: load React via import map\r\n- ESM for bundler: load React via `package.json/peerDependencies`\r\n- IIFE/UMD: load React via `window.React` if available, fallback to internal bundled React\r\n\r\n### Why multiple chunks than a single bundle?\r\n\r\nCurrently, there are about 465 chunks of 6.6 MiB minified.\r\n\r\nWe want to load packages once-and-only-once and shared when possible. With each package in its own (set of) chunks, JS code loading the same package will refer to same set of memory. This will reduce duplicated packages in memory and reduce footprint.\r\n\r\nHowever, due to technical limitations, this only applies to ESM. Packages exported in CommonJS will be bundled inside ESM packages, thus, they will be duplicated on a per ESM package basis.\r\n\r\nThe total size is larger than IIFE/UMD bundle, probably because we duplicated CommonJS packages. We will explore options to reduce the differences.\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n-\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-09-24T06:54:33Z",
+  "merged_at": "2025-09-24T19:07:05Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-fat-module",
+  "head": "feat-fat-module",
+  "base_sha": "e48fbd9da3a3462aefff568926e312bb7b77d541",
+  "head_sha": "f0c055b7e8329d688dc5d694fbcc6d71e24b6550",
+  "merge_sha": "1898c00b3b47fde47cddf50bcc4259e85f6779ce",
+  "diff_sha256": "a8738128f2a9668bf33a5238c96a0c6f189eb62405f376ae7491431100989202",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/simple/fatModule/adaptiveCards.html.snap-1.png",
+    "__tests__/html2/simple/fatModule/esm.sh/adaptiveCards.html.snap-1.png",
+    "__tests__/html2/simple/fatModule/esm.sh/simple.html.snap-1.png",
+    "__tests__/html2/simple/fatModule/esm.sh/supportPolymiddleware.reactDOMRender.html.snap-1.png",
+    "__tests__/html2/simple/fatModule/esm.sh/supportPolymiddleware.reactDOMRender.withCreateRoot.html.snap-1.png",
+    "__tests__/html2/simple/fatModule/esm.sh/supportPolymiddleware.renderWebChat.html.snap-1.png",
+    "__tests__/html2/simple/fatModule/simple.html.snap-1.png",
+    "__tests__/html2/simple/fatModule/supportPolymiddleware.reactDOMRender.html.snap-1.png",
+    "__tests__/html2/simple/fatModule/supportPolymiddleware.renderWebChat.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-09-24T13:40:45Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "24a31f430eddb0c8b4339fc36f34a3aaee19a69f",
+      "message": "First attempt",
+      "author": "compulim"
+    },
+    {
+      "sha": "e1f0e1ba751e82ed27fc91311731606b41f7c779",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "7c7660e2831ee5e19ccdc1cb1fee2b5007e2d53a",
+      "message": "Ignore static",
+      "author": "compulim"
+    },
+    {
+      "sha": "1007bb792e9be00d69e4a3d4cedea572a7486b17",
+      "message": "Better separator",
+      "author": "compulim"
+    },
+    {
+      "sha": "44a125c651edddf334249fd31e79cf17a560a73c",
+      "message": "Add importmap",
+      "author": "compulim"
+    },
+    {
+      "sha": "3223c98183d1bed2d9bffef53bea65913276c041",
+      "message": "Add static",
+      "author": "compulim"
+    },
+    {
+      "sha": "e7f19333166cfd50f7172786aa94103bc2b3dfe5",
+      "message": "Add version number",
+      "author": "compulim"
+    },
+    {
+      "sha": "2a1b619cc91763d92056ccd18030b65252f2a471",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "0794fff86b8de972404cebdb128a5e8cdd6e9ca0",
+      "message": "Short chunk name",
+      "author": "compulim"
+    },
+    {
+      "sha": "5ee28fd7bac290d3570459d833576d511e0c412f",
+      "message": "Unify entryNames",
+      "author": "compulim"
+    },
+    {
+      "sha": "957a18fbc4898e4736a2e6f9129e5a26421751e6",
+      "message": "Use __ (double underscore)",
+      "author": "compulim"
+    },
+    {
+      "sha": "d65deaead693e09ed307edf6981f075c44043903",
+      "message": "Add sourcemap",
+      "author": "compulim"
+    },
+    {
+      "sha": "be06655f3f4f2d1f7506612863894bdd0da03ecd",
+      "message": "Better React",
+      "author": "compulim"
+    },
+    {
+      "sha": "b54ff06297cc529fe0c8bd7eca0e5638b4de6837",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "b0fb7398f39abc282bcd3b21cf57ed7fe679aa27",
+      "message": "Add version number",
+      "author": "compulim"
+    },
+    {
+      "sha": "8f991b2b04e4749ae5a56a211b305a9ded01a159",
+      "message": "Save ReactDOM",
+      "author": "compulim"
+    },
+    {
+      "sha": "0fd2eb1e148ae36a76905f4a7737b15859e62b29",
+      "message": "Use React CJS without global",
+      "author": "compulim"
+    },
+    {
+      "sha": "6a38b5be249cee185258f6720c6bfd3c6167032c",
+      "message": "Add Speech SDK",
+      "author": "compulim"
+    },
+    {
+      "sha": "a062b3b6b7649a33659d2edfc2057537d2d213ea",
+      "message": "Repack",
+      "author": "compulim"
+    },
+    {
+      "sha": "57bedf0623b93eac831f1ada40baee70f21b2b0a",
+      "message": "Add base64-js",
+      "author": "compulim"
+    },
+    {
+      "sha": "f70605b47f1b628427f86de5a71e4139d866acc1",
+      "message": "Fix eslint",
+      "author": "compulim"
+    },
+    {
+      "sha": "b24a1579c273bffdc7a6e13fdd271faf15ce78ce",
+      "message": "Repack botframework-directlinejs",
+      "author": "compulim"
+    },
+    {
+      "sha": "ecde5eb5119581b1a24f709a3880842ae6165317",
+      "message": "Better esbuild src",
+      "author": "compulim"
+    },
+    {
+      "sha": "091651eb1e4ff52715564d7ae5ce8d4c00e6c071",
+      "message": "Repack react and react-dom",
+      "author": "compulim"
+    },
+    {
+      "sha": "6aeb652944b1f2e4abea2974a67d173f298d0707",
+      "message": "Add sourcemap",
+      "author": "compulim"
+    },
+    {
+      "sha": "b68a8f2a4a3638b4a6c079b2e3fb38abfe0b8658",
+      "message": "Repack react-is",
+      "author": "compulim"
+    },
+    {
+      "sha": "fedc95838529bd0e704c6dc269c39a4624051d5e",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "d14580af410f2e7da0eb42d05e17688003bf6773",
+      "message": "Add @types/*",
+      "author": "compulim"
+    },
+    {
+      "sha": "19086d622a8d7a339dbf6d45853b821c86558105",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "f1eb51aa05bd90daf3f85a606344a9281a5cdf09",
+      "message": "Delete object-assign",
+      "author": "compulim"
+    },
+    {
+      "sha": "5dc57618e63136936215008c80c878faf645c2b5",
+      "message": "Delete object-assign",
+      "author": "compulim"
+    },
+    {
+      "sha": "ff812f8e69118d4fab31152b34ce40efa66a6606",
+      "message": "Cheaper object-assign",
+      "author": "compulim"
+    },
+    {
+      "sha": "a3d53649a12c463cd0e3e11b19af1fae2e8969ea",
+      "message": "Remove unnecessary devDependencies",
+      "author": "compulim"
+    },
+    {
+      "sha": "266619ee098832709404f7a5a4ed8e9e6e359c80",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "39ea506476050fd355f2d5eb3815851e95cda174",
+      "message": "Add comment for 1.45.0",
+      "author": "compulim"
+    },
+    {
+      "sha": "b0fe1033dc87a7e2be7a617aeaae0d5d51c30f01",
+      "message": "Fix eslint",
+      "author": "compulim"
+    },
+    {
+      "sha": "bff91525e0d7b183ca4f56756cfa190ace6d0777",
+      "message": "Remove isConcurrentMode",
+      "author": "compulim"
+    },
+    {
+      "sha": "baa424d054a7bcf1df47c988a4e7eb8fdcc38092",
+      "message": "Bump to react-is@16",
+      "author": "compulim"
+    },
+    {
+      "sha": "69354bbc817c4bc14e51715371e6b1c18da2257a",
+      "message": "Revert",
+      "author": "compulim"
+    },
+    {
+      "sha": "b5e6b7043cbd1d14fa093f94a04625cd7e37ba1d",
+      "message": "Add precommit",
+      "author": "compulim"
+    },
+    {
+      "sha": "c8891978ba4888634ec55d931531da4b68bb9ab2",
+      "message": "Debump to 1.17.0",
+      "author": "compulim"
+    },
+    {
+      "sha": "0a4d7a9cdcad25f66d24f77b97aa6126c4066f81",
+      "message": "Add repack",
+      "author": "compulim"
+    },
+    {
+      "sha": "633a07d0c61412e593510eada6c7eee8f0d66c93",
+      "message": "Fix npm start for repacks",
+      "author": "compulim"
+    },
+    {
+      "sha": "1769dfd0646b15ad59a4aff11fb18cbdfe6b3989",
+      "message": "Fix npm run build",
+      "author": "compulim"
+    },
+    {
+      "sha": "a5d7492b8ef2f1e7b92f2d06c9230f18bd10dc39",
+      "message": "Add start:static",
+      "author": "compulim"
+    },
+    {
+      "sha": "701aca86f505b60c1325fae1df55e1c4bd48e38a",
+      "message": "Better message",
+      "author": "compulim"
+    },
+    {
+      "sha": "89db7cfaed3e98ce8d2b141953b96e1180f62ed9",
+      "message": "Better message",
+      "author": "compulim"
+    },
+    {
+      "sha": "107db4d0ede45b12d9f3cda98361d56d2a05456b",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "d49d192d24de70d16f682d7da7f22b9279e82f9b",
+      "message": "Add first fat module test",
+      "author": "compulim"
+    },
+    {
+      "sha": "23338526d2e4894bca8e2e29076d897e470183d2",
+      "message": "Add more tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "b030e9162c7322803c059c6112fac06c1bf6a8c8",
+      "message": "Add more exports and tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "86e318067af00b7bd0ce46c7a08099109deb749b",
+      "message": "Use isomorphic React",
+      "author": "compulim"
+    },
+    {
+      "sha": "de10d023e3da481da5b84005f8ebbfb589311005",
+      "message": "Add snapshot",
+      "author": "compulim"
+    },
+    {
+      "sha": "fdfb6192a422ca3b46b5597fa685acfa605db98a",
+      "message": "Fix watch mode",
+      "author": "compulim"
+    },
+    {
+      "sha": "37f69ee825999c4a114fcf2825d68f9929cc5a67",
+      "message": "Isomorphic React as esbuild plugin",
+      "author": "compulim"
+    },
+    {
+      "sha": "6a097466ccce369d45342daa6f36134c5c06eb40",
+      "message": "Fix npm run build",
+      "author": "compulim"
+    },
+    {
+      "sha": "c74ceb7f2662fef5969ac7f1be58695e3c92f926",
+      "message": "Remove isomorphic React",
+      "author": "compulim"
+    },
+    {
+      "sha": "40a6651b8b73482b5ee436cb3790acd610bf9155",
+      "message": "Rename to skip",
+      "author": "compulim"
+    },
+    {
+      "sha": "22ad404ed7c016f876b9504ede478f3c87fbb9fd",
+      "message": "Add to lint-staged",
+      "author": "compulim"
+    },
+    {
+      "sha": "9544eb938c7986ba0af7c7bcb4817ce948e909cb",
+      "message": "Fix dev server",
+      "author": "compulim"
+    },
+    {
+      "sha": "db069e59fc9ebf6603d8b20a27c8ae035ba7590c",
+      "message": "Add npm start html-react-parser",
+      "author": "compulim"
+    },
+    {
+      "sha": "9639eb3882f9a6c83a72ffb738b93750104c3737",
+      "message": "Remove comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "190ad324aa5076ab317b25cdf18cc43c3bc407aa",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "ab927c70bcd72cd36ee9baff38046189bef544b6",
+      "message": "Don't print token",
+      "author": "compulim"
+    },
+    {
+      "sha": "95b0c260e3be606de002dbaaf35445ed91cfed3f",
+      "message": "Add test for createRoot",
+      "author": "compulim"
+    },
+    {
+      "sha": "0b5f05acc1340d86952f8d97cb6cc989f577472e",
+      "message": "Fix import react-dom",
+      "author": "compulim"
+    },
+    {
+      "sha": "4b5637ce16bcc81d26932c264e0d8bc085917adf",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "1e4f7984207a5e2c5495fda6b18a4908e6a5f5b1",
+      "message": "Add static",
+      "author": "compulim"
+    },
+    {
+      "sha": "f0c055b7e8329d688dc5d694fbcc6d71e24b6550",
+      "message": "Upload static artifact",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": ".dockerignore",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": ".github/workflows/daily-release.yaml",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": ".github/workflows/preview-branch.yml",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": ".github/workflows/pull-request-validation.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/adaptiveCards.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/adaptiveCards.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/adaptiveCards.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/adaptiveCards.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/simple.html",
+      "status": "renamed",
+      "additions": 6,
+      "deletions": 8,
+      "previous_path": "__tests__/html2/simple/fatModule/simple.skip.html"
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/simple.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/supportPolymiddleware.reactDOMRender.html",
+      "status": "added",
+      "additions": 71,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/supportPolymiddleware.reactDOMRender.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/supportPolymiddleware.reactDOMRender.withCreateRoot.html",
+      "status": "renamed",
+      "additions": 2,
+      "deletions": 10,
+      "previous_path": "__tests__/html2/simple/fatModule/supportPolymiddleware.reactDOMRender.skip.html"
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/supportPolymiddleware.reactDOMRender.withCreateRoot.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/supportPolymiddleware.renderWebChat.html",
+      "status": "renamed",
+      "additions": 2,
+      "deletions": 12,
+      "previous_path": "__tests__/html2/simple/fatModule/supportPolymiddleware.renderWebChat.skip.html"
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/supportPolymiddleware.renderWebChat.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/fluentTheme.skip.html",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 13,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/simple.html",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/simple.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/speech.skip.html",
+      "status": "added",
+      "additions": 63,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/supportPolymiddleware.reactDOMRender.html",
+      "status": "added",
+      "additions": 71,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/supportPolymiddleware.reactDOMRender.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/supportPolymiddleware.renderWebChat.html",
+      "status": "added",
+      "additions": 70,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/supportPolymiddleware.renderWebChat.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/speech.skip.html",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "docker-compose-wsl2.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "lint-staged.config.js",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 310,
+      "deletions": 222,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 36,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/.gitignore",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/esbuild.static.mjs",
+      "status": "added",
+      "additions": 266,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 32,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/speech/createMicrophoneAudioConfigAndAudioContext.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/tsup.config.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/adaptivecards/.gitignore",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/adaptivecards/package.json",
+      "status": "added",
+      "additions": 33,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/adaptivecards/src/index.ts",
+      "status": "added",
+      "additions": 212,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/adaptivecards/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/base64-js/.gitignore",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/base64-js/package.json",
+      "status": "added",
+      "additions": 28,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/base64-js/src/index.ts",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/base64-js/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/botframework-directlinejs/.gitignore",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/botframework-directlinejs/package.json",
+      "status": "added",
+      "additions": 28,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/botframework-directlinejs/src/index.ts",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/botframework-directlinejs/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/html-react-parser/.gitignore",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/html-react-parser/build.js",
+      "status": "added",
+      "additions": 43,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/html-react-parser/package.json",
+      "status": "added",
+      "additions": 30,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/html-react-parser/src/index.ts",
+      "status": "added",
+      "additions": 12,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/html-react-parser/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/.gitignore",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/package.json",
+      "status": "added",
+      "additions": 42,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/src/common.browser/Exports.ts",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/src/common.speech/Exports.ts",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/src/common/AudioSourceEvents.ts",
+      "status": "added",
+      "additions": 12,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/src/common/Exports.ts",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/src/index.ts",
+      "status": "added",
+      "additions": 135,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/src/sdk/Audio/AudioStreamFormat.ts",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/src/sdk/Exports.ts",
+      "status": "added",
+      "additions": 134,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/object-assign/.eslintrc.yml",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/object-assign/.gitignore",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/object-assign/package.json",
+      "status": "added",
+      "additions": 21,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/object-assign/src/index.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-dom/.gitignore",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-dom/build.js",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-dom/package.json",
+      "status": "added",
+      "additions": 39,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-dom/src/index.ts",
+      "status": "added",
+      "additions": 25,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-dom/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-is/.gitignore",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-is/package.json",
+      "status": "added",
+      "additions": 36,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-is/src/index.ts",
+      "status": "added",
+      "additions": 26,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-is/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react/.gitignore",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react/package.json",
+      "status": "added",
+      "additions": 39,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react/src/index.ts",
+      "status": "added",
+      "additions": 39,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/dev-server/src/index.js",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "serve-test.json",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-24T15:42:50Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-24T15:44:30Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-24T15:45:41Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-24T15:50:52Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-24T15:58:57Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-09-24T19:07:01Z"
+    }
+  ],
+  "check_runs": []
+}

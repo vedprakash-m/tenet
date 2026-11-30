@@ -1,0 +1,151 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5678,
+  "title": "[iOS 26.2] Suppressed virtual keyboard should show after tap on send box",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Fixed\r\n\r\n- Fixed virtual keyboard should show up on tap after being suppressed, in iOS 26.2, by [@compulim](https://github.com/compulim) in PR [#5678](https://github.com/microsoft/BotFramework-WebChat/pull/5678)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nWe do suppress the virtual keyboard after tapping on the send button. This prevent the virtual keyboard from flashing. (show -> hide -> show)\r\n\r\nThe current suppression logic is by setting `<input>`/`<textarea>` to read-only, focus on it, then unset read-only.\r\n\r\nHowever, this mechanism is broken in iOS 26.2.\r\n\r\nWe are moving to a modern mechanism via the `inputmode` attribute to hide virtual keyboard.\r\n\r\n`inputmode` is supported since 2019. However, our original feature was build earlier than 2019, thus we are not using `inputmode` when we brew the feature.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n### Background\r\n\r\nWhen the `inputmode` attribute is set to `none`, the virtual keyboard will be hidden if the focus was on the `<input>`/`<textarea>`.\r\n\r\nOtherwise, when the `inputmode` attribute is removed or set to a value other than `none`, the virtual keyboard will be shown if the `<input>`/`<textarea>` is focused.\r\n\r\n### Behavior\r\n\r\nWhen the user tap on the send button and a message is being sent:\r\n\r\n1. (Browser hide the virtual keyboard because the focus is on the send button, which is not an input field)\r\n2. Web Chat set the send box with `inputmode=\"none\"`\r\n3. Web Chat send the focus back to the send box (from the send button)\r\n   - Because the send box has `inputmode=\"none\"`, no virtual keyboard will be shown, i.e. no flashy\r\n\r\nWhen the user tap on the send box again:\r\n\r\n1. Web Chat remove `inputmode` attribute on the send box (or set it to `inputmode=\"text\"`)\r\n2. (Browser will show the virtual keyboard)\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Updated send box (single line, multiple line, and Fluent) to use `inputmode` to control show/hide virtual keyboard\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n- [x] I have added tests and executed them locally\r\n- [x] I have updated `CHANGELOG.md`\r\n- [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n- [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n- [x] Browser and platform compatibilities reviewed\r\n- [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n- [x] ~Documents reviewed (docs, samples, live demo)~\r\n- [x] ~Internationalization reviewed (strings, unit formatting)~\r\n- [x] ~`package.json` and `package-lock.json` reviewed~\r\n- [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n- [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-01-22T21:31:17Z",
+  "merged_at": "2026-01-22T23:10:27Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "fix-ios-26-2-keyboard",
+  "head": "fix-ios-26-2-keyboard",
+  "base_sha": "81c9765f0e368ed72e3ee5683e26778558ff04cf",
+  "head_sha": "4559f8765feafb62314ca6c2dbda4b0596d4c81d",
+  "merge_sha": "6f2c6cb7e093eb18381d4a0af0e94a524d6452ba",
+  "diff_sha256": "3fb41844a575ea6b22058fa12f7c61f3f021b079341e629902f0413cc97c445d",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/fluentTheme/uiState.html.snap-3.png",
+    "__tests__/html2/fluentTheme/uiState.html.snap-4.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-01-22T22:02:03Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "cb4a1fa8bc90f3d47b95fb03b304f335e8678c2b",
+      "message": "Fix virtual keyboard for iOS 26.2",
+      "author": "compulim"
+    },
+    {
+      "sha": "9a696baaa7581ab165650f5ee8e48151d797dfba",
+      "message": "Add PR number",
+      "author": "compulim"
+    },
+    {
+      "sha": "54292156603ca6fbaee90fc6a1b410e3194fc2d5",
+      "message": "Fix ESLint",
+      "author": "compulim"
+    },
+    {
+      "sha": "0a5c27d2aea18100bb3166e63517ffd73232ee20",
+      "message": "Revert",
+      "author": "compulim"
+    },
+    {
+      "sha": "cc2c29d3d3e9c6bb29a00aa5898225b4e1e57476",
+      "message": "Sort",
+      "author": "compulim"
+    },
+    {
+      "sha": "0242c91856188ebdb636ec5e290f105d702ffd79",
+      "message": "Sort",
+      "author": "compulim"
+    },
+    {
+      "sha": "4559f8765feafb62314ca6c2dbda4b0596d4c81d",
+      "message": "Update scrollbar color",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html.snap-4.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/hideKeyboard.html",
+      "status": "added",
+      "additions": 64,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/AutoResizeTextArea.tsx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/TextBox.tsx",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 36,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/TextArea/TextArea.tsx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/AccessibleInputText.tsx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/AccessibleTextArea.tsx",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 41,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/sendBox/SendBox.tsx",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 25,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-01-22T23:10:12Z"
+    }
+  ],
+  "check_runs": []
+}

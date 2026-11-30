@@ -1,0 +1,404 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 6014,
+  "title": "Fix flaky HTML tests that depend on the live bot",
+  "body": "> Ten HTML tests flaked in CI on the live Direct Line and mock bot (5 in run 40766263763).\n\n## Changelog Entry\n\n### Fixed\n\n- 👷🏻 Fixed more flaky HTML tests that depend on the live bot, in PR [#6014](https://github.com/microsoft/BotFramework-WebChat/pull/6014), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nNine now use the Direct Line emulator with the same replies and local copies of the bot's images; snapshots are unchanged.\n\n## Design\n\n- `noLocaleIsSent.html` checks a Direct Line JS request that the emulator replaces, so it asserts that request like `sendEnUs.html` (#5952); it still connects to Direct Line but no longer waits for the bot.\n- Not done: retries, which hide real failures too.\n\n## Specific Changes\n\n| Test | Flaked | Change |\n|---|---|---|\n| `carousel/flipperButton.html` | no send ack in 15 s | emulator, local images |\n| `carousel/layout/stacked/noAvatar/with1Attachment.wideScreen.html` | reply above the message | emulator, local image |\n| `conversationStartProperties/noLocaleIsSent.html` | bot echoed `undefined` | assert the request, no snapshot |\n| `hooks/useActiveTyping.html` | wrong typing state after send | emulator |\n| `hooks/useSendFiles.html` | no reply in 15 s | emulator |\n| `localization/locale.emptyString.html` | replies above the message | emulator |\n| `suggestedActions/layout/postBack.asString.html` | no send ack in 15 s | emulator, assert the post back |\n| `updateActivity/sameActivityId.html` | first reply shown again | emulator sends the same ID |\n| `upload/withoutWebWorker/customThumbnail{Quality,Size}.html` | no send ack in 15 s | emulator |\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-11-04T05:55:46Z",
+  "merged_at": "2026-11-05T07:39:25Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-flaky-live-bot-tests",
+  "head": "OEvgeny/fix-flaky-live-bot-tests",
+  "base_sha": "9b4d0968a43d1f03c735200b334d0050524560a8",
+  "head_sha": "a9678c5137283ec799d241bace8b08d027db3f2b",
+  "merge_sha": "125f87c8d0a2c60d7d0a19391e0329d3e9bdb37a",
+  "diff_sha256": "3ca52642d6dedd0175fd76c06e6a16efa9601b92a6e83f9729c62c93350245c2",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/basic/assets/surface2.jpg",
+    "__tests__/html2/basic/assets/surface3.jpg",
+    "__tests__/html2/basic/assets/surface4.jpg",
+    "__tests__/html2/conversationStartProperties/noLocaleIsSent.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-11-04T07:10:15Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "2ffaa551621d95f438a538c48976acfe729dfe64",
+      "message": "Fix flaky HTML tests that depend on the live bot",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "4efa9f9e66f2d2d8eae6cbb00c3c4c508f2109a9",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "a9678c5137283ec799d241bace8b08d027db3f2b",
+      "message": "Merge branch 'main' into OEvgeny/fix-flaky-live-bot-tests",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/6014-fix-flaky-live-bot-tests.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/basic/assets/surface2.jpg",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/basic/assets/surface3.jpg",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/basic/assets/surface4.jpg",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/flipperButton.html",
+      "status": "modified",
+      "additions": 32,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/noAvatar/with1Attachment.wideScreen.html",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/noLocaleIsSent.html",
+      "status": "modified",
+      "additions": 25,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/noLocaleIsSent.html.snap-1.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useActiveTyping.html",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useSendFiles.html",
+      "status": "modified",
+      "additions": 23,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/localization/locale.emptyString.html",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/postBack.asString.html",
+      "status": "modified",
+      "additions": 40,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/updateActivity/sameActivityId.html",
+      "status": "modified",
+      "additions": 59,
+      "deletions": 47,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/upload/withoutWebWorker/customThumbnailQuality.html",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/upload/withoutWebWorker/customThumbnailSize.html",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 3,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-11-04T07:14:11Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-11-05T07:02:56Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:39:01Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:38:32Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:37:08Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:38:24Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:36:45Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:36:47Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:37:44Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:35:31Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:37:37Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:37:16Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:36:19Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:37:20Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:37:11Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:38:03Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:36:05Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:37:32Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:36:34Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:38:03Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:29:18Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:37:24Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:28:27Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:28:21Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:28:20Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:28:45Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:28:19Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:29:17Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:28:54Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:28:21Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:29:04Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:28:56Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:28:23Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:30:20Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:31:52Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:31:20Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:22:12Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:21:31Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:27:16Z"
+    },
+    {
+      "name": "Package age",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:21:45Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:23:25Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:22:05Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:23:00Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:24:14Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:22:38Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:23:15Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:22:53Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:22:19Z"
+    }
+  ]
+}

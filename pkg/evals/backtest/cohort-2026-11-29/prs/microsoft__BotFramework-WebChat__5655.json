@@ -1,0 +1,1143 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5655,
+  "title": "Clean up legacy test framework",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Removed\r\n\r\n- Removed legacy test harness, in PR [#5655](https://github.com/microsoft/BotFramework-WebChat/issues/5655), by [@compulim](https://github.com/compulim)\r\n   - All tests are now either using `html2` test harness or simple unit tests\r\n   - Legacy and `html` (html1) test harness are all migrated to `html2`\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nAs we migrated all tests to `html2` test infrastructure, this PR will clean up test harness for legacy and `html1` tests.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Separated `jest.config.json` into `html.setup/jest.config.json` and `unit.setup/jest.config.json`\r\n- Separated `setup` into `html.setup` and `unit.setup`\r\n- Merged `LOCALIZATION.md` and `doc/LOCALIZATION.md`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] I have updated documentation\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] Documents reviewed (docs, samples, live demo)\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-12-12T21:11:29Z",
+  "merged_at": "2025-12-15T21:25:19Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "cleanup-test",
+  "head": "cleanup-test",
+  "base_sha": "9da963d43bdf572f72184983a19f475ddc62c5a4",
+  "head_sha": "578b539e50b86ef1894be12373fa1deca8ca7001",
+  "merge_sha": "b758ff851124c5fe6b15a06bfc14c47a4697c7fd",
+  "diff_sha256": "95820f40c2c454dacdfa3d024f370fe9b52928ae880c4df108f3a58bd6732589",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/__image_snapshots__/chrome-docker/basic-js-setup-1-snap.png",
+    "__tests__/{setup/local => downloads}/empty.mp3",
+    "__tests__/{assets/uploads => downloads}/empty.zip",
+    "__tests__/{assets/uploads => downloads}/forzahorizon5.jpg",
+    "__tests__/{assets/uploads => downloads}/haloinfinite.jpg",
+    "__tests__/{assets/uploads => downloads}/minecraftdungeons.jpg",
+    "__tests__/{assets/uploads => downloads}/seaofthieves.jpg",
+    "__tests__/html2/feedbackForm/feedback.form.scroll.fluent.html.snap-1.png",
+    "__tests__/html2/feedbackForm/feedback.form.scroll.fluent.html.snap-2.png",
+    "__tests__/html2/feedbackForm/feedback.form.scroll.html.snap-1.png",
+    "__tests__/html2/feedbackForm/feedback.form.scroll.html.snap-2.png",
+    "__tests__/html2/fluentTheme/autoResize.html.snap-2.png",
+    "__tests__/html2/fluentTheme/maxMessageLength.html.snap-1.png",
+    "__tests__/setup/local/empty.zip",
+    "__tests__/setup/local/forzahorizon5.jpg",
+    "__tests__/setup/local/haloinfinite.jpg",
+    "__tests__/setup/local/minecraftdungeons.jpg",
+    "__tests__/setup/local/seaofthieves.jpg"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-12-13T00:10:01Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "4575fd08e6c2b80b2c65c5e32d9c63e4a67f1481",
+      "message": "Hide squiggles",
+      "author": "compulim"
+    },
+    {
+      "sha": "0df54d489f73f0e46da82e89995b82361939bd2f",
+      "message": "Remove obsoleted screenshots",
+      "author": "compulim"
+    },
+    {
+      "sha": "59bfaeeecf1767b542a649e34b89341f76df778f",
+      "message": "Clean up legacy test framework",
+      "author": "compulim"
+    },
+    {
+      "sha": "0162a7d57c44bbd23c621e94c10cbb51b7f125f3",
+      "message": "Fix append ID",
+      "author": "compulim"
+    },
+    {
+      "sha": "00f74b5c61c6d8384e0f6b9b510f287a64b78381",
+      "message": "Update localization doc",
+      "author": "compulim"
+    },
+    {
+      "sha": "e037ab796b66b5c4a9f8511cdee84487a08adac9",
+      "message": "Merge LOCALIZATION.md",
+      "author": "compulim"
+    },
+    {
+      "sha": "7c40f70a3000e5765a4ed145e2340edc6ba19e43",
+      "message": "Move back to 18",
+      "author": "compulim"
+    },
+    {
+      "sha": "7b4bc76f56fd98854172935db91ee16fc08fce22",
+      "message": "Fix path",
+      "author": "compulim"
+    },
+    {
+      "sha": "cfadd5e28ec9db02f1eca5cdaa879ceb3bc958cb",
+      "message": "Default to html2",
+      "author": "compulim"
+    },
+    {
+      "sha": "b9600b0cca14e261b7e2f39a63728eb47c830f07",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "de42dbd63547fd3bf6a6e25da66a51c10088fe87",
+      "message": "Add achievement",
+      "author": "compulim"
+    },
+    {
+      "sha": "0a74226f75e93e5f88d4a9d6cfc8bed489904259",
+      "message": "Revert missing snapshot",
+      "author": "compulim"
+    },
+    {
+      "sha": "76f4d6e98cdc303462d471d48ac2747ec3f9b491",
+      "message": "Put Babel config inside esbuild profiling config",
+      "author": "compulim"
+    },
+    {
+      "sha": "b906c41d32ef6f8178f39a33930705651c892cad",
+      "message": "Hide squiggles",
+      "author": "compulim"
+    },
+    {
+      "sha": "3e948d7f0f73bcf3837d157d56f443b0dc6ceccf",
+      "message": "Revert \"Put Babel config inside esbuild profiling config\"",
+      "author": "compulim"
+    },
+    {
+      "sha": "a0ede07852018770f927117dcc0b579af50c63cf",
+      "message": "Rename",
+      "author": "compulim"
+    },
+    {
+      "sha": "528df4f4cfcd5ddb1971a1f7f3d7b06cc30da41d",
+      "message": "Set eslint-env",
+      "author": "compulim"
+    },
+    {
+      "sha": "82a2d87b0be91803be5c46ed2dba131c632e793c",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "578b539e50b86ef1894be12373fa1deca8ca7001",
+      "message": "Remove jest-junit and jest-trx-results-processor",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/pull-request-validation.yml",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "ACHIEVEMENTS.md",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 20,
+      "previous_path": null
+    },
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "LOCALIZATION.md",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 35,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/.eslintrc",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/.prettierrc.yml",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/.gitignore",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/basic-js-setup-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/assets/index.css",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/constants.json",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 19,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/downloads/empty.mp3",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/setup/local/empty.mp3"
+    },
+    {
+      "path": "__tests__/downloads/empty.pdf",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/setup/local/empty.pdf"
+    },
+    {
+      "path": "__tests__/downloads/empty.txt",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/setup/local/empty.txt"
+    },
+    {
+      "path": "__tests__/downloads/empty.zip",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/assets/uploads/empty.zip"
+    },
+    {
+      "path": "__tests__/downloads/forzahorizon5.jpg",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/assets/uploads/forzahorizon5.jpg"
+    },
+    {
+      "path": "__tests__/downloads/haloinfinite.jpg",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/assets/uploads/haloinfinite.jpg"
+    },
+    {
+      "path": "__tests__/downloads/minecraftdungeons.jpg",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/assets/uploads/minecraftdungeons.jpg"
+    },
+    {
+      "path": "__tests__/downloads/seaofthieves.jpg",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/assets/uploads/seaofthieves.jpg"
+    },
+    {
+      "path": "__tests__/html2.setup/jest.config.js",
+      "status": "added",
+      "additions": 17,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2.setup/setupFiles/setupImageSnapshot.js",
+      "status": "added",
+      "additions": 12,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2.setup/setupFiles/setupTestNightly.js",
+      "status": "renamed",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": "__tests__/setup/setupTestNightly.js"
+    },
+    {
+      "path": "__tests__/html2.setup/setupFiles/setupTimeout.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2.setup/transformer/htmlTransformer.js",
+      "status": "renamed",
+      "additions": 5,
+      "deletions": 4,
+      "previous_path": "html2-test-transformer.js"
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/feedback.form.scroll.fluent.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/feedback.form.scroll.fluent.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/feedback.form.scroll.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/feedback.form.scroll.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/autoResize.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/maxMessageLength.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/assets/staticSpinner.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/assets/typingIndicator.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/actionDispatched.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 32,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/allImagesLoaded.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/allOutgoingActivitiesSent.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 14,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/connectivityStatusShown.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 20,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/directLineConnected.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 11,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/mediaBuffered.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 31,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/minNumActivitiesShown.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 25,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/negationOf.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/scrollToBottomButtonVisible.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/scrollToBottomCompleted.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 28,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/sendBoxTextBoxFocused.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 22,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/speechRecognitionStartCalled.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/speechSynthesisUtterancePended.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/suggestedActionsShown.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/toastShown.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 28,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/toasterExpandable.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/toasterExpanded.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/toasterShown.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/typingActivityReceived.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 23,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/typingIndicatorShown.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/uiConnected.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 14,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/conditions/webChatLoaded.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getActivityElements.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getMicrophoneButton.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getScrollToBottomButton.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getSendBoxTextBox.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getSendButton.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getSuggestedActionButtons.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getToasterHeader.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getTranscript.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getTranscriptScrollable.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/elements/getUploadButton.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/local/empty.zip",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/local/forzahorizon5.jpg",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/local/haloinfinite.jpg",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/local/minecraftdungeons.jpg",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/local/seaofthieves.jpg",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/marshal.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 22,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/clickMicrophoneButton.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/clickScrollToBottomButton.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/clickSendButton.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/clickSuggestedActionButton.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/clickToasterHeader.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/consoleLogFlattener.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/dispatchAction.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 17,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/endSpeechSynthesize.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/errorSpeechSynthesize.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/executePromiseScript.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 29,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/getConsoleErrors.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/getConsoleLogs.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/getConsoleWarnings.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/getNumActivitiesShown.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/getSendBoxText.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/getStore.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 11,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/index.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 74,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/isDictating.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/pingBot.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 25,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/playMediaToCompletion.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 14,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/putSpeechRecognitionResult.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/runHook.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 19,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/scrollToTop.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/sendFile.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 20,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/sendMessageViaMicrophone.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 16,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/sendMessageViaSendBox.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 11,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/sendTextToClipboard.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 35,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/startSpeechSynthesize.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/switchToYouTubeIFRAME.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 28,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/typeInSendBox.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/pageObjects/updateProps.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/preSetupTestFramework.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 14,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/retry.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 13,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/setupCryptoGetRandomValues.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/setupCryptoRandomUUID.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 11,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/setupDotEnv.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/setupGlobalAgent.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/setupImageSnapshot.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/setupTestEnvironment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 43,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/setupTestFramework.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 161,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/setupTimeout.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/supportJSX.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/web/createProduceConsumeBroker.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 37,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/web/index.html",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 276,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/web/mockWebSpeech.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 369,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/unit.setup/JestNodeEnvironmentWithTimeZone.js",
+      "status": "renamed",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": "__tests__/setup/jestNodeEnvironmentWithTimezone.js"
+    },
+    {
+      "path": "__tests__/unit.setup/jest.config.js",
+      "status": "renamed",
+      "additions": 37,
+      "deletions": 31,
+      "previous_path": "jest.legacy.config.js"
+    },
+    {
+      "path": "__tests__/unit.setup/setupFiles/setupCrypto.js",
+      "status": "added",
+      "additions": 23,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/unit.setup/setupFiles/setupTestNightly.js",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/unit.setup/setupFiles/setupTimeout.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "babel-jest-config.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 15,
+      "previous_path": null
+    },
+    {
+      "path": "babel.config.json",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 15,
+      "previous_path": null
+    },
+    {
+      "path": "docker-compose-wsl2.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "docs/LOCALIZATION.md",
+      "status": "modified",
+      "additions": 104,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "esbuildBabelPluginIstanbul.babel.config.json",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "babel.profile.config.json"
+    },
+    {
+      "path": "esbuildBabelPluginIstanbul.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "eslint-local-rules.js",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "jest.config.js",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 56,
+      "previous_path": null
+    },
+    {
+      "path": "jest.html2.config.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 18,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 39,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/utils/dateToLocaleISOString.chatham.spec.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/utils/dateToLocaleISOString.japan.spec.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/utils/dateToLocaleISOString.newfoundland.spec.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/utils/dateToLocaleISOString.pacific.spec.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/utils/dateToLocaleISOString.utc.spec.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/src/host/dev/hostOverrides/upload.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/src/host/jest/runHTML.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "testharness.dockerfile",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 19,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-15T17:42:21Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-15T17:42:57Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-12-15T18:18:03Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-15T21:24:34Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-15T21:24:58Z"
+    }
+  ],
+  "check_runs": []
+}

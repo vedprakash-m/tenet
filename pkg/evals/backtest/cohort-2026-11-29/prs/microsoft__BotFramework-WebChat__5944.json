@@ -1,0 +1,307 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5944,
+  "title": "Reject #XXXX placeholders in changelog fragments",
+  "body": "> Fragments of #5942 and #5943 were written before their pull requests existed and still link `#XXXX`, which the changelog check let through.\n\n## Changelog Entry\n\n### Changed\n\n- 👷🏻 Changelog check rejects placeholder pull request numbers and fragments that do not link their own pull request, and `new.mjs` asks to create the pull request first when there is none, in PR [#5944](https://github.com/microsoft/BotFramework-WebChat/pull/5944), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nThe check accepted `[#XXXX](…/pull/XXXX)` and links to other pull requests, and `new.mjs` printed a raw `gh` error when the branch had no pull request. Now both say to create the pull request first and show the `new.mjs` example, and every entry of a fragment the pull request adds or edits must link the pull request of its filename.\n\n## Design\n\n- The rule is in `check.mjs` for fragments the pull request adds or edits, not in fragment parsing, so a placeholder already on `main` neither fails other pull requests nor the publish workflow, and is fixed by editing it in a pull request.\n\n## Specific Changes\n\n- `check.mjs`: rejects `#XXXX`/`pull/XXXX`/`issues/XXXX` and entries without `[#<PR#>](…/pull/<PR#>)` of their filename\n- `consume.mjs`: a `XXXX-<slug>.md` filename gets the same instructions\n- `new.mjs`: no pull request, prints the instructions instead of the `execFileSync` error\n- `fragment.mjs`: shared placeholder pattern and instructions\n- `check.spec.mjs`: 6 failing cases, plus a placeholder merged earlier that passes\n- `new.spec.mjs`: `gh pr view` failing\n- `.changelog/README.md`: documents both\n\n- [x] I have added tests and executed them locally\n- [ ] I have added `.changelog/<PR#>-<slug>.md`\n- [x] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-21T06:14:03Z",
+  "merged_at": "2026-10-21T10:26:11Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/dev-changelog-reject-placeholder",
+  "head": "OEvgeny/dev-changelog-reject-placeholder",
+  "base_sha": "b7898e7c71377c8ae2e2fd620c7e0ae28ddc84b0",
+  "head_sha": "1d1eacfb2101c0ef6909e7591299bd50a546341e",
+  "merge_sha": "5fdfdf2f60c1f016bdaed40a84f36ca5deda2860",
+  "diff_sha256": "5644a8dcc0a80a40a641a0b1a6c5f9088937117ca97b04a4006292a93e044643",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-21T07:06:02Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "6a0acb9f6f16b1545efbdfc5808631e9ab224e63",
+      "message": "Changelog: reject #XXXX placeholders and wrong pull request links in fragments, ask to create the pull request first",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "d3b5df313c3d90e36dd770de9fd59e2eb55efebc",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "b3703cbdd332e50193ca0f244dc5d4cdabdea0e2",
+      "message": "Merge branch 'main' into OEvgeny/dev-changelog-reject-placeholder",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "dd07d727f9ecea4e5a5633d54a197a4b6a27b61e",
+      "message": "Fix the pull request number in the changelog fragment of #5942, and avoid the placeholder in this one",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "445b691467f7b1a4c18db465ab0cfc3c4e1485af",
+      "message": "Merge branch 'main' into OEvgeny/dev-changelog-reject-placeholder",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "1d1eacfb2101c0ef6909e7591299bd50a546341e",
+      "message": "Merge branch 'main' into OEvgeny/dev-changelog-reject-placeholder",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5942-dev-ci-workflow-hardening.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": ".changelog/5944-dev-changelog-reject-placeholder.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": ".changelog/README.md",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "scripts/changelog/check.mjs",
+      "status": "modified",
+      "additions": 31,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "scripts/changelog/check.spec.mjs",
+      "status": "modified",
+      "additions": 135,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "scripts/changelog/consume.mjs",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "scripts/changelog/fragment.mjs",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "scripts/changelog/new.mjs",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "scripts/changelog/new.spec.mjs",
+      "status": "modified",
+      "additions": 21,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-21T07:06:10Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-21T09:25:44Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:25:49Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:26:16Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:25:40Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:22:42Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:23:49Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:23:24Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:24:17Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:24:43Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:24:02Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:23:56Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:24:44Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:24:12Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:24:10Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:23:55Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:24:31Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:23:41Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:23:40Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:24:55Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:24:07Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:17:34Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:17:32Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:19:12Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:10:58Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:10:31Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:11:58Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:11:26Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:11:34Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:12:25Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:10:59Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:15:02Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:11:39Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:11:05Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T10:11:41Z"
+    }
+  ]
+}

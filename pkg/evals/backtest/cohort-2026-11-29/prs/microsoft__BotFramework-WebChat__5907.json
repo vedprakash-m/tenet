@@ -1,0 +1,872 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5907,
+  "title": "Show icons and link references in forced colors",
+  "body": "> Fixes #4906, fixes #4907\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed icons being invisible, link references not using the link color, and Fluent messages and Copy button having no border in forced colors, fixes [#4906](https://github.com/microsoft/BotFramework-WebChat/issues/4906) and [#4907](https://github.com/microsoft/BotFramework-WebChat/issues/4907), in PR [#5907](https://github.com/microsoft/BotFramework-WebChat/pull/5907), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nIn forced colors, icons were drawn in the background color or dark gray, and non-URL references were not in the link color. They now use system colors in forced colors only (`LinkText` for links), and Fluent bubbles and the Copy button get a border, as in the default theme.\n\n## Specific Changes\n\n- CSS: `FluentIcon`, Copy button (`ButtonText` border in Fluent), Fluent bubbles (`CanvasText` border), external link icons, link references, Fluent pills and chips (also hovered); `MicrophoneButton` (`Highlight` while dictating)\n- New `forcedColors` tests, snap 1: `markdown/externalLinkIcon/`, `markdown/codeBlockCopyButton/`, `linkDefinition/` (Fluent pills and chips all `LinkText`), `speech/recognition/dictating`, `fluentTheme/telephoneKeypad`, `fluentTheme/citation.hover`; `fluentTheme/icons` snaps 1–2; Fluent snaps show message borders\n- `richCard/animationCard.gif.fluent.html` snap 4: send box icons and message border visible\n\n- [x] I have added tests and executed them locally\n- [x] I have updated `CHANGELOG.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-19T05:51:46Z",
+  "merged_at": "2026-10-20T20:40:23Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-fluent-forced-colors-icons",
+  "head": "OEvgeny/fix-fluent-forced-colors-icons",
+  "base_sha": "1ca95e18e99628b9d405896167cd0bfd6d180c7c",
+  "head_sha": "0cd56e7bbf0a7e613c625393cd3a3d18b6fcf1b2",
+  "merge_sha": "a002cbfb1667264aff07d074f0b07b774b402f49",
+  "diff_sha256": "504eeb7552e348182439f6832f89940e32e529462ef60eab6e6b7a57dbeee195",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/fluentTheme/citation.hover.forcedColors.dark.html.snap-1.png",
+    "__tests__/html2/fluentTheme/icons.forcedColors.dark.html.snap-1.png",
+    "__tests__/html2/fluentTheme/icons.forcedColors.dark.html.snap-2.png",
+    "__tests__/html2/fluentTheme/icons.forcedColors.html.snap-1.png",
+    "__tests__/html2/fluentTheme/icons.forcedColors.html.snap-2.png",
+    "__tests__/html2/fluentTheme/telephoneKeypad.forcedColors.html.snap-1.png",
+    "__tests__/html2/linkDefinition/forcedColors.dark.html.snap-1.png",
+    "__tests__/html2/linkDefinition/forcedColors.fluent.dark.html.snap-1.png",
+    "__tests__/html2/linkDefinition/forcedColors.fluent.html.snap-1.png",
+    "__tests__/html2/linkDefinition/forcedColors.html.snap-1.png",
+    "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.dark.html.snap-1.png",
+    "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.fluent.dark.html.snap-1.png",
+    "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.fluent.html.snap-1.png",
+    "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.html.snap-1.png",
+    "__tests__/html2/markdown/externalLinkIcon/forcedColors.dark.html.snap-1.png",
+    "__tests__/html2/markdown/externalLinkIcon/forcedColors.fluent.dark.html.snap-1.png",
+    "__tests__/html2/markdown/externalLinkIcon/forcedColors.fluent.html.snap-1.png",
+    "__tests__/html2/markdown/externalLinkIcon/forcedColors.html.snap-1.png",
+    "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-4.png",
+    "__tests__/html2/speech/recognition/dictating.forcedColors.dark.html.snap-1.png",
+    "__tests__/html2/speech/recognition/dictating.forcedColors.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-19T07:41:27Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "9a1bdf66c4634e3c3e94d2224e2920e55f5d08ab",
+      "message": "Show Fluent icons in forced colors",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "1ab3b962cb7c89b8b399e1129a3c94cb62de367d",
+      "message": "Show the code block Copy button icon in forced colors",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "6ad058ed4231faefb317af9cdda82f8e963290aa",
+      "message": "Add changelog entry",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "f6d6ec47923d49a4455dbf00ab91fe9f8bcabf66",
+      "message": "Add PR number to changelog",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "9aee4a1b3abba104e8a7dc16deba0e904d282788",
+      "message": "Show external link icons and link references in the link color in forced colors",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "825014cf2020564dc15aa8728fddb13a03b218a4",
+      "message": "Show the microphone icon while dictating in forced colors",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "a01150cdfe353495aba4a549dc20e93c0fe6ded8",
+      "message": "Update changelog entry",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "b18cd8fe45082070775382410132d9c7b20cacc0",
+      "message": "Hide the send box in the code block forced colors test",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "bf463db1476386f66ad506464e8fc78fe8390c99",
+      "message": "Keep hovered Fluent citations in the link color in forced colors",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "0c8b6b60726f6788bd54516b603d75fab950184c",
+      "message": "Draw Fluent citation pills and reference chips in the link color in forced colors",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "cdb6b7670c9ec928b7264fd1c0e459de348a07d7",
+      "message": "Draw a border around the Fluent code block Copy button in forced colors",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "ba4b14a64759a43c092a40cec98647f62fa4dfd2",
+      "message": "Draw a border around Fluent message bubbles in forced colors",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "0cd56e7bbf0a7e613c625393cd3a3d18b6fcf1b2",
+      "message": "Write system colors in title case",
+      "author": "Eugene Olonov"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/citation.hover.forcedColors.dark.html",
+      "status": "added",
+      "additions": 109,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/citation.hover.forcedColors.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/icons.forcedColors.dark.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/icons.forcedColors.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/icons.forcedColors.dark.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/icons.forcedColors.html",
+      "status": "added",
+      "additions": 143,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/icons.forcedColors.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/icons.forcedColors.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/telephoneKeypad.forcedColors.html",
+      "status": "added",
+      "additions": 73,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/telephoneKeypad.forcedColors.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/forcedColors.dark.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/forcedColors.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/forcedColors.fluent.dark.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/forcedColors.fluent.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/forcedColors.fluent.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/forcedColors.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/forcedColors.html",
+      "status": "added",
+      "additions": 113,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/forcedColors.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.dark.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.fluent.dark.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.fluent.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.fluent.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.html",
+      "status": "added",
+      "additions": 98,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/forcedColors.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/externalLinkIcon/forcedColors.dark.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/externalLinkIcon/forcedColors.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/externalLinkIcon/forcedColors.fluent.dark.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/externalLinkIcon/forcedColors.fluent.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/externalLinkIcon/forcedColors.fluent.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/externalLinkIcon/forcedColors.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/externalLinkIcon/forcedColors.html",
+      "status": "added",
+      "additions": 116,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/externalLinkIcon/forcedColors.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-4.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/dictating.forcedColors.dark.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/dictating.forcedColors.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/dictating.forcedColors.html",
+      "status": "added",
+      "additions": 94,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/dictating.forcedColors.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/LinkDefinition/LinkDefinitions.module.css",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/MicrophoneButton.ts",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/RenderMarkdown.module.css",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/CustomElements/customElements/CodeBlockCopyButton.module.css",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/activity/PartGroupingDecorator.module.css",
+      "status": "modified",
+      "additions": 35,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/icon/FluentIcon.module.css",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/theme/Theme.module.css",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-19T07:41:35Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T18:50:37Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T18:51:19Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T18:51:33Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T18:52:22Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T18:52:34Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T18:53:15Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T18:55:02Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T18:55:26Z"
+    },
+    {
+      "state": "CHANGES_REQUESTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T18:56:24Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:06:13Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:55:03Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:55:06Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:55:08Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:55:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:55:13Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:55:15Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:55:18Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:55:21Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-20T19:57:12Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "compulim",
+      "submitted_at": "2026-10-20T20:09:12Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-20T20:26:26Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:40:15Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:40:39Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:38:26Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:38:05Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:38:35Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:39:23Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:46Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:39:07Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:38:11Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:38:44Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:38:47Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:39:15Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:39:02Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:39:37Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:15Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:38:49Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:39:14Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:39:49Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:38:32Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:40:06Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:43Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:33:34Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:32:36Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:34:28Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:55Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:35:37Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:36:31Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:25Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:35:47Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:27Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:32Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:36:23Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:03Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:36:21Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:53Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:36:54Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:36:38Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:37:31Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:36:09Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:36:01Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:36:53Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:30:16Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:32:23Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:30:28Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:27:17Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:06Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:29Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:35Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:29Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:42Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:26:36Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:30:12Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:28:05Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:19Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:26:25Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:15Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:24:58Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:30Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:40Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-20T20:25:11Z"
+    }
+  ]
+}
