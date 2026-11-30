@@ -173,7 +173,7 @@ function findRenamedDeclarations(
     const replacement = added.find((candidate) =>
       candidate.declaration.file === original.file &&
       !usedAfter.has(candidate.declaration) &&
-      assertionsOverlap(original.assertions, candidate.assertions)
+      assertionsRetained(original.assertions, candidate.assertions)
     );
     if (!replacement) continue;
     result.set(original.declaration, replacement.declaration);
@@ -229,16 +229,15 @@ function declarationAssertions(
     );
 }
 
-function assertionsOverlap(expected: string[], actual: string[]): boolean {
+function assertionsRetained(expected: string[], actual: string[]): boolean {
   const remaining = new Map<string, number>();
   for (const assertion of actual) remaining.set(assertion, (remaining.get(assertion) ?? 0) + 1);
   for (const assertion of expected) {
     const count = remaining.get(assertion) ?? 0;
-    if (count === 0) continue;
+    if (count === 0) return false;
     remaining.set(assertion, count - 1);
-    return true;
   }
-  return false;
+  return true;
 }
 
 function affectedDeclaration(

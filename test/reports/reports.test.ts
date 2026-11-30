@@ -313,9 +313,30 @@ test("[AB-1] [AB-2] weakening notes renamed tests without reporting removals", a
         "",
       ].join("\n"),
       expected: {
+        found: true,
+        by: [{ finding: "removed-tests", file: "rename.test.ts", names: ["old guarded name"] }],
+        notes: [],
+      },
+    },
+    {
+      name: "rename with extra assertions",
+      before: [
+        'it("old concise name", () => {',
+        '  assert.equal(value, expected);',
+        "});",
+        "",
+      ].join("\n"),
+      after: [
+        'it("new expanded name", () => {',
+        '  assert.equal(value, expected);',
+        '  assert.equal(other, another);',
+        "});",
+        "",
+      ].join("\n"),
+      expected: {
         found: false,
         by: [],
-        notes: [{ name: "old guarded name", renamed_to: "new guarded name" }],
+        notes: [{ name: "old concise name", renamed_to: "new expanded name" }],
       },
     },
     {
