@@ -1,0 +1,499 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5897,
+  "title": "Add a pause button to GIFs in animation cards",
+  "body": "> Fixes #5734\n\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed GIFs in animation cards looping with no way to stop them: they now have a pause button, and do not play when the user prefers reduced motion or the card has `autostart: false`; the icons of the Copy and View code buttons are now visible in forced colors, fixes [#5734](https://github.com/microsoft/BotFramework-WebChat/issues/5734), in PR [#5897](https://github.com/microsoft/BotFramework-WebChat/pull/5897), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nGIFs in animation cards, such as the one sent by the mock bot's \"animationcard\" command, looped forever with no way to pause, stop, or hide them, even when the user prefers reduced motion (WCAG 2.2.2). A \"Pause animation\" / \"Play animation\" button is now shown over the GIF; while paused, the first frame is drawn onto a canvas over the image, which stays in the accessibility tree. The GIF starts paused when the user prefers reduced motion or the card has `autostart: false`.\n\n## Design\n\n- Decision: a pause/play button (WCAG technique G186) that shows the first frame while paused; browsers draw the first frame of an animated image onto a canvas, and the current frame would need CORS on the bot's GIF.\n- Open questions: should GIFs also stop by themselves after 5 seconds (G152)? Should GIFs in image attachments, Adaptive Cards, and Markdown get the button too (this PR covers animation cards only)?\n- Open question: because of the button, the live region now says an animation card with a GIF is interactive; is that acceptable?\n\n## Specific Changes\n\n- `AnimatedImageContent` (new, internal to the bundle): the GIF with a pause/play button and a first-frame canvas over it; no button if the GIF fails to load; the focus ring of the button has a band in the button background around it, so it is visible over any image\n- `AnimationCardContent`: renders GIFs with `AnimatedImageContent`, which plays unless `autostart` is `false` or the user prefers reduced motion\n- `ActivityButton`: added `aria-label`; its icon uses `ButtonText` in forced colors, in the default and Fluent themes\n- `ComponentIcon`: added the `pause` and `play` icons\n- `FixedWidthImage`: added `onError` and `onLoad` (validated as event handlers), and updated to the current component style\n- Fluent `Theme.module.css`: the band around the focus ring of the pause/play button uses the button background of the theme\n- `botframework-webchat-component/internal.js`: exports `ActivityButton` and `FixedWidthImage`\n- `en-US.json`: added `ANIMATION_PAUSE_BUTTON_ALT` and `ANIMATION_PLAY_BUTTON_ALT`\n- Added `richCard/animationCard.gif.html` (with a Fluent variant and a forced-colors snapshot), `animationCard.gif.autostart.html`, `animationCard.gif.loadError.html`, and the `yellow-ball-animation.gif` test asset, whose second frame is held for about 11 minutes, so snapshots show playing GIFs on the second frame and paused GIFs on the first\n- Updated the snapshot of `accessibility/liveRegion/attachment/animationCard.html`: the card now has a button, so the live region says the message is interactive\n\n- [x] I have added tests and executed them locally\n- [x] I have updated `CHANGELOG.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-18T08:36:54Z",
+  "merged_at": "2026-10-19T00:22:33Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-5734-animation-pause",
+  "head": "OEvgeny/fix-5734-animation-pause",
+  "base_sha": "a8755309c4ae2f46b740bc7482cdddc4dc853021",
+  "head_sha": "24a0633764ebb74d7a8daccee5649dffe43375d2",
+  "merge_sha": "e63103a62981c8df5680f5cd0da1f3310349b6ba",
+  "diff_sha256": "7322c7931b900ac9e3942e01aa604f9b50ae255bffef65913014cacf44f2eb7a",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/assets/yellow-ball-animation.gif",
+    "__tests__/html2/accessibility/liveRegion/attachment/animationCard.html.snap-1.png",
+    "__tests__/html2/richCard/animationCard.gif.autostart.html.snap-1.png",
+    "__tests__/html2/richCard/animationCard.gif.autostart.html.snap-2.png",
+    "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-1.png",
+    "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-2.png",
+    "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-3.png",
+    "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-4.png",
+    "__tests__/html2/richCard/animationCard.gif.html.snap-1.png",
+    "__tests__/html2/richCard/animationCard.gif.html.snap-2.png",
+    "__tests__/html2/richCard/animationCard.gif.html.snap-3.png",
+    "__tests__/html2/richCard/animationCard.gif.html.snap-4.png",
+    "__tests__/html2/richCard/animationCard.gif.loadError.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-18T18:00:15Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "137b0ea80f053d0d84c50ebfb409f380ecddf6b7",
+      "message": "Add a pause button to GIFs in animation cards (#5734)",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "a541d33b26831c1bc14f29af71ae12c0e32093ea",
+      "message": "Show pause button icons in forced colors, keep AnimatedImageContent internal (#5734)",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "5cbb8bed4d11be9829fcb20911e546c836a95f85",
+      "message": "Shorten the changelog entry",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "cc15450a4374a4add5555192b9c8115eddfd72fb",
+      "message": "Add PR number to changelog",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "a3ec2e3586f67e3b174a5ce8756baa35bfc19e1b",
+      "message": "Address review: visible focus indicator over GIFs, playing GIFs show a later frame in snapshots, validate image event handlers",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "24a0633764ebb74d7a8daccee5649dffe43375d2",
+      "message": "Merge branch 'main' into OEvgeny/fix-5734-animation-pause",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/assets/yellow-ball-animation.gif",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/liveRegion/attachment/animationCard.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.autostart.html",
+      "status": "added",
+      "additions": 118,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.autostart.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.autostart.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.fluent.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.fluent.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.html",
+      "status": "added",
+      "additions": 150,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.loadError.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/animationCard.gif.loadError.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/localization/en-US.json",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AnimatedImageContent.module.css",
+      "status": "added",
+      "additions": 57,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AnimatedImageContent.tsx",
+      "status": "added",
+      "additions": 97,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AnimationCardContent.tsx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/Text/private/ActivityButton.module.css",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/Text/private/ActivityButton.tsx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Icon/ComponentIcon.module.css",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/FixedWidthImage.tsx",
+      "status": "modified",
+      "additions": 47,
+      "deletions": 15,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/boot/internal.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/theme/Theme.module.css",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-18T18:00:22Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-18T20:33:36Z"
+    },
+    {
+      "state": "CHANGES_REQUESTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-18T20:34:47Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-18T20:45:10Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-18T20:48:17Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-18T20:56:00Z"
+    },
+    {
+      "state": "CHANGES_REQUESTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-18T20:56:13Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-18T21:55:32Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-18T21:55:34Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-18T21:55:36Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-18T21:55:38Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T00:12:35Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:22:36Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:22:58Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:15:36Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:21:06Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:20:06Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:20:35Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:21:07Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:21:22Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:20:49Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:19:33Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:21:24Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:20:13Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:21:11Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:20:18Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:19:31Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:22:28Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:19:21Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:20:49Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:20:30Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:21:52Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:16:01Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:14:50Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:16:48Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:07:21Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:08:22Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:12:29Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:07:12Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:08:13Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:07:39Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:07:46Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:07:58Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T00:07:28Z"
+    }
+  ]
+}

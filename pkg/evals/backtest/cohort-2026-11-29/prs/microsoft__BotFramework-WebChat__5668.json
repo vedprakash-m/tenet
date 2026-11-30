@@ -1,0 +1,342 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5668,
+  "title": "CSS Modules: convert remaining activity components to CSS modules",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n- Converted remaining activity components to CSS Modules, in PR [#5668](https://github.com/microsoft/BotFramework-WebChat/pull/5668), by [@OEvgeny](https://github.com/OEvgeny)\r\n\r\n## Description\r\n\r\nThis PR converts remaining components in the `component/src/Activity` folder  to CSS modules.\r\n\r\n- \r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n- [x] I have added tests and executed them locally\r\n- [x] I have updated `CHANGELOG.md`\r\n- [ ] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n- [ ] Browser and platform compatibilities reviewed\r\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\r\n- [ ] Documents reviewed (docs, samples, live demo)\r\n- [ ] Internationalization reviewed (strings, unit formatting)\r\n- [ ] `package.json` and `package-lock.json` reviewed\r\n- [ ] Security reviewed (no data URIs, check for nonce leak)\r\n- [ ] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-01-06T21:45:42Z",
+  "merged_at": "2026-01-07T03:44:29Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat/css-modules/activity",
+  "head": "feat/css-modules/activity",
+  "base_sha": "587b91b125a3710ad2764d9e49de1914e74ce3b5",
+  "head_sha": "87bc5cb5c2ff1487e23c16d8b9f60db819581604",
+  "merge_sha": "550befa9a7db7ccac929af37e9139bd789646abc",
+  "diff_sha256": "5f668facd9163f7ec065f4180d3b6a672307efdaca77de300c84e0b5dad50ec2",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/fluentTheme/carousel.html.snap-1.png",
+    "__tests__/html2/fluentTheme/carousel.html.snap-2.png",
+    "__tests__/html2/grouping/fluentTheme.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-01-06T21:56:42Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "1650dc0105d02f82dedb2403ec25d607adcd38a8",
+      "message": "CSS Modules: remaining activity components",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "ee5c621a5351d0a3d41318def73d4b1aacf2d555",
+      "message": "Update related",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "5cc80d45e892bca2a5f23320ac4f84da7c8b1afe",
+      "message": "Migrate SayAlt component",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "39c7bafe1ed3d402aff98aba0ec7bf505579ac99",
+      "message": "Add carousel layout",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "e21fe67acdbf0305a62f44113599a2abf36a53fc",
+      "message": "Add tokens",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "aa71e16e7c336e5470a306f792c2bff7d743b7c8",
+      "message": "Update PartGroupingDecorator",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "d23288387369aad0283253c22c963aad7fec8622",
+      "message": "Format CSS",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "47fef5550206254d396eff20592e84f91b4581f7",
+      "message": "Optimize bubble",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "6d2f88926278bba375f0ea1612aeb0261c53506c",
+      "message": "Adapt more to rtl and fix selectors",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "1ef485bdcfe053e9f8f8fd6fdf9ea09a0f60a7f9",
+      "message": "Fix specificalty",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "fa2797b9195c57cab1c26bcc7f853d3abf276987",
+      "message": "Fix removed prefixes",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "e81fbedff7e5c367e3b4f9587a5f041ee81cf54f",
+      "message": "Tweak unspecified colors to be unset",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "04633e2dff7ccbb7496786c105700af324aa7bc4",
+      "message": "snaps: follow fluent spacing",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "1b875871e496a8de4637c87f1fdb6336051e9c56",
+      "message": "Changelog",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "96db5de400f11807c56f5094a3ac455ebaccd8b1",
+      "message": "Sort",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "762810012904a9102927e2bd96a2afbdae726c16",
+      "message": "Omit not needed amps",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "87bc5cb5c2ff1487e23c16d8b9f60db819581604",
+      "message": "fix carousel spacers in fluent",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/attachment/aria.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/attachment/stackedLayoutRole.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/liveRegion/attachment/animationCard.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/flipperButton.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/flipperButton.rtl.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/navigation.tab.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/carousel.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/carousel.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/carousel.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/grouping/fluentTheme.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/cardAction/signIn.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/cardAction/signIn.noGetSessionId.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/Bubble.module.css",
+      "status": "added",
+      "additions": 131,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/Bubble.tsx",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 39,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselFilmStrip.js",
+      "status": "modified",
+      "additions": 31,
+      "deletions": 112,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselFilmStrip.module.css",
+      "status": "added",
+      "additions": 155,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselFilmStripAttachment.js",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 15,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselFilmStripAttachment.module.css",
+      "status": "added",
+      "additions": 38,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselLayout.js",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 16,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselLayout.module.css",
+      "status": "added",
+      "additions": 30,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/SayAlt.module.css",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/SayAlt.tsx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/StackedLayoutRoot.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/CSSCustomPropertiesContainer.tsx",
+      "status": "modified",
+      "additions": 44,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/CustomPropertyNames.ts",
+      "status": "modified",
+      "additions": 32,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/activity/PartGroupingDecorator.module.css",
+      "status": "modified",
+      "additions": 42,
+      "deletions": 26,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/theme/Theme.module.css",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/src/globals/pageElements/activityContents.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/src/globals/pageElements/activityStatuses.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-01-07T03:33:34Z"
+    }
+  ],
+  "check_runs": []
+}

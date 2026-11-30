@@ -1,0 +1,79 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5416,
+  "title": "Removing NUnit test reporter",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n## Description\r\n\r\nWe moved to GitHub Actions with a specific test reporter, thus, NUnit test reporter is no longer necessary.\r\n\r\n## Specific Changes\r\n\r\n- Removed all occurrences of NUnitTestReporter and the reports it generated\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] ~I have added tests and executed them locally~\r\n-  [x] ~I have updated `CHANGELOG.md`~\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] ~`package.json` and `package-lock.json` reviewed~\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] ~Tests reviewed (coverage, legitimacy)~\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-01-29T21:43:22Z",
+  "merged_at": "2025-01-29T22:57:24Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "remove-nunit-test-reporter",
+  "head": "remove-nunit-test-reporter",
+  "base_sha": "b40802d7f54397a26572831e38002386543bdfcd",
+  "head_sha": "f7b0bf852635eecc23965dda26439175e5c40704",
+  "merge_sha": "fc698710e03b8936c8107b46539131b3fd64b299",
+  "diff_sha256": "2404d9e046346dd849faab55273d2662105e9618c91c32a9062b07a5449243fe",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-01-29T21:43:28Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "67a8f0a4ca68ba4bfa1f179179a0db5dc6eaddfd",
+      "message": "Remove NUnit test reporter",
+      "author": "compulim"
+    },
+    {
+      "sha": "f7b0bf852635eecc23965dda26439175e5c40704",
+      "message": "Remove jest-*.json",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/pull-request-validation.yml",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/setup/NUnitTestReporter.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 300,
+      "previous_path": null
+    },
+    {
+      "path": "jest.config.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-01-29T21:45:47Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-01-29T22:37:19Z"
+    }
+  ],
+  "check_runs": []
+}

@@ -106,6 +106,7 @@ export function exitCodeFor(findings: Finding[]): 0 | 1 | 2 | 3 | 4 {
         "TN-POLICY-LOOSEN",
         "TN-POLICY-INCOMPATIBLE",
         "TN-POLICY-RULE",
+        "TN-POLICY-RULE-DECISION",
         "TN-INIT-EXISTS",
         "TN-BLESS-OPEN-CONFLICT",
         "TN-BLESS-INFERRED",

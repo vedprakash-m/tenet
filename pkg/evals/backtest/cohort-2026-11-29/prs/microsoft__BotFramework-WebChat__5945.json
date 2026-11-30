@@ -1,0 +1,344 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5945,
+  "title": "Hide the message summary of inactive messages from screen reader scan mode",
+  "body": "> Fixes #5737, fixes #5721 and fixes #5736 (the same double reading in scan mode)\n> Addresses #3804 (mobile scan mode, not retested)\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed [#5737](https://github.com/microsoft/BotFramework-WebChat/issues/5737), screen readers in scan mode reading the arrow-key summary of every message after its content, in PR [#5945](https://github.com/microsoft/BotFramework-WebChat/pull/5945), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nScan mode read the hidden arrow-key summary (`aria-activedescendant` target) after each message, e.g. \"Bot said: 1 attachment.\" Now only the active one is exposed, while the transcript has focus. #5923 also reads unfocused summaries; whichever merges second switches to `textContent`.\n\n## Design\n\n- CSS `visibility: hidden` on the summary, shown with the focus indicator's selector; it keeps its box for `scrollIntoView()`.\n- Not `aria-hidden` or rendering only the active summary: `aria-activedescendant` points to the last message before focus, so its summary would stay.\n\n## Specific Changes\n\n- `TranscriptFocus.module.css`: hide the summary unless active in the focused transcript\n- `accessibleName.scanMode.html`: no summary until TAB, then only the active one (snapshots 1–2), none after SHIFT-TAB (3), active one after click and ARROW_UP (4–5)\n- `accessibleName.simple/link/activityStatus.sendFailed.html`, `botAvatarInitials.perActivity.html`: read summaries with `textContent`, as hidden ones have no `innerText` or accessible name\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-21T08:29:47Z",
+  "merged_at": "2026-10-21T18:43:15Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-5737-scan-mode",
+  "head": "OEvgeny/fix-5737-scan-mode",
+  "base_sha": "0880f800a5da5aefb301b18f47ebb3480ec25267",
+  "head_sha": "f247c645a57c780dbb58a1abc261bf2b2e6e0fd7",
+  "merge_sha": "10c3f6020335d8f88e243fa71d7668ea1d482a0c",
+  "diff_sha256": "4008552302dcc03c433d3d421ea0b58d31c540aae255c873661b58a1481cf807",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-1.png",
+    "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-2.png",
+    "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-3.png",
+    "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-4.png",
+    "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-5.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-21T15:21:16Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "b2d633bb8254156c183ddeb49525693d469460d4",
+      "message": "Hide the arrow-key summary of messages from screen readers in scan mode",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "7cbc348e7f1a1b70da34ecc4ce3d5f3d5db48876",
+      "message": "Test mouse focus and name the summary helper",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "ff71378a048b27a234b760190ba714e0e7e7a117",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "802a84e6fbec7d312226e7cd09bc18fa59c974f6",
+      "message": "Merge remote-tracking branch 'origin/main' into OEvgeny/fix-5737-scan-mode",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "5436c1f4b16b05bb30c503f1ebef98465366a229",
+      "message": "Read the per-activity initials test's summaries as text, as they are hidden until selected",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "ac351f9c5ab15a7f0233942d913185c83a61e457",
+      "message": "Pin the scan mode test's timestamps, as summaries now end with the time",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "00f8e4bca8fb5b9d10a66be2d160b5261c9d12c5",
+      "message": "Shorten the changelog entry",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "f247c645a57c780dbb58a1abc261bf2b2e6e0fd7",
+      "message": "Merge branch 'main' into OEvgeny/fix-5737-scan-mode",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5945-fix-5737-scan-mode.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.activityStatus.sendFailed.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.link.html",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.scanMode.html",
+      "status": "added",
+      "additions": 180,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.scanMode.html.snap-5.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/accessibleName.simple.html",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/botAvatarInitials.perActivity.html",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Transcript/TranscriptFocus/TranscriptFocus.module.css",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-21T15:21:24Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-21T18:15:46Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:42:11Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:42:32Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:17:55Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:19:00Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:30:48Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:17:57Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:21:09Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:25:19Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:17:35Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:22:37Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:30:30Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:28:29Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:30:39Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:29:37Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:30:16Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:30:37Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:29:27Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:29:43Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:30:33Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:29:20Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:31:17Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:42:02Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:29:56Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:30:40Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:23:51Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:30:14Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:18:08Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:29:54Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:30:01Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:17:48Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:18:21Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:17:56Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T18:18:29Z"
+    }
+  ]
+}

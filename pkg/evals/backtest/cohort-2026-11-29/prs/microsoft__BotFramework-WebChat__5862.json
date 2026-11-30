@@ -1,0 +1,581 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5862,
+  "title": "Add Web Chat-specific `webchat:callURL` action",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Obsoleted PR #5860.\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Added\r\n\r\n- Added card action `webchat:callURL` and [Adaptive Card action `Action.OpenUrlDialog`](https://adaptivecards.microsoft.com/?topic=Action.OpenUrlDialog), in PR [#5862](https://github.com/microsoft/BotFramework-WebChat/pull/5862), by [@compulim](https://github.com/compulim)\r\n   - Added `styleOptions.callURLActionPopupWindowHeight/Width` for sizing the popup window\r\n   - For Adaptive Card action, only `url` property is supported, `dialogHeight`/`dialogTitle`/`dialogWidth` and other properties are currently not supported, use `styleOptions` instead\r\n   - Refer to [this test](./__tests__/html2/adaptiveCard/openUrlDialog/simple.html) for the reference payload\r\n   - Note: the Adaptive Card implementation is based on observation of how other apps behave and could deviate from their official implementation\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\n- Added Web Chat-specific card action `webchat:callURL`\r\n- Added [`OpenUrlDialog` action in Adaptive Card](https://adaptivecards.microsoft.com/?topic=Action.OpenUrlDialog), which will be converted to `webchat:callURL`\r\n   - `dialogHeight/Width` is not supported\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\nWe prefer a new `webchat:callURL` than retrofitting `openUrl` card action with new `popup` property:\r\n\r\n- They behave differently\r\n   - `webchat:callURL` allow return value, while `openUrl` is fire-and-forget\r\n\r\nThe following is the minimal payload with fallback to `Action.OpenUrl`:\r\n\r\n```json\r\n{\r\n  \"$schema\": \"http://adaptivecards.io/schemas/adaptive-card.json\",\r\n  \"type\": \"AdaptiveCard\",\r\n  \"version\": \"1.2\",\r\n  \"body\": [\r\n    {\r\n      \"actions\": [\r\n        {\r\n          \"type\": \"Action.OpenUrlDialog\",\r\n          \"title\": \"Sign in (Action.OpenUrlDialog)\",\r\n          \"url\": \"...\",\r\n\r\n          \"fallback\": {\r\n            \"type\": \"Action.OpenUrl\",\r\n            \"title\": \"Sign in (Action.OpenUrl)\",\r\n            \"url\": \"...\"\r\n          }\r\n        }\r\n      ],\r\n      \"type\": \"ActionSet\"\r\n    }\r\n  ]\r\n}\r\n```\r\n\r\nThe link must be absolute URL and either `http://` or `https://`.\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Added handling of Web Chat-specific card action `webchat:callURL`\r\n- Added handling of [`Action.OpenUrlDialog` action in Adaptive Card](https://adaptivecards.microsoft.com/?topic=Action.OpenUrlDialog), which will be converted to `webchat:callURL`\r\n- Updated scheme validation function and adopted the logic from the `launder` package\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n- [x] I have added tests and executed them locally\r\n- [x] I have updated `CHANGELOG.md`\r\n- [x] I have updated documentation\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n- [x] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n- [x] Browser and platform compatibilities reviewed\r\n- [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n- [x] Documents reviewed (docs, samples, live demo)\r\n- [x] ~Internationalization reviewed (strings, unit formatting)~\r\n- [x] ~`package.json` and `package-lock.json` reviewed~\r\n- [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n- [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-09-15T07:00:40Z",
+  "merged_at": "2026-09-15T20:50:12Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-call-url",
+  "head": "feat-call-url",
+  "base_sha": "80faeccfa0427c469a256a0c5303a2fba948f5ab",
+  "head_sha": "f3f8467cb2ca8b19fb51149c34548a495035490b",
+  "merge_sha": "e6aa759b1bc933310fe37c3dfb546968bbc363cc",
+  "diff_sha256": "943c9d7d6d9f6d835a6e046085667cb4536aca9258eed9a7413823f7911fffb4",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/adaptiveCard/msteams/signInSubAction.html.snap-1.png",
+    "__tests__/html2/adaptiveCard/openUrlDialog/simple.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-09-15T07:41:40Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "becfc89b40a69d87586f831f162c5b1afc0ba463",
+      "message": "Add `webchat:callURL` action",
+      "author": "compulim"
+    },
+    {
+      "sha": "1a418308052f5c72fe3d21dc15e74b63440d22af",
+      "message": "Add tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "3da480a4c0d068606a5d723d69bd8075680a0d1f",
+      "message": "Upgrade to naughtyHref",
+      "author": "compulim"
+    },
+    {
+      "sha": "a391e2af5f6e1d9baba2ba03211c3e78c9161380",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "66c151b697880789404edf74f3b531344a30c005",
+      "message": "Add TODO",
+      "author": "compulim"
+    },
+    {
+      "sha": "8148b139b4a39f1962132d7fee3d19e389e2c72e",
+      "message": "Remove dialogHeight/dialogWidth",
+      "author": "compulim"
+    },
+    {
+      "sha": "a1b4f40d631f800d3d3c473dca9e83951e299a51",
+      "message": "Add license",
+      "author": "compulim"
+    },
+    {
+      "sha": "61fdcfa06ccb366b806b638dc096669f8a0fa128",
+      "message": "Add comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "ddd6fb153a405590a5a870cc392a0328e627279f",
+      "message": "Sort",
+      "author": "compulim"
+    },
+    {
+      "sha": "8d8b54dc88f4d1ac7d1023924ed8c01fcaf63f13",
+      "message": "Derive OpenUrlAction from configured Adaptive Cards package",
+      "author": "Copilot"
+    },
+    {
+      "sha": "cc5466c89f75aa3dfb19372b050e67d3fd4e035d",
+      "message": "Update CHANGELOG with recent feature changes",
+      "author": "compulim"
+    },
+    {
+      "sha": "f69dc54ccdc46e5f0b0d17b8aa163e2ed7978567",
+      "message": "Clarify callURL action popup window height and width",
+      "author": "compulim"
+    },
+    {
+      "sha": "8187de45ad52979f51e192cacec278b20fbcf91c",
+      "message": "Update documentation for WebChatCallURLCardAction",
+      "author": "compulim"
+    },
+    {
+      "sha": "53f3f35e7899b97458d83ddc223165f0f756c068",
+      "message": "Preserve webchat:callURL card action through standard card renderers",
+      "author": "Copilot"
+    },
+    {
+      "sha": "1292388f5e4a89a09d4e2d6919dedd18972ea8ab",
+      "message": "Preserve webchat:callURL card action in Hero/Thumbnail cards and suggested actions",
+      "author": "Copilot"
+    },
+    {
+      "sha": "87ac1c385953b851ea27f1bbfebe04ee33d07cfd",
+      "message": "Retain and dispatch webchat:callURL in Hero/Thumbnail cards and suggested actions",
+      "author": "Copilot"
+    },
+    {
+      "sha": "2d3f7863abb513e42eca37cbc7db540883c34146",
+      "message": "Add test for suggested actions",
+      "author": "compulim"
+    },
+    {
+      "sha": "66ccaa907e0a7f997a4875bec584d39bee0937b0",
+      "message": "Comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "eed1d7748dbffcd7b9babe49a4ce08a0e669cc28",
+      "message": "Update entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "3e51d60dab49fd8100e3a872c7bc976fef5ef8f1",
+      "message": "Fix comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "f3f8467cb2ca8b19fb51149c34548a495035490b",
+      "message": "Fix if branch",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/msteams/signInSubAction.html.snap-1.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/dialog.skip.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html2/adaptiveCard/msteams/signInSubAction.skip.html"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/disallowedScheme.html",
+      "status": "renamed",
+      "additions": 12,
+      "deletions": 10,
+      "previous_path": "__tests__/html2/adaptiveCard/msteams/signInSubAction.disallowedScheme.html"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/heroCard.html",
+      "status": "added",
+      "additions": 110,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/relativeURL.html",
+      "status": "renamed",
+      "additions": 11,
+      "deletions": 9,
+      "previous_path": "__tests__/html2/adaptiveCard/msteams/signInSubAction.relativeURL.html"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/simple.html",
+      "status": "renamed",
+      "additions": 12,
+      "deletions": 11,
+      "previous_path": "__tests__/html2/adaptiveCard/msteams/signInSubAction.html"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/simple.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/size.html",
+      "status": "renamed",
+      "additions": 13,
+      "deletions": 12,
+      "previous_path": "__tests__/html2/adaptiveCard/msteams/signInSubAction.size.html"
+    },
+    {
+      "path": "__tests__/html2/adaptiveCard/openUrlDialog/suggestedActions.html",
+      "status": "added",
+      "additions": 111,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/cardAction/heroCard.webchatCallURL.html",
+      "status": "renamed",
+      "additions": 18,
+      "deletions": 39,
+      "previous_path": "__tests__/html2/adaptiveCard/msteams/unknownSubAction.html"
+    },
+    {
+      "path": "__tests__/html2/cardAction/webchatCallURL.heroCard.button.html",
+      "status": "added",
+      "additions": 88,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/StyleOptions.ts",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/defaultStyleOptions.ts",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/Composer.tsx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/types/CardActionMiddleware.ts",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/AdaptiveCardsStyleOptions.ts",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 14,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AdaptiveCardBuilder.ts",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AdaptiveCardRenderer.tsx",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 82,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/defaultStyleOptions.ts",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/hooks/internal/useParseAdaptiveCardJSON.ts",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/types/AdaptiveCardsPackage.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Middleware/CardAction/createCoreMiddleware.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 92,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Middleware/CardAction/createCoreMiddleware.ts",
+      "status": "added",
+      "additions": 102,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Middleware/CardAction/private/cleanHref.ts",
+      "status": "added",
+      "additions": 48,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Middleware/CardAction/private/getScheme.ts",
+      "status": "added",
+      "additions": 13,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/SuggestedAction.tsx",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/SuggestedActions.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/types/external/DirectLineCardAction.ts",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/types/internal/WebChatCallURLCardAction.ts",
+      "status": "added",
+      "additions": 20,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/suggestedActions/SuggestedAction.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/suggestedActions/SuggestedActions.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "github-advanced-security[bot]",
+      "submitted_at": "2026-09-15T07:01:59Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-09-15T07:47:03Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-09-15T07:51:50Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-swe-agent[bot]",
+      "submitted_at": "2026-09-15T07:55:10Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-09-15T07:57:49Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-swe-agent[bot]",
+      "submitted_at": "2026-09-15T08:08:19Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-swe-agent[bot]",
+      "submitted_at": "2026-09-15T08:09:20Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-swe-agent[bot]",
+      "submitted_at": "2026-09-15T08:19:28Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-09-15T18:08:36Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-09-15T19:56:35Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:45:54Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:46:27Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:23:15Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:22:58Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:23:15Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:35:31Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:35:39Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:34:39Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:34:56Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:34:57Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:35:39Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:36:11Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:34:44Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:33:54Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:45:36Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:35:20Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:35:44Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:35:30Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:35:18Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:35:31Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:30:54Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:34:51Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:29:23Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:31:56Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:35:09Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:24:06Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:22:40Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:27:38Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:22:54Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:22:19Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:22:58Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-09-15T19:23:25Z"
+    }
+  ]
+}

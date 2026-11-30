@@ -1,0 +1,279 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5920,
+  "title": "Use the hour cycle of the locale in timestamps",
+  "body": "> Timestamps and their \"Sent at\" screen reader text use the 12-hour clock in every language, such as \"Gesendet um 19. Oktober um 11:06 AM\" in German.\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed timestamps always using the 12-hour clock, such as \"4:41 PM\" instead of \"16:41\" in German, in PR [#5920](https://github.com/microsoft/BotFramework-WebChat/pull/5920), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\n`useDateFormatter` used the Globalize skeleton `MMMMdhm`, where `h` forces the 12-hour clock. It now uses `MMMMdjm`, where `j` is the preferred hour cycle of the locale, so English stays \"August 8 at 4:41 PM\" and German becomes \"8. August um 16:41\".\n\n## Design\n\n- Kept Globalize and the precompiled formatters: CLDR `j` is supported by the bundled data, no switch to `Intl.DateTimeFormat` needed.\n\n## Specific Changes\n\n- `useDateFormatter.ts`, `createPrecompiledGlobalize.mjs`, `types/PrecompiledGlobalize.ts`: skeleton `MMMMdhm` → `MMMMdjm`\n- `timestamp/absolute.hourCycle.html`: snapshot 1, \"August 8 at 4:41 PM\" in en-US; snapshot 2, \"8. August um 16:41\" in de-DE; asserts the visible and \"Sent at\" texts\n- `localization.fileUpload.polish.html`: snapshot 1 updated, \"6 września 8:49 PM\" → \"20:49\"\n\n- [x] I have added tests and executed them locally\n- [x] I have updated `CHANGELOG.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-19T20:38:30Z",
+  "merged_at": "2026-10-19T21:59:59Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-date-formatter-hour-cycle",
+  "head": "OEvgeny/fix-date-formatter-hour-cycle",
+  "base_sha": "e1edf87d0b5bd640974c711ea1793871dbef15ca",
+  "head_sha": "bbb7cb89aa6c627a825051b304d9bae06832fda7",
+  "merge_sha": "14853fcc0e4438d4a6007e441714cf3fb5f2aaee",
+  "diff_sha256": "d1a5c3acd7300b3a84a1bc2018994bad15b7387bbfdb8417af103b86873037aa",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/localization/localization.fileUpload.polish.html.snap-1.png",
+    "__tests__/html2/timestamp/absolute.hourCycle.html.snap-1.png",
+    "__tests__/html2/timestamp/absolute.hourCycle.html.snap-2.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-19T21:37:51Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "c80d581fed2acd7855ca31ac066544c78381bb2d",
+      "message": "Use the hour cycle of the locale in timestamps",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "bbb7cb89aa6c627a825051b304d9bae06832fda7",
+      "message": "Add PR number to changelog",
+      "author": "Eugene Olonov"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/localization/localization.fileUpload.polish.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/timestamp/absolute.hourCycle.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/timestamp/absolute.hourCycle.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/timestamp/absolute.hourCycle.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/scripts/createPrecompiledGlobalize.mjs",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useDateFormatter.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/types/PrecompiledGlobalize.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-19T21:37:57Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T21:59:38Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T21:37:59Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:55:01Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:54:37Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:52:24Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:52:36Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:53:31Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:51:51Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:53:08Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:53:45Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:54:29Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:53:09Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:51:26Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:53:37Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:54:06Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:53:33Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:52:04Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:52:32Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:52:59Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:52:07Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:53:00Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:46:40Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:48:01Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:47:21Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:39:34Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:40:52Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:44:27Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:39:22Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:39:46Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:39:43Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:39:55Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:40:04Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T20:39:40Z"
+    }
+  ]
+}

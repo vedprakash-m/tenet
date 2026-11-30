@@ -1,0 +1,328 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5969,
+  "title": "Replace a re-sent livestream revision instead of rendering it twice",
+  "body": "> A livestream revision received again with the same ID (e.g. after a reconnect) is added to its session a second time; development builds throw \"graph has N activities, Redux has N+1 activities\".\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed livestream revisions re-sent with the same ID shown twice, in PR [#5969](https://github.com/microsoft/BotFramework-WebChat/pull/5969), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\n`upsert()` inserted a re-sent livestream revision into its session without removing its previous entry, so `sortedActivities` listed it twice. A known activity now skips the streaming fast path, and the slow path replaces its previous session entry.\n\n## Design\n\n- The fast path stays insert-only: a re-sent revision is rare, so it falls back to the slow path (an O(1) `activityMap` check) instead of teaching the fast path to splice out the old entry.\n\n## Specific Changes\n\n- `sort/upsert.ts`: skip the fast path for known activities; remove a revision's previous entry before inserting it into its session\n- `upsert.livestream.spec.ts`, `upsert.howToWithLivestream.spec.ts`: a re-sent revision stays once in the session and in `sortedActivities` (fast and slow path)\n- `livestream/resentRevision.html` (+ `.entity`): snapshot 1, one message with the third revision; the store and activity key list each revision once\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-23T01:04:31Z",
+  "merged_at": "2026-10-29T00:50:27Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-livestream-resent-revision",
+  "head": "OEvgeny/fix-livestream-resent-revision",
+  "base_sha": "a19f7f20d1d53da1a18aa4b2dadf98e3fd7f9b72",
+  "head_sha": "44a92023f946fd836302f6b2b4aba624e5325ab9",
+  "merge_sha": "9b2e7b732cbeb89c37e058e02bb74f4d26990289",
+  "diff_sha256": "7d1db87c1284abb9f31c0eed3853125869448aeaddd390a418c02dab421f208c",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/livestream/resentRevision.entity.html.snap-1.png",
+    "__tests__/html2/livestream/resentRevision.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-28T23:57:32Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "836f43ed67a8810f4ca7f278e7d1710dd729eca4",
+      "message": "Remove an updated activity from its previous part grouping",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "398404cf612cb1ded0d54a9196e6959593f5944e",
+      "message": "Keep livestream revisions out of the part grouping removal on update",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "1704d37a35746256670c96415be5569779d87868",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "44e46d6026545caf5f492ca8f6ceb50d676875cf",
+      "message": "Replace a re-sent livestream revision instead of adding it again",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "8a476a894b98ff2dc66fc28dd9e5b633ae4c8bb1",
+      "message": "Assert re-sent livestream revisions carry the changed text, and clarify fast path comments",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "2d0c4ec83c3bb1686f9052a85aade81a35da2ead",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "31d9d9531a569c0af52317bedab8feac0a36b885",
+      "message": "Merge remote-tracking branch 'origin/main' into OEvgeny/fix-livestream-resent-revision",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "44a92023f946fd836302f6b2b4aba624e5325ab9",
+      "message": "Merge branch 'main' into OEvgeny/fix-livestream-resent-revision",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5969-fix-livestream-resent-revision.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/livestream/resentRevision.entity.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/livestream/resentRevision.entity.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/livestream/resentRevision.html",
+      "status": "added",
+      "additions": 142,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/livestream/resentRevision.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/reducers/activities/sort/upsert.howToWithLivestream.spec.ts",
+      "status": "modified",
+      "additions": 135,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/reducers/activities/sort/upsert.livestream.spec.ts",
+      "status": "modified",
+      "additions": 131,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/reducers/activities/sort/upsert.ts",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 3,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-28T23:57:41Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-28T23:58:30Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-29T00:01:04Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-29T00:14:17Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:50:44Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:50:20Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:48:32Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:49:18Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:48:00Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:47:04Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:48:36Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:48:42Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:47:46Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:50:08Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:50:13Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:48:23Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:47:08Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:46:44Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:48:36Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:48:21Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:49:11Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:49:20Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:49:11Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:42:00Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:42:50Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:44:06Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:34:40Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:34:12Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:35:06Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:36:23Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:35:27Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:34:46Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:39:45Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:35:17Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:35:07Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:34:46Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:35:25Z"
+    },
+    {
+      "name": ".github/dependabot.yml",
+      "conclusion": "success",
+      "completed_at": "2026-10-29T00:34:08Z"
+    }
+  ]
+}

@@ -1,0 +1,826 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5497,
+  "title": "chore: remove fluent bundle and use esm.sh instead",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n(no changelog entry for internal change)\r\n\r\n## Description\r\n\r\nThis removes the `fluent-bundle` package we used for testing integration with FluentUI theme. Now we use esm.sh CDN instead to retrieve components needed for testing. This also upgrades a portion of tests using the fluent components to new html runner.\r\n\r\n## Specific Changes\r\n\r\n- migrated affected tests to html runner and updated them to use esm.sh instead of locally built `fluent-bundle` package\r\n- removed `fluent-bundle` package\r\n- added more tests for dark fluent theme\r\n\r\n## -\r\n\r\n-\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] ~I have updated `CHANGELOG.md`~\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n-  [x] Browser and platform compatibilities reviewed\r\n-  [x] CSS styles reviewed (minimal rules, no `z-index`)\r\n-  [x] Documents reviewed (docs, samples, live demo)\r\n-  [x] Internationalization reviewed (strings, unit formatting)\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] Security reviewed (no data URIs, check for nonce leak)\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-06-12T23:07:29Z",
+  "merged_at": "2025-06-13T17:02:43Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "chore/remove-fluent-bundle",
+  "head": "chore/remove-fluent-bundle",
+  "base_sha": "550afaa70201740f5bb035b135a88994c96f8733",
+  "head_sha": "a47806182a643c267303117d4f0038717d2bea6d",
+  "merge_sha": "d66bb72352625f916a90062c2937093348d9afc1",
+  "diff_sha256": "392a12c65bbea4398c21c2cbbbda2ae486ecba0944d9451cf6aeb6cb9eaf6f8a",
+  "shas_resolved": true,
+  "applies_at_base": false,
+  "binary_paths": [
+    "__tests__/__image_snapshots__/html/badge-js-link-definition-should-display-text-ellipsis-in-copilot-theme-1-snap.png",
+    "__tests__/__image_snapshots__/html/badge-js-link-definition-should-display-text-ellipsis-in-fluent-theme-1-snap.png",
+    "__tests__/__image_snapshots__/html/fluent-theme-fallback-dark-js-fluent-theme-applied-uses-fluent-dark-theme-if-present-1-snap.png",
+    "__tests__/__image_snapshots__/html/fluent-theme-fallback-dark-js-fluent-theme-applied-uses-fluent-dark-theme-if-present-2-snap.png",
+    "__tests__/__image_snapshots__/html/fluent-theme-fallback-dark-js-fluent-theme-applied-uses-fluent-dark-theme-if-present-3-snap.png",
+    "__tests__/__image_snapshots__/html/fluent-theme-fallback-js-fluent-theme-applied-uses-fluent-theme-if-present-1-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-blueprint-non-english-js-fluent-theme-applied-in-non-english-language-blueprint-state-should-match-normal-state-1-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-blueprint-non-english-js-fluent-theme-applied-in-non-english-language-blueprint-state-should-match-normal-state-2-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-5-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-1-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-2-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-3-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-4-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-5-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-6-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-7-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-2-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-5-snap.png",
+    "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-7-snap.png",
+    "__tests__/html2/fluentTheme/defaultFeedback.activity.dark.html.snap-2.png",
+    "__tests__/html2/fluentTheme/defaultFeedback.activity.dark.html.snap-3.png",
+    "__tests__/html2/fluentTheme/defaultFeedback.activity.dark.html.snap-4.png",
+    "__tests__/html2/fluentTheme/fallback.dark.html.snap-1.png",
+    "__tests__/html2/fluentTheme/fallback.dark.html.snap-2.png",
+    "__tests__/html2/fluentTheme/fallback.dark.html.snap-3.png",
+    "__tests__/{__image_snapshots__/html/fluent-theme-fallback-dark-js-fluent-theme-applied-uses-fluent-dark-theme-if-present-4-snap.png => html2/fluentTheme/fallback.dark.html.snap-4.png}",
+    "__tests__/html2/fluentTheme/fallback.html.snap-1.png",
+    "__tests__/html2/fluentTheme/fallback.html.snap-2.png",
+    "__tests__/html2/fluentTheme/fallback.html.snap-3.png",
+    "__tests__/html2/fluentTheme/fallback.html.snap-4.png",
+    "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.dark copy.html.snap-1.png",
+    "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.dark copy.html.snap-2.png",
+    "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.dark.html.snap-1.png",
+    "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.dark.html.snap-2.png",
+    "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.html.snap-1.png",
+    "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.html.snap-2.png",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-1-snap.png => html2/fluentTheme/uiState.dark.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-2-snap.png => html2/fluentTheme/uiState.dark.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-3-snap.png => html2/fluentTheme/uiState.dark.html.snap-3.png}",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-4-snap.png => html2/fluentTheme/uiState.dark.html.snap-4.png}",
+    "__tests__/html2/fluentTheme/uiState.dark.html.snap-5.png",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-6-snap.png => html2/fluentTheme/uiState.dark.html.snap-6.png}",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-7-snap.png => html2/fluentTheme/uiState.dark.html.snap-7.png}",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-1-snap.png => html2/fluentTheme/uiState.html.snap-1.png}",
+    "__tests__/html2/fluentTheme/uiState.html.snap-2.png",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-3-snap.png => html2/fluentTheme/uiState.html.snap-3.png}",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-4-snap.png => html2/fluentTheme/uiState.html.snap-4.png}",
+    "__tests__/html2/fluentTheme/uiState.html.snap-5.png",
+    "__tests__/{__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-6-snap.png => html2/fluentTheme/uiState.html.snap-6.png}",
+    "__tests__/html2/fluentTheme/uiState.html.snap-7.png",
+    "__tests__/html2/linkDefinition/badge.copilot.html.snap-1.png",
+    "__tests__/html2/linkDefinition/badge.dark.copilot.html.snap-1.png",
+    "__tests__/html2/linkDefinition/badge.dark.fluent.html.snap-1.png",
+    "__tests__/html2/linkDefinition/badge.fluent.html.snap-1.png",
+    "__tests__/{__image_snapshots__/html/badge-js-link-definition-should-display-text-ellipsis-1-snap.png => html2/linkDefinition/badge.html.snap-1.png}",
+    "__tests__/html2/markdown/math/layout.scroll.copilot.dark.html.snap-1.png",
+    "__tests__/html2/markdown/math/layout.scroll.copilot.dark.html.snap-2.png",
+    "__tests__/html2/markdown/math/layout.scroll.copilot.dark.html.snap-3.png",
+    "__tests__/html2/markdown/math/layout.scroll.copilot.dark.html.snap-4.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-06-12T23:25:39Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "145f22dab732e27cdd15346d19f97c648e81d796",
+      "message": "chore: remove fluent bundle and use esm.sh instead",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "a47806182a643c267303117d4f0038717d2bea6d",
+      "message": "Cleanup package lock file",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/pull-request-validation.yml",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/badge-js-link-definition-should-display-text-ellipsis-in-copilot-theme-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/badge-js-link-definition-should-display-text-ellipsis-in-fluent-theme-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/fluent-theme-fallback-dark-js-fluent-theme-applied-uses-fluent-dark-theme-if-present-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/fluent-theme-fallback-dark-js-fluent-theme-applied-uses-fluent-dark-theme-if-present-2-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/fluent-theme-fallback-dark-js-fluent-theme-applied-uses-fluent-dark-theme-if-present-3-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/fluent-theme-fallback-js-fluent-theme-applied-uses-fluent-theme-if-present-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-blueprint-non-english-js-fluent-theme-applied-in-non-english-language-blueprint-state-should-match-normal-state-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-blueprint-non-english-js-fluent-theme-applied-in-non-english-language-blueprint-state-should-match-normal-state-2-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-5-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-2-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-3-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-4-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-5-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-6-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-and-rtl-7-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-2-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-5-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-7-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/fluentTheme/fluentThemeFallback.dark.html",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 128,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/fluentTheme/fluentThemeFallback.dark.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/fluentTheme/fluentThemeFallback.html",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 76,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/fluentTheme/fluentThemeFallback.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/fluentTheme/uiState.blueprint.nonEnglish.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/fluentTheme/uiState.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/linkDefinition/badge.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/copyButton/layout.html",
+      "status": "modified",
+      "additions": 59,
+      "deletions": 26,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/defaultFeedback.activity.dark.html",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 114,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/defaultFeedback.activity.dark.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/defaultFeedback.activity.dark.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/defaultFeedback.activity.dark.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/defaultFeedback.activity.html",
+      "status": "modified",
+      "additions": 89,
+      "deletions": 18,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.dark.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.dark.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.dark.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.dark.html.snap-4.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/fluent-theme-fallback-dark-js-fluent-theme-applied-uses-fluent-dark-theme-if-present-4-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.html",
+      "status": "added",
+      "additions": 152,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/fallback.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.dark copy.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.dark copy.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.dark.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.dark.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.html",
+      "status": "renamed",
+      "additions": 44,
+      "deletions": 19,
+      "previous_path": "__tests__/html/fluentTheme/uiState.blueprint.nonEnglish.html"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.blueprint.nonEnglish.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.dark.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.dark.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.dark.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.dark.html.snap-3.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-3-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.dark.html.snap-4.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-4-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.dark.html.snap-5.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.dark.html.snap-6.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-6-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.dark.html.snap-7.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-dark-theme-7-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html",
+      "status": "renamed",
+      "additions": 58,
+      "deletions": 28,
+      "previous_path": "__tests__/html/fluentTheme/uiState.html"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html.snap-3.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-3-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html.snap-4.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-4-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html.snap-5.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html.snap-6.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/ui-state-js-fluent-theme-applied-ui-state-should-display-properly-in-light-theme-6-snap.png"
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/uiState.html.snap-7.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.copilot.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.copilot.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.dark.copilot.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.dark.copilot.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.dark.fluent.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.dark.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.fluent.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.html",
+      "status": "renamed",
+      "additions": 82,
+      "deletions": 50,
+      "previous_path": "__tests__/html/linkDefinition/badge.html"
+    },
+    {
+      "path": "__tests__/html2/linkDefinition/badge.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/badge-js-link-definition-should-display-text-ellipsis-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/markdown/math/layout.scroll.copilot.dark.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/math/layout.scroll.copilot.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/math/layout.scroll.copilot.dark.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/math/layout.scroll.copilot.dark.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/math/layout.scroll.copilot.dark.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/math/layout.scroll.html",
+      "status": "modified",
+      "additions": 58,
+      "deletions": 26,
+      "previous_path": null
+    },
+    {
+      "path": "docker-compose-wsl2.yml",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2111,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/activity/ActivityDecorator.module.css",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/preChatActivity/PreChatMessageActivity.module.css",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/dev-server/src/index.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 28,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/fluent-bundle/.eslintrc.yml",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/fluent-bundle/.gitignore",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/fluent-bundle/.prettierrc.yml",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 11,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/fluent-bundle/package.json",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 34,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/fluent-bundle/src/bundle.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/fluent-bundle/src/index.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/fluent-bundle/src/reactBundle.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/fluent-bundle/src/tsconfig.json",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/fluent-bundle/tsup.config.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 89,
+      "previous_path": null
+    },
+    {
+      "path": "serve-test.json",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 16,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-06-13T08:13:42Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-06-13T08:14:27Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-06-13T08:20:01Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-06-13T08:23:36Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2025-06-13T08:24:41Z"
+    }
+  ],
+  "check_runs": []
+}

@@ -1,0 +1,517 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5426,
+  "title": "Supports continuous speech recognition and barge-in",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #2661. Fixes #5352.\r\n\r\n> Initial work done in #5397.\r\n\r\n## Changelog Entry\r\n\r\n### Added\r\n\r\n-  Resolved [#2661](https://github.com/microsoft/BotFramework-WebChat/issues/2661) and [#5352](https://github.com/microsoft/BotFramework-WebChat/issues/5352). Added speech recognition continuous mode with barge-in support, in PR [#5426](https://github.com/microsoft/BotFramework-WebChat/pull/5426), by [@RushikeshGavali](https://github.com/RushikeshGavali) and [@compulim](https://github.com/compulim)\r\n   -  Set `styleOptions.speechRecognitionContinuous` to `true` with a Web Speech API provider with continuous mode support\r\n\r\n### Changed\r\n\r\n-  Bumped dependencies to the latest versions, by [@compulim](https://github.com/compulim) in PR [#5385](https://github.com/microsoft/BotFramework-WebChat/pull/5385), [#5400](https://github.com/microsoft/BotFramework-WebChat/pull/5400), and [#5426](https://github.com/microsoft/BotFramework-WebChat/pull/5426)\r\n   -  Production dependencies\r\n      -  [`react-dictate-button@4.0.0`](https://npmjs.com/package/react-dictate-button)\r\n\r\n## Description\r\n\r\nContinuous mode is designed for hands-off/kiosk scenario. End-users can hold a speech-primary conversation with the bot, and occasionally, interact with gestures (e.g. tapping on a card). Speech recognition will be kept active as long as possible, until end-user turn off speech recognition.\r\n\r\nAdded new `styleOptions.speechRecognitionContinuous` to enable continuous mode for speech recognition.\r\n\r\n## Design\r\n\r\n- Interactive mode: speech recognition is only active for minimal time, focus on privacy\r\n- Continuous mode: speech recognition will be active for as long as possible, durable over non-speech interactions, barge-in is supported, focus on hands-off experience\r\n\r\n### Behavioral differences\r\n\r\n- Continuous mode will not turn off microphone after speech is recognized\r\n   - This is a behavior exhibited by the Web Speech API provider\r\n      - Technically, Web Chat will not turn off microphone until `end` event is received, and not because `result` event is received\r\n   - If Web Speech API provider does not support continuous mode, it should send `end` event after speech is recognized\r\n- While the bot response is synthesizing and input mode is \"expecting input\":\r\n   - Interactive mode:\r\n      - While synthesis is ongoing, speech recognition is paused\r\n      - After synthesis has completed, speech recognition will be resumed\r\n   - Continuous mode:\r\n      - While synthesis is ongoing, speech recognition is continue to be active\r\n      - When interim is recognized, synthesis will be interrupted (a.k.a. barge-in)\r\n      - Logically, \"expecting input\" is ignored (speech recognition is always active and not paused)\r\n- While speech recognition is active, tap on card action\r\n   - Interactive mode: will stop speech recognition, will not speak bot response\r\n   - Continuous mode: will not stop speech recognition, will speak bot response\r\n- While speech recognition is active, receiving a bot message proactively\r\n   - Interactive mode: will not synthesize the bot message\r\n   - Continuous mode: will synthesize the bot message\r\n\r\n### Technical details\r\n\r\n- Web Chat relies on the correctness of the behavior of Web Speech API provider, including\r\n   - Web Chat assume the microphone is on when `start` event is received\r\n   - Web Chat assume the microphone is off when `end` event is received\r\n- Web Chat do not care about the `SpeechRecognition.continuous` property, but depends on the event dispatched by the Web Speech API provider\r\n   - Microphone will be turned off when receiving `end` event\r\n   - Microphone will send the message when receiving a `result` event with `resultIndex` pointing to a result which its `isFinal` property is true\r\n      - `event.results[event.resultIndex].isFinal === true`\r\n- If interim is received, Web Chat will stop speech synthesis\r\n\r\n## Specific Changes\r\n\r\n- Added new `styleOptions.speechRecognitionContinuous`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-02-12T21:06:24Z",
+  "merged_at": "2025-02-13T19:21:20Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-speech-barge-in",
+  "head": "feat-speech-barge-in",
+  "base_sha": "409110093d2868018ab12dac920c3d48ce52c8eb",
+  "head_sha": "0e65ee54e890b8bb801e9e82bf8ad5c9b87bcd37",
+  "merge_sha": "c8c5744d57b3b3c97cc30091d60b3936abe48f96",
+  "diff_sha256": "468e7fdda5a152b7575bb6a972ba2376cd37380bd14f03a42270ee7a2683d29e",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-02-13T11:06:10Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "20de20abdee3215cc751e2eaa0de156ac924d3a5",
+      "message": "Add mock SpeechSynthesis",
+      "author": "compulim"
+    },
+    {
+      "sha": "f352b5a29740ea89526d6e8c4723767d442de948",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "8019538e71fe4482ef52b8ab9dbda06d86ccf420",
+      "message": "Use jest-mock",
+      "author": "compulim"
+    },
+    {
+      "sha": "34d0ee60c1196fa36e9fc1275a8e1907b934d6c5",
+      "message": "Add expectingInput",
+      "author": "compulim"
+    },
+    {
+      "sha": "379881e513faa548fba9c663cc14edbf4dcee1af",
+      "message": "Complete the test",
+      "author": "compulim"
+    },
+    {
+      "sha": "1a48a920ede6b961c6fa79f1d843067b1d78dfa9",
+      "message": "Add import map",
+      "author": "compulim"
+    },
+    {
+      "sha": "f7de58a58607822688783981512ac0884aa8ff37",
+      "message": "Use import map",
+      "author": "compulim"
+    },
+    {
+      "sha": "3cfc548173c2c2207fbe715dc904971c0bc768db",
+      "message": "Add await to resolveAll()",
+      "author": "compulim"
+    },
+    {
+      "sha": "14d55114bdb2130e043d8cadc4bdb8b7f4e95749",
+      "message": "Complete case",
+      "author": "compulim"
+    },
+    {
+      "sha": "5c2cb3569f71fdf583a9113a2b5e75f13a691af6",
+      "message": "No need to wait for send when barge-in",
+      "author": "compulim"
+    },
+    {
+      "sha": "6fa485760106b20706e4632d793210c2332a4c73",
+      "message": "Add interims",
+      "author": "compulim"
+    },
+    {
+      "sha": "a3da8a81a6c48ee01d4a182a42da5659d93eec59",
+      "message": "Support barge-in",
+      "author": "compulim"
+    },
+    {
+      "sha": "42cde33a9b3a5b5be410e038aea405f0fddd067a",
+      "message": "Bump version",
+      "author": "compulim"
+    },
+    {
+      "sha": "b5d215d433670e7b942cfda0dbe96f28434b863e",
+      "message": "Bump version",
+      "author": "compulim"
+    },
+    {
+      "sha": "da5fa78e8a993fd31f552e1109fd3fe9daf2ea8e",
+      "message": "Continue to show \"Listening...\"",
+      "author": "compulim"
+    },
+    {
+      "sha": "8ef07afafa10d04b8b3c686bdf9c737bbf8d50e3",
+      "message": "Bump react-dictate-button",
+      "author": "compulim"
+    },
+    {
+      "sha": "5ca1ea9e4210a9bbf0832310c37e69f67a012085",
+      "message": "Add more expectations",
+      "author": "compulim"
+    },
+    {
+      "sha": "c9c9e69d0d861c2a5296a533c0096580a83432de",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "14822c062dbdc213b4ffb70907c273e698a711d7",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "1c620855ca7105dd7f538013a35dd027ba3e6ea5",
+      "message": "Add tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "1815c5758851de4bf1616bb4b6ad6bfeabf43254",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "de01d5abb1473b264f82c74c61e2f1c74219232a",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "b4edd0a0249d3493e6e77ab0859595684f73b1b2",
+      "message": "Add more scenarios",
+      "author": "compulim"
+    },
+    {
+      "sha": "ce4af279e770401eee287fdda5685510ac5b8611",
+      "message": "Ignore html2",
+      "author": "compulim"
+    },
+    {
+      "sha": "d5fc3c27dc9ef9b765e3381006fc09ccf4c52ced",
+      "message": "Ported test",
+      "author": "compulim"
+    },
+    {
+      "sha": "8cb2ae5c541e8c8f13801e6ff61b4d602ae06a94",
+      "message": "Added test",
+      "author": "compulim"
+    },
+    {
+      "sha": "206c6f20e2b95ded6afa4b99e225e728e7d7770f",
+      "message": "Bump react-dictate-button",
+      "author": "compulim"
+    },
+    {
+      "sha": "1e0f1a30d4a8f4e349510010e784978b217fee1d",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "282cd99bf16d44b4e94e1a99bf56714ce3cc3c90",
+      "message": "Update entries",
+      "author": "compulim"
+    },
+    {
+      "sha": "4fd345f93044ae54faef7834530d468a891c41b1",
+      "message": "Bump to react-dictate-button@4.0.0",
+      "author": "compulim"
+    },
+    {
+      "sha": "e88f40e962d305b49c900c7761e7846c3e0ce3a7",
+      "message": "Bump to react-dictate-button@4.0.0",
+      "author": "compulim"
+    },
+    {
+      "sha": "07c84b3b4813c5c6dfc5c9f78e3d46bd83f828d3",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "9e5abc203e511d8ba5b4984729d77cdc0b4fdda9",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "4936171af203069abbb0b871590fc02b9855fc70",
+      "message": "More comments",
+      "author": "compulim"
+    },
+    {
+      "sha": "e6f41dc6a92dbf08f3d4af9fead852c41b0f490e",
+      "message": "Add perform card action",
+      "author": "compulim"
+    },
+    {
+      "sha": "ddefad0e076fd0ec9205797d844d51a6de8cc649",
+      "message": "Add perform card action tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "d8608d1d046274ebe8dfc34e3045d884207aa4d7",
+      "message": "Add test",
+      "author": "compulim"
+    },
+    {
+      "sha": "2e2797efd28633ecc828da721502c1f28f6840e7",
+      "message": "More scenarios",
+      "author": "compulim"
+    },
+    {
+      "sha": "1a81e19def19084ec52ff6052e20da11ec5a3911",
+      "message": "Merge branch 'main' into feat-speech-barge-in",
+      "author": "compulim"
+    },
+    {
+      "sha": "6cd4a83b41decccabeb2c8776b78507d20cace9d",
+      "message": "Better comments",
+      "author": "compulim"
+    },
+    {
+      "sha": "1311d17b06ed7d67e61a7f474d05776e040d926c",
+      "message": "Better comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "50f1628af06368f31dacc37678e4df0d01b0cd10",
+      "message": "Add comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "5be4691773b3fa931169b8306e0002898e0dd655",
+      "message": "Add speech error telemetry",
+      "author": "compulim"
+    },
+    {
+      "sha": "0e65ee54e890b8bb801e9e82bf8ad5c9b87bcd37",
+      "message": "Add types",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/hooks/useDictateState.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 39,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/private/renderHook.js",
+      "status": "added",
+      "additions": 77,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useDictateState.html",
+      "status": "added",
+      "additions": 221,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/bargeIn/behavior.html",
+      "status": "added",
+      "additions": 316,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/comprehensive.html",
+      "status": "added",
+      "additions": 226,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/errorTelemetry.html",
+      "status": "added",
+      "additions": 115,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint.acceptingInput.html",
+      "status": "added",
+      "additions": 149,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint.ignoringInput.html",
+      "status": "added",
+      "additions": 151,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/js/MockedSpeechSynthesis.js",
+      "status": "added",
+      "additions": 117,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/js/MockedSpeechSynthesisEvent.js",
+      "status": "added",
+      "additions": 47,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/js/MockedSpeechSynthesisUtterance.js",
+      "status": "added",
+      "additions": 81,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/js/index.js",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/mockSetup.html",
+      "status": "added",
+      "additions": 183,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/performCardAction.continuous.html",
+      "status": "added",
+      "additions": 213,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/performCardAction.interactive.html",
+      "status": "added",
+      "additions": 197,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "jest.legacy.config.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 23,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/StyleOptions.ts",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/defaultStyleOptions.ts",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/Composer.tsx",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Composer.tsx",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Dictation.js",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 22,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/BasicSendBox.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 13,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/DictationInterims.tsx",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/testIds.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/sagas/speakActivityAndStartDictateOnIncomingActivityFromOthersSaga.js",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/sagas/startDictateOnSpeakCompleteSaga.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/sagas/startSpeakActivityOnPostActivitySaga.js",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/sagas/stopDictateOnCardActionSaga.js",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/sagas/stopSpeakingActivityOnInputSaga.js",
+      "status": "modified",
+      "additions": 22,
+      "deletions": 4,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-02-13T17:38:37Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-02-13T17:42:19Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-02-13T17:45:36Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-02-13T17:51:51Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-02-13T18:16:39Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-02-13T18:17:49Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-02-13T19:06:39Z"
+    }
+  ],
+  "check_runs": []
+}
