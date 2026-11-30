@@ -276,7 +276,7 @@ test("weakening ignores init deletion and moves but notes consolidation", async 
   }
 });
 
-test("weakening notes renamed tests without reporting removals", async (t) => {
+test("[AB-1] [AB-2] weakening notes renamed tests without reporting removals", async (t) => {
   const fixtures = [
     {
       name: "rename with assertions intact",
