@@ -109,7 +109,7 @@ export type DecisionProof = {
   pr_author: string;
   minimum_strength: "forge-verified" | "person-present";
   blessing?: { doc: string; section: string; blessed_digest: string; commit_author: string };
-  waiver?: { scope: unknown; expiry: string };
+  waiver?: { scope: unknown; expiry: string; reason?: string };
   finding_ids?: readonly string[];
   agent_session_owner?: string;
   credential_separation_attested?: boolean;
@@ -264,8 +264,8 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     result.decision = { ...base, kind: "approve", name: "bless-section", recorded: "forge",
       data: { ...pinned, signer: actor } };
   } else if (request.decision_kind === "waive") {
-    const reason = event.kind === "issue_comment" ? event.reason : undefined;
     const waiver = proof.waiver;
+    const reason = (event.kind === "issue_comment" ? event.reason : undefined) ?? waiver?.reason;
     if (!reason?.trim() || !waiver || waiver.scope === undefined || waiver.scope === null ||
         !(Date.parse(waiver.expiry) > time) || (self && high)) return result;
     result.decision = { ...base, kind: "waive", scope: waiver.scope, expiry: waiver.expiry, reason };

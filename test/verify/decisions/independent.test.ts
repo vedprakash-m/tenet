@@ -272,3 +272,64 @@ test("[CP-0019] a waiver needs the evaluation's pinned scope and expiry", async 
   assert.deepEqual(recorded.decision?.scope, scope);
   assert.equal(recorded.decision?.expiry, expiry);
 });
+
+test("[CP-0019] an unqualified reply can only select a request that permits its actor", async () => {
+  const common = {
+    repository: "fixture/project", work: "pr-1", target: "AB-1",
+    subject: { kind: "git-tree", digest: "sha256:" + "b".repeat(64) },
+    decision_kind: "approve" as const, question: "Approve?", choices: [], evaluation_id: "eval",
+    policy_revision: "sha256:" + "c".repeat(64), expires_at: "2026-11-24T00:00:00Z",
+  };
+  const first = makeRequest({ ...common, allowed_actors: ["other"] });
+  const second = makeRequest({ ...common, target: "AB-2", allowed_actors: ["owner"] });
+  const result = await prove({
+    pending_requests: [first, second],
+    snapshot: { owners: [{ id: "owner", forge_accounts: ["reviewer"] }], level: "protect",
+      pr_author: "builder", tested_commit: "b".repeat(40) },
+    event: { kind: "issue_comment", source_id: "42", author_login: "reviewer",
+      body: "/tenet approve", created_at: "2026-11-23T12:00:00Z", content_digest: "sha256:" + "d".repeat(64) },
+  });
+  assert.equal(result.decision?.request_id, second.request_id);
+  assert.deepEqual(result.finding_codes, []);
+});
+
+test("[CP-0019] a presentation and answer survive a records-ref round trip and exact redelivery", async (t) => {
+  const { tmpRepo } = await import("../../helpers/tmpRepo.ts");
+  const { GitRecords } = await import("../../../dist/verify/records.js");
+  const origin = await tmpRepo("decision-records-origin");
+  const runner = await tmpRepo("decision-records-runner");
+  t.after(async () => { await runner.cleanup(); await origin.cleanup(); });
+  runner.git(["remote", "add", "origin", origin.path]);
+  const store = new GitRecords(runner.path);
+  const request = {
+    repository: "fixture/project", work: "pr-1", target: "AB-1",
+    subject: { kind: "git-tree", digest: "sha256:" + "a".repeat(64) },
+    decision_kind: "waive" as const, question: "Waive this check?", choices: [], evaluation_id: "eval",
+    policy_revision: "sha256:" + "b".repeat(64), expires_at: "2026-11-24T00:00:00Z",
+    allowed_actors: ["owner"],
+  };
+  const commit = "c".repeat(40);
+  const proof = {
+    owners: [{ id: "owner", forge_accounts: ["reviewer"] }], level: "protect" as const, pr_author: "builder",
+    minimum_strength: "forge-verified" as const,
+    waiver: { scope: { claim: "AB-1" }, expiry: "2026-11-24T00:00:00Z", reason: "Pinned proposal" },
+  };
+  const presentation = await presentGateDecision({ gate: { next: { action: "request-decision" } },
+    request, proof, commit, store, wait: noWait,
+    publish: async () => ({ visible_source_id: "check-123", presented_at: "2026-11-23T11:00:00Z" }) });
+  assert.ok(presentation);
+  const answer = {
+    pr: 1, current: { evaluation_id: "eval", commit }, store, wait: noWait,
+    event: { kind: "issue_comment" as const, repository: request.repository, source_id: "7", actor_login: "reviewer",
+      body: "/tenet approve @eval", created_at: "2026-11-23T12:00:00Z", content_digest: "sha256:" + "d".repeat(64) },
+  };
+  const recorded = await persistDecisionAnswer(answer);
+  assert.equal(recorded.kept, true);
+  assert.equal(recorded.result.decision?.kind, "waive");
+  assert.equal(recorded.result.decision?.reason, "Pinned proposal");
+  const tip = origin.git(["rev-parse", "refs/tenet/records"]);
+  assert.deepEqual(await persistDecisionAnswer({ ...answer, current: { ...answer.current, evaluation_id: "later" } }), recorded);
+  assert.equal(origin.git(["rev-parse", "refs/tenet/records"]), tip);
+  const wire = origin.git(["show", "refs/tenet/records:" + recorded.filename]);
+  assert.equal(readProofRecord(recorded.filename, Buffer.from(wire)).kind, "decision-observation");
+});

@@ -577,10 +577,14 @@ export async function persistDecisionAnswer(input: {
       const currentEvaluation = typeof evaluation === "string" ? evaluation : "";
       const reply = event.kind === "issue_comment" ? parseDecisionReply(event.body) : null;
       const explicit = reply && "evaluation_id" in reply ? reply.evaluation_id : undefined;
-      const eligible = bindings.filter(({ request, presentation }) =>
+      const matching = bindings.filter(({ request, presentation }) =>
         (explicit === undefined ? presentation.evaluation_id === currentEvaluation : presentation.evaluation_id === explicit) &&
         (reply?.kind !== "bless" || request.target === reply.doc + "#" + reply.section) &&
         (reply?.kind !== "not-useful" || presentation.proof.finding_ids?.includes(reply.finding_id)));
+      const eligibleForActor = matching.filter(({ request, presentation }) =>
+        presentation.proof.owners.some(({ id, forge_accounts }) => request.allowed_actors.includes(id) &&
+          forge_accounts.includes(event.actor_login)));
+      const eligible = explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
       const binding = eligible[0] ?? (bindings.length === 1 ? bindings[0] : undefined);
       const observation = {
         forge_source_id: event.source_id, content_digest: event.content_digest, created_at: event.created_at,
