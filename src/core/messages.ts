@@ -92,6 +92,14 @@ export const messageTemplates = {
     "message": "Duplicate event ID {id} has conflicting content.",
     "fix": "Keep one canonical event for {id} and remove the conflicting entry."
   },
+  "TN-EV-CYCLE": {
+    "message": "Event {id} participates in a cycle or self-link.",
+    "fix": "Remove the cyclic predecessor edge on {id} before reducing."
+  },
+  "TN-EV-RESOLVE": {
+    "message": "Resolution {id} omits one or more active conflict heads.",
+    "fix": "Record a `resolve` event whose `prev` includes every active conflict head."
+  },
   "TN-EV-ORPHAN": {
     "message": "Event {id} references unknown predecessor {prev}.",
     "fix": "Include or fetch event {prev} before reducing work item events."
@@ -211,6 +219,10 @@ export const messageTemplates = {
   "TN-RECORD-BUNDLE": {
     "message": "Recorded CI bundle {run_id} failed verification: {reason}.",
     "fix": "Re-run the CI verification workflow and check bundle integrity."
+  },
+  "TN-RECORD-TIP": {
+    "message": "Records ref tip drifted from {expected} to {actual} during board read.",
+    "fix": "Re-run `tenet board --fetch` to read a consistent snapshot."
   },
   "TN-REPORT-MALFORMED": {
     "message": "Test report {path} is not valid {kind} input.",

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { test, type TestContext } from "node:test";
-import { board, renderSpecsBoard } from "../../dist/views/specs-board.js";
-import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { board, renderSpecsBoard } from "../../../dist/views/specs-board.js";
+import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
 type Fixture = {
 	operation: "board";
@@ -95,7 +95,7 @@ async function materialize(t: TestContext, fixture: Fixture) {
 	return repository;
 }
 
-const suite = new URL("../../pkg/conformance/board/", import.meta.url);
+const suite = new URL("../../../pkg/conformance/board/", import.meta.url);
 const directories = (await readdir(suite, { withFileTypes: true }))
 	.filter((entry) => entry.isDirectory())
 	.map(({ name }) => name)
