@@ -1,24 +1,16 @@
 /// <reference path="../policy/picomatch.d.ts" />
 import picomatch from "picomatch";
-import { git } from "../core/git.js";
+import { catFileBatch, git } from "../core/git.js";
 import { defaultTestPatterns, scanTestsDetailed, skipPattern, type ScannedDeclaration } from "./scan.js";
 import type { Weakening } from "./types.js";
 
 type DiffLines = {
   added: Map<string, Map<number, string>>;
   removed: Map<string, Set<number>>;
-  hunks: DiffHunk[];
-};
-
-type DiffHunk = {
-  file: string;
-  old_start: number;
-  new_start: number;
-  added: Set<number>;
-  removed: Set<number>;
 };
 
 type FileChange = { status: string; before?: string; after?: string };
+type SourceLines = Map<string, string[]>;
 
 export async function weakening(
   base: string,
@@ -54,23 +46,32 @@ export async function weakening(
   }
   const deletedFiles = new Set(deleted.map((change) => change.before as string));
 
+  const addedNames = new Set(
+    after.declarations
+      .filter((declaration) =>
+        changedDeclarationLine(declaration, lines.added.get(declaration.file)) !== undefined
+      )
+      .map((declaration) => declaration.name),
+  );
+  const [beforeSources, afterSources] = await Promise.all([
+    declarationSources(base, before.declarations, cwd),
+    declarationSources(head, after.declarations, cwd),
+  ]);
   const renamedDeclarations = findRenamedDeclarations(
     before.declarations,
     after.declarations,
-    lines.hunks,
-    lines.added,
+    lines,
     renamedFiles,
+    new Set(before.declarations.map((declaration) => declaration.name)),
+    addedNames,
+    beforeSources,
+    afterSources,
   );
   for (const [original, replacement] of renamedDeclarations) {
     notes.push({ name: original.name, renamed_to: replacement.name });
   }
   const renamedBefore = new Set(renamedDeclarations.keys());
 
-  const addedNames = new Set(
-    after.declarations
-      .filter((declaration) => intersects(lines.added.get(declaration.file), declaration))
-      .map((declaration) => declaration.name),
-  );
   const removedByFile = new Map<string, string[]>();
   for (const declaration of before.declarations) {
     const newFile = [...renamed.entries()].find(([, old]) => old === declaration.file)?.[0] ?? declaration.file;
@@ -101,7 +102,6 @@ export async function weakening(
   }
 
   by.sort((left, right) => left.file.localeCompare(right.file) || left.finding.localeCompare(right.finding));
-  notes.sort((left, right) => noteSortKey(left).localeCompare(noteSortKey(right)));
   const recognizedByLanguage = new Map<string, boolean>();
   const changedLanguages = unique(
     headFiles
@@ -127,14 +127,6 @@ export async function weakening(
   };
 }
 
-function intersects(lines: Map<number, string> | undefined, declaration: ScannedDeclaration): boolean {
-  if (!lines) return false;
-  for (let line = declaration.line; line <= Math.min(declaration.end_line, declaration.line + 3); line += 1) {
-    if (lines.has(line)) return true;
-  }
-  return false;
-}
-
 function declarationTouches(declaration: ScannedDeclaration, lines: Set<number>): boolean {
   if (lines.has(declaration.line)) return true;
   if (declaration.title_lines.some((line) => lines.has(line))) return true;
@@ -144,70 +136,109 @@ function declarationTouches(declaration: ScannedDeclaration, lines: Set<number>)
 function findRenamedDeclarations(
   before: ScannedDeclaration[],
   after: ScannedDeclaration[],
-  hunks: DiffHunk[],
-  added: Map<string, Map<number, string>>,
+  lines: DiffLines,
   renamedFiles: Map<string, string>,
+  baseNames: Set<string>,
+  addedNames: Set<string>,
+  beforeSources: SourceLines,
+  afterSources: SourceLines,
 ): Map<ScannedDeclaration, ScannedDeclaration> {
   const result = new Map<ScannedDeclaration, ScannedDeclaration>();
-  const usedBefore = new Set<ScannedDeclaration>();
+  const added = after.flatMap((declaration) => {
+    const line = changedDeclarationLine(declaration, lines.added.get(declaration.file));
+    if (line === undefined || baseNames.has(declaration.name)) return [];
+    return [{
+      declaration,
+      line,
+      assertions: declarationAssertions(declaration, after, afterSources),
+    }];
+  }).sort((left, right) =>
+    left.declaration.file.localeCompare(right.declaration.file) || left.line - right.line
+  );
   const usedAfter = new Set<ScannedDeclaration>();
-  for (const hunk of hunks) {
-    const oldDeclarations = before.filter((declaration) =>
-      (renamedFiles.get(declaration.file) ?? declaration.file) === hunk.file &&
-      declaration.title_lines.some((line) => hunk.removed.has(line))
+  const removed = before.flatMap((declaration) => {
+    const file = renamedFiles.get(declaration.file) ?? declaration.file;
+    const line = changedDeclarationLine(
+      declaration,
+      lines.removed.get(file) ?? lines.removed.get(declaration.file),
     );
-    const newDeclarations = after.filter((declaration) =>
-      declaration.file === hunk.file &&
-      declaration.title_lines.some((line) => hunk.added.has(line))
+    if (line === undefined || addedNames.has(declaration.name)) return [];
+    const assertions = declarationAssertions(declaration, before, beforeSources);
+    if (assertions.length === 0) return [];
+    return [{ declaration, file, line, assertions }];
+  }).sort((left, right) =>
+    left.file.localeCompare(right.file) || left.line - right.line
+  );
+  for (const original of removed) {
+    const replacement = added.find((candidate) =>
+      candidate.declaration.file === original.file &&
+      !usedAfter.has(candidate.declaration) &&
+      assertionsOverlap(original.assertions, candidate.assertions)
     );
-    const consolidating = [...hunk.added].some((line) =>
-      consolidationAdded(added.get(hunk.file)?.get(line))
-    );
-    if (consolidating && oldDeclarations.length !== newDeclarations.length) continue;
-    const candidates = oldDeclarations.flatMap((original) =>
-      newDeclarations
-        .map((replacement) => ({
-          original,
-          replacement,
-          distance: Math.abs(
-            declarationOffset(original.title_lines, hunk.old_start) -
-            declarationOffset(replacement.title_lines, hunk.new_start),
-          ),
-        }))
-    ).sort((left, right) =>
-      left.distance - right.distance ||
-      Number(left.original.name !== left.replacement.name) -
-        Number(right.original.name !== right.replacement.name) ||
-      left.original.line - right.original.line ||
-      left.replacement.line - right.replacement.line
-    );
-    for (const candidate of candidates) {
-      if (usedBefore.has(candidate.original) || usedAfter.has(candidate.replacement)) continue;
-      if (candidate.original.name !== candidate.replacement.name) {
-        result.set(candidate.original, candidate.replacement);
-      }
-      usedBefore.add(candidate.original);
-      usedAfter.add(candidate.replacement);
-    }
+    if (!replacement) continue;
+    result.set(original.declaration, replacement.declaration);
+    usedAfter.add(replacement.declaration);
   }
   return result;
 }
 
-function consolidationAdded(line: string | undefined): boolean {
-  return Boolean(line && (
-    line.includes(".each(") ||
-    line.includes("@pytest.mark.parametrize") ||
-    line.includes("t.Run(")
-  ));
+function changedDeclarationLine(
+  declaration: ScannedDeclaration,
+  changed: Map<number, unknown> | Set<number> | undefined,
+): number | undefined {
+  if (!changed) return undefined;
+  return [...new Set([declaration.line, ...declaration.title_lines])]
+    .filter((line) => changed.has(line))
+    .sort((left, right) => left - right)[0];
 }
 
-function declarationOffset(lines: number[], start: number): number {
-  return Math.min(...lines) - start;
+async function declarationSources(
+  ref: string,
+  declarations: ScannedDeclaration[],
+  cwd: string,
+): Promise<SourceLines> {
+  const files = unique(declarations.map((declaration) => declaration.file));
+  const blobs = await catFileBatch(ref, files, { cwd });
+  return new Map(files.flatMap((file) => {
+    const contents = blobs.get(file)?.toString("utf8");
+    return contents === undefined ? [] : [[file, contents.replaceAll("\r\n", "\n").split("\n")] as const];
+  }));
 }
 
-function noteSortKey(note: Weakening["notes"][number]): string {
-  if ("renamed_to" in note) return `tests-renamed\0${note.name}\0${note.renamed_to}`;
-  return `${note.note}\0${note.file}\0${note.names.join("\0")}`;
+function declarationAssertions(
+  declaration: ScannedDeclaration,
+  declarations: ScannedDeclaration[],
+  sources: SourceLines,
+): string[] {
+  const lines = sources.get(declaration.file);
+  if (!lines) return [];
+  const next = declarations
+    .filter((candidate) =>
+      candidate.file === declaration.file &&
+      candidate.line > declaration.end_line
+    )
+    .sort((left, right) => left.line - right.line)[0];
+  const start = declaration.line - 1;
+  const end = next ? next.line - 1 : lines.length;
+  return lines.slice(start, end)
+    .map((line) => line.trim())
+    .filter((line) =>
+      /\b(?:expect|assert\w*|should)\b/.test(line) ||
+      /\bt\.(?:Errorf?|Fatalf?|Fail)\b/.test(line) ||
+      /\bassert(?:_eq|_ne)?!\s*\(/.test(line)
+    );
+}
+
+function assertionsOverlap(expected: string[], actual: string[]): boolean {
+  const remaining = new Map<string, number>();
+  for (const assertion of actual) remaining.set(assertion, (remaining.get(assertion) ?? 0) + 1);
+  for (const assertion of expected) {
+    const count = remaining.get(assertion) ?? 0;
+    if (count === 0) continue;
+    remaining.set(assertion, count - 1);
+    return true;
+  }
+  return false;
 }
 
 function affectedDeclaration(
@@ -262,14 +293,12 @@ async function diffLines(base: string, head: string, cwd: string): Promise<DiffL
   const output = await git(["diff", "--unified=0", "--no-color", "-M", "--no-prefix", `${base}..${head}`], { cwd });
   const added = new Map<string, Map<number, string>>();
   const removed = new Map<string, Set<number>>();
-  const hunks: DiffHunk[] = [];
   let oldFile: string | undefined;
   let newFile: string | undefined;
   let oldLine = 0;
   let newLine = 0;
   let oldRemaining = 0;
   let newRemaining = 0;
-  let currentHunk: DiffHunk | undefined;
   for (const line of output.replaceAll("\r\n", "\n").split("\n")) {
     if (line.startsWith("--- ")) {
       oldFile = line.slice(4) === "/dev/null" ? undefined : portable(line.slice(4));
@@ -279,23 +308,17 @@ async function diffLines(base: string, head: string, cwd: string): Promise<DiffL
       newFile = line.slice(4) === "/dev/null" ? undefined : portable(line.slice(4));
       continue;
     }
-    const hunkHeader = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (hunkHeader) {
-      oldLine = Number(hunkHeader[1] ?? 0);
-      oldRemaining = Number(hunkHeader[2] ?? 1);
-      newLine = Number(hunkHeader[3] ?? 0);
-      newRemaining = Number(hunkHeader[4] ?? 1);
-      const file = newFile ?? oldFile;
-      if (file) {
-        currentHunk = { file, old_start: oldLine, new_start: newLine, added: new Set(), removed: new Set() };
-        hunks.push(currentHunk);
-      }
+    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (hunk) {
+      oldLine = Number(hunk[1] ?? 0);
+      oldRemaining = Number(hunk[2] ?? 1);
+      newLine = Number(hunk[3] ?? 0);
+      newRemaining = Number(hunk[4] ?? 1);
       continue;
     }
     if (oldRemaining === 0 && newRemaining === 0) continue;
     if (line.startsWith("+") && !line.startsWith("+++")) {
       if (newFile) (added.get(newFile) ?? added.set(newFile, new Map()).get(newFile))?.set(newLine, line.slice(1));
-      currentHunk?.added.add(newLine);
       newLine += 1;
       newRemaining -= 1;
     } else if (line.startsWith("-") && !line.startsWith("---")) {
@@ -303,7 +326,6 @@ async function diffLines(base: string, head: string, cwd: string): Promise<DiffL
         newFile ?? oldFile as string,
         new Set(),
       ).get(newFile ?? oldFile as string))?.add(oldLine);
-      currentHunk?.removed.add(oldLine);
       oldLine += 1;
       oldRemaining -= 1;
     } else if (!line.startsWith("\\")) {
@@ -313,7 +335,7 @@ async function diffLines(base: string, head: string, cwd: string): Promise<DiffL
       newRemaining -= 1;
     }
   }
-  return { added, removed, hunks };
+  return { added, removed };
 }
 
 async function listFiles(ref: string, cwd: string): Promise<string[]> {
