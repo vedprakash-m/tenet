@@ -1,0 +1,690 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5825,
+  "title": "Remove `markdown-it`",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Changed\r\n\r\n- Removed `markdown-it` and completed migration to `micromark`, in PR [#5825](https://github.com/microsoft/BotFramework-WebChat/pull/5825), by [@compulim](https://github.com/compulim)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nWe have planned to fade out `markdown-it` since #5330. In this PR, we completely migrate off `markdown-it` by moving localization logic from `markdown-it` to `micromark`.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Refactored \"better link\" mod from `bundle` to `component`\r\n   - The key feature we use \"better link\" is for localizing \"Send failed. Retry\" prompt, which the \"Retry\" link is replaced as a button\r\n- `useLocalizer` now use `micromark` instead of `markdown-it`\r\n- Added new `dataset` options to \"better link\" mod\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n- [x] I have added tests and executed them locally\r\n- [x] I have updated `CHANGELOG.md`\r\n- [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n- [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n- [x] ~Browser and platform compatibilities reviewed~\r\n- [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n- [x] ~Documents reviewed (docs, samples, live demo)~\r\n- [x] ~Internationalization reviewed (strings, unit formatting)~\r\n- [x] `package.json` and `package-lock.json` reviewed\r\n- [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n- [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-05-12T14:01:18Z",
+  "merged_at": "2026-05-29T18:15:15Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-remove-markdown-it",
+  "head": "feat-remove-markdown-it",
+  "base_sha": "b9ad8faa69fc17116b130aa713bfcc766838b453",
+  "head_sha": "caa3ba3889e11cdaca71b5ffff59c897529c3c44",
+  "merge_sha": "6bcfcee9f2a7ec2ff11efd0c67a575094550a95a",
+  "diff_sha256": "986815713041472ffa590ddf26302c6528c0ca93aa4e28fe8632a71be4013f03",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-05-29T09:01:58Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "ff5c8a883c889467e113d4a3107ed2a92898ff01",
+      "message": "Remove markdown-it",
+      "author": "compulim"
+    },
+    {
+      "sha": "39549ca119efbe6221e0799542bdccc861026148",
+      "message": "Fix type error",
+      "author": "compulim"
+    },
+    {
+      "sha": "f68ac5196299c900cecc87a5c290e32b40783bb4",
+      "message": "Fix undefined author name",
+      "author": "compulim"
+    },
+    {
+      "sha": "17a553cb04fe5ee86efb669b4d2f3578407dd776",
+      "message": "Add TODO",
+      "author": "compulim"
+    },
+    {
+      "sha": "c0543238332169637a5cc8245054ac5af3121fd7",
+      "message": "Refactor internalRenderMarkdownInline",
+      "author": "compulim"
+    },
+    {
+      "sha": "569864d8d540ba6273c1c0f0ac45d732c680c153",
+      "message": "Add component-better-link to npm start",
+      "author": "compulim"
+    },
+    {
+      "sha": "6f1674cc6587e8a26ea75d9d10b7de0e82f3231d",
+      "message": "Add dataset options to better link",
+      "author": "compulim"
+    },
+    {
+      "sha": "588a76e33618e0a1bb6aaba293a4eea2b6e3e836",
+      "message": "Remove trailing </p>",
+      "author": "compulim"
+    },
+    {
+      "sha": "e8b4024afdfae2d96cd071410efd2e48d773139d",
+      "message": "Fix localize spread args",
+      "author": "compulim"
+    },
+    {
+      "sha": "3a24ebd27f6d6e2ca3b4677ac485c4518155a307",
+      "message": "Fix Prettier",
+      "author": "compulim"
+    },
+    {
+      "sha": "3f1d336285259502b8cbe3fa80a3038e874b9c5f",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "caa3ba3889e11cdaca71b5ffff59c897529c3c44",
+      "message": "Apply suggestions from code review",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "lint-staged.config.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 45,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useLocalizer.ts",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/markdown/createStreamingRenderer.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/markdown/private/createDecorate.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/markdown/renderMarkdown.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/.eslintrc.yml",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/.gitignore",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/package.json",
+      "status": "added",
+      "additions": 56,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.ariaLabel.spec.ts",
+      "status": "renamed",
+      "additions": 4,
+      "deletions": 6,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.ariaLabel.spec.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.asButton.spec.ts",
+      "status": "renamed",
+      "additions": 10,
+      "deletions": 12,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.asButton.spec.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.className.spec.ts",
+      "status": "renamed",
+      "additions": 4,
+      "deletions": 6,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.className.spec.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.dataset.spec.ts",
+      "status": "added",
+      "additions": 55,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.iconClassName.spec.ts",
+      "status": "renamed",
+      "additions": 7,
+      "deletions": 9,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.iconClassName.spec.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.rel.spec.ts",
+      "status": "renamed",
+      "additions": 4,
+      "deletions": 6,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.rel.spec.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.selector.spec.ts",
+      "status": "renamed",
+      "additions": 4,
+      "deletions": 6,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.selector.spec.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.target.spec.ts",
+      "status": "renamed",
+      "additions": 4,
+      "deletions": 6,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.target.spec.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.title.spec.ts",
+      "status": "renamed",
+      "additions": 4,
+      "deletions": 6,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.title.spec.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.ts",
+      "status": "renamed",
+      "additions": 46,
+      "deletions": 23,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/betterLinkDocumentMod.wrapZeroWidthSpace.spec.ts",
+      "status": "renamed",
+      "additions": 2,
+      "deletions": 4,
+      "previous_path": "packages/bundle/src/markdown/private/betterLinkDocumentMod.wrapZeroWidthSpace.spec.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/index.ts",
+      "status": "added",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/src/parseDocumentFragmentFromString.ts",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "packages/component/src/Utils/parseDocumentFragmentFromString.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/private/copyAttribute.spec.ts",
+      "status": "added",
+      "additions": 36,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/src/private/copyAttribute.ts",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/src/serializeDocumentFragmentIntoString.ts",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "packages/component/src/Utils/serializeDocumentFragmentIntoString.ts"
+    },
+    {
+      "path": "packages/component-better-link/src/stripParagraphContainer.ts",
+      "status": "added",
+      "additions": 6,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/src/tsconfig.json",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component-better-link/tsup.config.ts",
+      "status": "added",
+      "additions": 23,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/package.json",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ActivityStatus/SendStatus/private/SendFailedRetry.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 28,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ActivityStatus/SendStatus/private/SendFailedRetry.tsx",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/BasicToast.js",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/BasicToaster.js",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Composer.tsx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 20,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/InlineMarkdown.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 154,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/InlineMarkdown.tsx",
+      "status": "added",
+      "additions": 121,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/LocalizedString.tsx",
+      "status": "modified",
+      "additions": 123,
+      "deletions": 124,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/addTargetBlankToHyperlinks.spec.ts",
+      "status": "added",
+      "additions": 52,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/addTargetBlankToHyperlinks.ts",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/addTargetBlankToHyperlinksMarkdown.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 28,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/addTargetBlankToHyperlinksMarkdown.spec.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 45,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/betterLinks.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 157,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/updateMarkdownAttrs.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/updateMarkdownAttrs.spec.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 71,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/walkMarkdownTokens.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 15,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/walkMarkdownTokens.spec.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 18,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/boot/internal.ts",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/internal/WebChatUIContext.ts",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/internal/useInternalMarkdownIt.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/internal/useInternalRenderMarkdownInline.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/useRenderMarkdownAsHTML.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/useStreamingMarkdownWithDefinitions.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/private/renderMarkdownInline.ts",
+      "status": "added",
+      "additions": 19,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/CustomElements/customElements/CodeBlock.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/activity/CopilotMessageHeader.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/preChatActivity/PreChatMessageActivity.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-05-29T09:09:36Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-05-29T15:55:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-05-29T15:56:48Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-05-29T16:02:26Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-05-29T17:17:13Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T17:23:49Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T17:23:30Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T10:57:53Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T10:56:53Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T10:56:33Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:09Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:25Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:24Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T17:23:23Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:58Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:23Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:30Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:23Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:46Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:46Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:01Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:53Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:25Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:49Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:23Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:11:36Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:06:59Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:10:52Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:05:50Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T10:56:54Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T10:57:15Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:08:02Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T11:01:38Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T10:56:51Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T10:54:08Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T10:56:58Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-05-29T10:57:28Z"
+    }
+  ]
+}

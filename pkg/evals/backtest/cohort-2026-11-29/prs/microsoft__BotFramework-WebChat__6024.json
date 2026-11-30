@@ -1,0 +1,554 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 6024,
+  "title": "Convert chat history box, image avatar, error box, transcript list and media attachments to CSS modules",
+  "body": "> Continues the CSS Modules migration (#5997).\n\n## Changelog Entry\n\n### Changed\n\n- Converted the chat history box, image avatar, error box, transcript list and media attachments to CSS Modules with `webchat__` class names, and `videoHeight` to `--webchat__height--video`, in PR [#6024](https://github.com/microsoft/BotFramework-WebChat/pull/6024), by [@OEvgeny](https://github.com/OEvgeny)\n\n### Removed\n\n- 💥 Deprecated the `activities`, `audioAttachment`, `audioContent`, `chatHistoryBox`, `errorBox`, `imageAvatar`, `videoAttachment`, `videoContent`, `vimeoContent` and `youTubeContent` style set entries, which no longer affect rendering, and removed the unused `webchat__chat-history-box__toolbar--rtl` class, in PR [#6024](https://github.com/microsoft/BotFramework-WebChat/pull/6024), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nThese components still used emotion style sets and now use CSS Modules. No snapshot changes.\n\n## Design\n\n- One PR for the 10 entries, as they share the pattern; the alternative is two PRs (media + `videoHeight`, and the other 4).\n- The scroll-to-end toolbar is outside the transcript's `dir`, so it gets its own `dir` for `inset-inline-end`; the `--rtl` class goes.\n\n## Specific Changes\n\n- `ChatHistoryBox`, `ChatHistoryToolbar`, `ImageAvatar`, `ErrorBox`: own `*.module.css`; the 6 media components: `MediaAttachment.module.css`; `activities`: `BasicTranscript.module.css`\n- `--webchat__height--video`: `CustomPropertyNames.ts`, `CSSCustomPropertiesContainer.tsx`; `@deprecated`: `createStyleSet.ts`, `StyleSet/*.ts`\n- Tests: `rtl/scrollToEndButton.html` (main: same pixels, `:dir(rtl)` fails), `styleOptions/videoHeight.html` (135 px; passes on main)\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-11-05T22:32:21Z",
+  "merged_at": "2026-11-06T23:15:22Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-css-modules-option-free-styles-2",
+  "head": "OEvgeny/fix-css-modules-option-free-styles-2",
+  "base_sha": "121bab8c050bb5c07b5c333841f4f74cf6b4c6d8",
+  "head_sha": "7b911c2d3dd86bdda9f37871830df40276b7869e",
+  "merge_sha": "16832055f7ccc230393f1f5a18b5615d57e4e40b",
+  "diff_sha256": "1c7e476770fa97e5bb0c5094851dfe81690da0c9382602ec7ad631e820de164d",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/rtl/scrollToEndButton.html.snap-1.png",
+    "__tests__/html2/styleOptions/videoHeight.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-11-06T06:52:39Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "12110b8903b1612083288f63071987982f7d0048",
+      "message": "Convert chat history box, image avatar, error box, transcript list and media attachments to CSS modules",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "e457e217ccccc2798eb66c2ab06ecb3043da9839",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "02d3df8b6cbe330f7ca5cdedd1c273e072ffc72f",
+      "message": "Add the Changed entry to the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "7b911c2d3dd86bdda9f37871830df40276b7869e",
+      "message": "Merge branch 'main' into OEvgeny/fix-css-modules-option-free-styles-2",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/6024-fix-css-modules-option-free-styles-2.md",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/scrollToEndButton.html",
+      "status": "added",
+      "additions": 61,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/scrollToEndButton.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/styleOptions/videoHeight.html",
+      "status": "added",
+      "additions": 59,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/styleOptions/videoHeight.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AnimationCardContent.module.css",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/AudioAttachment.js",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/AudioContent.tsx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/HTMLVideoContent.tsx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/MediaAttachment.module.css",
+      "status": "added",
+      "additions": 74,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/VideoAttachment.js",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/VideoContent.spec.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/VimeoContent.tsx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/YouTubeContent.tsx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Avatar/ImageAvatar.module.css",
+      "status": "added",
+      "additions": 13,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Avatar/ImageAvatar.tsx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 17,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/BasicTranscript.module.css",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/BasicTranscript.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ChatHistory/ChatHistoryBox.module.css",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ChatHistory/ChatHistoryBox.tsx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ChatHistory/ChatHistoryToolbar.tsx",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ErrorBox.module.css",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ErrorBox.tsx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/CSSCustomPropertiesContainer.tsx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/CustomPropertyNames.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/Activities.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/AudioAttachment.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/AudioContent.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/ChatHistoryBox.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/ErrorBox.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/ImageAvatar.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/VideoAttachment.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/VideoContent.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/VimeoContent.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/YouTubeContent.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/createStyleSet.ts",
+      "status": "modified",
+      "additions": 50,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-11-06T06:52:47Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-11-06T21:58:52Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:15:15Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:15:35Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:15:07Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:12:23Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:12:43Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:12:55Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:14:21Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:13:53Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:13:29Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:13:58Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:11:41Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:13:46Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:12:37Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:12:17Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:13:51Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:13:41Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:12:18Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:12:40Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:36Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:45Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:06:04Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:11Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:11Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:55Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:47Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:17Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:14:19Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:08:38Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:56Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:15Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:12Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:05:17Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:06:25Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:07:23Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:59:03Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:58:23Z"
+    },
+    {
+      "name": "Package age",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:58:37Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:00:51Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:58:51Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:59:52Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:59:42Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T23:04:04Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:59:30Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:59:21Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:59:47Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-11-06T22:59:10Z"
+    }
+  ]
+}

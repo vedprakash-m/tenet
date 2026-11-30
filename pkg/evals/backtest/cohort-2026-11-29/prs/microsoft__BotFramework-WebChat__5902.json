@@ -1,0 +1,226 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5902,
+  "title": "Fix flaky sameActivityId.html by waiting for the bot replies it snapshots",
+  "body": "> Three html2 tests that use the live bot failed on unrelated PRs and passed on re-run.\n\n## Changelog Entry\n\nNot required, development only.\n\n## Description\n\nOnly `updateActivity/sameActivityId.html` had a missing wait. Its snapshots are unchanged.\n\n- `updateActivity/sameActivityId.html`: both snapshots raced a bot reply, because their activity counts were already met before the reply arrived (2 after the first of the 2 \"echo\" replies, 3 after the outgoing \"carousel\") → wait for the text of the second reply and for the 4 cards of the carousel\n- `fluentTheme/carousel.html`: the bot reply did not arrive within 15 s; the test already waits for it (`numActivitiesShown(2)`, `allImagesLoaded()`) and passes with the reply delayed by 3 s → not changed\n- `hooks/useScrollToEnd.hideScrollToEndButton.html`: the browser stopped answering WebDriver (the `afterEach` hook timed out too), so no wait in the page was involved; it passes with replies delayed by 1.5 s → not changed\n- `attachment/adaptiveCard/custom.*.html`: under CPU load a card click can leave react-scroll-to-bottom stuck \"animating to end\", so later replies are not scrolled into view (a product bug in the library, reproduced with its debug output) → not changed\n\n## Design\n\n- The new waits use a 15 s timeout, the same as `numActivitiesShown()` uses for bot replies.\n- The other failures need the live bot or the browser to respond in time, or a fix in react-scroll-to-bottom; a wait in the test cannot change that.\n\n## Specific Changes\n\n- `updateActivity/sameActivityId.html`: module script, `waitFor()` on the second reply before the first snapshot and on the carousel cards before the second\n\n- [x] I have added tests and executed them locally\n- [ ] I have updated `CHANGELOG.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-18T18:58:46Z",
+  "merged_at": "2026-10-18T23:27:50Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/dev-fix-live-bot-flakes",
+  "head": "OEvgeny/dev-fix-live-bot-flakes",
+  "base_sha": "a04881548c9276b93dffe9f63d4b9cd6ce9b28de",
+  "head_sha": "9bb1343a58efa28ce24bd261077ea7185741e645",
+  "merge_sha": "91ac6e904a44badfd60807aaf295f888f4d5b862",
+  "diff_sha256": "76eecd49a1db3bc1fd6b592daa800a7ebdd0d827f13c726b56781407d46eb500",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-18T21:26:56Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "2a21d81c235a3cf29af343c355117c3c01549ae3",
+      "message": "Wait for the replies sameActivityId.html snapshots",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "9bb1343a58efa28ce24bd261077ea7185741e645",
+      "message": "Merge branch 'main' into OEvgeny/dev-fix-live-bot-flakes",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "__tests__/html2/updateActivity/sameActivityId.html",
+      "status": "modified",
+      "additions": 26,
+      "deletions": 3,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-18T21:27:03Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-18T21:28:06Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:30:45Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:31:09Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:29:37Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:30:12Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:29:08Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:29:34Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:30:01Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:30:37Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:28:37Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:30:33Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:30:23Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:29:06Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:29:02Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:28:30Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:29:42Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:29:26Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:28:23Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:28:03Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:29:26Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:23:32Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:25:19Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:22:51Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:16:46Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:16:33Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:17:08Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:16:46Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:17:07Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:17:25Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:18:10Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:21:01Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:17:27Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T22:16:54Z"
+    }
+  ]
+}

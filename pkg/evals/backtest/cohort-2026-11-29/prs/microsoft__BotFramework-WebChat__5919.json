@@ -1,0 +1,348 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5919,
+  "title": "Keep activities from overlapping when a host rule for section matches the activity list",
+  "body": "> Host page CSS such as `section { min-height: 0 }` makes activities overlap in the default theme.\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed activities overlapping in the default theme when a host page rule for `section` elements, such as `section { min-height: 0 }`, also matches the activity list, in PR [#5919](https://github.com/microsoft/BotFramework-WebChat/pull/5919), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nThe activity list is the `<section class=\"transcript-focus-area__activity-list\">` rendered by `TranscriptActivityList`, so a host `section` rule with `min-height: 0` shrinks it to the transcript height and its rows (`min-height: 0`, since 4.19.0) overlap. It now has `flex: none` and keeps its content height, as without such host CSS.\n\n## Design\n\n- Kept `min-height: 0` on the rows (added by #5637). The Fluent theme is not affected: each row is wrapped by its part grouping decorator, which keeps the content height.\n\n## Specific Changes\n\n- `TranscriptFocus.module.css`: `flex: none` on `.transcript-focus-area__activity-list`\n- `transcript/hostSectionStyle.html`: video card + animation card, snapshot 1 shows the whole video card above the animation card\n- `transcript/hostSectionStyle.audioCard.html` and `.fluent.html`: audio cards, snapshot 1 shows the whole audio card above the \"Audio attachment:\" message\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-19T19:09:37Z",
+  "merged_at": "2026-10-21T09:43:02Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-transcript-host-section-shrink",
+  "head": "OEvgeny/fix-transcript-host-section-shrink",
+  "base_sha": "209c9928cbfdd2274ce5c3938f777f4845411d4f",
+  "head_sha": "0e341413df16e7c9574d399f30be249ad6d41477",
+  "merge_sha": "b26279bde230ab1a36dd1ea3714e86b7fc38423f",
+  "diff_sha256": "fae5408adab056971a9dd365f13351a4c9131e43c20a807e0dd876c8ba2e7a73",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/transcript/hostSectionStyle.audioCard.fluent.html.snap-1.png",
+    "__tests__/html2/transcript/hostSectionStyle.audioCard.html.snap-1.png",
+    "__tests__/html2/transcript/hostSectionStyle.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-19T21:37:27Z"
+    },
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-21T07:13:57Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "31f12175effec84eb76109517f5312225d6ba199",
+      "message": "Keep transcript rows from shrinking when host styles make the activity list a flex item",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "76eb34842dab6293e796fc9c889b752d1a2846db",
+      "message": "Add PR number to changelog",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "bbaad12e2bafc191c0dfc54f77633aa6929405aa",
+      "message": "Use flex: none on the transcript activity list",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "ee6f1848264be72788b4a37d39a1745093f8384a",
+      "message": "Merge branch 'main' into OEvgeny/fix-transcript-host-section-shrink",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "de77b3ce1bd7f90f48e169f18c6c5af14e29aad3",
+      "message": "Merge branch 'main' into OEvgeny/fix-transcript-host-section-shrink",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "31e0433bfc98fcbe095fc9654fc3bf3fba856999",
+      "message": "Merge branch 'main' into OEvgeny/fix-transcript-host-section-shrink",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "35af54b0224987cf8450bb7b25168f1bbeafda09",
+      "message": "Move the changelog entry to a fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "ec877760db8ac48d58802515321c38e793a9a02e",
+      "message": "Name the activity list <section> in the CSS and test comments",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "8bc97aa3c1e0ce193cb5e63678af8c4a2014db20",
+      "message": "Test audio cards with a host section rule, default and Fluent",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "6299b1d53a0dec710cd43c68cb000d9b04edf91a",
+      "message": "Merge branch 'main' into OEvgeny/fix-transcript-host-section-shrink",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "5a198d3ec2ae055e6b5107de0e8642b6610d973a",
+      "message": "Update the Fluent audio card snapshot now that hideSendBox hides the Fluent send box",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "0e341413df16e7c9574d399f30be249ad6d41477",
+      "message": "Merge branch 'main' into OEvgeny/fix-transcript-host-section-shrink",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5919-fix-transcript-host-section-shrink.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/transcript/hostSectionStyle.audioCard.fluent.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/transcript/hostSectionStyle.audioCard.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/transcript/hostSectionStyle.audioCard.html",
+      "status": "added",
+      "additions": 121,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/transcript/hostSectionStyle.audioCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/transcript/hostSectionStyle.html",
+      "status": "added",
+      "additions": 113,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/transcript/hostSectionStyle.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Transcript/TranscriptFocus/TranscriptFocus.module.css",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T19:47:23Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-19T21:37:34Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "compulim",
+      "submitted_at": "2026-10-20T18:44:27Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-21T09:23:04Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:42:43Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:42:22Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:40:31Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:40:05Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:41:21Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:40:55Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:42:13Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:41:31Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:40:33Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:41:37Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:40:49Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:39:44Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:40:56Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:40:19Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:41:24Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:41:18Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:39:46Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:39:37Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:39:36Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:35:09Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:34:13Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:36:20Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:26:55Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:26:18Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:27:07Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:31:58Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:27:42Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:26:46Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:27:44Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:27:23Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:27:27Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:27:02Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-21T09:27:19Z"
+    }
+  ]
+}

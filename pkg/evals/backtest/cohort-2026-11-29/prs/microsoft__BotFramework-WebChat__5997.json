@@ -1,0 +1,612 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5997,
+  "title": "Convert tooltip, modal dialog, file attachment and transcript root classes to CSS modules",
+  "body": "> Fluent styles some `webchat__*` classes from emotion style sets, which a CSS module theme cannot reach.\n\n## Changelog Entry\n\n### Changed\n\n- Converted the tooltip, modal dialog, file attachment and transcript root classes to CSS Modules, keeping their `webchat__` class names, so Fluent styles them through the CSS module theme, in PR [#5997](https://github.com/microsoft/BotFramework-WebChat/pull/5997), by [@OEvgeny](https://github.com/OEvgeny)\n\n### Removed\n\n- 💥 Deprecated the `modalDialog` and `tooltip` style set entries, which no longer affect rendering, in PR [#5997](https://github.com/microsoft/BotFramework-WebChat/pull/5997), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nThese 24 classes now come from CSS modules and keep their `webchat__` names. Fluent styles 18 of them through `<CSSModuleThemeComposer>`.\n\n`styleSet.modalDialog` and `styleSet.tooltip` no longer apply; style `webchat__modal-dialog` and `webchat__tooltip` instead. Both go on or after 2028-10-16.\n\n## Design\n\n- `fileContent` and `root` style set entries read style options, so they stay\n- `ViewCodeDialog` styles Popover's parts through a CSS module theme passed to the internal `showModal()`, rather than per-part `className` props\n\n## Specific Changes\n\n- CSS modules: `Tooltip`, `Popover`, `FileContent`, `BasicTranscript` (with `ActivityRow`), `BasicWebChat`, `Composer`, `FocusTrap`\n- Fluent: rules join the #5993 override module\n- No html2 snapshot changes\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-31T03:38:56Z",
+  "merged_at": "2026-11-03T20:37:57Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-css-fluent-context-2",
+  "head": "OEvgeny/fix-css-fluent-context-2",
+  "base_sha": "0ed5c7a46ee04ed3998da27fb7b31b2e7ca184d5",
+  "head_sha": "18b661da94f4c7539413ae1eda3381bbde4e23f0",
+  "merge_sha": "e78fc7e0e7f7a8db1d218cbd8c912b455b811268",
+  "diff_sha256": "dee21960884707a8bc30c517ddf057bdd1a599c94263a5e8c8d6bbe20415d2b9",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/fluentTheme/modalDialog.closeButton.hover.dark.html.snap-1.png",
+    "__tests__/html2/fluentTheme/modalDialog.closeButton.hover.dark.html.snap-2.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-11-03T05:16:59Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "bc3c00abb00c623482eedb6cb87f84dd846adbb7",
+      "message": "Convert the tooltip to CSS Modules and style it in Fluent through the CSS module theme",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "1919d153e68f10ab0b5a40470b9365c53066dbc7",
+      "message": "Convert the modal dialog to CSS Modules and style it in Fluent through the CSS module theme",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "ddf6762761bda90704009bca62d6469ab70ca0fc",
+      "message": "Convert the file attachment classes to CSS Modules and style them in Fluent through the CSS module theme",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "6b6fe9a0f468dfea7a23677f6ca118c75125c448",
+      "message": "Convert the transcript classes that Fluent styles to CSS Modules and style them through the CSS module theme",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "2f71e36a0001c2743ef3e065fb1f5f273e67533d",
+      "message": "Convert the root surface and style options container classes to CSS Modules and style them through the CSS module theme",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "67aee9a3ff7c7167260bff3a4820e6425bcab6b6",
+      "message": "Keep class names of rules without styles through --webchat-preserve-reason, as in the activity button",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "50eb0faaac241c95fa55bf78481bd886f8182d24",
+      "message": "Deprecate the modalDialog and tooltip style set entries, which are no longer used for rendering",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "5cd6455fc39ee60e3d440478aa59f7fbb9adf98e",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "4c191e54510ea1fda3f1bb04fbea60c64b7882fc",
+      "message": "Add the Changed entry to the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "cb28b4e0ff73da28975704c39b01886495444190",
+      "message": "Shorten the Removed changelog entry to one clause, with the details in the pull request",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "669255251652800e5f703fdd47bbf7d634a4d966",
+      "message": "Scope the tooltip's parent rule under .webchat, as the other Web Chat CSS modules are",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "5114be99efa5fa4283735fa0676195cc0c74fc38",
+      "message": "Fold ActivityRow.module.css into BasicTranscript.module.css",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "90202317d7d52aa5f217534ba91d454f09a29406",
+      "message": "Style the view code dialog's parts through a CSS module theme instead of the modal dialog's readable class names",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "a6e951f55c7bde057b705a835df461905841d723",
+      "message": "Move the view code dialog's rules for the modal dialog's parts into a module passed whole as its theme",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "646267821a3bbea487767f16e4325d1eaaed44f3",
+      "message": "Turn the transcript list and activity focus target classes into BasicTranscript.module.css local names",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "6b09b1ece323e4f62b3c01f520a7a6c415ecda0a",
+      "message": "Keep Fluent's hover background on the focused modal dialog close button",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "18b661da94f4c7539413ae1eda3381bbde4e23f0",
+      "message": "Merge branch 'main' into OEvgeny/fix-css-fluent-context-2",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5997-fix-css-fluent-context-2.md",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/modalDialog.closeButton.hover.dark.html",
+      "status": "added",
+      "additions": 112,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/modalDialog.closeButton.hover.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/modalDialog.closeButton.hover.dark.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/FileContent.module.css",
+      "status": "added",
+      "additions": 21,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/FileContent.tsx",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 28,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/Text/private/ActivityViewCodeButton.tsx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/Text/private/ViewCodeDialog.module.css",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 30,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/Text/private/ViewCodeDialogTheme.module.css",
+      "status": "added",
+      "additions": 32,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/BasicTranscript.module.css",
+      "status": "added",
+      "additions": 32,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/BasicTranscript.tsx",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 37,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/BasicWebChat.module.css",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/BasicWebChat.tsx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Composer.module.css",
+      "status": "added",
+      "additions": 11,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Composer.tsx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 16,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/ModalDialog.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/Tooltip.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/createStyleSet.ts",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Tooltip/private/Tooltip.module.css",
+      "status": "added",
+      "additions": 67,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Tooltip/private/Tooltip.tsx",
+      "status": "modified",
+      "additions": 23,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Transcript/ActivityRow.tsx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Transcript/FocusTrap.module.css",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Transcript/FocusTrap.tsx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/ModalDialog/ModalDialogComposer.tsx",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/ModalDialog/private/Context.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/ModalDialog/private/Popover.module.css",
+      "status": "added",
+      "additions": 104,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/ModalDialog/private/Popover.tsx",
+      "status": "modified",
+      "additions": 65,
+      "deletions": 49,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/theme/Theme.module.css",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 120,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/private/fluentCSSModuleTheme.module.css",
+      "status": "modified",
+      "additions": 130,
+      "deletions": 11,
+      "previous_path": null
+    },
+    {
+      "path": "packages/vibe-grep/src/rules/lightning-css.yaml",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-01T19:59:36Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-01T20:02:08Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-01T20:43:27Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-01T20:43:32Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-03T01:24:33Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-03T01:30:00Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-03T03:06:37Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-11-03T05:21:45Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-03T05:55:32Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-11-03T20:04:28Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:39:04Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:37:49Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:26:07Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:24:33Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:25:29Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:25:39Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:19:32Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:26:24Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:31:08Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:26:42Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:27:08Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:26:40Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:37:40Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:27:20Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:18:38Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:26:34Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:19:03Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:18:28Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:26:03Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:18:48Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:18:07Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:18:54Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:19:29Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:27:05Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:27:07Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:29:32Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:26:06Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:18:55Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:18:01Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:18:13Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:18:20Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:20:58Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:20:15Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:20:36Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:08:27Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:06:15Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:12:31Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:07:34Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:14:27Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:08:53Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:08:43Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:08:57Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:15:19Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:08:33Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-11-03T20:09:50Z"
+    }
+  ]
+}

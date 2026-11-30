@@ -1,0 +1,55 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5557,
+  "title": "Updated LocProject.json: Fixed casing (Localization -> localization) in 'SourceFile' and extension ({Lang}.resx -> {Lang}.json) in 'OutputPath'",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n## Description\r\nUpdated LocProject.json\r\n- Fixed casing (Localization -> localization) in 'SourceFile'\r\n- Fixed extension ({Lang}.resx -> {Lang}.json) in 'OutputPath'\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n## -\r\n\r\n-\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [ ] I have added tests and executed them locally\r\n-  [ ] I have updated `CHANGELOG.md`\r\n-  [ ] I have updated documentation\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n-  [ ] Browser and platform compatibilities reviewed\r\n-  [ ] CSS styles reviewed (minimal rules, no `z-index`)\r\n-  [ ] Documents reviewed (docs, samples, live demo)\r\n-  [ ] Internationalization reviewed (strings, unit formatting)\r\n-  [ ] `package.json` and `package-lock.json` reviewed\r\n-  [ ] Security reviewed (no data URIs, check for nonce leak)\r\n-  [ ] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "kyongk",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-08-21T16:13:11Z",
+  "merged_at": "2025-08-22T00:26:10Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "users/kyongk/addlocprojectjson-2",
+  "head": "users/kyongk/addlocprojectjson-2",
+  "base_sha": "a15a06c95cc0022c45809c06ce5c903f8a6c8933",
+  "head_sha": "ff1a05440df7f0d5734b63c6194527c56e766b0d",
+  "merge_sha": "4e464dcdaee0fd48211d309813c1c7237e818f61",
+  "diff_sha256": "bf4515972c675682873ac526b498881698a8a80779ae699dd994f1e9bae1cb07",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [],
+  "commits": [
+    {
+      "sha": "9b8b7b48864edbcbecd0808c22cf90ed3b6f89e5",
+      "message": "Update LocProject.json",
+      "author": "kyongk"
+    },
+    {
+      "sha": "ff1a05440df7f0d5734b63c6194527c56e766b0d",
+      "message": "Update LocProject.json",
+      "author": "kyongk"
+    }
+  ],
+  "files": [
+    {
+      "path": "localize/LocProject.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2025-08-21T23:04:04Z"
+    }
+  ],
+  "check_runs": []
+}
