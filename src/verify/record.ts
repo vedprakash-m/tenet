@@ -8,6 +8,7 @@ import { jcs, sha256 } from "../core/hash.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
 import type { Finding, ProofCard } from "../types/generated.js";
+import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { SummaryOverflow } from "./card.js";
@@ -41,6 +42,33 @@ const defaultProtected = [
   "tenet.yaml", "tenet.lock", "CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS",
   ".github/workflows/tenet.yml", ".github/workflows/tenet-tests.yml",
 ];
+
+export type GateOutcome = {
+  conclusion: Conclusion;
+  badge: ProofCard["badge"];
+  degraded: string[];
+};
+
+type GateConclusionInput = Pick<GateResult, "verdict" | "disposition">;
+
+export function gateConclusion(gate: GateConclusionInput, level: Policy["level"]): GateOutcome {
+  const blocked = gate.disposition === "blocks";
+  const advisory = gate.disposition === "advises";
+  const conclusion: Conclusion = blocked
+    ? "failure"
+    : advisory
+      ? "neutral"
+      : "success";
+  const badge: ProofCard["badge"] =
+    conclusion === "success" && (level === "verify" || level === "assure")
+      ? "verified-on-ci"
+      : "advisory";
+  return {
+    conclusion,
+    badge,
+    degraded: [],
+  };
+}
 
 export function evaluationId(input: {
   repository: string; work: string; tested_commit: string; base: string; acceptance_digest: string;

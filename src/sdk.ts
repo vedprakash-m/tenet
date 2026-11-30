@@ -13,3 +13,13 @@ export {
 } from "./views/board.js";
 export { board, renderSpecsBoard } from "./views/specs-board.js";
 export type { BoardSnapshot } from "./views/board-snapshot.js";
+export { evaluateGate } from "./kernel/gate.js";
+export type {
+  BacktestManifest,
+  GateInput,
+  GateResult,
+} from "./types/cp0050-local-types.js";
+export { level } from "./commands/level.js";
+export { rules } from "./commands/rules.js";
+export { ruleMode } from "./policy/modes.js";
+export { gateConclusion, type GateOutcome } from "./verify/record.js";

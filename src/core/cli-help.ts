@@ -61,6 +61,11 @@ export const commandHelp = {
     usage: "tenet init [--yes] [--host <name>] [--local-hosts] [--vendor] [--force]",
     options: ["--yes", "--host <name>", "--local-hosts", "--vendor", "--force"],
   },
+  level: {
+    name: "level",
+    description: "Read or change the project policy level",
+    usage: "tenet level <observe|protect|verify|assure>",
+  },
   onboard: {
     name: "onboard",
     description: "Inspect your project and prepare a specification drafting assignment",
@@ -71,6 +76,11 @@ export const commandHelp = {
     description: "Remove Tenet-owned installation files",
     usage: "tenet remove [--yes]",
     options: ["--yes"],
+  },
+  rules: {
+    name: "rules",
+    description: "Read rule modes or change one rule",
+    usage: "tenet rules [rule] [observe|advise|enforce]",
   },
   split: {
     name: "split",
