@@ -1,0 +1,1417 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5611,
+  "title": "Clean up <ThemeProvider> and various CSS related stuff",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Added\r\n\r\n- Cleaned up `<ThemeProvider>` and various CSS related code, in PR [#5611](https://github.com/microsoft/BotFramework-WebChat/pull/5611), by [@compulim](https://github.com/compulim)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nThis is for paving the way to host a new experience working side-by-side with existing experience. We need CSS Modules to work with the new experience.\r\n\r\nAlso took some time to audit the usage of nonce and clean it up so it's easier to audit.\r\n\r\n## Design\r\n\r\n> Note: this section need to be updated.\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n### New `<StyleOptionsComposer>`\r\n\r\nSlowly refactoring things out of `<Composer>`. `<Composer>` is still the root of everything (except `<ThemeProvider>` which could be parent of `<Composer>`.)\r\n\r\nAll rectification logic is being refactored. We should slowly revisit it by using valibot to fill optional fields and for rectifications.\r\n\r\nThe current rectification logic does not take cascading into account. We need some modifications.\r\n\r\n### Hook vs component\r\n\r\n`useInjectStyles` is replaced by `<InjectStyleElements>` for cleaner DOM related manipulation.\r\n\r\n- Component likely lead to DOM change\r\n- Hook unlikely lead to DOM change, despite the DOM is outside of React tree\r\n- `<InjectStyleElements>` is a leaf node component without `children` props\r\n- `<InjectStyleElements>` will handle duplications, including handling same instance of `<link rel=\"stylesheet\">`/`<style>` with and without nonce\r\n- Dedupe is best effort, if the element is being injected twice, the instance will be moved to a latter position to make sure it is cascaded properly\r\n\r\nAs a result, `useCSSCustomProperties()` is also becoming `<CustomPropertiesContainer>`.\r\n\r\n### CSS injection order\r\n\r\nInstead of saving all CSS injections into context, to save some logics, we are injecting CSS when the `<InjectStyleElements>` is mounted. Ordering is important.\r\n\r\n```html\r\n<InjectStyleElementsComposer styleElements={[stylesA1, stylesA2]}>\r\n  <InjectStyleElementsComposer styleElements={[stylesB1, stylesA1]} />\r\n</InjectStyleElementsComposer>\r\n```\r\n\r\nWill be injected in the following order to honor CSS cascading:\r\n\r\n```html\r\n<head>\r\n  <style>... stylesA2 ...</style>\r\n  <style>... stylesB1 ...</style>\r\n  <style>... stylesA1 ...</style>\r\n</head>\r\n```\r\n\r\nNote:\r\n\r\n- Deeper component has higher priority, will be injected later or moved to a latter position\r\n   - `stylesB1` is after `stylesA2` because it is deeper in the tree\r\n   - `stylesA1` get moved after `stylesB1` because of dedupe while keeping \"deeper element is injected later\"\r\n\r\nAlso thought about using `createPortal()` to inject DOM, but it is not available in React 16.8.6.\r\n\r\n### Fixed bugs\r\n\r\n- When mounting the same *parented* `<style>` element twice, it should not mount it twice\r\n- Some normalization/rectification logic for style options, especially those logic that handle deprecated options, need to be rewrite so they handle cascading properly\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Refactored `<StyleOptionsComposer>` out of `<API.Composer>`\r\n- Renames\r\n   - `<WebChatTheme>` -> `<ComponentStylesheet>`/`<DecoratorStylesheet>`\r\n   - `createStyles` -> `createComponentStyleElements`/`createDecoratorStyleElements`\r\n- `useInjectStyleElements(styleElements)` -> `<InjectStyleElements nonce={} styleElements={}>`\r\n   - `useCSSCustomProperties()` -> `<CSSCustomPropertiesContainer>`\r\n- Fixed `--watch 200`\r\n   - `esbuild --watch --watch-delay 200`\r\n   - `tsup.watch({ delay: 200 })`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-10-08T21:45:12Z",
+  "merged_at": "2025-10-14T02:01:22Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-clean-up-theme-provider",
+  "head": "feat-clean-up-theme-provider",
+  "base_sha": "7671e32bd6f69389a6272f76d15ebb9f94a9b95b",
+  "head_sha": "fa184dc2eb97307201b9fc145a2b14868e1a9912",
+  "merge_sha": "6ee0a58128da318741bfcec04fbba61f95dddbdf",
+  "diff_sha256": "10a1008fe2d95cc0c63b03136c537d7b5a7dcbb23292bbc8aafca661b63ef31c",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/__image_snapshots__/html/hooks-use-inject-styles-change-nonce-js-use-inject-styles-should-change-nonce-2-snap.png",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-change-nonce-js-use-inject-styles-should-change-nonce-1-snap.png => html2/hooks/useInjectStylesElements/changeNonce.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-js-use-inject-styles-should-update-style-3-snap.png => html2/hooks/useInjectStylesElements/changeNonce.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-change-root-js-use-inject-styles-should-change-style-root-1-snap.png => html2/hooks/useInjectStylesElements/changeRoot.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-change-root-js-use-inject-styles-should-change-style-root-2-snap.png => html2/hooks/useInjectStylesElements/changeRoot.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-dupe-element-js-use-inject-styles-should-work-with-duplicated-style-elements-1-snap.png => html2/hooks/useInjectStylesElements/dupeElement.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-dupe-element-js-use-inject-styles-should-work-with-duplicated-style-elements-2-snap.png => html2/hooks/useInjectStylesElements/dupeElement.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-js-use-inject-styles-should-update-style-1-snap.png => html2/hooks/useInjectStylesElements/dupeElement.html.snap-3.png}",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-link-js-use-inject-styles-should-update-link-3-snap.png => html2/hooks/useInjectStylesElements/dupeElement.html.snap-4.png}",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-link-js-use-inject-styles-should-update-link-1-snap.png => html2/hooks/useInjectStylesElements/link.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-js-use-inject-styles-should-update-style-2-snap.png => html2/hooks/useInjectStylesElements/link.html.snap-2.png}",
+    "__tests__/html2/hooks/useInjectStylesElements/link.html.snap-3.png",
+    "__tests__/html2/hooks/useInjectStylesElements/simple.html.snap-1.png",
+    "__tests__/{__image_snapshots__/html/hooks-use-inject-styles-link-js-use-inject-styles-should-update-link-2-snap.png => html2/hooks/useInjectStylesElements/simple.html.snap-2.png}",
+    "__tests__/html2/hooks/useInjectStylesElements/simple.html.snap-3.png",
+    "__tests__/html2/themeProvider/override.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-10-12T09:10:09Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "69a334f70532d6021eeb4c6e957a24ea1c7d4d67",
+      "message": "Clean CSS injection",
+      "author": "compulim"
+    },
+    {
+      "sha": "f88316dc5863c1da6299640d447975f359351152",
+      "message": "Clean up nonce usage",
+      "author": "compulim"
+    },
+    {
+      "sha": "2b4cacbcd88fff13e12fd3ef15e30755468bda70",
+      "message": "Remove nonce from <ThemeProvider>",
+      "author": "compulim"
+    },
+    {
+      "sha": "d590d1036b041ba22bf2f07b78b47ea6458b8ce3",
+      "message": "Rename <WebChatTheme> to <Inject*CSS>",
+      "author": "compulim"
+    },
+    {
+      "sha": "14ebc9a72618c71121af7e5dcc13e590ff4a5c32",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "a741a605c7fc691592743571cc1974ff1e9542db",
+      "message": "Add comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "1a7433335110162024b048e6d6d3cb9e48359b7f",
+      "message": "Add comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "b890931ae80865a476c1d5c002c8c9ae6c26e937",
+      "message": "Fix identifier",
+      "author": "compulim"
+    },
+    {
+      "sha": "bfd5f2d278fa5dd70e955b6750bf3ba5213ab453",
+      "message": "Remove nonce requirement",
+      "author": "compulim"
+    },
+    {
+      "sha": "1c606e9c30bf4b60a2fed51aacf6ea5b94c3e336",
+      "message": "Direct inject after building style elements",
+      "author": "compulim"
+    },
+    {
+      "sha": "474af5a586bc7dc140e71ee9276b9344704107dc",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "67600b7107c934bdb61800bda90f58f35020c293",
+      "message": "Remove launcher experience",
+      "author": "compulim"
+    },
+    {
+      "sha": "30aaac5878506d2c95e6e8b8464a4f91a5d66843",
+      "message": "Fix imports",
+      "author": "compulim"
+    },
+    {
+      "sha": "948bf3776eafb6e554d42e76f8ce4d73e3013285",
+      "message": "Fix imports",
+      "author": "compulim"
+    },
+    {
+      "sha": "1c9e84245e9f7468cd7ac3bd2b6ad27bf3de9df6",
+      "message": "Fix tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "4bfc7188ec075435ccf0c478a017ce482c16ca5a",
+      "message": "Better imports",
+      "author": "compulim"
+    },
+    {
+      "sha": "7b2f79f9152d3e6128bc966d790263a961df3e52",
+      "message": "Use Happy DOM",
+      "author": "compulim"
+    },
+    {
+      "sha": "0016d4c84714079f617b8caf7e54cee79c966dd3",
+      "message": "Return children as-is",
+      "author": "compulim"
+    },
+    {
+      "sha": "6f132888cf4d0a7d2447839696be337edaa65b62",
+      "message": "Merge branch 'main' into feat-clean-up-theme-provider",
+      "author": "compulim"
+    },
+    {
+      "sha": "93995909d35269152a9af90c392a76cb9f2903c0",
+      "message": "Remove unnecessary files",
+      "author": "compulim"
+    },
+    {
+      "sha": "a9865522d2256e122b83c277c5c3f7908a3d0804",
+      "message": "Dedupe across instances",
+      "author": "compulim"
+    },
+    {
+      "sha": "4bd60d9f6bf5b2956ce16a6b8c94e9b5f5d06a78",
+      "message": "Add test",
+      "author": "compulim"
+    },
+    {
+      "sha": "3559026edbf7f28eceda42c74842db6737ebda68",
+      "message": "Use hooks",
+      "author": "compulim"
+    },
+    {
+      "sha": "fd4ae059d9e0fcd98308728a4d15aad8d7a6fbd2",
+      "message": "Mvoe from hook to leaf node",
+      "author": "compulim"
+    },
+    {
+      "sha": "382ba4b8eae899270e2f050e2c394db043ac7c7c",
+      "message": "Move to create CSS function",
+      "author": "compulim"
+    },
+    {
+      "sha": "3170c13ae802bf828cab5415ec94b9773c05fbe9",
+      "message": "Fix tsup",
+      "author": "compulim"
+    },
+    {
+      "sha": "e23d3b326cd04964ea122fcc7e6c4ef810cf6c7d",
+      "message": "Allow rectifying twice",
+      "author": "compulim"
+    },
+    {
+      "sha": "41066ad488b11dd1c979082fcf0119e4bf29d979",
+      "message": "Mark nonce as optional",
+      "author": "compulim"
+    },
+    {
+      "sha": "b60ae400f17abaef81539338246a8cd8bda55af3",
+      "message": "Reverse order",
+      "author": "compulim"
+    },
+    {
+      "sha": "e44e898f1915e213f1ca3da3afb79cb395c81ab8",
+      "message": "Add component",
+      "author": "compulim"
+    },
+    {
+      "sha": "74b2ddea35c21cfd5639b3f80cd5d477f549d0bd",
+      "message": "Add /component",
+      "author": "compulim"
+    },
+    {
+      "sha": "7f65a523d3728142ce857742ffdfe7ab678ba79e",
+      "message": "Remove snapshots",
+      "author": "compulim"
+    },
+    {
+      "sha": "acba8f02f93ecc819ed43987e64a9443726f13c0",
+      "message": "Fix script-0.mjs",
+      "author": "compulim"
+    },
+    {
+      "sha": "f45fc604ae8c39bc74d39210880ff6dfb86e4519",
+      "message": "Fix script-0.mjs",
+      "author": "compulim"
+    },
+    {
+      "sha": "8b4e05878c304c6915d5c99b4fcbd5f25b5b2db8",
+      "message": "Fix styleOptions",
+      "author": "compulim"
+    },
+    {
+      "sha": "d361f116154ba2795fcb445b8bc1807c2e9a6b31",
+      "message": "Allow cascaded rectify style options",
+      "author": "compulim"
+    },
+    {
+      "sha": "c27f54edf72484a65613f0c7f9f29a6fe24d771e",
+      "message": "Separate stylesRoot from fluent-theme",
+      "author": "compulim"
+    },
+    {
+      "sha": "8ccf86ad1b35f684aed8052500ebb04f81e25316",
+      "message": "Mark stylesRoot as optional",
+      "author": "compulim"
+    },
+    {
+      "sha": "8264448ef87181a79065630aefbada89d2bcd379",
+      "message": "Componentize <InjectStyleElements>",
+      "author": "compulim"
+    },
+    {
+      "sha": "5ddcf8cc5e7f83d682b8da99b753effd295d7472",
+      "message": "Fix --watch 200",
+      "author": "compulim"
+    },
+    {
+      "sha": "68ad21fa58156332c7bbc2eaae47724224adc1bc",
+      "message": "Fix flakiness",
+      "author": "compulim"
+    },
+    {
+      "sha": "ac14353cbc85de4b8cc1e8fd005d3ecbab4ec838",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "0f9647795c0d412d2212d11010a8a9360609ca84",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "15b68c30b9d01b3f12b3907c6222532aaf1ac0ce",
+      "message": "Fix --watch 200",
+      "author": "compulim"
+    },
+    {
+      "sha": "7b10338b49e1244ad4c77138003195469b3ccd08",
+      "message": "Move stylesheet to bottommost on re-inject",
+      "author": "compulim"
+    },
+    {
+      "sha": "597141b3e38403b8f93a141e779869ae40f6b1ee",
+      "message": "Fix hideScrollToEndButton",
+      "author": "compulim"
+    },
+    {
+      "sha": "6a5fc7b2af5e927a6a9813d348c9dbee609dffeb",
+      "message": "Fix hideScrollToEndButton",
+      "author": "compulim"
+    },
+    {
+      "sha": "c7b2465ec8909090e18845e6a02ad55262a308ac",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "b7e5c80ca7a337c8bb28a3380e8e95aa179e5dbd",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "75ddff793fabdef7b14ae49f291df167f1993d3e",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "ae1c734d786d00f5191a4bc3e9ed648ce0bffc2b",
+      "message": "Rename *CSS -> *Stylesheet",
+      "author": "compulim"
+    },
+    {
+      "sha": "8693e87d70435e817b72bc1fad7bfcbf5b76aa5c",
+      "message": "Componentize as <FluentThemeStylesheet>",
+      "author": "compulim"
+    },
+    {
+      "sha": "2c0dbebe245a99745d832001c55e0e8f406ec7d1",
+      "message": "Merge branch 'main' into feat-clean-up-theme-provider",
+      "author": "compulim"
+    },
+    {
+      "sha": "7b140611639b1cc916d4d694b099c302619a78c1",
+      "message": "Rename to <CSSCustomPropertiesContainer>",
+      "author": "compulim"
+    },
+    {
+      "sha": "d8899c7c5c6f398d5a253b7eae493970fc6f4b74",
+      "message": "Fix tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "015793b331ecd9e001a5ab4f59059fc751597178",
+      "message": "Fix styleRoots and import hooks",
+      "author": "compulim"
+    },
+    {
+      "sha": "58aec61152234ac4e22b3600da341aabb59e7d35",
+      "message": "Add importmap for hook",
+      "author": "compulim"
+    },
+    {
+      "sha": "a461ee078a32cae247765a79e013072f58200607",
+      "message": "Merge branch 'main' into feat-clean-up-theme-provider",
+      "author": "compulim"
+    },
+    {
+      "sha": "e4c07096f92d4b56d064d3e77a38775bb9b5f08a",
+      "message": "Move InjectStyleElements to styles package",
+      "author": "compulim"
+    },
+    {
+      "sha": "77aba360a801c0d80abac81e4d530b0434ea349c",
+      "message": "Yellow instead of white",
+      "author": "compulim"
+    },
+    {
+      "sha": "55274efe1a36fcf04c0ce2566580466ffb41a2ce",
+      "message": "Add styles as devDependencies",
+      "author": "compulim"
+    },
+    {
+      "sha": "fb6c67ff1abde39921dd36952f9dafa12f79372d",
+      "message": "Fix import map",
+      "author": "compulim"
+    },
+    {
+      "sha": "fa184dc2eb97307201b9fc145a2b14868e1a9912",
+      "message": "Retrigger checks",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-change-nonce-js-use-inject-styles-should-change-nonce-2-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/fluentTheme/customElement/shadowRoot.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/hooks.useInjectStyles.changeNonce.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/hooks.useInjectStyles.changeRoot.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/hooks.useInjectStyles.dupeElement.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/hooks.useInjectStyles.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/hooks.useInjectStyles.link.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.html",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/citation/url.html",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/carousel.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/changeNonce.html",
+      "status": "renamed",
+      "additions": 34,
+      "deletions": 22,
+      "previous_path": "__tests__/html/hooks.useInjectStyles.changeNonce.html"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/changeNonce.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-change-nonce-js-use-inject-styles-should-change-nonce-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/changeNonce.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-js-use-inject-styles-should-update-style-3-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/changeRoot.html",
+      "status": "added",
+      "additions": 77,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/changeRoot.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-change-root-js-use-inject-styles-should-change-style-root-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/changeRoot.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-change-root-js-use-inject-styles-should-change-style-root-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/css/1.css",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/assets/useInjectStyles/1.css"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/css/2.css",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/assets/useInjectStyles/2.css"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/css/3.css",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/assets/useInjectStyles/3.css"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/dupeElement.html",
+      "status": "added",
+      "additions": 91,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/dupeElement.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-dupe-element-js-use-inject-styles-should-work-with-duplicated-style-elements-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/dupeElement.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-dupe-element-js-use-inject-styles-should-work-with-duplicated-style-elements-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/dupeElement.html.snap-3.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-js-use-inject-styles-should-update-style-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/dupeElement.html.snap-4.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-link-js-use-inject-styles-should-update-link-3-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/link.html",
+      "status": "renamed",
+      "additions": 30,
+      "deletions": 31,
+      "previous_path": "__tests__/html/hooks.useInjectStyles.link.html"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/link.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-link-js-use-inject-styles-should-update-link-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/link.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-js-use-inject-styles-should-update-style-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/link.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/simple.html",
+      "status": "renamed",
+      "additions": 30,
+      "deletions": 28,
+      "previous_path": "__tests__/html/hooks.useInjectStyles.html"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/simple.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/simple.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-inject-styles-link-js-use-inject-styles-should-update-link-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/simple.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useInjectStylesElements/withNonce.html",
+      "status": "added",
+      "additions": 77,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/fluentTheme.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/tsx/fluentTheme.html",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/tsx/simple.html",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/esm.sh/tsx/supportPolymiddleware.reactDOMRender.withCreateRoot.html",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/fatModule/fluentTheme.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/themeProvider/override.html",
+      "status": "added",
+      "additions": 176,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/themeProvider/override.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/themeProvider/twoInstances.html",
+      "status": "renamed",
+      "additions": 17,
+      "deletions": 21,
+      "previous_path": "__tests__/html/hooks.useInjectStyles.dupeElement.html"
+    },
+    {
+      "path": "__tests__/html2/themeProvider/twoInstances.twoNonces.html",
+      "status": "renamed",
+      "additions": 18,
+      "deletions": 19,
+      "previous_path": "__tests__/html/hooks.useInjectStyles.changeRoot.html"
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/boot/internal.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/Composer.tsx",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 17,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/internal/WebChatAPIContext.ts",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useDebouncedNotifications.spec.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useStyleOptions.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/normalizeStyleOptions.ts",
+      "status": "modified",
+      "additions": 28,
+      "deletions": 24,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/providers/StyleOptions/StyleOptionsComposer.tsx",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/providers/StyleOptions/private/StyleOptionsContext.ts",
+      "status": "added",
+      "additions": 20,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/providers/StyleOptions/private/rectifyStyleOptions.ts",
+      "status": "added",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/providers/StyleOptions/useStyleOptions.ts",
+      "status": "added",
+      "additions": 6,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/base/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/actual/internal.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/iife/webchat-minimal.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Composer.tsx",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 27,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/CSSCustomPropertiesContainer.tsx",
+      "status": "renamed",
+      "additions": 38,
+      "deletions": 15,
+      "previous_path": "packages/component/src/Styles/useCustomPropertiesClassName.ts"
+    },
+    {
+      "path": "packages/component/src/Styles/WebChatTheme.tsx",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 17,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/createStyles.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/index.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/boot/internal.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/decorator/private/WebChatDecorator.tsx",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/decorator/private/WebChatTheme.tsx",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 17,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/decorator/private/createStyles.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/decorator/stylesheet/DecoratorStylesheet.tsx",
+      "status": "added",
+      "additions": 33,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/decorator/stylesheet/createDecoratorStyleElements.ts",
+      "status": "added",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/internal/useInjectStyles.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 86,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/Theme/ThemeProvider.tsx",
+      "status": "modified",
+      "additions": 109,
+      "deletions": 34,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/Theme/private/Context.ts",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 19,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/stylesheet/ComponentStylesheet.tsx",
+      "status": "added",
+      "additions": 33,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/stylesheet/createComponentStyleElements.ts",
+      "status": "added",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/tsup.config.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/directlinespeech/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/package.json",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/theme/Theme.tsx",
+      "status": "modified",
+      "additions": 21,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/external.umd/botframework-webchat-api/hook.ts",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/external.umd/botframework-webchat-api/internal.ts",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/private/FluentThemeProvider.tsx",
+      "status": "modified",
+      "additions": 36,
+      "deletions": 19,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/private/VariantComposer.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/styles/createStyles.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/styles/index.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/stylesheet/FluentThemeStylesheet.tsx",
+      "status": "added",
+      "additions": 33,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/stylesheet/createFluentThemeStyleElements.ts",
+      "status": "added",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/tsup.config.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-hooks/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-valibot/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/redux-store/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/adaptivecards/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/base64-js/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/botframework-directlinejs/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/html-react-parser/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-dom/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-dom@baseline/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-dom@umd/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react-is/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react@baseline/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react@umd/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/.eslintrc.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/react.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/src/react/index.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/src/react/private/InjectStyleElements.tsx",
+      "status": "added",
+      "additions": 149,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/web-server/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T21:57:05Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:06:42Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:10:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:13:39Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:17:06Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:18:31Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:19:34Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-08T22:24:55Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-08T22:25:45Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:32:13Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-08T22:35:00Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-08T22:48:25Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:53:56Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:55:27Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T22:56:27Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-08T22:57:54Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-08T23:05:25Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-09T01:50:35Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-09T01:52:44Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-09T02:37:21Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T02:49:33Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T02:50:20Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-09T02:59:07Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-09T03:01:00Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T04:10:42Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T04:36:04Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T09:48:51Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-09T15:28:57Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T17:50:12Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T17:52:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T17:54:28Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T17:55:12Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T20:04:13Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-09T20:25:30Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-09T20:34:58Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-09T23:43:43Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-10T02:57:20Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-13T19:51:00Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-13T19:58:39Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-13T20:04:06Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-13T20:23:30Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-13T20:33:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-13T20:34:25Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-14T00:08:32Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-14T00:08:56Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-14T00:13:35Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-14T00:27:08Z"
+    }
+  ],
+  "check_runs": []
+}

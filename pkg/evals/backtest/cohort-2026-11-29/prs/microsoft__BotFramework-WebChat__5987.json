@@ -1,0 +1,433 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5987,
+  "title": "Bump the dependencies of #5983 and bundle sanitize-html for webpack 4 and Jest",
+  "body": "> Supersedes #5983 (Dependabot, 21 updates), which fails the webpack 4 bundler tests and the unit tests.\n\n## Changelog Entry\n\n### Changed\n\n- Bumped [`katex@0.19.1`](https://npmjs.com/package/katex/v/0.19.1) and [`sanitize-html@2.18.1`](https://npmjs.com/package/sanitize-html/v/2.18.1), now bundled for webpack 4 and Jest, in PR [#5987](https://github.com/microsoft/BotFramework-WebChat/pull/5987), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\n`sanitize-html@2.17.6` and later depend on `htmlparser2@12`, which is ESM-only and ships class fields, `?.` and `??` (with `domhandler`, `domutils`, `dom-serializer` and `entities`): webpack 4 cannot parse them and Jest cannot `require()` them. This takes the 21 updates of #5983, bundles `sanitize-html` into the npm package (its CommonJS build is lowered to ES2019 like the rest of it), and adapts the embed tests to `happy-dom@21`.\n\n## Design\n\n- Bundled `sanitize-html` like `shiki` and `uuid` (`noExternal`), so webpack 4 and Jest apps need no new setup; in exchange, `overrides` of `sanitize-html` no longer reach our npm build (as already for `webchat.js`), so its security fixes ship in our releases; holding it at 2.17.5 would skip the fixes in 2.17.6–2.18.1, and adding 4 packages to the webpack 4 workarounds in `HOSTING.md` would break existing webpack 4 apps on upgrade.\n- Embed tests turn on `enableIframePageLoading`, which `happy-dom@21` disabled by default, to keep the behavior of `happy-dom@20`.\n\n## Specific Changes\n\n- Dependabot's commit from #5983, unchanged\n- `packages/bundle/tsup.config.ts`: `sanitize-html` in `noExternal`\n- `packages/embed/src/setups/{aries,legacy,loadIFRAME,scorpio}.spec.js`: `enableIframePageLoading` for `happy-dom@21`\n\n- [ ] I have added tests and executed them locally\n- [ ] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-30T20:01:26Z",
+  "merged_at": "2026-10-31T01:44:53Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-deps-oct",
+  "head": "OEvgeny/fix-deps-oct",
+  "base_sha": "dfd03021c088e6bc63ae311e89bf03662443bf00",
+  "head_sha": "8e59db393324b23c3747feb869f6500e14160bc0",
+  "merge_sha": "75b7cd9da4289b3e14fda6ed1d2a5a16f0b345f6",
+  "diff_sha256": "245bac89af18fb14446e12dc1e0903c84d42bf50183b6004b07b099e2d105660",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-30T23:14:17Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "25758dc39355432ba0dec004f1681d096fe38031",
+      "message": "Bump the npm_and_yarn group across 6 directories with 21 updates",
+      "author": "dependabot[bot]"
+    },
+    {
+      "sha": "629fae1b161bd44d76259791b8a46e1eb3e621ae",
+      "message": "Bundle sanitize-html into the npm package for webpack 4 and CommonJS consumers",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "e12ae793d0d9a2a6d53ecfad82382818370a299d",
+      "message": "Enable iframe page loading in embed tests for happy-dom 21",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "17b1f853526e660ccc99835617406562fed2128f",
+      "message": "Fix htmlparser2 version in the sanitize-html comment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "fd2c0f6ddb20ebfa34898499542d7d429f8f6b97",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "d9ae8a15a317d90485d9bdec1a83f762d67fd9a3",
+      "message": "Merge branch 'main' into OEvgeny/fix-deps-oct",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "8e59db393324b23c3747feb869f6500e14160bc0",
+      "message": "Merge branch 'main' into OEvgeny/fix-deps-oct",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5987-fix-deps-oct.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 409,
+      "deletions": 165,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/tsup.config.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/embed/src/setups/aries.spec.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/embed/src/setups/legacy.spec.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/embed/src/setups/loadIFRAME.spec.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/embed/src/setups/scorpio.spec.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/support/cldr-data-downloader/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/dev-server/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "samples/01.getting-started/k.direct-line-token/javascript/bot/package-lock.json",
+      "status": "modified",
+      "additions": 78,
+      "deletions": 45,
+      "previous_path": null
+    },
+    {
+      "path": "samples/01.getting-started/k.direct-line-token/javascript/web/package-lock.json",
+      "status": "modified",
+      "additions": 61,
+      "deletions": 38,
+      "previous_path": null
+    },
+    {
+      "path": "samples/package-lock.json",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 16,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-30T23:14:27Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "compulim",
+      "submitted_at": "2026-10-31T00:27:20Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-31T01:01:50Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:44:09Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:43:42Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:05Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:41Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:16Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:49Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:04Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:43:35Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:40Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:42Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:41:26Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:27Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:53Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:48Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:55Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:34:14Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:41:20Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:40:16Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:42:28Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:34:57Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:43:19Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:34:24Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:35:02Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:34:36Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:34:31Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:35:00Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:34:09Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:34:09Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:33:57Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:34:00Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:34:04Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:35:45Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:35:31Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:36:41Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:27:20Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:26:46Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:29:22Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:28:34Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:32:54Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:28:10Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:27:59Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:27:18Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:28:35Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:27:50Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:27:28Z"
+    }
+  ]
+}

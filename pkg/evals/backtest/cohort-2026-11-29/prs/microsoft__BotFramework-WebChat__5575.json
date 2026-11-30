@@ -1,0 +1,528 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5575,
+  "title": "fix: allow focusing code block contents",
+  "body": "<!-- Please provide the issue number here if any -->\n\n> Fixes #\n\n## Changelog Entry\n\n- Fixed placing focus on the code block content, so it is possible to scroll code via keyboard,  in PR [#5575](https://github.com/microsoft/BotFramework-WebChat/pull/5575), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nThis fixes the scroll behavior of code blocks as well as detection of non-focusable elements, so it's harder to escape from our FocusTrap component.\n\nThis also migrates related code block styles to CSSModules.\n\n\n## Specific Changes\n\n- `*.module.css`, `*.tsx` - migrated styles to CSSModules\n- `tabbableElements.ts` - updated implementation to include detect non focusable element via styles\n- `viewCodeButton.scroll.html` - test to verify scrolling code block works\n\n## -\n\n-\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n-  [x] I have added tests and executed them locally\n-  [x] I have updated `CHANGELOG.md`\n-  [x] ~I have updated documentation~\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n-  [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n-  [ ] Browser and platform compatibilities reviewed\n-  [ ] CSS styles reviewed (minimal rules, no `z-index`)\n-  [ ] Documents reviewed (docs, samples, live demo)\n-  [ ] Internationalization reviewed (strings, unit formatting)\n-  [ ] `package.json` and `package-lock.json` reviewed\n-  [ ] Security reviewed (no data URIs, check for nonce leak)\n-  [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-09-11T22:07:19Z",
+  "merged_at": "2025-09-12T04:51:00Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "fix/focusa-trap-escape",
+  "head": "fix/focusa-trap-escape",
+  "base_sha": "360e02991b3dff96db515d6222a4a13d98ebf5bd",
+  "head_sha": "3e972fd349b97a3a36831a59e3cb205bda67b011",
+  "merge_sha": "1b23c01dccc8a537b90fb6356656d481bd55b376",
+  "diff_sha256": "ce16a6d918ffb71597cf770f9f3eaaaf2add27cd5d57bca40ba22094a5926608",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/__image_snapshots__/html/default-adaptive-cards-js-markdown-render-html-when-unset-should-render-sanitized-html-in-adaptive-cards-1-snap.png",
+    "__tests__/__image_snapshots__/html/default-message-activity-js-markdown-render-html-when-unset-should-render-sanitized-html-in-message-activity-1-snap.png",
+    "__tests__/html2/activity/collapsible.copilot.dark.html.snap-4.png",
+    "__tests__/html2/activity/collapsible.copilot.dark.html.snap-5.png",
+    "__tests__/html2/activity/collapsible.copilot.dark.html.snap-6.png",
+    "__tests__/html2/activity/collapsible.copilot.dark.html.snap-7.png",
+    "__tests__/html2/activity/collapsible.copilot.dark.html.snap-8.png",
+    "__tests__/html2/activity/collapsible.copilot.html.snap-4.png",
+    "__tests__/html2/activity/collapsible.copilot.html.snap-5.png",
+    "__tests__/html2/activity/collapsible.copilot.html.snap-6.png",
+    "__tests__/html2/activity/collapsible.copilot.html.snap-7.png",
+    "__tests__/html2/activity/collapsible.copilot.html.snap-8.png",
+    "__tests__/html2/activity/collapsible.fluent.dark.html.snap-4.png",
+    "__tests__/html2/activity/collapsible.fluent.dark.html.snap-5.png",
+    "__tests__/html2/activity/collapsible.fluent.dark.html.snap-6.png",
+    "__tests__/html2/activity/collapsible.fluent.dark.html.snap-7.png",
+    "__tests__/html2/activity/collapsible.fluent.dark.html.snap-8.png",
+    "__tests__/html2/activity/collapsible.fluent.html.snap-4.png",
+    "__tests__/html2/activity/collapsible.fluent.html.snap-5.png",
+    "__tests__/html2/activity/collapsible.fluent.html.snap-6.png",
+    "__tests__/html2/activity/collapsible.fluent.html.snap-7.png",
+    "__tests__/html2/activity/collapsible.fluent.html.snap-8.png",
+    "__tests__/html2/activity/viewCodeButton.scroll.html.snap-1.png",
+    "__tests__/html2/activity/viewCodeButton.scroll.html.snap-2.png",
+    "__tests__/html2/activity/viewCodeButton.scroll.html.snap-3.png",
+    "__tests__/html2/markdown/codeBlockCopyButton/adaptiveCards/behavior.html.snap-1.png",
+    "__tests__/html2/markdown/codeBlockCopyButton/adaptiveCards/behavior.html.snap-2.png",
+    "__tests__/html2/markdown/codeBlockCopyButton/adaptiveCards/behavior.html.snap-3.png",
+    "__tests__/html2/markdown/codeBlockCopyButton/adaptiveCards/layout.html.snap-1.png",
+    "__tests__/html2/markdown/codeBlockCopyButton/fluent/layout.html.snap-1.png",
+    "__tests__/html2/part-grouping/copilot.dark.html.snap-10.png",
+    "__tests__/html2/part-grouping/copilot.dark.html.snap-8.png",
+    "__tests__/html2/part-grouping/copilot.dark.html.snap-9.png",
+    "__tests__/html2/part-grouping/copilot.html.snap-10.png",
+    "__tests__/html2/part-grouping/copilot.html.snap-8.png",
+    "__tests__/html2/part-grouping/copilot.html.snap-9.png",
+    "__tests__/html2/part-grouping/fluent.dark.html.snap-10.png",
+    "__tests__/html2/part-grouping/fluent.dark.html.snap-8.png",
+    "__tests__/html2/part-grouping/fluent.dark.html.snap-9.png",
+    "__tests__/html2/part-grouping/fluent.html.snap-10.png",
+    "__tests__/html2/part-grouping/fluent.html.snap-8.png",
+    "__tests__/html2/part-grouping/fluent.html.snap-9.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-09-11T22:28:04Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "601c70125a9cabcb98f227175dd2efdd24d951b7",
+      "message": "fix: focus trap escape for code block",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "48d6ddc95f91592854cab4c59c3b7626e2f69eda",
+      "message": "rework code block focus and styling",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "8f92c11af1d49e8e52114044fc64b1bdf5a8baea",
+      "message": "test: code block scroll test",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "a9383f280736881bca4611fca010b80927b1c94d",
+      "message": "Merge branch 'main' into fix/focusa-trap-escape",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "05cebd7beb904818b15ec50915c1bb5333f9a117",
+      "message": "Changelog",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "05605185b3a7ab3d6e6e643d1816aa8c0b5aa9d0",
+      "message": "snaps: part grouping",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "3e972fd349b97a3a36831a59e3cb205bda67b011",
+      "message": "snaps: markdownRenderHTML",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/default-adaptive-cards-js-markdown-render-html-when-unset-should-render-sanitized-html-in-adaptive-cards-1-snap.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/default-message-activity-js-markdown-render-html-when-unset-should-render-sanitized-html-in-message-activity-1-snap.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.dark.html.snap-4.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.dark.html.snap-5.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.dark.html.snap-6.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.dark.html.snap-7.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.dark.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.html.snap-4.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.html.snap-5.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.html.snap-6.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.html.snap-7.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.copilot.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.dark.html.snap-4.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.dark.html.snap-5.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.dark.html.snap-6.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.dark.html.snap-7.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.dark.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.html.snap-4.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.html.snap-5.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.html.snap-6.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.html.snap-7.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/collapsible.fluent.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/viewCodeButton.scroll.html",
+      "status": "added",
+      "additions": 148,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/viewCodeButton.scroll.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/viewCodeButton.scroll.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/viewCodeButton.scroll.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/adaptiveCards/behavior.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/adaptiveCards/behavior.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/adaptiveCards/behavior.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/adaptiveCards/layout.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/fluent/layout.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilot.dark.html.snap-10.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilot.dark.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilot.dark.html.snap-9.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilot.html.snap-10.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilot.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilot.html.snap-9.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/fluent.dark.html.snap-10.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/fluent.dark.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/fluent.dark.html.snap-9.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/fluent.html.snap-10.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/fluent.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/fluent.html.snap-9.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CodeBlockContent.module.css",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/Text/private/ActivityViewCodeButton.tsx",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/Text/private/CodeContent.tsx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/Text/private/ViewCodeDialog.module.css",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/createStyleSet.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/tabbableElements.ts",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/CustomElements/customElements/CodeBlock.module.css",
+      "status": "added",
+      "additions": 35,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/CustomElements/customElements/CodeBlock.ts",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 22,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/CustomElements/customElements/CodeBlockCopyButton.module.css",
+      "status": "added",
+      "additions": 63,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/CustomElements/customElements/CodeBlockCopyButton.tsx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/activity/PartGroupingDecorator.module.css",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/theme/Theme.module.css",
+      "status": "modified",
+      "additions": 23,
+      "deletions": 13,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-11T22:11:16Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-11T22:11:51Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-11T22:27:28Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2025-09-12T01:56:28Z"
+    }
+  ],
+  "check_runs": []
+}
