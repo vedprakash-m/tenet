@@ -6,6 +6,7 @@ import { jcs } from "../../dist/core/hash.js";
 
 const released = JSON.parse(readFileSync(new URL("../../kit/schemas/packet.json", import.meta.url), "utf8"));
 const { history: legacyHistory, ...packetFields } = released.properties;
+const workSchema = JSON.parse(readFileSync(new URL("../../kit/schemas/work.json", import.meta.url), "utf8"));
 const { $defs: legacyDefinitions } = released;
 const legacyRow = legacyDefinitions[legacyHistory.items.$ref.split("/").at(-1)];
 const hold = new Set(legacyRow.properties.to.anyOf[1].enum);
@@ -21,7 +22,7 @@ addFormats(ajv);
 const validatePacket = ajv.compile({
   type: "object",
   $defs: legacyDefinitions,
-  properties: packetFields,
+  properties: { ...packetFields, parent_campaign: workSchema.properties.parent_campaign },
   additionalProperties: false,
   patternProperties: released.patternProperties,
 });
@@ -166,6 +167,8 @@ export function migratePacket(old, { sourcePath, workTypes }) {
       const identity = {
         alias, ulid: deterministicUlid(at.millis, "tenet:work:" + alias), title: envelope.title,
         type: packetType, work_type: workType, created: at.normalized,
+        ...(Object.hasOwn(envelope, "parent_campaign") && !invalidFields.has("parent_campaign")
+          ? { parent_campaign: captured.parent_campaign } : {}),
       };
       work = { schema_version: 1, ...identity, "x-legacy-packet": captured };
       for (const key of names) {

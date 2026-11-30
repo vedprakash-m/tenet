@@ -4,11 +4,11 @@ import path from "node:path";
 import test from "node:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
-import { boardCommand } from "../../dist/commands/board.js";
-import { sha256 } from "../../dist/core/hash.js";
-import { sectionDigest } from "../../dist/specs/sections.js";
-import { board, renderSpecsBoard } from "../../dist/views/specs-board.js";
-import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { boardCommand } from "../../../dist/commands/board.js";
+import { sha256 } from "../../../dist/core/hash.js";
+import { sectionDigest } from "../../../dist/specs/sections.js";
+import { board, renderSpecsBoard } from "../../../dist/views/specs-board.js";
+import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
 function policy(
 	documents: Array<{ path: string; level: string; budget?: number }>,
