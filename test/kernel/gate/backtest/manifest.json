@@ -1,0 +1,359 @@
+{
+  "schema_version": 1,
+  "frozen_at": "2026-11-23T12:00:00Z",
+  "cohort_size": 100,
+  "prs": [
+    {
+      "repository": "tenet-copilot",
+      "pr": 1,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": true,
+      "independent_adjudication": {
+        "warranted": false,
+        "reason": "False block on unchanged citation"
+      },
+      "active_minutes": 60
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 2,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": true,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 60
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 3,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 4,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 5,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 6,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 7,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa7",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 8,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa8",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 9,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa9",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 10,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa10",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 11,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa11",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 12,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 13,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa13",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 14,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa14",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 15,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa15",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 16,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa16",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 17,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa17",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 18,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa18",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 19,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa19",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 20,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa20",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 21,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa21",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "tenet-copilot",
+      "pr": 22,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa22",
+      "decided_at": "2026-11-23T12:00:00Z",
+      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "rules_triggered": [
+        "acceptance-passed"
+      ],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Adjudicated match"
+      },
+      "active_minutes": 0
+    }
+  ]
+}
