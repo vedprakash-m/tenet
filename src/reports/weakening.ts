@@ -7,6 +7,15 @@ import type { Weakening } from "./types.js";
 type DiffLines = {
   added: Map<string, Map<number, string>>;
   removed: Map<string, Set<number>>;
+  hunks: DiffHunk[];
+};
+
+type DiffHunk = {
+  file: string;
+  old_start: number;
+  new_start: number;
+  added: Set<number>;
+  removed: Set<number>;
 };
 
 type FileChange = { status: string; before?: string; after?: string };
@@ -37,12 +46,25 @@ export async function weakening(
       .filter((change) => change.status.startsWith("R") && change.before && change.after)
       .map((change) => [change.after as string, change.before as string]),
   );
+  const renamedFiles = new Map([...renamed].map(([after, before]) => [before, after]));
   for (const change of deleted) {
     const names = before.declarations.filter((declaration) => declaration.file === change.before)
       .map((declaration) => declaration.name);
     if (names.length > 0) by.push({ finding: "file-deleted", file: change.before as string, names: unique(names) });
   }
   const deletedFiles = new Set(deleted.map((change) => change.before as string));
+
+  const renamedDeclarations = findRenamedDeclarations(
+    before.declarations,
+    after.declarations,
+    lines.hunks,
+    lines.added,
+    renamedFiles,
+  );
+  for (const [original, replacement] of renamedDeclarations) {
+    notes.push({ name: original.name, renamed_to: replacement.name });
+  }
+  const renamedBefore = new Set(renamedDeclarations.keys());
 
   const addedNames = new Set(
     after.declarations
@@ -54,7 +76,7 @@ export async function weakening(
     const newFile = [...renamed.entries()].find(([, old]) => old === declaration.file)?.[0] ?? declaration.file;
     const removed = lines.removed.get(newFile) ?? lines.removed.get(declaration.file);
     if (!removed || !declarationTouches(declaration, removed)) continue;
-    if (deletedFiles.has(declaration.file) || addedNames.has(declaration.name)) continue;
+    if (deletedFiles.has(declaration.file) || addedNames.has(declaration.name) || renamedBefore.has(declaration)) continue;
     (removedByFile.get(newFile) ?? removedByFile.set(newFile, []).get(newFile))?.push(declaration.name);
   }
   for (const [file, names] of removedByFile) {
@@ -79,7 +101,7 @@ export async function weakening(
   }
 
   by.sort((left, right) => left.file.localeCompare(right.file) || left.finding.localeCompare(right.finding));
-  notes.sort((left, right) => left.file.localeCompare(right.file));
+  notes.sort((left, right) => noteSortKey(left).localeCompare(noteSortKey(right)));
   const recognizedByLanguage = new Map<string, boolean>();
   const changedLanguages = unique(
     headFiles
@@ -117,6 +139,75 @@ function declarationTouches(declaration: ScannedDeclaration, lines: Set<number>)
   if (lines.has(declaration.line)) return true;
   if (declaration.title_lines.some((line) => lines.has(line))) return true;
   return declaration.tag_sources.some((source) => lines.has(source.line));
+}
+
+function findRenamedDeclarations(
+  before: ScannedDeclaration[],
+  after: ScannedDeclaration[],
+  hunks: DiffHunk[],
+  added: Map<string, Map<number, string>>,
+  renamedFiles: Map<string, string>,
+): Map<ScannedDeclaration, ScannedDeclaration> {
+  const result = new Map<ScannedDeclaration, ScannedDeclaration>();
+  const usedBefore = new Set<ScannedDeclaration>();
+  const usedAfter = new Set<ScannedDeclaration>();
+  for (const hunk of hunks) {
+    const oldDeclarations = before.filter((declaration) =>
+      (renamedFiles.get(declaration.file) ?? declaration.file) === hunk.file &&
+      declaration.title_lines.some((line) => hunk.removed.has(line))
+    );
+    const newDeclarations = after.filter((declaration) =>
+      declaration.file === hunk.file &&
+      declaration.title_lines.some((line) => hunk.added.has(line))
+    );
+    const consolidating = [...hunk.added].some((line) =>
+      consolidationAdded(added.get(hunk.file)?.get(line))
+    );
+    if (consolidating && oldDeclarations.length !== newDeclarations.length) continue;
+    const candidates = oldDeclarations.flatMap((original) =>
+      newDeclarations
+        .map((replacement) => ({
+          original,
+          replacement,
+          distance: Math.abs(
+            declarationOffset(original.title_lines, hunk.old_start) -
+            declarationOffset(replacement.title_lines, hunk.new_start),
+          ),
+        }))
+    ).sort((left, right) =>
+      left.distance - right.distance ||
+      Number(left.original.name !== left.replacement.name) -
+        Number(right.original.name !== right.replacement.name) ||
+      left.original.line - right.original.line ||
+      left.replacement.line - right.replacement.line
+    );
+    for (const candidate of candidates) {
+      if (usedBefore.has(candidate.original) || usedAfter.has(candidate.replacement)) continue;
+      if (candidate.original.name !== candidate.replacement.name) {
+        result.set(candidate.original, candidate.replacement);
+      }
+      usedBefore.add(candidate.original);
+      usedAfter.add(candidate.replacement);
+    }
+  }
+  return result;
+}
+
+function consolidationAdded(line: string | undefined): boolean {
+  return Boolean(line && (
+    line.includes(".each(") ||
+    line.includes("@pytest.mark.parametrize") ||
+    line.includes("t.Run(")
+  ));
+}
+
+function declarationOffset(lines: number[], start: number): number {
+  return Math.min(...lines) - start;
+}
+
+function noteSortKey(note: Weakening["notes"][number]): string {
+  if ("renamed_to" in note) return `tests-renamed\0${note.name}\0${note.renamed_to}`;
+  return `${note.note}\0${note.file}\0${note.names.join("\0")}`;
 }
 
 function affectedDeclaration(
@@ -171,12 +262,14 @@ async function diffLines(base: string, head: string, cwd: string): Promise<DiffL
   const output = await git(["diff", "--unified=0", "--no-color", "-M", "--no-prefix", `${base}..${head}`], { cwd });
   const added = new Map<string, Map<number, string>>();
   const removed = new Map<string, Set<number>>();
+  const hunks: DiffHunk[] = [];
   let oldFile: string | undefined;
   let newFile: string | undefined;
   let oldLine = 0;
   let newLine = 0;
   let oldRemaining = 0;
   let newRemaining = 0;
+  let currentHunk: DiffHunk | undefined;
   for (const line of output.replaceAll("\r\n", "\n").split("\n")) {
     if (line.startsWith("--- ")) {
       oldFile = line.slice(4) === "/dev/null" ? undefined : portable(line.slice(4));
@@ -186,17 +279,23 @@ async function diffLines(base: string, head: string, cwd: string): Promise<DiffL
       newFile = line.slice(4) === "/dev/null" ? undefined : portable(line.slice(4));
       continue;
     }
-    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (hunk) {
-      oldLine = Number(hunk[1] ?? 0);
-      oldRemaining = Number(hunk[2] ?? 1);
-      newLine = Number(hunk[3] ?? 0);
-      newRemaining = Number(hunk[4] ?? 1);
+    const hunkHeader = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (hunkHeader) {
+      oldLine = Number(hunkHeader[1] ?? 0);
+      oldRemaining = Number(hunkHeader[2] ?? 1);
+      newLine = Number(hunkHeader[3] ?? 0);
+      newRemaining = Number(hunkHeader[4] ?? 1);
+      const file = newFile ?? oldFile;
+      if (file) {
+        currentHunk = { file, old_start: oldLine, new_start: newLine, added: new Set(), removed: new Set() };
+        hunks.push(currentHunk);
+      }
       continue;
     }
     if (oldRemaining === 0 && newRemaining === 0) continue;
     if (line.startsWith("+") && !line.startsWith("+++")) {
       if (newFile) (added.get(newFile) ?? added.set(newFile, new Map()).get(newFile))?.set(newLine, line.slice(1));
+      currentHunk?.added.add(newLine);
       newLine += 1;
       newRemaining -= 1;
     } else if (line.startsWith("-") && !line.startsWith("---")) {
@@ -204,6 +303,7 @@ async function diffLines(base: string, head: string, cwd: string): Promise<DiffL
         newFile ?? oldFile as string,
         new Set(),
       ).get(newFile ?? oldFile as string))?.add(oldLine);
+      currentHunk?.removed.add(oldLine);
       oldLine += 1;
       oldRemaining -= 1;
     } else if (!line.startsWith("\\")) {
@@ -213,7 +313,7 @@ async function diffLines(base: string, head: string, cwd: string): Promise<DiffL
       newRemaining -= 1;
     }
   }
-  return { added, removed };
+  return { added, removed, hunks };
 }
 
 async function listFiles(ref: string, cwd: string): Promise<string[]> {

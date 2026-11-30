@@ -167,7 +167,8 @@ test("scans tagged declarations, rename authorship and weakening", async () => {
     assert.equal(tags.acceptance["AB-3"]?.[0]?.name, "multiline");
     assert.equal(tags.acceptance["AB-4"]?.[0]?.authorship, "tag-added-here");
     const weak = await reports.weakening(base, head, { cwd: repository.path });
-    assert.equal(weak.by.find((item: { finding: string }) => item.finding === "removed-tests")?.names[0], "TestOld");
+    assert.deepEqual(weak.notes, [{ name: "TestOld", renamed_to: "TestNew" }]);
+    assert.equal(weak.by.some((item: { names: string[] }) => item.names.includes("TestOld")), false);
   } finally {
     await repository.cleanup();
   }
@@ -275,6 +276,60 @@ test("weakening ignores init deletion and moves but notes consolidation", async 
   }
 });
 
+test("weakening notes renamed tests without reporting removals", async (t) => {
+  const fixtures = [
+    {
+      name: "rename with assertions intact",
+      original: "old name",
+      replacement: "new name",
+      before: [
+        'it("old name", () => {',
+        '  assert.equal(value, expected);',
+        "});",
+        "",
+      ].join("\n"),
+      after: [
+        'it("new name", () => {',
+        '  assert.equal(value, expected);',
+        "});",
+        "",
+      ].join("\n"),
+    },
+    {
+      name: "rename with an assertion removed",
+      original: "old guarded name",
+      replacement: "new guarded name",
+      before: [
+        'it("old guarded name", () => {',
+        '  assert.equal(value, expected);',
+        '  assert.equal(other, another);',
+        "});",
+        "",
+      ].join("\n"),
+      after: [
+        'it("new guarded name", () => {',
+        '  assert.equal(value, expected);',
+        "});",
+        "",
+      ].join("\n"),
+    },
+  ];
+  for (const fixture of fixtures) {
+    await t.test(fixture.name, async () => {
+      await withDiff(
+        { "rename.test.ts": fixture.before },
+        { "rename.test.ts": fixture.after },
+        async (base, head, cwd) => {
+          const weak = await reports.weakening(base, head, { cwd });
+          assert.equal(weak.found, false);
+          assert.deepEqual(weak.by, []);
+          assert.deepEqual(weak.notes, [{ name: fixture.original, renamed_to: fixture.replacement }]);
+        },
+      );
+    });
+  }
+});
+
 test("weakening tracks multiline titles across removals and renames", async () => {
   const repository = await tmpRepo("reports-multiline-removal");
   try {
@@ -286,6 +341,7 @@ test("weakening tracks multiline titles across removals and renames", async () =
       "",
     ].join("\n"));
     await repository.write("change.test.ts", [
+      'it("kept test", () => {});',
       "it(",
       "  \"removed multiline title\",",
       "  () => {}",
@@ -297,13 +353,7 @@ test("weakening tracks multiline titles across removals and renames", async () =
     const base = repository.git(["rev-parse", "HEAD"]).trim();
 
     repository.git(["mv", "move.test.ts", "moved.test.ts"]);
-    await repository.write("change.test.ts", [
-      "it(",
-      "  \"replacement title\",",
-      "  () => {}",
-      ");",
-      "",
-    ].join("\n"));
+    await repository.write("change.test.ts", 'it("kept test", () => {});\n');
     repository.git(["add", "."]);
     repository.git(["commit", "--quiet", "-m", "head"]);
     const head = repository.git(["rev-parse", "HEAD"]).trim();
