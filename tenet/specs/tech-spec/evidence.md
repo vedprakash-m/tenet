@@ -6,7 +6,7 @@ sections:
   2-real-test-reports: {state: draft, digest: sha256:38a40f209ea0d3967857ddb8f25e1836fcfe3d872cada41c88e26bbbf7a43ef1, flags: []}
   3-test-evidence-matching-alg-08: {state: draft, digest: sha256:76c164440a8733550e10a3f804b7fea65f39b028f529d6f54a7c1f318a80fe7d, flags: []}
   4-trust-observations-and-guarantee-levels: {state: draft, digest: sha256:18cada498cd28f3908a8137e9019c5c336dd0329bbfaffeb47a73dcff36c35eb, flags: []}
-  5-weakening-alg-09: {state: draft, digest: sha256:65a83af0bc7ac0f3fd413f09220e63d870cd7719f31d0d2166b1863bcb247a40, flags: []}
+  5-weakening-alg-09: {state: draft, digest: sha256:af00ed8a0ddff514ee3e86bc9d9dd2e352d02bdbe1208963a1bb3a9c27763e09, flags: []}
 ---
 # Tenet technical specification: evidence payloads and real reports
 
@@ -122,8 +122,9 @@ Over `git diff -M -U0 <base>..<tested>`:
 | Finding | Detected when |
 |---|---|
 | `removed-tests` | Tagless `name` on a removed line is declared on no added line anywhere (moves between files are not removals); emit deduped tagless `name` |
+| `tests-renamed` (in `notes[]` as `{name, renamed_to}`; suppresses `removed-tests` for that name; L-0051) | An un-redeclared removed tagless name `R` in a file pairs with a tagless name `A` declared on an added line of the same file (after `-M` mapping) and at no line at `base`. `R` has at least one assertion line, and its assertion lines at `base` are a sub-multiset of `A`'s at `tested`, compared trimmed. A declaration's lines run from its declaration line up to the next peer or outer declaration or EOF. Assertion lines match `\b(?:expect\|assert\w*\|should)\b`, `\bt\.(?:Errorf?\|Fatalf?\|Fail)\b` or `\bassert(?:_eq\|_ne)?!\s*\(`. Pair in `R`'s removed-line order; each `A` pairs once, earliest added line first |
 | `tests-consolidated` (in `notes[]`; suppresses `removed-tests` in that file, leaving `found: false` alone) | Un-redeclared removed tagless names in a file also adding `.each(`, `@pytest.mark.parametrize` or `t.Run(` |
 | `skip-added` | Added line in a test file (excluding `//` and `.py` `#` comments) contains `.skip(`, `.only(`, `.todo(`, `.skipIf(`, standalone `xit(` or `xdescribe(`, `@pytest.mark.skip`, `@pytest.mark.xfail`, `pytest.skip(`, `@unittest.skip`, `t.Skip(`, `@Disabled`, `@Ignore` or `#[ignore]`; `names` = innermost enclosing declaration or next within 3 lines, else trimmed line |
 | `file-deleted` | A test file is deleted with no rename; `names` = deduped tagless names at `base` (suppresses `removed-tests` for that file) |
 
-For `not_checked`: map changed code extensions at `head` (`.rb` ruby, `.cs` csharp, `.php` php, `.kt` kotlin, `.swift` swift, `.scala` scala, `.c/.h/.cc/.cpp/.hpp` c/c++, `.ts/.tsx/.js/.jsx/.mjs/.cjs` javascript/typescript, `.py` python, `.go` go, `.java` java, `.rs` rust) and emit any changed language lacking recognized test files at `head`. Say "no weakening detected by these checks", never "no weakening". Fixtures: deleting `init(`; moving a test file; consolidating 3 tests into `it.each`.
+For `not_checked`: map changed code extensions at `head` (`.rb` ruby, `.cs` csharp, `.php` php, `.kt` kotlin, `.swift` swift, `.scala` scala, `.c/.h/.cc/.cpp/.hpp` c/c++, `.ts/.tsx/.js/.jsx/.mjs/.cjs` javascript/typescript, `.py` python, `.go` go, `.java` java, `.rs` rust) and emit any changed language lacking recognized test files at `head`. Say "no weakening detected by these checks", never "no weakening". Fixtures: deleting `init(`; moving a test file; consolidating 3 tests into `it.each`; renaming a test with its assertions intact (renamed); renaming one while dropping an assertion (`removed-tests`).
