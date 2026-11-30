@@ -1,359 +1,1419 @@
 {
   "schema_version": 1,
-  "frozen_at": "2026-11-23T12:00:00Z",
+  "frozen_at": "2026-11-30T02:03:26Z",
   "cohort_size": 100,
   "prs": [
     {
-      "repository": "tenet-copilot",
-      "pr": 1,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5629,
+      "head_sha": "d4ef7c901b19f9ee250d41b08747a4a3b63e68fc",
+      "decided_at": "2025-11-03T09:50:43Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5863,
+      "head_sha": "5c3b7ac2c104f271f47e2dc1bbaa328a03d2eb08",
+      "decided_at": "2026-09-25T04:40:40Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
       "rules_triggered": [
-        "acceptance-passed"
+        "tests-not-weakened"
       ],
       "enforced_refused": true,
       "independent_adjudication": {
         "warranted": false,
-        "reason": "False block on unchanged citation"
+        "reason": "False block: both tests in betterLinkDocumentMod.{rel,target}.spec.ts were rewritten only to fix the spelling typo \"noopener noreferer\" -> \"noopener noreferrer\" in the title and expected value, keeping identical attribute assertions; ALG-09 flagged removed-tests because the assertion literal changed alongside the title."
       },
-      "active_minutes": 60
+      "incomplete": true
     },
     {
-      "repository": "tenet-copilot",
-      "pr": 2,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5969,
+      "head_sha": "44a92023f946fd836302f6b2b4aba624e5325ab9",
+      "decided_at": "2026-10-29T00:50:27Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5757,
+      "head_sha": "cccfd29005c60c3ca611c92ebe3e4ec40cf986a9",
+      "decided_at": "2026-02-27T19:40:37Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5502,
+      "head_sha": "67855c406a57078cb13378537e23e6cd7134dc06",
+      "decided_at": "2025-06-23T19:37:31Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5624,
+      "head_sha": "05ea09b841f5df09e37313505d348a26502203e9",
+      "decided_at": "2025-10-31T19:27:40Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5898,
+      "head_sha": "d5588f67369a829acce7d427f07df3e2ab22aa32",
+      "decided_at": "2026-10-21T09:22:57Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5902,
+      "head_sha": "9bb1343a58efa28ce24bd261077ea7185741e645",
+      "decided_at": "2026-10-18T23:27:50Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5999,
+      "head_sha": "4f7c36de97599832d1a73e0a1c07b90c8fc51936",
+      "decided_at": "2026-10-31T18:43:12Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5790,
+      "head_sha": "cbd323c5eb169e5b24fd116477fc086196c4c396",
+      "decided_at": "2026-03-27T21:17:44Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5973,
+      "head_sha": "b95974b81792303d1a4926becbeadcda3d22c4a5",
+      "decided_at": "2026-10-29T00:12:18Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5899,
+      "head_sha": "d07b890bcf13a8e63dcc0c4b6de811cecd70171e",
+      "decided_at": "2026-10-18T23:52:33Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5889,
+      "head_sha": "a98dc60a0e4820ffcd6857141b7ab527f4cc91cf",
+      "decided_at": "2026-10-19T07:25:56Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6048,
+      "head_sha": "b2c9f4f497de3a60dc589c0ae9aaacae3b2246d9",
+      "decided_at": "2026-11-13T01:58:30Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5685,
+      "head_sha": "33ab2fd9d3126b80efb8d78cec478de526f43e4a",
+      "decided_at": "2026-02-11T03:29:32Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5611,
+      "head_sha": "fa184dc2eb97307201b9fc145a2b14868e1a9912",
+      "decided_at": "2025-10-14T02:01:22Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5865,
+      "head_sha": "23bd8f0263b75667e3d1649b435c3e3787b43df9",
+      "decided_at": "2026-10-09T18:06:17Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5655,
+      "head_sha": "578b539e50b86ef1894be12373fa1deca8ca7001",
+      "decided_at": "2025-12-15T21:25:19Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5877,
+      "head_sha": "3ea8353363b8a71fcf91b26e079240e663569a32",
+      "decided_at": "2026-10-17T02:49:28Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5592,
+      "head_sha": "f0c055b7e8329d688dc5d694fbcc6d71e24b6550",
+      "decided_at": "2025-09-24T19:07:05Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5416,
+      "head_sha": "f7b0bf852635eecc23965dda26439175e5c40704",
+      "decided_at": "2025-01-29T22:57:24Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5843,
+      "head_sha": "fc19a1e0eff1454bd24f0da6555f2b3dc7757eaa",
+      "decided_at": "2026-06-10T04:24:38Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5879,
+      "head_sha": "9a65306ff62517bb57e2a6f88654d93e4cf47572",
+      "decided_at": "2026-10-17T08:02:17Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5634,
+      "head_sha": "7a6d0d7c901f5d76891008340fdb456bda77fdda",
+      "decided_at": "2025-11-18T02:29:45Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5622,
+      "head_sha": "850640cc3b4769b57774fc95fcd9cf94f692a14a",
+      "decided_at": "2025-11-12T19:27:17Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5610,
+      "head_sha": "727d4e1c3c96b93108c5d5cdde09775628b1124b",
+      "decided_at": "2025-10-08T22:15:18Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5844,
+      "head_sha": "a226829d650509aaac9da83169e0a12f54c08729",
+      "decided_at": "2026-06-10T21:55:22Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6024,
+      "head_sha": "7b911c2d3dd86bdda9f37871830df40276b7869e",
+      "decided_at": "2026-11-06T23:15:22Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5426,
+      "head_sha": "0e65ee54e890b8bb801e9e82bf8ad5c9b87bcd37",
+      "decided_at": "2025-02-13T19:21:20Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5488,
+      "head_sha": "8cac726727dde93738eeafa681bb021012e2d79c",
+      "decided_at": "2025-05-28T00:37:06Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5557,
+      "head_sha": "ff1a05440df7f0d5734b63c6194527c56e766b0d",
+      "decided_at": "2025-08-22T00:26:10Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5619,
+      "head_sha": "9b3efa116a9f1f08b759d9a707d8e990bfd5cf08",
+      "decided_at": "2025-10-22T22:17:01Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5836,
+      "head_sha": "00b61161fd2f829c13e460faae28795945486aad",
+      "decided_at": "2026-06-03T19:10:24Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5920,
+      "head_sha": "bbb7cb89aa6c627a825051b304d9bae06832fda7",
+      "decided_at": "2026-10-19T21:59:59Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5577,
+      "head_sha": "57251b1086cda1eb5d41fce1ea74b473eb40faa3",
+      "decided_at": "2025-09-12T19:11:05Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5838,
+      "head_sha": "00992e0095114f14618c8aff1357508d98f6a71c",
+      "decided_at": "2026-06-08T18:14:42Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5842,
+      "head_sha": "63d251f125d40591e2e3e7039819351196dda606",
+      "decided_at": "2026-06-09T21:31:35Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5544,
+      "head_sha": "b1408ce528fbf533fc24e36d7294aff5a23acd27",
+      "decided_at": "2025-08-11T18:38:44Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5389,
+      "head_sha": "046f194f32fac6b1f870001117deab162ae66359",
+      "decided_at": "2025-01-07T21:16:46Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5652,
+      "head_sha": "143b1cb51e90d29763c18558558399b9799ac71b",
+      "decided_at": "2025-12-12T05:49:27Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5949,
+      "head_sha": "21ce66c50655d51f940f18aa9f166b7e937c87a9",
+      "decided_at": "2026-10-22T02:35:10Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5477,
+      "head_sha": "121de0884ff5cd9e1858c076f1e27d9adb58cc23",
+      "decided_at": "2025-07-18T18:06:58Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6014,
+      "head_sha": "a9678c5137283ec799d241bace8b08d027db3f2b",
+      "decided_at": "2026-11-05T07:39:25Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6029,
+      "head_sha": "e665b4d4c5e0a32b65a8fea1e80ad039c0a9e7a4",
+      "decided_at": "2026-11-08T23:34:19Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5491,
+      "head_sha": "2d043fcdceb6c3e13c0b08e4fcd7cffc362d5428",
+      "decided_at": "2025-05-31T02:49:47Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5531,
+      "head_sha": "6311c84ea05654f9de8951c703fead3d4eb02b97",
+      "decided_at": "2025-08-03T00:24:26Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5996,
+      "head_sha": "843d758d7d28a4448cd730c0b72b65feccb3064b",
+      "decided_at": "2026-10-31T01:24:05Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5800,
+      "head_sha": "889b2678ade344336ac23736ccbdffcc41739aef",
+      "decided_at": "2026-04-08T05:33:39Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5919,
+      "head_sha": "0e341413df16e7c9574d399f30be249ad6d41477",
+      "decided_at": "2026-10-21T09:43:02Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5478,
+      "head_sha": "1c64f0c7a90e83481a5da82f20af49602dc0a540",
+      "decided_at": "2025-05-15T19:46:47Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5686,
+      "head_sha": "4e7c9b0ffeaa6b0c66822207a8348c5ba5fa4d43",
+      "decided_at": "2026-02-05T17:07:09Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5450,
+      "head_sha": "406464cbfa3a8566213a76dc7c55c4b85b18e22f",
+      "decided_at": "2025-03-19T21:05:00Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5580,
+      "head_sha": "5db171665ef1802094b54890e300402bc1fae289",
+      "decided_at": "2025-09-19T17:02:44Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5890,
+      "head_sha": "945db6cf46bcee00a34f81623bae7130b8e8b5f2",
+      "decided_at": "2026-10-18T05:35:38Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5874,
+      "head_sha": "347f1fead8be7563e45f28ba8198373ba998c6e0",
+      "decided_at": "2026-10-16T22:29:22Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6045,
+      "head_sha": "ba6ac570ba9d58499e7922332f2a207fedd591f1",
+      "decided_at": "2026-11-12T23:51:55Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5453,
+      "head_sha": "36e4d9534144bc6a6fbb6a74f0be0297bec21fc7",
+      "decided_at": "2025-03-25T17:41:50Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5994,
+      "head_sha": "b39e3d252b6d975ca891752a1d796cbe9bc870fb",
+      "decided_at": "2026-10-31T01:05:44Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5956,
+      "head_sha": "510dc6853226be4926d64bf4162a1116355ef89c",
+      "decided_at": "2026-10-22T07:29:15Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5907,
+      "head_sha": "0cd56e7bbf0a7e613c625393cd3a3d18b6fcf1b2",
+      "decided_at": "2026-10-20T20:40:23Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5648,
+      "head_sha": "f37250adcadca7d5332c936ddc45b3a78f07a4f4",
+      "decided_at": "2025-12-09T23:56:59Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5970,
+      "head_sha": "3abdee401f4f95e15b485394ab3a34b68dcc4f28",
+      "decided_at": "2026-10-28T21:14:16Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 4971,
+      "head_sha": "642edd3561da597996e573807a0707e5cf098c0c",
+      "decided_at": "2025-08-15T04:29:49Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5906,
+      "head_sha": "b441ad29f0d28b776f61787138fc736b3e856b02",
+      "decided_at": "2026-10-19T06:00:33Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5661,
+      "head_sha": "87b9f5846245665b0f8f24fda7359f25b9b24cd6",
+      "decided_at": "2025-12-20T00:09:23Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5915,
+      "head_sha": "12b7f197ac7e3ce26f585bc65e3348b6709b6515",
+      "decided_at": "2026-10-21T06:16:51Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5987,
+      "head_sha": "8e59db393324b23c3747feb869f6500e14160bc0",
+      "decided_at": "2026-10-31T01:44:53Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5930,
+      "head_sha": "a44e5452ea8ef2da97c0375d91f203dfe5906110",
+      "decided_at": "2026-10-21T03:18:01Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5963,
+      "head_sha": "301f8e1e7105257e6a472c0ce5cfbdc9fffbc80c",
+      "decided_at": "2026-10-23T19:58:54Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5543,
+      "head_sha": "9eb933e5ab5c390eefff4dfd98c986c667a12c3e",
+      "decided_at": "2025-08-13T08:19:16Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5971,
+      "head_sha": "2957991afae821dea4068235baebfc1de94b997e",
+      "decided_at": "2026-10-28T20:20:49Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5677,
+      "head_sha": "b8518745bd72f5884bf0e08a56e8f8392a3d809e",
+      "decided_at": "2026-01-22T02:15:05Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5908,
+      "head_sha": "69f10dfb702614f9d5474db63feda1976b90bb08",
+      "decided_at": "2026-10-20T22:21:04Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5576,
+      "head_sha": "3974afd95996735710c3e684e36f04272abe473c",
+      "decided_at": "2025-09-12T18:15:08Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5871,
+      "head_sha": "df7ed8cce16469915a4a547a8030aac5e8819c83",
+      "decided_at": "2026-10-15T23:19:32Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5959,
+      "head_sha": "9c46193f731be2d23665a42ce1631a8582576217",
+      "decided_at": "2026-10-22T19:00:26Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5497,
+      "head_sha": "a47806182a643c267303117d4f0038717d2bea6d",
+      "decided_at": "2025-06-13T17:02:43Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5944,
+      "head_sha": "1d1eacfb2101c0ef6909e7591299bd50a546341e",
+      "decided_at": "2026-10-21T10:26:11Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6017,
+      "head_sha": "0930ff8205b9797b748353db7d1e48ad3799e8ea",
+      "decided_at": "2026-11-05T08:02:47Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5921,
+      "head_sha": "4aa25b577867304a58f2943c68f46bc3a0b00bcd",
+      "decided_at": "2026-10-21T01:39:31Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5650,
+      "head_sha": "327316629ad969ccb3499b1f773ac8978d277f78",
+      "decided_at": "2025-12-10T00:47:54Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6033,
+      "head_sha": "e4fe159928c69c024b64e747d37175fb62c88df0",
+      "decided_at": "2026-11-10T05:13:37Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6015,
+      "head_sha": "0dc0a53f16f5eb6a38ba1361f7a6fd1c9bfb73d5",
+      "decided_at": "2026-11-05T13:26:14Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5945,
+      "head_sha": "f247c645a57c780dbb58a1abc261bf2b2e6e0fd7",
+      "decided_at": "2026-10-21T18:43:15Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5678,
+      "head_sha": "4559f8765feafb62314ca6c2dbda4b0596d4c81d",
+      "decided_at": "2026-01-22T23:10:27Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5662,
+      "head_sha": "6cdb4a780eda14f4785a7a61a70565aebdfd9149",
+      "decided_at": "2025-12-19T19:50:45Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5590,
+      "head_sha": "092175bb43a877f5c5eb49f6ddc623be4874c722",
+      "decided_at": "2025-10-01T06:56:54Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 6050,
+      "head_sha": "fe40838102a169a374e4b783992d7a6239f68ca6",
+      "decided_at": "2026-11-14T00:16:48Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5876,
+      "head_sha": "c52a01e27d4350d9f3bbe3826d81945491d8317b",
+      "decided_at": "2026-10-17T01:55:44Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5762,
+      "head_sha": "5ddf075436e4915c36198fdf1d1f3ba585087633",
+      "decided_at": "2026-03-03T00:33:46Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5575,
+      "head_sha": "3e972fd349b97a3a36831a59e3cb205bda67b011",
+      "decided_at": "2025-09-12T04:51:00Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5862,
+      "head_sha": "f3f8467cb2ca8b19fb51149c34548a495035490b",
+      "decided_at": "2026-09-15T20:50:12Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5668,
+      "head_sha": "87bc5cb5c2ff1487e23c16d8b9f60db819581604",
+      "decided_at": "2026-01-07T03:44:29Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5582,
+      "head_sha": "6e26991e3b5f0ad7d0fd9ea9dceea321bdb11c23",
+      "decided_at": "2025-09-16T04:39:00Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5897,
+      "head_sha": "24a0633764ebb74d7a8daccee5649dffe43375d2",
+      "decided_at": "2026-10-19T00:22:33Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5515,
+      "head_sha": "5ddc4ffa246635d40f7e9a64eb0bdcd426b648e6",
+      "decided_at": "2025-08-29T02:42:34Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5599,
+      "head_sha": "67376aedabae445de8fdca39dce487d59a2ef882",
+      "decided_at": "2025-09-29T17:05:26Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
+      "enforced_refused": false,
+      "independent_adjudication": {
+        "warranted": true,
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
+      },
+      "active_minutes": 0
+    },
+    {
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5825,
+      "head_sha": "caa3ba3889e11cdaca71b5ffff59c897529c3c44",
+      "decided_at": "2026-05-29T18:15:15Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
       "rules_triggered": [
-        "acceptance-passed"
+        "tests-not-weakened"
       ],
       "enforced_refused": true,
       "independent_adjudication": {
         "warranted": true,
-        "reason": "Adjudicated match"
+        "reason": "Warranted: although addTargetBlankToHyperlinksMarkdown.spec.js (4 tests) was rewritten in addTargetBlankToHyperlinks.spec.ts, updateMarkdownAttrs.spec.js (2 tests) and walkMarkdownTokens.spec.js (1 test) were deleted outright with their markdown-it helpers, so 3 named tests stopped running without a waiver recorded."
       },
-      "active_minutes": 60
+      "incomplete": true
     },
     {
-      "repository": "tenet-copilot",
-      "pr": 3,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5770,
+      "head_sha": "e09690aae7877165c03f93ec9496587c7c4061cf",
+      "decided_at": "2026-03-05T21:50:31Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
       "enforced_refused": false,
       "independent_adjudication": {
         "warranted": true,
-        "reason": "Adjudicated match"
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
       },
       "active_minutes": 0
     },
     {
-      "repository": "tenet-copilot",
-      "pr": 4,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa4",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
+      "repository": "microsoft/BotFramework-WebChat",
+      "pr": 5997,
+      "head_sha": "18b661da94f4c7539413ae1eda3381bbde4e23f0",
+      "decided_at": "2026-11-03T20:37:57Z",
+      "policy_revision": "sha256:5b53e4259f29ee04fe81ba212f50cb13b7ba94bc2e4056ecb480e9f5a447adce",
+      "rules_triggered": [],
       "enforced_refused": false,
       "independent_adjudication": {
         "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 5,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 6,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 7,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa7",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 8,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa8",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 9,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa9",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 10,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa10",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 11,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa11",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 12,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 13,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa13",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 14,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa14",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 15,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa15",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 16,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa16",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 17,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa17",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 18,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa18",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 19,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa19",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 20,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa20",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 21,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa21",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
-      },
-      "active_minutes": 0
-    },
-    {
-      "repository": "tenet-copilot",
-      "pr": 22,
-      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa22",
-      "decided_at": "2026-11-23T12:00:00Z",
-      "policy_revision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "rules_triggered": [
-        "acceptance-passed"
-      ],
-      "enforced_refused": false,
-      "independent_adjudication": {
-        "warranted": true,
-        "reason": "Adjudicated match"
+        "reason": "Gate verdict advance (disposition records): tests-not-weakened passed ALG-09 with L-0051 B-1 and no protected path changed."
       },
       "active_minutes": 0
     }
-  ]
+  ],
+  "summary": {
+    "numerator": 1,
+    "denominator": 100,
+    "coverage": 98,
+    "false_block_rate": 0.01,
+    "total_active_minutes": 0,
+    "mean_active_minutes_per_pr": 0
+  }
 }
