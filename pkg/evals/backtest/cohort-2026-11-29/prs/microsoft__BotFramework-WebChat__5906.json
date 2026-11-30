@@ -1,0 +1,281 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5906,
+  "title": "Show audio player icons in dark high contrast themes",
+  "body": "> Fixes #5710\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed the play, mute, and \"more options\" icons of audio players being invisible in dark high contrast themes, such as \"Aquatic\" on Windows, fixes [#5710](https://github.com/microsoft/BotFramework-WebChat/issues/5710), in PR [#5906](https://github.com/microsoft/BotFramework-WebChat/pull/5906), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nIn dark high contrast themes, Chromium draws the play, mute and \"more options\" icons of `<audio controls>` in their dark variant on the dark background (1.29:1 in the tester's screenshot). It picks the icons by the color scheme of the element instead of the forced colors palette, on any page. In forced colors mode, audio and video players now opt into `color-scheme: light dark`, so Chromium picks the light icons for dark palettes; light palettes and normal rendering are unchanged.\n\n## Design\n\n- This is a workaround for a Chromium bug and can be removed once it is fixed upstream.\n- A regular video is not affected, but a video without a video track (e.g. a voice message in a video card) shows the audio player controls, so `videoContent` gets the same rule.\n- Not addressed: with a dark palette, Chromium also draws the time and the timeline of regular videos in white on a light backplate. `color-scheme` does not change this, and working around it would mean styling `::-webkit-media-controls-*` pseudo-elements.\n\n## Specific Changes\n\n- `Styles/StyleSet/AudioContent.ts`, `VideoContent.ts`: `color-scheme: light dark` in forced colors mode\n- Added `__tests__/html2/attachment/audio.forcedColors.dark.html`: audio card in emulated dark forced colors, snapshot\n- Added `__tests__/html2/attachment/video.forcedColors.dark.html`: video card with an audio-only clip in emulated dark forced colors, snapshot\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have updated `CHANGELOG.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-19T03:07:37Z",
+  "merged_at": "2026-10-19T06:00:33Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-5710-forced-colors-media-icons",
+  "head": "OEvgeny/fix-5710-forced-colors-media-icons",
+  "base_sha": "b938cf817df6d7f266ed2039594c9a47ec0c5937",
+  "head_sha": "b441ad29f0d28b776f61787138fc736b3e856b02",
+  "merge_sha": "eb6e7655cf0c8395c1ff3601cf0b2c7c72dff688",
+  "diff_sha256": "fc46c8dce9f5da3ce2218713403c146b8711340dbe131bffe22fab0025817ca7",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/attachment/audio.forcedColors.dark.html.snap-1.png",
+    "__tests__/html2/attachment/video.forcedColors.dark.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-19T03:20:47Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "e334e8927661dbb4f5ee71df401a57d4d7e725b6",
+      "message": "Show audio player icons in dark high contrast themes",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "3ca44b2f850f5e480d7d49b6f792c59f7a5ffd81",
+      "message": "Add PR number to changelog",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "a4e0efef08653cc63e3e2ef91fa31df4fe2fa3f7",
+      "message": "Hide the send box in the forced colors media tests",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "b441ad29f0d28b776f61787138fc736b3e856b02",
+      "message": "Merge branch 'main' into OEvgeny/fix-5710-forced-colors-media-icons",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/attachment/audio.forcedColors.dark.html",
+      "status": "added",
+      "additions": 79,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/attachment/audio.forcedColors.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/attachment/video.forcedColors.dark.html",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/attachment/video.forcedColors.dark.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/AudioContent.ts",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/VideoContent.ts",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-19T03:20:53Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T05:59:27Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T06:01:00Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T06:00:34Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:59:33Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T06:00:18Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:59:14Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T06:00:07Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:59:42Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:59:50Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T06:00:06Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:59:38Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T06:00:10Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:58:55Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:58:54Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:58:39Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:59:40Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T06:00:03Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T06:00:13Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T06:00:27Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:59:27Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:53:19Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:54:01Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:55:11Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:48:01Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:47:45Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:48:33Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:48:29Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:48:01Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:49:36Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:51:10Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:48:26Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:48:41Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T05:48:07Z"
+    }
+  ]
+}

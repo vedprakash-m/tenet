@@ -1,0 +1,98 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5450,
+  "title": "test: Add a test for dismiss selected feedback before it was sent",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n(no changelog entry for test)\r\n\r\n## Description\r\n\r\nThis adds an additional test to ensure the optimistic feedback being set on the activity, can be reset by just sending over exactly the same activity. \r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n## -\r\n\r\n-\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] ~`package.json` and `package-lock.json` reviewed~\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-03-19T18:16:36Z",
+  "merged_at": "2025-03-19T21:05:00Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "test/dismiss-feedback",
+  "head": "test/dismiss-feedback",
+  "base_sha": "c5490d1c0cd5aa11a63b84e5812310ede6f91b68",
+  "head_sha": "406464cbfa3a8566213a76dc7c55c4b85b18e22f",
+  "merge_sha": "abcd9e74a1f8da76c25823489ef34595aa8ad1db",
+  "diff_sha256": "9740da6d3a08902706278bbf928708e44a10a06b5e8de90bae2f184378b5a7de",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/activity/feedback.activity.dismiss.html.snap-1.png",
+    "__tests__/html2/activity/feedback.activity.dismiss.html.snap-2.png",
+    "__tests__/html2/activity/feedback.activity.dismiss.html.snap-3.png",
+    "__tests__/html2/activity/feedback.activity.dismiss.html.snap-4.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-03-19T18:16:46Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "8ac283802355c8b2f90c6092587ff16fb66aafc2",
+      "message": "test: Add a test for dismiss selected feedback before it was sent/updated",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "16f38b586515936ac64157d981a8214672606f41",
+      "message": "Merge branch 'main' into test/dismiss-feedback",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "406464cbfa3a8566213a76dc7c55c4b85b18e22f",
+      "message": "Merge branch 'main' into test/dismiss-feedback",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "__tests__/html2/activity/feedback.activity.dismiss.html",
+      "status": "added",
+      "additions": 149,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/feedback.activity.dismiss.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/feedback.activity.dismiss.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/feedback.activity.dismiss.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/feedback.activity.dismiss.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2025-03-19T18:47:43Z"
+    }
+  ],
+  "check_runs": []
+}

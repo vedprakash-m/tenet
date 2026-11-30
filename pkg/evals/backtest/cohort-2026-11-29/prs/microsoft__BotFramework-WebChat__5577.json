@@ -1,0 +1,233 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5577,
+  "title": "Port tests to html2 (b)",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nPorting tests to newer `html2`.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n## -\r\n\r\n- Ported `html/conversationStartProperties*` and `html/directLine*`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] ~I have updated `CHANGELOG.md`~\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] ~`package.json` and `package-lock.json` reviewed~\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-09-12T05:39:42Z",
+  "merged_at": "2025-09-12T19:11:05Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-html2-b",
+  "head": "feat-html2-b",
+  "base_sha": "d7576cc9003a45982077e9861155570096ffb11f",
+  "head_sha": "57251b1086cda1eb5d41fce1ea74b473eb40faa3",
+  "merge_sha": "2e15d47cab22d7bd1d0708ec33660766ab5dfcf6",
+  "diff_sha256": "b40a6bb2dcf9c145661a34adb3f5a1a28c9016a09efc2e8a7a1ed345be1e3672",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/{__image_snapshots__/html/conversation-start-properties-no-locale-is-sent-js-conversation-start-properties-with-no-locale-is-sent-should-get-hello-and-welcome-message-1-snap.png => html2/conversationStartProperties/noLocaleIsSent.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/conversation-start-properties-send-en-us-js-conversation-start-properties-with-locale-of-en-us-should-get-hello-and-welcome-message-1-snap.png => html2/conversationStartProperties/sendEnUs.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/conversation-start-properties-send-invalid-type-js-conversation-start-properties-with-locale-of-invalid-type-should-get-hello-and-welcome-message-1-snap.png => html2/conversationStartProperties/sendInvalidType.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/conversation-start-properties-send-non-existing-js-conversation-start-properties-with-non-existing-locale-should-get-hello-and-welcome-message-1-snap.png => html2/conversationStartProperties/sendNonExisting.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/conversation-start-properties-send-non-iso-format-js-conversation-start-properties-with-non-iso-format-locale-should-get-hello-and-welcome-message-1-snap.png => html2/conversationStartProperties/sendNonISOFormat.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/conversation-start-properties-send-zh-cn-js-conversation-start-properties-with-locale-of-zh-cn-should-get-hello-and-welcome-in-simplified-chinese-1-snap.png => html2/conversationStartProperties/sendZhCn.html.snap-1.png}"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-09-12T05:40:05Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "387b8ac083f3884cd41cd73e714b5a332897852f",
+      "message": "Port tests to html2",
+      "author": "compulim"
+    },
+    {
+      "sha": "d07395ca213fa7a13e4e32e9d35c4a163c37adca",
+      "message": "Merge branch 'main' into feat-html2-b",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "57251b1086cda1eb5d41fce1ea74b473eb40faa3",
+      "message": "Merge branch 'main' into feat-html2-b",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "__tests__/html/conversationStartProperties.noLocaleIsSent.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/conversationStartProperties.sendEnUs.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/conversationStartProperties.sendInvalidType.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/conversationStartProperties.sendNonExisting.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/conversationStartProperties.sendNonISOFormat.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/conversationStartProperties.sendZhCn.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/directLine.postActivity.localTimezone.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/directLine.postActivity.localTimezone.noIntl.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/directLine.setUserId.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/noLocaleIsSent.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/conversationStartProperties.noLocaleIsSent.html"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/noLocaleIsSent.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/conversation-start-properties-no-locale-is-sent-js-conversation-start-properties-with-no-locale-is-sent-should-get-hello-and-welcome-message-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendEnUs.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/conversationStartProperties.sendEnUs.html"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendEnUs.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/conversation-start-properties-send-en-us-js-conversation-start-properties-with-locale-of-en-us-should-get-hello-and-welcome-message-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendInvalidType.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/conversationStartProperties.sendInvalidType.html"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendInvalidType.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/conversation-start-properties-send-invalid-type-js-conversation-start-properties-with-locale-of-invalid-type-should-get-hello-and-welcome-message-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendNonExisting.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/conversationStartProperties.sendNonExisting.html"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendNonExisting.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/conversation-start-properties-send-non-existing-js-conversation-start-properties-with-non-existing-locale-should-get-hello-and-welcome-message-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendNonISOFormat.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/conversationStartProperties.sendNonISOFormat.html"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendNonISOFormat.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/conversation-start-properties-send-non-iso-format-js-conversation-start-properties-with-non-iso-format-locale-should-get-hello-and-welcome-message-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendZhCn.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/conversationStartProperties.sendZhCn.html"
+    },
+    {
+      "path": "__tests__/html2/conversationStartProperties/sendZhCn.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/conversation-start-properties-send-zh-cn-js-conversation-start-properties-with-locale-of-zh-cn-should-get-hello-and-welcome-in-simplified-chinese-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/directLine/postActivity.localTimezone.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/directLine.postActivity.localTimezone.html"
+    },
+    {
+      "path": "__tests__/html2/directLine/postActivity.localTimezone.noIntl.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/directLine.postActivity.localTimezone.noIntl.html"
+    },
+    {
+      "path": "__tests__/html2/directLine/setUserId.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/directLine.setUserId.html"
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-12T19:03:41Z"
+    }
+  ],
+  "check_runs": []
+}

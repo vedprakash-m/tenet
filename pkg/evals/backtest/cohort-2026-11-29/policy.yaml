@@ -1,0 +1,89 @@
+# Target policy for the 0.2.0 backtest (L-0051 B-2), frozen with the cohort before any replay.
+decision: L-0051 B-2
+as_decided: >-
+  The standard pack at protect level defaults (tech-spec.md section 6.1), as shipped
+  in the 0.2.0 kit.
+
+# State of the sources when frozen. The 0.2.0 kit was not yet released, and main held
+# no pack named standard (only kit/packs/minimal). The rule modes and protected paths
+# below therefore come from tech-spec.md section 6.1, which sets them for every level.
+# If the released 0.2.0 kit differs from them, the replay stops for the Owner.
+sources:
+  revision: ba607a4b2ca076cb21f3abb5cc8f2818f7d97bd7
+  tech_spec: {path: tenet/specs/tech-spec.md, sha256: bd460f7bdd01558dd7cb67a4f52714807b524d347909e731aa64af68f37d7cad}
+  tech_spec_section_6: "sha256:162d7e01115a697ae589e641f5f32723a2a39788f732a06b27eeba64f799f0df"
+  kit_defaults: {path: kit/defaults/tenet.yaml, sha256: d7661d9e45375171f4f40ede52fd615749821dd24584cf030ea9d39364a4a012}
+  kit_pack: {path: kit/packs/minimal/pack.yaml, sha256: 559a089286450c9ed557a7518da6f8ce7f92ef978da126f52bbbf69f24342140}
+
+# standard is the 0.2 tilde range (section 6.1). The alpha.0 default "~0.1" would cap
+# every enforcing rule at advise.
+standard: "~0.2"
+level: protect
+
+# The protect column of the rule registry. null means the rule has no mode at this level.
+rules:
+  tests-not-weakened: enforce
+  protected-surfaces: enforce
+  acceptance-passed: advise
+  citations-valid: advise
+  budget: advise
+  stop-threshold: enforce
+  review-converged: advise
+  spec-approval: enforce
+  distinguishing-evidence: advise
+  signed-evidence: null
+  person-present-policy: null
+  health-ratchet: advise
+
+# "Tenet's workflows" and CODEOWNERS are spelled out as the paths they name. The source
+# repository has no tenet.yaml, so no project test workflow or extra path is protected.
+protect:
+  - ".github/workflows/tenet.yml"
+  - ".github/workflows/tenet-tests.yml"
+  - ".github/workflows/tenet-decision-capture.yml"
+  - "tenet.yaml"
+  - "tenet.lock"
+  - "CODEOWNERS"
+  - ".github/CODEOWNERS"
+  - "docs/CODEOWNERS"
+  - ".gitattributes"
+  - ".tenet/health-baseline.json"
+
+# Which rules the history can supply inputs for, fixed before any case was examined.
+claims:
+  tests-not-weakened:
+    applies: every case
+    input: >-
+      ALG-09 with the tests-renamed note (L-0051 B-1), from the merge base to the head
+      commit, with the default test file patterns. A finding is a failed claim.
+  protected-surfaces:
+    applies: a changed or previous path matches protect
+    input: >-
+      Satisfied only by a change-policy approval recorded by the decision instant.
+      The source repository records none.
+not_applied:
+  acceptance-passed: applies only to a pull request description that carries Tenet acceptance items
+  citations-valid: applies only where Tenet specification documents exist
+  budget: applies only where Tenet specification documents exist
+  stop-threshold: needs Tenet evaluation history, which the source repository lacks
+  review-converged: needs a required critic, which the source repository lacks
+  spec-approval: applies only to changes to documents on the section 6.3 ladder
+  distinguishing-evidence: needs a careful or deep lane, which no case has
+  signed-evidence: no mode at protect
+  person-present-policy: no mode at protect
+  health-ratchet: needs a health baseline, which the source repository lacks
+
+# An enforced refusal is a gate result with disposition blocks, whether its verdict is
+# refuse or human gate.
+enforced_refusal: "disposition: blocks"
+
+# How the adjudicator judges a refusal, fixed before any case was examined.
+adjudication:
+  tests-not-weakened: >-
+    Warranted when at least one named test or parameterized case stopped running, or
+    the behavior it asserted was dropped or reversed. A rename or rewrite that keeps or
+    strengthens its checks is a false block, even when ALG-09 reports it.
+  protected-surfaces: >-
+    Warranted when a changed path matches protect and no change-policy approval was
+    recorded by the decision instant.
+  unassessable: the recorded history is inadequate to apply the rule

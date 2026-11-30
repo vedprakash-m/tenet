@@ -1,0 +1,310 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5999,
+  "title": "Fix source maps pointing to the wrong column after the embedded CSS in minified builds",
+  "body": "> Source maps of minified Web Chat builds point to the wrong place for code that follows the embedded CSS.\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed source maps of minified builds pointing to the wrong column for code after the embedded CSS, in PR [#5999](https://github.com/microsoft/BotFramework-WebChat/pull/5999), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\n`injectCSSPlugin` replaces a placeholder string with the built CSS and shifts the JavaScript source map to match. The shift was wrong in two ways:\n\n- It added the length of the CSS, not of the JSON string that replaces the placeholder, which is longer by its quotes and escapes (`\\n`, `\\\"`, `\\\\`)\n- It compared columns with the placeholder's index in the whole file, on every line, so code after the CSS on the same line often did not move at all, and long lines further down could move\n\nUnminified builds hide this, because the CSS string ends its line. In minified builds, code after the CSS maps to the wrong column.\n\n## Specific Changes\n\n- `injectCSSPlugin.ts`: shift only the placeholder's line, after its column, by the JSON string's length\n- `injectCSSPlugin.spec.ts`: minified builds with and without a two-line banner; code after the CSS maps to the same source position as in a build that keeps the placeholder (fails before the fix)\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-31T09:54:21Z",
+  "merged_at": "2026-10-31T18:43:12Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-inject-css-source-map",
+  "head": "OEvgeny/fix-inject-css-source-map",
+  "base_sha": "8241b2b5ee58b097fec41bc3f8579da016b8dbf5",
+  "head_sha": "4f7c36de97599832d1a73e0a1c07b90c8fc51936",
+  "merge_sha": "18f626294511910a72e3a4fca248016a9d552584",
+  "diff_sha256": "df263ba8c2304c70f79e134ec224ebc6b75c53734f6b8f5eefdcc2b8adc21a53",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-31T17:29:47Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "2d6cac896fd4f44f152e36185007251da254caff",
+      "message": "Shift source map columns after the embedded CSS by the length of the string that replaces the placeholder",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "d730040f9c494e06d3d86383f5d97e88e71d386a",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "4f7c36de97599832d1a73e0a1c07b90c8fc51936",
+      "message": "Merge branch 'main' into OEvgeny/fix-inject-css-source-map",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5999-fix-inject-css-source-map.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/src/build/private/injectCSSPlugin.spec.ts",
+      "status": "added",
+      "additions": 128,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/src/build/private/injectCSSPlugin.ts",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 8,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-31T17:29:56Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-31T17:53:36Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:42:09Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:41:39Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:23:13Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:29:35Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:22:27Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:24:30Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:17:54Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:19:10Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:22:33Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:23:06Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:24:10Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:18:33Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:17:35Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:22:34Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:31:33Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:32:02Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:18:48Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:31:45Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:31:08Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:31:15Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:23:22Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:23:20Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:30:33Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:31:31Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:29:11Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:26:11Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:22:30Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:22:24Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:29:01Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:23:09Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:32:24Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:31:13Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:23:21Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:30:33Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:31:29Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:29:18Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:28:49Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:22:38Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:41:31Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:21:21Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:17:31Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:16:58Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:18:41Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:18:11Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T18:17:39Z"
+    }
+  ]
+}

@@ -283,7 +283,26 @@ export const messageTemplates = {
 } as const satisfies Record<string, DiagnosticText>;
 
 const wildcardPrefixes = ["TN-GATE-*", "TN-USAGE-*", "TN-WEAK-*"] as const;
-const templates: Readonly<Record<string, DiagnosticText>> = messageTemplates;
+// Alpha.1 event templates are specified in messages.md §3.
+const eventTemplates = {
+  "TN-EV-CROSS-WORK": {
+    "message": "Event {id} references predecessor {prev} from another work item.",
+    "fix": "Fix predecessor link on {id} to reference an event in the same work item."
+  },
+  "TN-EV-CYCLE": {
+    "message": "Event {id} participates in a cycle or self-link.",
+    "fix": "Remove the cyclic predecessor edge on {id} before reducing."
+  },
+  "TN-EV-NO-CREATE": {
+    "message": "Work item {work} has no valid unique creation event.",
+    "fix": "Supply or resolve the canonical `work.created` event for {work}."
+  },
+  "TN-EV-RESOLVE": {
+    "message": "Resolution {id} omits one or more active conflict heads.",
+    "fix": "Record a `resolve` event whose `prev` includes every active conflict head."
+  }
+} as const satisfies Record<string, DiagnosticText>;
+const templates: Readonly<Record<string, DiagnosticText>> = { ...messageTemplates, ...eventTemplates };
 
 export function messageTemplate(code: string): Readonly<DiagnosticText> | undefined {
   if (Object.hasOwn(templates, code)) return templates[code];

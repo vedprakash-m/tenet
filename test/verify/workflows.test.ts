@@ -13,7 +13,7 @@ test("workflow templates keep the producer read-only, record from the default br
   assert.deepEqual(producer.permissions, { contents: "read" });
   assert.deepEqual(recorder.permissions, { contents: "write", checks: "write", "pull-requests": "read", actions: "read" });
   assert.equal(recorder.jobs.record.steps[0].with.ref, `\${{ github.event.repository.default_branch }}`);
-  assert.deepEqual(recorder.on.pull_request_target.types, ["edited"]);
+  assert.deepEqual(recorder.on.pull_request_target.types, ["edited", "ready_for_review", "converted_to_draft", "closed"]);
   assert.equal(existing[2].env.TENET_TEST_OUTCOME, `\${{ steps.<id>.outcome }}`);
   assert.match(existing.at(-1).with.name, /strategy\.job-index/);
   for (const steps of [producer.jobs.test.steps, recorder.jobs.record.steps, existing]) {

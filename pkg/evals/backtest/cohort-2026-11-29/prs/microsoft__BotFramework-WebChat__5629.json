@@ -1,0 +1,67 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5629,
+  "title": "[Build] Only watch direct local packages and skip transient",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Related to #5621.\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Fixed\r\n\r\n- Fixed `npm start` for efficiency and reliability, in PR [#5621](https://github.com/microsoft/BotFramework-WebChat/pull/5621) and [#5629](https://github.com/microsoft/BotFramework-WebChat/pull/5629), by [@compulim](https://github.com/compulim)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nFurther improve DX by modifying `npm start` only build dependencies that are not built by other dependencies.\r\n\r\nFor example, \"component\" package depends on both \"api\" and \"core\" package. However, \"api\" package also depends on \"core\" package.\r\n\r\nThat means, when \"core\" has changed, both \"api\" and \"component\" package will be rebuilt. After \"api\" package is rebuilt, \"component\" package will be rebuilt *again* due to changes on \"api\" package.\r\n\r\nThis PR will make sure \"component\" package is being rebuilt once. This is done by removing \"core\" from watching packages of \"component\". Instead, \"component\" package will rely on \"api\" package for watching \"core\" package.\r\n\r\nThis PR assumes `npm start` is always executed at the root.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Update `/scripts/buildWatch.mjs` to remove dependencies that would be built by other dependencies\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] ~I have added tests and executed them locally~\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] ~Tests reviewed (coverage, legitimacy)~\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-11-03T01:16:03Z",
+  "merged_at": "2025-11-03T09:50:43Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-skip-transient",
+  "head": "feat-skip-transient",
+  "base_sha": "e5e0f7c2542d8af3e0a56db26a1534a6f2740d6f",
+  "head_sha": "d4ef7c901b19f9ee250d41b08747a4a3b63e68fc",
+  "merge_sha": "bdf091713ebc4a12e0c55b37e9d6f5987b29c097",
+  "diff_sha256": "a405df7c1a40f413be24e17b85b64fb7d4df360072d017c66c3ed4de9963aca4",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-11-03T01:18:48Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "ce1540cb53a3e3dd3381320898a68eba2330da5a",
+      "message": "[Build] Only watch direct local packages and skip transient local packages",
+      "author": "compulim"
+    },
+    {
+      "sha": "d4ef7c901b19f9ee250d41b08747a4a3b63e68fc",
+      "message": "Update entry",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "scripts/buildWatch.mjs",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 3,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-11-03T05:58:18Z"
+    }
+  ],
+  "check_runs": []
+}

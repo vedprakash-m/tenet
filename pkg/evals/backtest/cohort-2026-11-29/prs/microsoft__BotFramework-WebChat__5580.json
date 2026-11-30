@@ -1,0 +1,113 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5580,
+  "title": "Fix typings for FullChatComposer",
+  "body": "## Description\r\n\r\nFix typings for FullChatComposer which cannot be resolved by the react/typings in version 16.\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [ ] I have updated documentation\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n-  [ ] Browser and platform compatibilities reviewed\r\n-  [ ] CSS styles reviewed (minimal rules, no `z-index`)\r\n-  [ ] Documents reviewed (docs, samples, live demo)\r\n-  [ ] Internationalization reviewed (strings, unit formatting)\r\n-  [ ] `package.json` and `package-lock.json` reviewed\r\n-  [ ] Security reviewed (no data URIs, check for nonce leak)\r\n-  [ ] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "lexi-taylor",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-09-15T19:27:52Z",
+  "merged_at": "2025-09-19T17:02:44Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "users/lexitaylor/fix-stricttype",
+  "head": "users/lexitaylor/fix-stricttype",
+  "base_sha": "47373ebd9cde7481b3e948eb50a3fb5421532266",
+  "head_sha": "5db171665ef1802094b54890e300402bc1fae289",
+  "merge_sha": "0f286705c2e80b4f70dbb549a1bd1641a6556814",
+  "diff_sha256": "bc98e989fa6c5f84786a26f96eff44b0af8926a9eb77a1cc668d848665ac1164",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-09-17T13:04:22Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "e695b2b56bae9802efa804bc17465ebd05abf789",
+      "message": "fix typings for fullcomposer",
+      "author": "lexi-taylor"
+    },
+    {
+      "sha": "575470f9f8ccf38fe0a2e0ab1dcf1eedad4415f2",
+      "message": "Merge branch 'main' into users/lexitaylor/fix-stricttype",
+      "author": "lexi-taylor"
+    },
+    {
+      "sha": "2b0e30474a4ec9f0445e94cdefd013e3bf35facb",
+      "message": "address PR comment and add changelog",
+      "author": "lexi-taylor"
+    },
+    {
+      "sha": "b36cdbf3c1ad0edce63f04b23dec3d992bdabb00",
+      "message": "Merge branch 'users/lexitaylor/fix-stricttype' of https://github.com/lexi-taylor/BotFramework-WebChat into users/lexitaylor/fix-stricttype",
+      "author": "lexi-taylor"
+    },
+    {
+      "sha": "5db171665ef1802094b54890e300402bc1fae289",
+      "message": "Merge branch 'main' into users/lexitaylor/fix-stricttype",
+      "author": "lexi-taylor"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/AddFullBundle.tsx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/FullComposer.tsx",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/test-d/fail-once/full-composer-props-children-invalid.test-d.tsx",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/test-d/pass/full-composer-props-children.test-d.tsx",
+      "status": "added",
+      "additions": 52,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-17T16:28:12Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-19T16:46:25Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2025-09-19T17:01:52Z"
+    }
+  ],
+  "check_runs": []
+}

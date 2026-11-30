@@ -1,0 +1,383 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5971,
+  "title": "Fix the Fluent theme IIFE on React 19 and follow up on renderWebChat()",
+  "body": "> Related to #5552 and #5850: the IIFE build of the Fluent theme crashes on load when the page uses React 19.\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed the IIFE build of the Fluent theme crashing on load with React 19, in PR [#5971](https://github.com/microsoft/BotFramework-WebChat/pull/5971), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nThe Fluent theme IIFE bundled React DOM 16.8.6 (via `renderWebChat()`, which it does not export) and evaluated it against `window.React`, which throws on React 19; it now uses `window.ReactDOM`, like `window.React`. Also folds in #5963's review comments, a docs fix, and React 19 tests.\n\n## Design\n\n- Map `react-dom` to the page's `ReactDOM` in the IIFE tsup plugin, like `react`; tree-shaking cannot drop it, the bundled module runs on load.\n\n## Specific Changes\n\n- `renderWebChat.tsx`: split the render schema into `legacyReactDOMSchema` and `reactRootSchema`, name `ReactDOM.createRoot()` in the error\n- `fluent-theme/tsup.config.ts`, `src/external.umd/react-dom.ts`: IIFE builds resolve `react-dom` to `window.ReactDOM`\n- `react19/fluentTheme.iife.html`: snapshot 1, Fluent theme on React 19 shows a sent message and the reply\n- `docs/HOSTING.md`: remove `react-dom/client` from the baseline import map, it is never built\n- `renderWebChat.spec.tsx`: an error from `root.render()` is thrown synchronously\n- `react19/codeBlockCopyButton.html`: snapshot 1, the copy button shows \"Copied\" on React 19\n- `react19/*.html`: expect `ReactDOM.version`; the React 18 root test spies with `jest-mock`\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [ ] I have added `.changelog/<PR#>-<slug>.md`\n- [x] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-23T21:11:19Z",
+  "merged_at": "2026-10-28T20:20:49Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-react-19-follow-ups",
+  "head": "OEvgeny/fix-react-19-follow-ups",
+  "base_sha": "07248ed48fe1b62fd5e8336b46520f3a394b33f5",
+  "head_sha": "2957991afae821dea4068235baebfc1de94b997e",
+  "merge_sha": "986230428ae61f3bb43a544c4eb3686863ed68f5",
+  "diff_sha256": "e9582c7bbd214a831c51c64fd5bccb0764a1a914144bd4f792c938084261afa6",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/react19/codeBlockCopyButton.html.snap-1.png",
+    "__tests__/html2/react19/fluentTheme.iife.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-23T22:53:24Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "874ab96a05c382530a76b75872c6c76dc6ad17b5",
+      "message": "Split renderWebChat()'s render schema into legacyReactDOMSchema and reactRootSchema",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "d82b8c0e64c16d3383bdee187beb9b6baa829f73",
+      "message": "Use the React DOM of the page in the IIFE build of the Fluent theme",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "e2ddf199830ab58e47850c6e8649467b5e1717fd",
+      "message": "Add a React 19 test for the IIFE build of the Fluent theme",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "48fa368324c2be4b9ff6df401e95dcf88cab1514",
+      "message": "Remove react-dom/client from the baseline import map in HOSTING.md",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "fa51b91c85db6852ba0f24b8f758037f5218f841",
+      "message": "Test that renderWebChat() throws an error from root.render() synchronously",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "a52527b5c6a77cbb01e98d3c1ab1064dd1c3245d",
+      "message": "Add a React 19 test for the copy button of code blocks with the IIFE build",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "46e59d55c07747ea71926c76d38f5add44a8d9fb",
+      "message": "Name ReactDOM.createRoot() in the error of renderWebChat() for an invalid container",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "e7b64d7ef79b9fdaf0ca0c0a72633eedc615ab13",
+      "message": "Say what keeps the ESM renderWebChat() test on emulated React 19: react-film imports render() by name",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "69ed9a9ed05459fb60d4f5ccbc5b108856ea9cd5",
+      "message": "Expect the version of ReactDOM in the React 19 tests",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "c1693e72df33834a6a4d379ffefe55c33b4c5934",
+      "message": "Spy on root.render() with jest-mock in the React 18 renderWebChat() test",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "329fd4d7c996a2cd4817b2ad607a3f6bb46418c1",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "2957991afae821dea4068235baebfc1de94b997e",
+      "message": "Merge branch 'main' into OEvgeny/fix-react-19-follow-ups",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5971-fix-react-19-follow-ups.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/react19/codeBlockCopyButton.html",
+      "status": "added",
+      "additions": 92,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/react19/codeBlockCopyButton.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/react19/fluentTheme.iife.html",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/react19/fluentTheme.iife.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/react19/renderWebChat.esm.html",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/react19/renderWebChat.iife.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/react19/renderWebChat.root.react18.esm.html",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "docs/HOSTING.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/renderWebChat.spec.tsx",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/renderWebChat.tsx",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/external.umd/react-dom.ts",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/tsup.config.ts",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-23T22:37:44Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-23T22:39:35Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-23T22:53:33Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-28T20:02:47Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:20:44Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:20:21Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:18:15Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:19:05Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:18:15Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:18:13Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:19:43Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:20:10Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:18:28Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:19:28Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:18:44Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:19:04Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:18:51Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:18:07Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:18:14Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:17:26Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:16:35Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:12:03Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:13:49Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:16:20Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:17:11Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:12:07Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:05:00Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:04:00Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:06:01Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:04:37Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:05:00Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:05:22Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:05:25Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:09:14Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:05:20Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:05:26Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:05:08Z"
+    },
+    {
+      "name": ".github/dependabot.yml",
+      "conclusion": "success",
+      "completed_at": "2026-10-28T20:03:54Z"
+    }
+  ]
+}
