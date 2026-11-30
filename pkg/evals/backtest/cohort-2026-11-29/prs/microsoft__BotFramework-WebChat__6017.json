@@ -1,0 +1,346 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 6017,
+  "title": "Render suggested action images without alternate text as decorative",
+  "body": "> Related to #2675: accessibility checkers report a critical `image-alt` violation on suggested action images without `imageAltText`, even on titled buttons.\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed suggested action images without `imageAltText` failing accessibility checks, in PR [#6017](https://github.com/microsoft/BotFramework-WebChat/pull/6017), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nA suggested action image without `imageAltText` or `text` rendered without `alt`, and `imageAltText: \"\"` was ignored. Both now render `alt=\"\"` in the default and Fluent themes.\n\n## Design\n\n- What screen readers say does not change: an image without `alt` added nothing to the button's name before either.\n- Unlike #5877's card images, where a missing alt stays missing because the image may be informative, this is an icon in a button named by its text (proposed in #2675), like Adaptive Cards action icons (`role=\"presentation\"`). Bots cannot mark it decorative today.\n- A button without text stays a bot error, still reported as `button-name`; the fix is `imageAltText` (#4333).\n- Not `alt` from the title: screen readers would say it twice (\"Checklist Checklist, button\").\n\n## Specific Changes\n\n- `SuggestedActions.tsx` (default and Fluent): `imageAltText ?? text ?? ''`\n- `altText.decorative.html` and `.fluent.html`: actions without, with empty and with `imageAltText`; assert `alt`, button names and image nodes; fail on `main`\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-11-04T11:51:31Z",
+  "merged_at": "2026-11-05T08:02:47Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-suggested-action-image-alt",
+  "head": "OEvgeny/fix-suggested-action-image-alt",
+  "base_sha": "125f87c8d0a2c60d7d0a19391e0329d3e9bdb37a",
+  "head_sha": "0930ff8205b9797b748353db7d1e48ad3799e8ea",
+  "merge_sha": "058fca6ceb75b89f7cec6570bb0e95311a01a5ca",
+  "diff_sha256": "844eedae6e91db141fb7f9a980d400f6ce55ca4b3eecb1c0dfd00211cb9807c7",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/accessibility/suggestedActions/altText.decorative.fluent.html.snap-1.png",
+    "__tests__/html2/accessibility/suggestedActions/altText.decorative.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-11-04T12:52:45Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "e5ef15381896195c159ab1b1e0e9c603a414200c",
+      "message": "Render suggested action images without alternate text as decorative",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "1c14626c683b656d4101a263c79835a2e9e360c4",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "0930ff8205b9797b748353db7d1e48ad3799e8ea",
+      "message": "Merge branch 'main' into OEvgeny/fix-suggested-action-image-alt",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/6017-fix-suggested-action-image-alt.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/suggestedActions/altText.decorative.fluent.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/suggestedActions/altText.decorative.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/suggestedActions/altText.decorative.html",
+      "status": "added",
+      "additions": 122,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/suggestedActions/altText.decorative.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/SuggestedActions.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/suggestedActions/SuggestedActions.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-11-04T12:52:56Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-11-05T07:14:49Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:02:52Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:02:23Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:00:10Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:01:36Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:00:50Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:00:45Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:01:09Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:01:28Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:01:01Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:00:48Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:58:37Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:00:54Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:01:44Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:02:16Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:00:49Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:01:21Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:23Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:00:39Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:53Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:53Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:53:07Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:59Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:50Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:53:14Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:24Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:59:49Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:30Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T08:01:57Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:21Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:31Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:52:21Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:53:03Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:56:03Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:55:01Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:45:45Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:45:14Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:46:37Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:46:41Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:47:05Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:46:51Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:46:55Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:45:49Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:51:11Z"
+    },
+    {
+      "name": "Package age",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:45:29Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:45:52Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-11-05T07:46:40Z"
+    }
+  ]
+}

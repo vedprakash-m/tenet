@@ -1,0 +1,550 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5836,
+  "title": "Bump dependencies",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Changed\r\n\r\n- Bumped dependencies, by [@compulim](https://github.com/compulim) in PR [#5836](https://github.com/microsoft/BotFramework-WebChat/pull/5836)\r\n   - Production dependencies\r\n      - [`@babel/runtime@7.29.7`](https://npmjs.com/package/@babel/runtime/v/7.29.7)\r\n      - [`html-react-parser@6.1.2`](https://npmjs.com/package/html-react-parser/v/6.1.2)\r\n      - [`katex@0.17.0`](https://npmjs.com/package/katex/v/0.17.0)\r\n      - [`microsoft-cognitiveservices-speech-sdk@1.50.0`](https://npmjs.com/package/microsoft-cognitiveservices-speech-sdk/v/1.50.0)\r\n      - [`redux-saga@1.5.0`](https://npmjs.com/package/redux-saga/v/1.5.0)\r\n      - [`uuid@14.0.0`](https://npmjs.com/package/uuid/v/14.0.0)\r\n      - [`valibot@1.4.1`](https://npmjs.com/package/valibot/v/1.4.1)\r\n   - Development dependencies\r\n      - [`@ast-grep/napi@0.43.0`](https://npmjs.com/package/@ast-grep/napi/v/0.43.0)\r\n      - [`@babel/cli@7.29.7`](https://npmjs.com/package/@babel/cli/v/7.29.7)\r\n      - [`@babel/core@7.29.7`](https://npmjs.com/package/@babel/core/v/7.29.7)\r\n      - [`@babel/plugin-transform-runtime@7.29.7`](https://npmjs.com/package/@babel/plugin-transform-runtime/v/7.29.7)\r\n      - [`@babel/plugin-transform-typescript@7.29.7`](https://npmjs.com/package/@babel/plugin-transform-typescript/v/7.29.7)\r\n      - [`@babel/preset-env@7.29.7`](https://npmjs.com/package/@babel/preset-env/v/7.29.7)\r\n      - [`@babel/preset-react@7.29.7`](https://npmjs.com/package/@babel/preset-react/v/7.29.7)\r\n      - [`@babel/preset-typescript@7.29.7`](https://npmjs.com/package/@babel/preset-typescript/v/7.29.7)\r\n      - [`@babel/runtime@7.29.7`](https://npmjs.com/package/@babel/runtime/v/7.29.7)\r\n      - [`@biomejs/biome@2.4.16`](https://npmjs.com/package/@biomejs/biome/v/2.4.16)\r\n      - [`@fluentui/react-provider@9.22.17`](https://npmjs.com/package/@fluentui/react-provider/v/9.22.17)\r\n      - [`@types/dom-speech-recognition@0.0.11`](https://npmjs.com/package/@types/dom-speech-recognition/v/0.0.11)\r\n      - [`@types/node@25.9.1`](https://npmjs.com/package/@types/node/v/25.9.1)\r\n      - [`@types/react@16.14.70`](https://npmjs.com/package/@types/react/v/16.14.70)\r\n      - [`@typescript-eslint/eslint-plugin@8.60.0`](https://npmjs.com/package/@typescript-eslint/eslint-plugin/v/8.60.0)\r\n      - [`@typescript-eslint/parser@8.60.0`](https://npmjs.com/package/@typescript-eslint/parser/v/8.60.0)\r\n      - [`axe-core@4.11.4`](https://npmjs.com/package/axe-core/v/4.11.4)\r\n      - [`concurrently@10.0.0`](https://npmjs.com/package/concurrently/v/10.0.0)\r\n      - [`dtsroll@1.8.2`](https://npmjs.com/package/dtsroll/v/1.8.2)\r\n      - [`eslint-plugin-prettier@5.5.6`](https://npmjs.com/package/eslint-plugin-prettier/v/5.5.6)\r\n      - [`keep-a-changelog@3.0.4`](https://npmjs.com/package/keep-a-changelog/v/3.0.4)\r\n      - [`lint-staged@17.0.5`](https://npmjs.com/package/lint-staged/v/17.0.5)\r\n      - [`nopt@10.0.0`](https://npmjs.com/package/nopt/v/10.0.0)\r\n      - [`selenium-webdriver@4.44.0`](https://npmjs.com/package/selenium-webdriver/v/4.44.0)\r\n      - [`webpack-cli@7.0.3`](https://npmjs.com/package/webpack-cli/v/7.0.3)\r\n      - [`webpack@5.107.2`](https://npmjs.com/package/webpack/v/5.107.2)\r\n      - [`yaml@2.9.0`](https://npmjs.com/package/yaml/v/2.9.0)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nWe tried multiple ways to add `package.json/overrides` to force `botframework-streaming` to use `uuid@14.0.0` but NPM never pick it up.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- `npm run bump`\r\n- Remove `pinDependencies` on `uuid` and `@types/uuid`\r\n- `npm install uuid@latest -w packages/bundle -w packages/core -w packages/core-graph`\r\n- `npm uninstall @types/uuid -w packages/bundle -w packages/core -w packages/core-graph`\r\n   - Newer version of `uuid` comes with `.d.ts`\r\n- Modify Jest config to transform both `/node_modules/uuid` (existing) and `/node_modules/botframework-streaming/uuid` (new)\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n- [x] ~I have added tests and executed them locally~\r\n- [x] I have updated `CHANGELOG.md`\r\n- [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n- [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n- [x] ~Browser and platform compatibilities reviewed~\r\n- [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n- [x] ~Documents reviewed (docs, samples, live demo)~\r\n- [x] ~Internationalization reviewed (strings, unit formatting)~\r\n- [x] `package.json` and `package-lock.json` reviewed\r\n- [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n- [x] ~Tests reviewed (coverage, legitimacy)~\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-06-02T06:04:15Z",
+  "merged_at": "2026-06-03T19:10:24Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "bump-deps",
+  "head": "bump-deps",
+  "base_sha": "6bcfcee9f2a7ec2ff11efd0c67a575094550a95a",
+  "head_sha": "00b61161fd2f829c13e460faae28795945486aad",
+  "merge_sha": "f673783e5a03c56e1e81a5db3bc5500267692045",
+  "diff_sha256": "293587f3ef5ab09a70e91aeaebdde1bf9100f79c8e496731e12626a603a220e0",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-06-03T06:15:31Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "bb3605ac90f5a5f2171e41e5c2bf2439aaa3c8ec",
+      "message": "Bump deps",
+      "author": "compulim"
+    },
+    {
+      "sha": "f77ba35cd784c427d200a1115f5d379b81c23d82",
+      "message": "Add PR number",
+      "author": "compulim"
+    },
+    {
+      "sha": "25fad388da92731341efc4fec8fe911f8e7cc6c6",
+      "message": "Remove dupes",
+      "author": "compulim"
+    },
+    {
+      "sha": "72d244c01116500527ac87d65b1903c7ce80727d",
+      "message": "Ignore bf-streaming/uuid",
+      "author": "compulim"
+    },
+    {
+      "sha": "f95243f51287a7558e7a5fb75d9d4c6dfe7381d5",
+      "message": "Remove setupCrypto",
+      "author": "compulim"
+    },
+    {
+      "sha": "00b61161fd2f829c13e460faae28795945486aad",
+      "message": "Bundle uuid in CJS builds",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 37,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/unit.setup/jest.config.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/unit.setup/setupFiles/setupCrypto.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 23,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 1746,
+      "deletions": 1229,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 15,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/package.json",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "packages/base/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 22,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/package.json",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/package.json",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 13,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core-graph/tsup.config.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/package.json",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 18,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/tsup.config.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/directlinespeech/package.json",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/package.json",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/isomorphic-react-dom/package.json",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/isomorphic-react/package.json",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-valibot/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/redux-store/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/html-react-parser/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/microsoft-cognitiveservices-speech-sdk/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/react@baseline/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/support/cldr-data-downloader/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/package.json",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/test-assets/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/vibe-grep/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "samples/01.getting-started/k.direct-line-token/javascript/bot/package-lock.json",
+      "status": "modified",
+      "additions": 49,
+      "deletions": 24,
+      "previous_path": null
+    },
+    {
+      "path": "samples/01.getting-started/k.direct-line-token/javascript/web/package-lock.json",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "samples/04.api/e.piping-to-redux/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "samples/04.api/f.selectable-activity/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "samples/04.api/g.chat-send-history/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "samples/04.api/h.clear-after-idle/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "samples/06.recomposing-ui/a.minimizable-web-chat/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "samples/06.recomposing-ui/b.speech-ui/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "samples/06.recomposing-ui/c.smart-display/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "samples/06.recomposing-ui/d.plain-ui/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "samples/06.recomposing-ui/e.extending-ui/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "samples/package-lock.json",
+      "status": "modified",
+      "additions": 653,
+      "deletions": 194,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-06-03T06:25:24Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-06-03T15:52:37Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-06-03T18:23:00Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-06-03T18:23:11Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T18:34:10Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T18:33:54Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:22:13Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:24:50Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:21:54Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:32:43Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:33:19Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:33:11Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:33:11Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:33:03Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:33:01Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:32:56Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T18:33:27Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:32:52Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:33:29Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:33:26Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:32:31Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:33:21Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:32:34Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:32:59Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:27:34Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:33:08Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:32:06Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:28:40Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:29:17Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:22:20Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:22:26Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:22:57Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:22:12Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:20:55Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:22:41Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-06-03T07:22:21Z"
+    }
+  ]
+}

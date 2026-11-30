@@ -1,0 +1,301 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5889,
+  "title": "Don't render videos with relative or invalid URLs, show the error in development builds",
+  "body": "> Video attachments, video cards, and animation cards threw an error when the video URL was relative or could not be parsed, which hid the whole card, including its title, text, and buttons.\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed video and animation cards disappearing in production builds when the video URL is relative or invalid, in PR [#5889](https://github.com/microsoft/BotFramework-WebChat/pull/5889), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\n`VideoContent` called `new URL(src)` to detect YouTube and Vimeo links, which throws for relative URLs and URLs that cannot be parsed, so the whole attachment disappeared in every build. The `src` prop now requires an absolute URL: development builds fail prop validation and show the existing error for an attachment that fails to render, and production builds, which do not validate props, leave out the video and show the rest of the card. YouTube and Vimeo URLs without a video ID are no longer embedded and play in `<video>`, like other URLs that cannot be embedded.\n\n## Design\n\n- Relative URLs, including `//host/...`, are never resolved or requested, because they would point to a different server in each chat client.\n- Development builds reuse the existing error for attachments that fail to render, which replaces the whole card; production builds show the card without the video.\n- Open question: images, audio, and video posters still pass relative URLs to the browser. Should they follow?\n\n## Specific Changes\n\n- `Attachment/VideoContent.tsx`: `src` must be an absolute URL, render nothing if it cannot be parsed, embed YouTube and Vimeo only with a video ID\n- Removed the `<a href>` URL parsing workaround for Internet Explorer\n- Added `Attachment/VideoContent.spec.tsx`: production builds render nothing for relative and invalid URLs\n- Added `__tests__/html2/attachment/video.url.html`: development builds show the error for relative and invalid URLs and never request them; YouTube and Vimeo URLs without a video ID play in `<video>`\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have updated `CHANGELOG.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-17T09:50:57Z",
+  "merged_at": "2026-10-19T07:25:56Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-video-relative-url",
+  "head": "OEvgeny/fix-video-relative-url",
+  "base_sha": "eb6e7655cf0c8395c1ff3601cf0b2c7c72dff688",
+  "head_sha": "a98dc60a0e4820ffcd6857141b7ab527f4cc91cf",
+  "merge_sha": "2d892dcaff283de7cf78b6640d9758aa5687e98a",
+  "diff_sha256": "e1792f2f115e9331b26ac91fa538bedbedd3539f1c9d254f72195e090fe26074",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/attachment/video.url.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-19T01:22:09Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "01894635fe26eb8314d0c0aa5ef3e828425df889",
+      "message": "Don't render videos with relative or invalid URLs, show the error in development builds",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "5e3a33c2589fb13380c617b8caf53763a74304a2",
+      "message": "Address review: single return with a ternary, comment on the production-only branch",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "a98dc60a0e4820ffcd6857141b7ab527f4cc91cf",
+      "message": "Merge branch 'main' into OEvgeny/fix-video-relative-url",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/attachment/video.url.html",
+      "status": "added",
+      "additions": 218,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/attachment/video.url.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/VideoContent.spec.tsx",
+      "status": "added",
+      "additions": 34,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/VideoContent.tsx",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 40,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-18T23:38:22Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T01:15:32Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-19T01:22:15Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T04:57:21Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T05:04:10Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T05:05:51Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T06:53:38Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T06:53:40Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-19T07:16:56Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-19T07:18:58Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:25:55Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:26:28Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:18:05Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:11Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:25:07Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:57Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:19Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:25:25Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:23:47Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:25:47Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:25Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:05Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:31Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:36Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:54Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:25:06Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:23:35Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:25Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:25:06Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:24:29Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:18:50Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:20:25Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:20:04Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:11:29Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:11:17Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:11:39Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:11:30Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:11:40Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:16:28Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:12:43Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:12:03Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-19T07:11:36Z"
+    }
+  ]
+}

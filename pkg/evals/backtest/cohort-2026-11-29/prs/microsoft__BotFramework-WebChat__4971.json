@@ -1,0 +1,75 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 4971,
+  "title": "documentation fix: Fixes broken renderMarkdown link in HOOKS documentation",
+  "body": "When reading the documentation for the `useRenderMarkdownAsHTML` hook, I noticed a broken link; \r\n\r\nThe PR updates the renderMarkdown description and link to point to the renderMarkdown.ts file.\r\n\r\n\r\n## Changelog Entry\r\nChange does not affect product, just documentation.  Happy to add if needed, but didn't think it was\r\n\r\n## Description\r\nBefore:\r\n\r\n* Go to `docs/HOOKS.md`\r\n* Navigate to `useRenderMarkdownAsHTML` section\r\n* Click on `bundle/src/renderMarkdown.js`\r\n* Link gives a 404\r\n\r\nAfter:\r\n* Go to `docs/HOOKS.md`\r\n* Navigate to `useRenderMarkdownAsHTML` section\r\n* Click on `bundle/src/markdown/renderMarkdown.ts\r\n* Navigated to renderMarkdown file.\r\n\r\n## Design\r\n\r\nn/a\r\n\r\n## Specific Changes\r\n\r\n* Fixes broken renderMarkdown link in HOOKS documentation\r\n\r\n-  [ ] I have added tests and executed them locally - n/a\r\n-  [ ] I have updated `CHANGELOG.md` - n/a\r\n-  [ ] I have updated documentation - n/a\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n-  [ ] Browser and platform compatibilities reviewed\r\n-  [ ] CSS styles reviewed (minimal rules, no `z-index`)\r\n-  [ ] Documents reviewed (docs, samples, live demo)\r\n-  [ ] Internationalization reviewed (strings, unit formatting)\r\n-  [ ] `package.json` and `package-lock.json` reviewed\r\n-  [ ] Security reviewed (no data URIs, check for nonce leak)\r\n-  [ ] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "provSynevaRunyan",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2023-12-01T06:01:18Z",
+  "merged_at": "2025-08-15T04:29:49Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "fix/update-link-for-referencing-customizations-of-renderMarkdown",
+  "head": "fix/update-link-for-referencing-customizations-of-renderMarkdown",
+  "base_sha": "7bcce0c03938ca415dac492d0aea01f7811572bb",
+  "head_sha": "642edd3561da597996e573807a0707e5cf098c0c",
+  "merge_sha": "b72725d48fdf386c22ac6f997866d6457ad3b3e5",
+  "diff_sha256": "fd1156ead1d2c66c96e2907488ddb66aeba2c552f4fe7122ab9ef7c90f9a4569",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [],
+  "commits": [
+    {
+      "sha": "c622dc9f51c28ffe49045ab5a8630a48d82644bf",
+      "message": "Fixed broken renderMarkdown link in HOOKS documentation",
+      "author": "provSynevaRunyan"
+    },
+    {
+      "sha": "42e19de55879ca201f628167a2f14e544bdf5015",
+      "message": "Merge branch 'main' into fix/update-link-for-referencing-customizations-of-renderMarkdown",
+      "author": "provSynevaRunyan"
+    },
+    {
+      "sha": "9d9f967ca9ba8be1361ce460c172602ff67d5485",
+      "message": "Merge branch 'main' into fix/update-link-for-referencing-customizations-of-renderMarkdown",
+      "author": "compulim"
+    },
+    {
+      "sha": "b9010cebd891789cde60bc9d18a92f6f320be430",
+      "message": "Merge branch 'main' into fix/update-link-for-referencing-customizations-of-renderMarkdown",
+      "author": "provSynevaRunyan"
+    },
+    {
+      "sha": "b20b4a53a7766932320d696f50998f382b324d05",
+      "message": "Merge branch 'main' into fix/update-link-for-referencing-customizations-of-renderMarkdown",
+      "author": "provSynevaRunyan"
+    },
+    {
+      "sha": "642edd3561da597996e573807a0707e5cf098c0c",
+      "message": "Merge branch 'main' into fix/update-link-for-referencing-customizations-of-renderMarkdown",
+      "author": "provSynevaRunyan"
+    }
+  ],
+  "files": [
+    {
+      "path": "docs/HOOKS.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2023-12-05T00:28:32Z"
+    }
+  ],
+  "check_runs": []
+}

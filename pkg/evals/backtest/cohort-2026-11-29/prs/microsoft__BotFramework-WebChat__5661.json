@@ -1,0 +1,139 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5661,
+  "title": "Bump adaptivecards@3.0.5",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Related to #5661.\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Changed\r\n\r\n- Bumped dependencies, by [@compulim](https://github.com/compulim) in PR [#5385](https://github.com/microsoft/BotFramework-WebChat/pull/5385), PR [#5400](https://github.com/microsoft/BotFramework-WebChat/pull/5400), PR [#5426](https://github.com/microsoft/BotFramework-WebChat/pull/5426), PR [#5427](https://github.com/microsoft/BotFramework-WebChat/pull/5427), PR [#5476](https://github.com/microsoft/BotFramework-WebChat/pull/5476), PR [#5516](https://github.com/microsoft/BotFramework-WebChat/pull/5516), PR [#5529](https://github.com/microsoft/BotFramework-WebChat/pull/5529), PR [#5532](https://github.com/microsoft/BotFramework-WebChat/pull/5532), PR [#5659](https://github.com/microsoft/BotFramework-WebChat/pull/5659), and PR [#5661](https://github.com/microsoft/BotFramework-WebChat/pull/5661), by [@OEvgeny](https://github.com/OEvgeny) in PR [#5662](https://github.com/microsoft/BotFramework-WebChat/pull/5662)\r\n   - Production dependencies\r\n      - [`adaptivecards@3.0.5`](https://npmjs.com/package/adaptivecards/v/3.0.5)\r\n\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nBump Adaptive Cards to 3.0.5.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n### Checkbox group container no longer have tab index\r\n\r\nThere is an old accessibility bug (since `adaptivecards@2.11`) related to checkbox group container. The container itself has `tabindex=\"0\"`. For compliance, it should not.\r\n\r\nWe updated our test code to reflect their update.\r\n\r\n<img width=\"657\" height=\"732\" alt=\"image\" src=\"https://github.com/user-attachments/assets/2708c41b-ecfb-4c8a-8799-0c03a630a66f\" />\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- `npm install adaptivecards@3.0.5` under `bundle` and `repack/adaptive-cards`\r\n- `npm dedupe` to reduce `package-lock.json` size\r\n   - `adaptivecards` package is installed at `/packages/bundle/node_modules` and `/packages/repack/adaptive-cards/node_modules` separately, running dedupe will reunite them at `/node_modules`\r\n- Updated `/package.json/workspaces` to remove `./` prefix\r\n   - `npm init --workspace ...` does not add `./` prefix\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n- [x] ~I have added tests and executed them locally~\r\n- [x] I have updated `CHANGELOG.md`\r\n- [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n- [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n- [x] ~Browser and platform compatibilities reviewed~\r\n- [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n- [x] ~Documents reviewed (docs, samples, live demo)~\r\n- [x] ~Internationalization reviewed (strings, unit formatting)~\r\n- [x] `package.json` and `package-lock.json` reviewed\r\n- [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n- [x] ~Tests reviewed (coverage, legitimacy)~\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-12-19T19:07:03Z",
+  "merged_at": "2025-12-20T00:09:23Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "bump-adaptive-card-3.0.5",
+  "head": "bump-adaptive-card-3.0.5",
+  "base_sha": "4ef359482ca1db39f493a5ba39f1c6147b27b5a7",
+  "head_sha": "87b9f5846245665b0f8f24fda7359f25b9b24cd6",
+  "merge_sha": "94ad4f55a5f4994266fa44b4def3d7a29aff4490",
+  "diff_sha256": "e215755dd892748d8fb6883e8283148e826cccb4fd2577473bd68f55974339f9",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-12-19T19:09:01Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "f02ff25f3addcff28400a903c4194e13d5e492ed",
+      "message": "Bump adaptivecards@3.0.5",
+      "author": "compulim"
+    },
+    {
+      "sha": "26756e4310fc0d4fa26a0dc09d5951f03dea0076",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "144029f1160c8919c26425e48d7d891391c0e130",
+      "message": "Transpile AC in Jest and fix some imports",
+      "author": "compulim"
+    },
+    {
+      "sha": "c9b253a334963e9696a39e513d03db0fb062a0ae",
+      "message": "Merge branch 'main' into bump-adaptive-card-3.0.5",
+      "author": "compulim"
+    },
+    {
+      "sha": "87b9f5846245665b0f8f24fda7359f25b9b24cd6",
+      "message": "Fix test as AC solved an old accessibility bug since 2.11",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/accessibility/adaptiveCard/disabled.inputs.html",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/unit.setup/jest.config.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 526,
+      "deletions": 411,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 37,
+      "deletions": 37,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/adaptivecards/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/repack/adaptivecards/src/index.ts",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-19T19:13:26Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-19T23:45:56Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-19T23:46:15Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-12-19T23:48:17Z"
+    }
+  ],
+  "check_runs": []
+}

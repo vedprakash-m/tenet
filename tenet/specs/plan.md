@@ -3,7 +3,7 @@ tenet: {spec: 1, doc: plan, level: L2, version: "0.14", owner: ved}
 sections:
   _preamble: {state: draft, digest: sha256:54a5afe4b6c58c6869cf63d934a91aa4e328cdda2136ac2fa23f4614214e1bb4, flags: []}
   0-status-and-next-actions: {state: draft, digest: sha256:9adec36e8d9d4e45f657afb651678e9c9460538f204ce90503580c6f16222de0, flags: []}
-  1-milestones: {state: draft, digest: sha256:54ee86d0e5dabb39a28ebf671417842931af59e548a5c5d295502d7de563c34f, flags: []}
+  1-milestones: {state: draft, digest: sha256:f127951c13fc92c2ce261299f7ff4fc7d9a9f353da1571b3d9d69fe0e20b9ab1, flags: []}
   2-waves: {state: draft, digest: sha256:4876aec1399cc2a420c4bf014837b2a8103114609fd798b158a8275837878252, flags: []}
   3-m0-packets: {state: draft, digest: sha256:d41cc8b76c79c69393817b2f85b1bed77f42a51a6c6f2dc9adfb3b876bb4b977, flags: []}
   4-build-contract: {state: draft, digest: sha256:0b73585bbfd8456bac7220d85d89b1495302f389ddc75b34fb3db5ee747100bd, flags: []}
@@ -48,7 +48,7 @@ Updated 2026-11-23 by the M0 session after round 2 merged (L-0034, L-0035, L-003
 |---|---|---|---|---|
 | M0 | — | CP-0001–0003, CP-0015, CP-0017, CP-0040, CP-0041, CP-0056, CP-0058 | The ready-for-pilot checklist holds; the Owner signs `vision.md` v1 and approves the specifications, at named versions and digests | in progress |
 | M1 | 0.1.0-alpha.0 | CP-0004, CP-0005, CP-0006, CP-0009, CP-0010, CP-0012, CP-0018, CP-0044, CP-0045, CP-0048, CP-0051, CP-0052, CP-0053, CP-0054, CP-0057 | First findings in ≤10 minutes on the fixture repositories; the onboarding evaluation (≥90% kept and recalled, none invented, ALG-13) and the scenario suite pass; the fresh-session check passes; the packed artifact installs and runs both UX Part 1 journeys on three platforms; this repository passes its own `tenet check` | not started |
-| M1 | 0.1.0-alpha.1 | CP-0049, CP-0007, CP-0050, CP-0019, CP-0008 | A **backtest** over the fixed 100-PR cohort (L-0033) shows under 2 false blocks per 100, and an average of under 2 active Tenet minutes per pull request, counting zero-work cases; incomplete timing reports incomplete coverage; alpha.0 golden records still read | not started |
+| M1 | 0.1.0-alpha.1 | CP-0049, CP-0007, CP-0050, CP-0019, CP-0008 | A **backtest** over the fixed 100-PR cohort (L-0051) shows under 2 false blocks per 100, and an average of under 2 active Tenet minutes per pull request, counting zero-work cases; incomplete timing reports incomplete coverage; alpha.0 golden records still read | not started |
 | M1 | 0.1.0-alpha.2 | CP-0042, CP-0046, CP-0021 | Red-team cases pass at their levels; the sandbox repository runs the signed path end to end, including CI §10's `failure` outcomes | not started |
 | M1 | 0.1.0 | CP-0022, CP-0020, CP-0055, CP-0013, CP-0014, CP-0024 | Quick start passes on three platforms; the reference runner takes a careful change to a pull request in the sandbox repository, stopping only for the approval, with two host adapters (or one plus `command`); both jobs run on a real repository | not started |
 | M1 | 0.1.x | See [plan/0.1.x.md](plan/0.1.x.md) | Each point release: its packets' proving and the red-team suite | not started |

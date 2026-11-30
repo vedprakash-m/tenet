@@ -1,0 +1,138 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5478,
+  "title": "Disable AMD in our bundle",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #5474.\r\n\r\n## Changelog Entry\r\n\r\n### Fixed\r\n\r\n- Fixed [#5474](https://github.com/microsoft/BotFramework-WebChat/issues/5474). Disable AMD glue code in bundle, in PR [#5478](https://github.com/microsoft/BotFramework-WebChat/pull/5478), by [@compulim](https://github.com/compulim)\r\n   - Downstreamers who use our CommonJS and ES Modules output with esbuild will need to disable AMD themselves to prevent conflict with RequireJS\r\n\r\n## Description\r\n\r\nRequireJS does not support anonymous modules via AMD. However, `globalize-runtime`, `parse-srcset`, etc. use anonymous modules in AMD via UMD. Thus, if Web Chat is loaded after RequireJS, it will fail as these packages tries to use AMD anonymously.\r\n\r\nThe root cause seems to be that esbuild don't touch/remove AMD glue code in our bundle. This is their design choice to leave the AMD world behind.\r\n\r\nWe can safely remove AMD glue code in our bundle as our bundle already has everything it needed.\r\n\r\nFor web devs who consume our CJS/ESM, they will need to remove AMD glue code in their bundler. For Web Chat, we emit CJS/ESM code as faithfully as the source code. That means we do minimal transpilation, e.g. no async to generator helper, no rest/spread helpers, etc.\r\n\r\nIt is up to web devs to transpile to their target. This design helps to reduce bundle size, less glue code and potentially better treeshaking, and more controls by the web devs.\r\n\r\nTo me, the root cause is some packages that is exposed as AMD following what the AMD spec said, but RequireJS has a more stringent requirement (no anonymous modules). *Those packages are conflicting with RequireJS.* So this is technically not an issue on esbuild or Web Chat side, but `globalize-runtime`, `parse-srcset` vs. RequireJS.\r\n\r\n## Specific Changes\r\n\r\n- `createPrecompiledGlobalize` will emit bundled `PrecompiledGlobalize.js`\r\n- `botframework-webchat-api` will import from the bundled `PrecompileGlobalize.bundle.js`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] Browser and platform compatibilities reviewed\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-05-15T06:15:42Z",
+  "merged_at": "2025-05-15T19:46:47Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "fix-requirejs",
+  "head": "fix-requirejs",
+  "base_sha": "2986fa9dfcb5dc85aa6d0fa67fff6fb630d98859",
+  "head_sha": "1c64f0c7a90e83481a5da82f20af49602dc0a540",
+  "merge_sha": "4c7400adaede2a427af6d46a53f631d27e98663e",
+  "diff_sha256": "552659b3aa74be71eba2f5898e7d8aeef6410407ccc5f3581f8e929ca175e68c",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-05-15T19:17:44Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "4e8d7356a926594b7cd17973d7e218e53d400c40",
+      "message": "Bundle globalize-runtime",
+      "author": "compulim"
+    },
+    {
+      "sha": "57cf5741416ec4a6e172eaa630e512c141eb213e",
+      "message": "Disable ESLint for PrecompiledGlobalize.bundle.js",
+      "author": "compulim"
+    },
+    {
+      "sha": "04310e0ffb48f2e35e13529585ee63dd7cedd4f7",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "40baa441ba50a4a0cdff490b75afe7051e3412c6",
+      "message": "Use undefined",
+      "author": "compulim"
+    },
+    {
+      "sha": "6a769ef571289ccecfff9195d660da879f768caf",
+      "message": "Disable AMD on bundled code",
+      "author": "compulim"
+    },
+    {
+      "sha": "d62c5e65751daefcef3cf3a22c1da1be38a210a7",
+      "message": "Update entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "8051742773962f8223ef446a163fdeb6938860cd",
+      "message": "Revert globalize changes and remove define from test harness",
+      "author": "compulim"
+    },
+    {
+      "sha": "05a542e1f35893480569f666db011d7275909e68",
+      "message": "Revert",
+      "author": "compulim"
+    },
+    {
+      "sha": "f5618d259c8c67717b963f9f58a155979f37b467",
+      "message": "Add comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "3f6d46ad460ed047f41f2db3a1ae7ebe4ce9cf2e",
+      "message": "Remove define.amd",
+      "author": "compulim"
+    },
+    {
+      "sha": "1c64f0c7a90e83481a5da82f20af49602dc0a540",
+      "message": "Update entry",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hosting/requirejs.html",
+      "status": "added",
+      "additions": 26,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "tsup.base.config.ts",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-05-15T19:18:56Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-05-15T19:46:45Z"
+    }
+  ],
+  "check_runs": []
+}

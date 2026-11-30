@@ -1,0 +1,415 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 6045,
+  "title": "Build botframework-directlinespeech-sdk with tsup only",
+  "body": "> `botframework-directlinespeech-sdk` was built by tsup, Babel and webpack; as asked in #6037, it is now built by tsup only.\n\n## Changelog Entry\n\n### Changed\n\n- Built `botframework-directlinespeech-sdk` with tsup only, replacing Babel and webpack, in PR [#6045](https://github.com/microsoft/BotFramework-WebChat/pull/6045), by [@OEvgeny](https://github.com/OEvgeny)\n\n### Removed\n\n- 💥 `botframework-directlinespeech-sdk` no longer ships Babel's `lib/` folder: deep imports from `lib/` stop working where `exports` is ignored (webpack 4), in PR [#6045](https://github.com/microsoft/BotFramework-WebChat/pull/6045), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nOne `tsup.config.ts` builds the ES module, CommonJS and both browser scripts (same names and exports); `lib/`, `stats.json` and tests are no longer published.\n\nIt was not tested against a real Direct Line Speech bot: we have no Speech resource with that channel. Instead, with real Speech credentials, old and new builds gave the same exports and connection attempts via `require()` and in Chrome.\n\n## Design\n\n- `src/bundle.js` sets `window.DirectLineSpeech` as webpack did; tsup's `globalName` only declares a `var`.\n\n## Specific Changes\n\n- `tsup.config.ts`: 2 browser scripts from `src/bundle.js`\n- `package.json`: `main`/`require` → `dist/*.js`; `files`; `@babel/runtime` → devDependencies\n- `addMetaTag.iife.spec.js`: tests `window.DirectLineSpeech`\n- `docs/BUILD_SCRIPTS.md`: updated\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [x] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-11-12T19:40:26Z",
+  "merged_at": "2026-11-12T23:51:55Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/feat-directlinespeech-tsup",
+  "head": "OEvgeny/feat-directlinespeech-tsup",
+  "base_sha": "644cee40ce01d62f4d2e0ac26e4d71279ae0e2fb",
+  "head_sha": "ba6ac570ba9d58499e7922332f2a207fedd591f1",
+  "merge_sha": "c2080ea47f0c29138106656aa4e0f6f92ba9ed7e",
+  "diff_sha256": "598dbe3f30eca17346a3fa9128b53bfd3397235dd9658163deee1eb51bb696dc",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-11-12T19:59:39Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "43dbec105d2ac6a69bfeef59d9862da93d61c2c4",
+      "message": "Ship real type declarations for botframework-directlinespeech-sdk",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "0957e4d985910634255874765ac72facfe525310",
+      "message": "Fix the return type of createDirectLineSpeechAdapters",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "7499413f7f46c33df1e78999f6dff34b08df664e",
+      "message": "Accept interface-typed activities and match the speech ponyfill type to the runtime",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "570df3e7879dcab17f24b5cffb67649d293b5bbb",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "3477ecdfecbdca9df529ba3e0b68a3279f82d54f",
+      "message": "Test the type declarations of botframework-directlinespeech-sdk with tsd",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "eea401a01d08916b18c62cfe9c5b1a2d92a74a2f",
+      "message": "Build botframework-directlinespeech-sdk with tsup only",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "4c92fecaa04d57411c34fcc649ec76fc07aa4892",
+      "message": "Do not publish tests and esbuild metafiles in botframework-directlinespeech-sdk",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "984c3a41bd4eabf5efd83a5f3dfc86a2d18f295d",
+      "message": "Assign window.DirectLineSpeech explicitly in the browser scripts",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "5b154e04f4230641b9764e89d711f713baa54f45",
+      "message": "Describe the single tsup build of the Direct Line Speech SDK in BUILD_SCRIPTS.md",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "a290b1760c71927f0a31e1fd7c9acebff2290cb3",
+      "message": "Move @babel/runtime to the devDependencies of the Direct Line Speech SDK",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "78c5732b0d40d0037e575ce5e5a35612e4a072c6",
+      "message": "Merge remote-tracking branch 'origin/main' into OEvgeny/feat-directlinespeech-tsup",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "262e771424f9f1a9e02a65b66f74286b2241fb9c",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "1dc8e808d7e2609ceb8fa93d1ef80d51821e4c0f",
+      "message": "Add the breaking Removed entry to the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "7a38c6482da4684f5dea31d1f1ab9ef474d95c95",
+      "message": "Say NODE_ENV in the Direct Line Speech build steps, which tsup reads",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "ba6ac570ba9d58499e7922332f2a207fedd591f1",
+      "message": "Merge branch 'main' into OEvgeny/feat-directlinespeech-tsup",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/6045-feat-directlinespeech-tsup.md",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "docs/BUILD_SCRIPTS.md",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 36,
+      "previous_path": null
+    },
+    {
+      "path": "packages/directlinespeech/package.json",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 18,
+      "previous_path": null
+    },
+    {
+      "path": "packages/directlinespeech/src/__tests__/addMetaTag.iife.spec.js",
+      "status": "added",
+      "additions": 18,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/directlinespeech/src/bundle.js",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/directlinespeech/tsup.config.ts",
+      "status": "modified",
+      "additions": 39,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/directlinespeech/webpack.config.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 48,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-11-12T20:03:50Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-12T20:08:47Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-11-12T23:02:01Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:51:36Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "failure",
+      "completed_at": "2026-11-12T23:51:59Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:49:58Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:50:25Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:48:37Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:50:58Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:50:32Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:49:24Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:51:27Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:50:03Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:49:59Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:49:14Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:41:47Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:49:21Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:48:19Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:49:29Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:49:17Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:40:56Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:49:49Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:40:38Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:49:45Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:41:12Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:50:07Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:41:33Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:41:58Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:40:41Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:40:57Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:41:21Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:41:26Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:40:48Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:41:34Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:43:59Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:42:43Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:42:49Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:34:35Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:30:41Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:33:21Z"
+    },
+    {
+      "name": "Package age",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:34:15Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:34:38Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:35:29Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:35:15Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:32:46Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:39:25Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:36:36Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:36:47Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-11-12T23:34:40Z"
+    }
+  ]
+}

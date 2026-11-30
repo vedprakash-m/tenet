@@ -1,0 +1,411 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5956,
+  "title": "Move default props of function components into default parameters",
+  "body": "> Part of #5552\n\n## Changelog Entry\n\n### Changed\n\n- 💥 Function components: moved `defaultProps` into default parameters, `ReactWebChat.defaultProps` and `Composer.defaultProps` are removed, related to [#5552](https://github.com/microsoft/BotFramework-WebChat/issues/5552), in PR [#5956](https://github.com/microsoft/BotFramework-WebChat/pull/5956), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nAre `ReactWebChat.defaultProps` and `Composer.defaultProps` public API?\n\nReact 18.3 warns \"Support for defaultProps will be removed from function components\" for 23 Web Chat components, and React 19 ignores them with the automatic JSX runtime. Their defaults move into default parameters with the same values; the class `ErrorBoundary` and `propTypes` stay.\n\n## Design\n\n- The statics of the exported `ReactWebChat`, `Composer` and `FullComposer` go too: all `undefined` except `suggestedActionsAccessKey`, now defaulted in `ComposerCore`.\n- `react/require-default-props` ignores function components; `functions: defaultArguments` would flag every `validateProps()` component.\n\n## Specific Changes\n\n- api `Composer.tsx`: `ComposerCore` defaults (`locale`, `dir`, `userID`, …) as parameters\n- component `Composer.tsx`, carousel, connectivity icons, `FocusBox`: same defaults as parameters\n- 19 components with only `undefined` defaults: `defaultProps` removed\n- `.eslintrc.react.yml`: rule above; 3 obsolete `eslint-disable` removed\n- `ActivityRow` (`forwardRef`, still linted): no-op `children: PropTypes.any` removed\n- No new test (no behavior change)\n\n- [ ] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-22T03:01:05Z",
+  "merged_at": "2026-10-22T07:29:15Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/dev-function-component-defaults",
+  "head": "OEvgeny/dev-function-component-defaults",
+  "base_sha": "4ee5562cedfb7edd59970bdaa1e8978750c5115f",
+  "head_sha": "510dc6853226be4926d64bf4162a1116355ef89c",
+  "merge_sha": "00137fa1367766b7656e6592039f6a5ee7400c59",
+  "diff_sha256": "14df21c48af9d04eb2582bb7b4d114eabe81731640b7f64e0dc5559a1ece3a34",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-22T06:42:01Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "47e4d611c542c6f8e74e7df56cd97572b1de805d",
+      "message": "Move defaultProps of function components into default parameters",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "b0a5193c21277874f72bc76814da4231055ab54b",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "510dc6853226be4926d64bf4162a1116355ef89c",
+      "message": "Merge branch 'main' into OEvgeny/dev-function-component-defaults",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5956-dev-function-component-defaults.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": ".eslintrc.react.yml",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/decorator/DecoratorComposer.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/Composer.tsx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 49,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/middleware/UserlandBoundary.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/providers/Ponyfill/PonyfillComposer.tsx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/FullComposer.tsx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselFilmStrip.js",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 13,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselFilmStripAttachment.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/CarouselLayout.js",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 15,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Composer.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 16,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ConnectivityStatus/Assets/ErrorNotificationIcon.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ConnectivityStatus/Assets/WarningNotificationIcon.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Dictation.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ReactWebChat.tsx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/SuggestedActions.tsx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 15,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Toast/CheckMarkIcon.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Toast/CollapseIcon.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Toast/DismissIcon.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Toast/ExclamationMarkIcon.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Toast/ExpandIcon.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Toast/NotificationIcon.js",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Transcript/ActivityRow.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/TypeFocusSink/FocusBox.js",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/internal/codeHighlighter/private/createCodeHighlighterComposer.tsx",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/src/react/private/InjectStyleElements.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-22T06:42:09Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-22T06:55:30Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:28:08Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:27:51Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:57:26Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:57:41Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:09:58Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:58:39Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:10:24Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:00:55Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:03:21Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:03:16Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:57:51Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:08:42Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:10:02Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:08:53Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:10:39Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:10:23Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:09:50Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:10:13Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:21:59Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:05:06Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:22:09Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:21:20Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:58:08Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:22:35Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:21:44Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:19:46Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:27:37Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T07:21:35Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:57:38Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:57:02Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:57:50Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:57:45Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-22T06:58:14Z"
+    }
+  ]
+}

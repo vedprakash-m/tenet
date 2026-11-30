@@ -23,6 +23,10 @@ export const messageTemplates = {
     "message": "Acceptance items not passing: {ids}.",
     "fix": "Add passing tests tagged with [AB-n] or fix failing tests for {ids}."
   },
+  "TN-BACKTEST-INCOMPLETE": {
+    "message": "Backtest cohort has incomplete coverage ({coverage} / {cohort_size} PRs).",
+    "fix": "Complete missing PR records before claiming the 100-PR backtest threshold."
+  },
   "TN-BLESS-INFERRED": {
     "message": "Section {slug} still contains inferred statements ({ids}).",
     "fix": "Edit or adopt {ids}, then run `tenet bless`."
@@ -198,6 +202,10 @@ export const messageTemplates = {
   "TN-POLICY-RULE": {
     "message": "Unknown policy rule or setting {name} in tenet.yaml.",
     "fix": "Remove or fix {name} in tenet.yaml against the active pack."
+  },
+  "TN-POLICY-RULE-DECISION": {
+    "message": "Promoting rule {rule} to {mode} requires an approved change-policy decision.",
+    "fix": "Record an approved `change-policy` decision first, then re-run `tenet rules`."
   },
   "TN-POLICY-SCHEMA": {
     "message": "tenet.yaml does not match the alpha.0 schema: {detail}.",

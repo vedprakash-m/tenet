@@ -3,7 +3,7 @@ tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.1", owner: ved}
 sections:
   _preamble: {state: draft, digest: sha256:26d538ceb8dca906e155bd8ee2209a4ef194ceac3f9e0e88616357a537553101, flags: []}
   1-placeholder-rules: {state: draft, digest: sha256:1e6a1cd11219981b7881f104b427d462b41e4b1d5a94909057cdead5325a084b, flags: []}
-  2-message-and-fix-table: {state: draft, digest: sha256:5be76714bd14db8be0ecd62954d193017b055f60c62c541663e80fc21c41e308, flags: []}
+  2-message-and-fix-table: {state: draft, digest: sha256:80a9fd993b7efc55bfd7c5abae5ca8fe01ee492abf4e07a84e1e44d18df0c6fb, flags: []}
   3-alpha1-message-templates: {state: draft, digest: sha256:9d1890e39bc6819df9a73252af56bac863402502a3a6c60025c906e419e3dd82, flags: []}
   4-01x-message-templates: {state: draft, digest: sha256:654fea1db55c4ca9d63acd84ea1f39951adfcb5e699eba2f01c0db40956e6422, flags: []}
 ---
@@ -27,6 +27,7 @@ sections:
 | `TN-ACC-DUP-ID` | Duplicate acceptance item ID {id}. | Renumber or remove the repeated {id} item. |
 | `TN-ACC-MISSING-ID` | Acceptance item needs an ID. | Prefix the item with [AB-<n>]. |
 | `TN-ACC-UNPASSED` | Acceptance items not passing: {ids}. | Add passing tests tagged with [AB-n] or fix failing tests for {ids}. |
+| `TN-BACKTEST-INCOMPLETE` | Backtest cohort has incomplete coverage ({coverage} / {cohort_size} PRs). | Complete missing PR records before claiming the 100-PR backtest threshold. |
 | `TN-BLESS-INFERRED` | Section {slug} still contains inferred statements ({ids}). | Edit or adopt {ids}, then run `tenet bless`. |
 | `TN-BLESS-NO-TTY` | Interactive terminal required to bless specifications. | Run `tenet bless` in an interactive terminal session. |
 | `TN-INIT-NO-TTY` | `tenet init` needs an interactive terminal to confirm its plan. | Run it in a terminal, or pass `--yes` to accept the plan. |
@@ -78,6 +79,7 @@ sections:
 | `TN-POLICY-LOOSEN` | Policy layer {layer} attempts to loosen {name}. | Remove the loosening override from {layer} so later layers only tighten. |
 | `TN-POLICY-MISSING` | Policy file tenet.yaml was not found. | Run `tenet init` to create tenet.yaml. |
 | `TN-POLICY-RULE` | Unknown policy rule or setting {name} in tenet.yaml. | Remove or fix {name} in tenet.yaml against the active pack. |
+| `TN-POLICY-RULE-DECISION` | Promoting rule {rule} to {mode} requires an approved change-policy decision. | Record an approved `change-policy` decision first, then re-run `tenet rules`. |
 | `TN-POLICY-SCHEMA` | tenet.yaml does not match the alpha.0 schema: {detail}. | Fix tenet.yaml or remove fields that are not available in alpha.0. |
 | `TN-PROTECTED` | Change modifies protected path {path}. | Revert edits to {path} or open a change-policy decision request via `tenet decide`. |
 | `TN-RECORD-BUNDLE` | Recorded CI bundle {run_id} failed verification: {reason}. | Re-run the CI verification workflow and check bundle integrity. |

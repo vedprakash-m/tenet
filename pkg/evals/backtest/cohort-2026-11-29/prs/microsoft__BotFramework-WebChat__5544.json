@@ -1,0 +1,280 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5544,
+  "title": "Upgrade tests to `html2` (part 3)",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nUpgraded `autoScroll*.html`.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Upgraded `autoScroll*.html`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] ~I have updated `CHANGELOG.md`~\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] ~`package.json` and `package-lock.json` reviewed~\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-08-09T23:31:06Z",
+  "merged_at": "2025-08-11T18:38:44Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-html2-4",
+  "head": "feat-html2-4",
+  "base_sha": "104d4f2ed0898694501f223c6999250953d8be7c",
+  "head_sha": "b1408ce528fbf533fc24e36d7294aff5a23acd27",
+  "merge_sha": "230fe17fe17a232133b98cdaff69fe1dbecdc2e4",
+  "diff_sha256": "e8ca4161cfd112abc3d52757ed30f7e7659b60cd671209296d4e449a49964fe2",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/{__image_snapshots__/html/auto-scroll-after-send-js-auto-scroll-should-scroll-to-bottom-on-send-1-snap.png => html2/autoScroll/autoScroll.afterSend.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/auto-scroll-event-activity-js-auto-scroll-with-activity-snap-behavior-should-not-pause-on-invisible-activity-1-snap.png => html2/autoScroll/autoScroll.eventActivity.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/auto-scroll-snap-activity-js-auto-scroll-with-activity-snap-behavior-should-scroll-correctly-1-snap.png => html2/autoScroll/autoScroll.snap.activity.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/auto-scroll-snap-activity-and-page-js-auto-scroll-with-activity-and-page-snap-behavior-should-scroll-correctly-1-snap.png => html2/autoScroll/autoScroll.snap.activityAndPage.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/auto-scroll-snap-default-js-auto-scroll-with-default-snap-behavior-should-scroll-correctly-1-snap.png => html2/autoScroll/autoScroll.snap.default.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/auto-scroll-snap-page-js-auto-scroll-with-page-snap-behavior-should-scroll-correctly-1-snap.png => html2/autoScroll/autoScroll.snap.page.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/auto-scroll-with-post-back-activity-js-auto-scroll-with-activity-snap-behavior-should-not-pause-on-post-back-activity-1-snap.png => html2/autoScroll/autoScroll.withPostBack.activity.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/auto-scroll-with-post-back-page-js-auto-scroll-with-page-snap-behavior-should-not-pause-on-post-back-activity-1-snap.png => html2/autoScroll/autoScroll.withPostBack.page.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/auto-scroll-with-suggested-actions-submit-adaptive-cards-js-auto-scroll-with-suggested-actions-shown-should-stick-to-bottom-if-submitting-an-adaptive-card-1-snap.png => html2/autoScroll/autoScroll.withSuggestedActions.submitAdaptiveCards.html.snap-1.png}"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-08-09T23:45:14Z"
+    },
+    {
+      "event": "ready_for_review",
+      "at": "2025-08-09T23:50:02Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "4f353ea83e97704539d8e541a28db6a340f4a72d",
+      "message": "Move files and remove entry files",
+      "author": "compulim"
+    },
+    {
+      "sha": "c7e3fe3824fd1ae3562110b23e0c9eb74bbf78d0",
+      "message": "Move tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "5d298b907b70e77b18980628208e9afb5e681b7a",
+      "message": "Fix snapshot()",
+      "author": "compulim"
+    },
+    {
+      "sha": "b1408ce528fbf533fc24e36d7294aff5a23acd27",
+      "message": "Merge branch 'main' into feat-html2-4",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "__tests__/html/autoScroll.acknowledgement.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/autoScroll.afterSend.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/autoScroll.eventActivity.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/autoScroll.snap.activity.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/autoScroll.snap.activityAndPage.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/autoScroll.snap.default.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/autoScroll.snap.page.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/autoScroll.withPostBack.activity.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/autoScroll.withPostBack.page.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/autoScroll.withSuggestedActions.submitAdaptiveCards.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.acknowledgement.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/autoScroll.acknowledgement.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.afterSend.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/autoScroll.afterSend.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.afterSend.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/auto-scroll-after-send-js-auto-scroll-should-scroll-to-bottom-on-send-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.eventActivity.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/autoScroll.eventActivity.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.eventActivity.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/auto-scroll-event-activity-js-auto-scroll-with-activity-snap-behavior-should-not-pause-on-invisible-activity-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.snap.activity.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/autoScroll.snap.activity.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.snap.activity.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/auto-scroll-snap-activity-js-auto-scroll-with-activity-snap-behavior-should-scroll-correctly-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.snap.activityAndPage.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/autoScroll.snap.activityAndPage.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.snap.activityAndPage.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/auto-scroll-snap-activity-and-page-js-auto-scroll-with-activity-and-page-snap-behavior-should-scroll-correctly-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.snap.default.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/autoScroll.snap.default.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.snap.default.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/auto-scroll-snap-default-js-auto-scroll-with-default-snap-behavior-should-scroll-correctly-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.snap.page.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/autoScroll.snap.page.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.snap.page.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/auto-scroll-snap-page-js-auto-scroll-with-page-snap-behavior-should-scroll-correctly-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.withPostBack.activity.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/autoScroll.withPostBack.activity.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.withPostBack.activity.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/auto-scroll-with-post-back-activity-js-auto-scroll-with-activity-snap-behavior-should-not-pause-on-post-back-activity-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.withPostBack.page.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/autoScroll.withPostBack.page.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.withPostBack.page.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/auto-scroll-with-post-back-page-js-auto-scroll-with-page-snap-behavior-should-not-pause-on-post-back-activity-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.withSuggestedActions.submitAdaptiveCards.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/autoScroll.withSuggestedActions.submitAdaptiveCards.html"
+    },
+    {
+      "path": "__tests__/html2/autoScroll/autoScroll.withSuggestedActions.submitAdaptiveCards.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/auto-scroll-with-suggested-actions-submit-adaptive-cards-js-auto-scroll-with-suggested-actions-shown-should-stick-to-bottom-if-submitting-an-adaptive-card-1-snap.png"
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-11T18:08:19Z"
+    }
+  ],
+  "check_runs": []
+}

@@ -5,7 +5,7 @@ sections:
   1-state-reduction-and-replay: {state: draft, digest: sha256:eb4152d92e5c40366a7e5edf958d834ef9ea87eaf1e1d573caba83532734edc5, flags: []}
   2-evaluation-inputs-and-evidence: {state: draft, digest: sha256:df0b02d396829a3f2ef6db289a88a9f6208e47e2fdca021c7839c638caa756ab, flags: []}
   3-decision-requests-and-proof: {state: draft, digest: sha256:76959447cd179f345b67891fd47013f86e2bf504f4fae26b1a65a172fc14941c, flags: []}
-  4-alpha1-backtest: {state: draft, digest: sha256:9bc5072ff0f9f9d46ac671a51fa8ef55e69eb29be3027e99f9b8932e691b5eb3, flags: []}
+  4-alpha1-backtest: {state: draft, digest: sha256:44c4bd80fdb4409e0f317668a03919733d911fbf78819e3ce51408c60c6ad8d2, flags: []}
   5-merge-candidates-and-required-outcomes: {state: draft, digest: sha256:30fe23df8bde0d3b9a8385d70721fad1e366203c6229e1bad8aab3a42145e982, flags: []}
 ---
 # Tenet technical specification: kernel contracts
@@ -94,7 +94,7 @@ The detached signature and key ID travel beside the signed bytes. Generate a fre
 
 ## 4. Alpha.1 backtest
 
-Freeze a manifest of 100 distinct historical pull requests drawn from Tenet, Torus and one public project. Record repository, time window, inclusion and selection procedure before evaluating results. Pin the facts, policy and evaluation times. Use the recorded information available at each decision point. The independent adjudicator records whether the refusal was warranted under the applicable rule at that time and records a reason.
+Freeze a manifest of 100 distinct historical pull requests; the 0.2.0 cohort is drawn under L-0051. Record repository, time window, inclusion and selection procedure, and freeze the target policy, before evaluating results. Pin the facts, policy and evaluation times. Use the recorded information available at each decision point. The independent adjudicator records whether the refusal was warranted under the applicable rule at that time and records a reason.
 
 Keep manifest v1 (L-0048 Q-8). It uses `{schema_version: 1, frozen_at, cohort_size: 100, prs, summary}`. Each PR row uses `{repository, pr, head_sha, decided_at, policy_revision, rules_triggered, enforced_refused, independent_adjudication: {warranted, reason}, active_minutes, incomplete?}`. Its summary uses `{numerator, denominator, coverage, false_block_rate, total_active_minutes, mean_active_minutes_per_pr}`.
 

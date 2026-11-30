@@ -1,0 +1,482 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5543,
+  "title": "Upgrade tests to `html2` (part 2)",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nUpgrading `activity/unknown*`, `activityGrouping/*`, and `activityStatus/*`.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Upgraded `activity/unknown*`\r\n- Upgraded `activityGrouping/*`\r\n- Upgraded `activityStatus/*`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] ~I have updated `CHANGELOG.md`~\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] ~`package.json` and `package-lock.json` reviewed~\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-08-08T19:12:54Z",
+  "merged_at": "2025-08-13T08:19:16Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-upgrade-test-2",
+  "head": "feat-upgrade-test-2",
+  "base_sha": "718d543517838cc375f97bce18c28fdc64f5a953",
+  "head_sha": "9eb933e5ab5c390eefff4dfd98c986c667a12c3e",
+  "merge_sha": "7bcce0c03938ca415dac492d0aea01f7811572bb",
+  "diff_sha256": "a57fef427e69c674effc2eb5957e6503889d232022726444773322041fe6fe92",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/{__image_snapshots__/html/activity-unknown-activity-js-activity-should-not-show-unknown-activity-1-snap.png => html2/activity/legacy/unknownActivity.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-unknown-attachment-js-activity-should-not-show-unknown-attachment-1-snap.png => html2/activity/legacy/unknownAttachment.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-avatar-middleware-at-bottom-js-activity-grouping-should-not-break-avatar-middleware-with-avatar-at-bottom-1-snap.png => html2/activityGrouping/activityGrouping.avatarMiddleware.atBottom.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-avatar-middleware-js-activity-grouping-should-not-break-avatar-middleware-1-snap.png => html2/activityGrouping/activityGrouping.avatarMiddleware.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-disable-timestamp-js-activity-grouping-should-show-timestamp-even-if-timestamp-is-disabled-1-snap.png => html2/activityGrouping/activityGrouping.disableTimestamp.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-disable-timestamp-js-activity-grouping-should-show-timestamp-even-if-timestamp-is-disabled-2-snap.png => html2/activityGrouping/activityGrouping.disableTimestamp.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-disable-timestamp-js-activity-grouping-should-show-timestamp-even-if-timestamp-is-disabled-3-snap.png => html2/activityGrouping/activityGrouping.disableTimestamp.html.snap-3.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-grouping-activity-status-js-activity-grouping-should-group-activity-status-after-activities-being-sent-1-snap.png => html2/activityGrouping/activityGrouping.groupingActivityStatus.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-grouping-activity-status-js-activity-grouping-should-group-activity-status-after-activities-being-sent-2-snap.png => html2/activityGrouping/activityGrouping.groupingActivityStatus.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-grouping-activity-status-js-activity-grouping-should-group-activity-status-after-activities-being-sent-3-snap.png => html2/activityGrouping/activityGrouping.groupingActivityStatus.html.snap-3.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-legacy-activity-middleware-js-activity-grouping-should-not-break-legacy-activity-middleware-1-snap.png => html2/activityGrouping/activityGrouping.legacyActivityMiddleware.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-legacy-activity-status-middleware-js-activity-grouping-should-not-break-legacy-activity-status-middleware-1-snap.png => html2/activityGrouping/activityGrouping.legacyActivityStatusMiddleware.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-grouping-legacy-activity-status-middleware-js-activity-grouping-should-not-break-legacy-activity-status-middleware-2-snap.png => html2/activityGrouping/activityGrouping.legacyActivityStatusMiddleware.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/activity-status-send-failed-no-echo-back-js-activity-status-should-show-send-failed-when-no-echo-back-is-received-1-snap.png => html2/activityStatus/activityStatus.sendFailed.noEchoBack.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-status-send-failed-no-echo-back-js-activity-status-should-show-send-failed-when-no-echo-back-is-received-2-snap.png => html2/activityStatus/activityStatus.sendFailed.noEchoBack.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/activity-status-send-failed-post-activity-error-js-activity-status-should-show-send-failed-when-post-activity-returned-an-error-1-snap.png => html2/activityStatus/activityStatus.sendFailed.postActivity.error.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-status-send-failed-post-activity-error-js-activity-status-should-show-send-failed-when-post-activity-returned-an-error-2-snap.png => html2/activityStatus/activityStatus.sendFailed.postActivity.error.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/html/activity-status-send-failed-post-activity-no-return-value-js-activity-status-should-show-send-failed-when-post-activity-did-not-return-any-values-1-snap.png => html2/activityStatus/activityStatus.sendFailed.postActivity.noReturnValue.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/html/activity-status-send-failed-post-activity-no-return-value-js-activity-status-should-show-send-failed-when-post-activity-did-not-return-any-values-2-snap.png => html2/activityStatus/activityStatus.sendFailed.postActivity.noReturnValue.html.snap-2.png}"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-08-08T19:20:05Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "63c3ca321aafe840cf5c863423523e169dfbe316",
+      "message": "Move unknown* tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "89e99df560f1be2185898752d3965fb61f682ef2",
+      "message": "Upgraded `activityGrouping/*`",
+      "author": "compulim"
+    },
+    {
+      "sha": "14ae0c431156d51e39b1ed65813e1664b2f9beee",
+      "message": "Upgrade `activityStatus/*`",
+      "author": "compulim"
+    },
+    {
+      "sha": "9eb933e5ab5c390eefff4dfd98c986c667a12c3e",
+      "message": "Merge branch 'main' into feat-upgrade-test-2",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "__tests__/html/activity.unknownActivity.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activity.unknownAttachment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityGrouping.avatarMiddleware.atBottom.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityGrouping.avatarMiddleware.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityGrouping.customMiddleware.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityGrouping.disableTimestamp.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityGrouping.groupingActivityStatus.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityGrouping.legacyActivityMiddleware.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityGrouping.legacyActivityStatusMiddleware.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatus.sendFailed.noEchoBack.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatus.sendFailed.postActivity.error.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatus.sendFailed.postActivity.noReturnValue.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatus.sent.echoBack.after.postActivity.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatus.sent.echoBack.before.postActivity.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatusTelemetry.ignoreStatusChange.incomingActivity.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatusTelemetry.sendFiles.attachmentUrl.sendingToSent.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatusTelemetry.sendingToSendFailed.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatusTelemetry.sendingToSendFailedToSent.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/activityStatusTelemetry.sendingToSent.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/legacy/unknownActivity.html",
+      "status": "renamed",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": "__tests__/html/activity.unknownActivity.html"
+    },
+    {
+      "path": "__tests__/html2/activity/legacy/unknownActivity.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-unknown-activity-js-activity-should-not-show-unknown-activity-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activity/legacy/unknownAttachment.html",
+      "status": "renamed",
+      "additions": 3,
+      "deletions": 2,
+      "previous_path": "__tests__/html/activity.unknownAttachment.html"
+    },
+    {
+      "path": "__tests__/html2/activity/legacy/unknownAttachment.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-unknown-attachment-js-activity-should-not-show-unknown-attachment-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.avatarMiddleware.atBottom.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/activityGrouping.avatarMiddleware.atBottom.html"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.avatarMiddleware.atBottom.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-avatar-middleware-at-bottom-js-activity-grouping-should-not-break-avatar-middleware-with-avatar-at-bottom-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.avatarMiddleware.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/activityGrouping.avatarMiddleware.html"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.avatarMiddleware.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-avatar-middleware-js-activity-grouping-should-not-break-avatar-middleware-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.customMiddleware.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityGrouping.customMiddleware.html"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.disableTimestamp.html",
+      "status": "renamed",
+      "additions": 3,
+      "deletions": 3,
+      "previous_path": "__tests__/html/activityGrouping.disableTimestamp.html"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.disableTimestamp.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-disable-timestamp-js-activity-grouping-should-show-timestamp-even-if-timestamp-is-disabled-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.disableTimestamp.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-disable-timestamp-js-activity-grouping-should-show-timestamp-even-if-timestamp-is-disabled-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.disableTimestamp.html.snap-3.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-disable-timestamp-js-activity-grouping-should-show-timestamp-even-if-timestamp-is-disabled-3-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.groupingActivityStatus.html",
+      "status": "renamed",
+      "additions": 3,
+      "deletions": 3,
+      "previous_path": "__tests__/html/activityGrouping.groupingActivityStatus.html"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.groupingActivityStatus.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-grouping-activity-status-js-activity-grouping-should-group-activity-status-after-activities-being-sent-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.groupingActivityStatus.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-grouping-activity-status-js-activity-grouping-should-group-activity-status-after-activities-being-sent-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.groupingActivityStatus.html.snap-3.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-grouping-activity-status-js-activity-grouping-should-group-activity-status-after-activities-being-sent-3-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.legacyActivityMiddleware.html",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": "__tests__/html/activityGrouping.legacyActivityMiddleware.html"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.legacyActivityMiddleware.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-legacy-activity-middleware-js-activity-grouping-should-not-break-legacy-activity-middleware-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.legacyActivityStatusMiddleware.html",
+      "status": "renamed",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": "__tests__/html/activityGrouping.legacyActivityStatusMiddleware.html"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.legacyActivityStatusMiddleware.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-legacy-activity-status-middleware-js-activity-grouping-should-not-break-legacy-activity-status-middleware-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityGrouping/activityGrouping.legacyActivityStatusMiddleware.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-grouping-legacy-activity-status-middleware-js-activity-grouping-should-not-break-legacy-activity-status-middleware-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sendFailed.noEchoBack.html",
+      "status": "renamed",
+      "additions": 6,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityStatus.sendFailed.noEchoBack.html"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sendFailed.noEchoBack.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-status-send-failed-no-echo-back-js-activity-status-should-show-send-failed-when-no-echo-back-is-received-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sendFailed.noEchoBack.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-status-send-failed-no-echo-back-js-activity-status-should-show-send-failed-when-no-echo-back-is-received-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sendFailed.postActivity.error.html",
+      "status": "renamed",
+      "additions": 7,
+      "deletions": 1,
+      "previous_path": "__tests__/html/activityStatus.sendFailed.postActivity.error.html"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sendFailed.postActivity.error.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-status-send-failed-post-activity-error-js-activity-status-should-show-send-failed-when-post-activity-returned-an-error-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sendFailed.postActivity.error.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-status-send-failed-post-activity-error-js-activity-status-should-show-send-failed-when-post-activity-returned-an-error-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sendFailed.postActivity.noReturnValue.html",
+      "status": "renamed",
+      "additions": 6,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityStatus.sendFailed.postActivity.noReturnValue.html"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sendFailed.postActivity.noReturnValue.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-status-send-failed-post-activity-no-return-value-js-activity-status-should-show-send-failed-when-post-activity-did-not-return-any-values-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sendFailed.postActivity.noReturnValue.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/activity-status-send-failed-post-activity-no-return-value-js-activity-status-should-show-send-failed-when-post-activity-did-not-return-any-values-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sent.echoBack.after.postActivity.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityStatus.sent.echoBack.after.postActivity.html"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatus.sent.echoBack.before.postActivity.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityStatus.sent.echoBack.before.postActivity.html"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatusTelemetry.ignoreStatusChange.incomingActivity.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityStatusTelemetry.ignoreStatusChange.incomingActivity.html"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatusTelemetry.sendFiles.attachmentUrl.sendingToSent.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityStatusTelemetry.sendFiles.attachmentUrl.sendingToSent.html"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatusTelemetry.sendingToSendFailed.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityStatusTelemetry.sendingToSendFailed.html"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatusTelemetry.sendingToSendFailedToSent.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityStatusTelemetry.sendingToSendFailedToSent.html"
+    },
+    {
+      "path": "__tests__/html2/activityStatus/activityStatusTelemetry.sendingToSent.html",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/html/activityStatusTelemetry.sendingToSent.html"
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-13T03:08:40Z"
+    }
+  ],
+  "check_runs": []
+}

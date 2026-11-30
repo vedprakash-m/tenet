@@ -333,3 +333,46 @@ test("[CP-0019] a presentation and answer survive a records-ref round trip and e
   const wire = origin.git(["show", "refs/tenet/records:" + recorded.filename]);
   assert.equal(readProofRecord(recorded.filename, Buffer.from(wire)).kind, "decision-observation");
 });
+
+test("[CP-0019] the merged gate hands off an approval only with a caller-pinned request and proof", async () => {
+  const { evaluateGate } = await import("../../../dist/kernel/gate.js");
+  const gallery = new URL("../../../pkg/conformance/gate/p05-alg07-row6-and-7-human-gates/input.json", import.meta.url);
+  const source = JSON.parse(readFileSync(gallery, "utf8")).scenarios[0];
+  const gateInput = {
+    ...source,
+    policy: { ...source.policy, rules: { "acceptance-passed": "enforce" } },
+    claims: [{
+      ...source.claims[0], id: "AB-1", type: "approve-definition",
+      rule: "acceptance-passed", methods: ["approve-definition"],
+    }],
+  };
+  const gate = evaluateGate(gateInput);
+  assert.equal(gate.next.action, "request-decision");
+  const casePath = path.join(directory, "p14-records-paths-and-presentation-pins", "input.json");
+  const scene = JSON.parse(readFileSync(casePath, "utf8")).scenarios[0];
+  const request = { ...scene.request_input, work: gateInput.work.id, subject: gateInput.subject, target: "AB-1" };
+  const store = memoryStore();
+  let publications = 0;
+  const handoff = {
+    gate, commit: scene.presentation.commit, store, wait: noWait,
+    publish: async () => {
+      publications += 1;
+      return { visible_source_id: scene.presentation.visible_source_id, presented_at: scene.presentation.presented_at };
+    },
+  };
+  const proof = fixtureProof(scene);
+  assert.equal(await presentGateDecision({ ...handoff, request: null, proof }), null);
+  assert.equal(await presentGateDecision({ ...handoff, request, proof: null }), null);
+  assert.equal(publications, 0);
+  assert.deepEqual(store.files, {});
+
+  const presentation = await presentGateDecision({ ...handoff, request, proof });
+  assert.equal(presentation?.request_id, makeRequest(request).request_id);
+  assert.equal(publications, 1);
+  const answer = await persistDecisionAnswer({
+    pr: Number(request.work.slice(3)), event: fixtureEvent(request, scene.event),
+    current: { evaluation_id: request.evaluation_id, commit: handoff.commit }, store, wait: noWait,
+  });
+  assert.equal(answer.result.decision?.choice_id, "2");
+  assert.equal(answer.result.decision?.request_id, presentation?.request_id);
+});
