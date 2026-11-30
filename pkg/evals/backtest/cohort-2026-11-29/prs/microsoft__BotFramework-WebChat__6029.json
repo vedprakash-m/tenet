@@ -1,0 +1,344 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 6029,
+  "title": "Remove deleted activities from the transcript right away",
+  "body": "> `DIRECT_LINE/DELETE_ACTIVITY` leaves the deleted activity in the transcript until the next activity arrives, and development builds throw \"Activities from graph and Redux are of different size\".\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed activities deleted by `DIRECT_LINE/DELETE_ACTIVITY` staying in the transcript, and throwing in development, in PR [#6029](https://github.com/microsoft/BotFramework-WebChat/pull/6029), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nThe graph does not delete nodes, and `<GraphProvider>` filtered out activities missing from Redux only when the graph changed, so a delete never reached `useActivities()`. It now also re-renders when Redux activities change.\n\n## Design\n\n- It subscribes to the store while rendering, right after `createGraphFromStore()`: a layout effect would be notified after the hooks below, which re-render first with `ReactDOM.render()` and see the deleted activity. `useSyncExternalStore()` needs React 18 and re-renders before the graph's `useState()`.\n- Like `createGraphFromStore()`, it never unsubscribes: one idle listener per mount (`getState()` + `Object.is` per dispatch). Releasing both is a follow-up.\n- Outside a batch, `<GraphProvider>` renders once more per activities change; its children do not.\n- Deleting graph nodes is the proper fix, but larger.\n\n## Specific Changes\n\n- `GraphProvider.tsx`: re-renders on Redux activities changes and filters against them\n- `useActivities.deleteActivity.spec.tsx`: delete in and outside a batch, add outside a batch\n- `deleteActivity.html`: deletes 1 of 2 messages in a browser\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-11-08T22:40:31Z",
+  "merged_at": "2026-11-08T23:34:19Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-dev-delete-activity-check",
+  "head": "OEvgeny/fix-dev-delete-activity-check",
+  "base_sha": "5a04a971f4d782b5c066b89b901748df91fd2578",
+  "head_sha": "e665b4d4c5e0a32b65a8fea1e80ad039c0a9e7a4",
+  "merge_sha": "399073e42ca33c4a1b727541a64341b67f663d67",
+  "diff_sha256": "e29d7a13e0fc84696d0e0d6b64934bf65a47f4219b5d52a75be22d87cc41a5d8",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/activity/deleteActivity.html.snap-1.png",
+    "__tests__/html2/activity/deleteActivity.html.snap-2.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-11-08T22:55:23Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "2aec4db6591d915b271b9cd2f6bdec2b24fb11e5",
+      "message": "Remove deleted activities from useActivities(), without the development size error",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "2c43e17ca7b823a535694c442b911fb8d259a52c",
+      "message": "Add an html2 test for DIRECT_LINE/DELETE_ACTIVITY",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "47b9c651dd1306660fdfdcc5af8fcf75aaa63d26",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "e665b4d4c5e0a32b65a8fea1e80ad039c0a9e7a4",
+      "message": "Merge branch 'main' into OEvgeny/fix-dev-delete-activity-check",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/6029-fix-dev-delete-activity-check.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/deleteActivity.html",
+      "status": "added",
+      "additions": 41,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/deleteActivity.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/deleteActivity.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-graph/src/private/GraphProvider.tsx",
+      "status": "modified",
+      "additions": 40,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useActivities.deleteActivity.spec.tsx",
+      "status": "added",
+      "additions": 164,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-11-08T22:54:06Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-11-08T22:55:32Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:33:15Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:33:32Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:32:47Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:32:36Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:31:56Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:31:39Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:30:40Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:30:22Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:29:22Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:30:29Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:31:49Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:33:08Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:29:36Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:31:04Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:32:50Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:31:49Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:31:34Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:31:44Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:23:01Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:22:58Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:23:37Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:32:03Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:23:13Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:24:00Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:23:52Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:24:09Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:22:52Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:23:00Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:23:04Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:23:41Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:23:36Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:25:18Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:24:52Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:26:32Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:17:39Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:16:52Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:17:54Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:18:32Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:18:23Z"
+    },
+    {
+      "name": "Package age",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:17:04Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:17:26Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:17:45Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:21:58Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:18:38Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:17:48Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-11-08T23:18:15Z"
+    }
+  ]
+}

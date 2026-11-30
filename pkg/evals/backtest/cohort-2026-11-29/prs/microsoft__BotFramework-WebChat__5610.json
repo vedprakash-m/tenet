@@ -1,0 +1,268 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5610,
+  "title": "feat: bundle internal packages types",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\nFixed published package types containing internal package references, in PR [#5610](https://github.com/microsoft/BotFramework-WebChat/pull/5610), by [@OEvgeny](https://github.com/OEvgeny)\r\n## Description\r\n\r\nThis PR adds a layer of bundling for our types as well as an extra validation layer to ensure we do not leak `@msinternal/*` packages type references to the outside.\r\n\r\n## Design\r\n\r\nAs to the date `tsup` does not resolve external package types which is stated in their [docs](https://tsup.egoist.dev/#generate-declaration-file):\r\n> Note that --dts does not resolve external (aka in node_modules) types used in the .d.ts file, if that's somehow a requirement, try the experimental --dts-resolve flag instead.\r\n\r\nI've tried the above mentioned experimental `--dts-resolve` flag without any luck. So the only option seems to shop around for the solutions available.\r\n \r\nThe `dtsroll` package is designed to modify generated definition files in place according to the `package.json` dependencies definitions.\r\n\r\nI shuffled a bit dependencies definitions in the `package.json` files we have, but overall dependencies changes are optional except for the `bundle` package.\r\n\r\nI also removed Webpack 4 legacy entries for internal packages as these packages should be bundled and such entries trip `dtsroll` for some reason.\r\n\r\n## Specific Changes\r\n\r\n- updated public `package.json` files to include `dtsroll` transform step\r\n- updated public `package.json` files to include validation step\r\n- reworked `createComponentIcon` schema type as the resulting type was rather complex\r\n- reworked `createComponentIcon` usage as the old is not compatible with our precommit check\r\n- removed top level entry files from internal packages and switched `tsd` to use correct resolution strategy\r\n\r\n## -\r\n\r\n-\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n-  [ ] Browser and platform compatibilities reviewed\r\n-  [ ] CSS styles reviewed (minimal rules, no `z-index`)\r\n-  [ ] Documents reviewed (docs, samples, live demo)\r\n-  [ ] Internationalization reviewed (strings, unit formatting)\r\n-  [ ] `package.json` and `package-lock.json` reviewed\r\n-  [ ] Security reviewed (no data URIs, check for nonce leak)\r\n-  [ ] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-10-07T17:18:46Z",
+  "merged_at": "2025-10-08T22:15:18Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "fix/pkg-types",
+  "head": "fix/pkg-types",
+  "base_sha": "d92f9fb48b9184300bb5e010b681e2d0aa9bc6b7",
+  "head_sha": "727d4e1c3c96b93108c5d5cdde09775628b1124b",
+  "merge_sha": "96f366b558544953a5b455e73d946355c5efac7f",
+  "diff_sha256": "78b1d42eff87cf151ba2dcd7c99b5aba3f9864a259d78551e248ab7e9acc14c9",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-10-07T19:30:52Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "a370cc5246ef63073e4746e3739fe0c9d59d241b",
+      "message": "feat: bundle internal packages types",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "2947cbe6c5a202d96d84b16c61a685929e45a59c",
+      "message": "No quiet for dts validation",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "f188d8eceee0bc6161243e8d456ba94df5267d0c",
+      "message": "Fix warning and npm command call",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "95e52e285856be37e1d8d37746cc2fbff9fdc387",
+      "message": "Bring back quiet flag",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "562479f66d2d47a64ae06be9265fae370764728d",
+      "message": "Changelog",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "4e82abedf935a4594c695fe2804c258dafeb58d3",
+      "message": "fix tsd",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "3a9f92932f7d8068b614250d48ec68d7efc3b324",
+      "message": "Rework component icon creation to avoid complex schema type",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "085725c2217f3cddc734b58e620ffcd206ec500d",
+      "message": "Fix core tsd",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "af784fa8278526af459fc9d1474c5b11b3ac06da",
+      "message": "Switch createIconComponent usage to union",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "259fab2b723617d8ab367344b8cae1f4f18a9eef",
+      "message": "fix issue type for consumers of createIconComponent",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "71a98337410644e30e2a82097038f4c5b06e155b",
+      "message": "Final fix for componentIcon",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "727d4e1c3c96b93108c5d5cdde09775628b1124b",
+      "message": "apply suggestions",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 201,
+      "deletions": 12,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/legacy.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/package.json",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/base/utils.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/package.json",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Utils/createIconComponent.tsx",
+      "status": "modified",
+      "additions": 81,
+      "deletions": 29,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/package.json",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/package.json",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/icon/FluentIcon.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-valibot/package.json",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/redux-store/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-07T23:48:43Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T18:31:15Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T18:32:42Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T18:37:51Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T18:38:53Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T18:39:37Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T18:41:06Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T18:41:29Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T18:42:24Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-08T18:45:29Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-08T18:47:37Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-10-08T18:49:31Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2025-10-08T18:56:41Z"
+    }
+  ],
+  "check_runs": []
+}

@@ -1,5 +1,17 @@
 export { loadKit, verifyLock, type LoadedKit, type LockVerification } from "./kit.js";
-export { areaFor, loadPolicy, ownersFor, ruleMode } from "./load.js";
+export {
+  areaFor,
+  loadPolicy,
+  ownersFor,
+  ruleMode,
+} from "./load.js";
+export {
+  changeLevel,
+  changeRule,
+  PolicyPromotionError,
+  ruleDefaults,
+  ruleMode as resolveRuleMode,
+} from "./modes.js";
 export { match } from "./selectors.js";
 export type {
   Change,

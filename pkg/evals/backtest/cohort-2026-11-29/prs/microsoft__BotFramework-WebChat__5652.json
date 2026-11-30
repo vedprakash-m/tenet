@@ -1,0 +1,2199 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5652,
+  "title": "Upgrade legacy tests to `html2`",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n(No CHANGELOG for test upgrades.)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nUpgrading legacy tests to `html2`.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Upgrading legacy tests under `/__tests__/*.js` to `html2`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] ~I have updated `CHANGELOG.md`~\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] ~Documents reviewed (docs, samples, live demo)~\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] ~`package.json` and `package-lock.json` reviewed~\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-12-11T07:09:49Z",
+  "merged_at": "2025-12-12T05:49:27Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-legacy-test",
+  "head": "feat-legacy-test",
+  "base_sha": "168fe524a0404ca15f78638c1516d137263c1691",
+  "head_sha": "143b1cb51e90d29763c18558558399b9799ac71b",
+  "merge_sha": "2577a96a7c0047f75023e706ebf09f870890784b",
+  "diff_sha256": "ab1eaef2420164e428b048236730ce75c192c0e0de6be83b569e24aaca1ab906",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-breakfast-card-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-breakfast-card-with-custom-host-config-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-breakfast-card-with-custom-style-options-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-inputs-card-with-custom-style-options-and-submit-action-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/focus-js-type-focus-sink-should-not-paste-in-the-send-box-when-focus-is-on-a-text-box-of-an-adaptive-card-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/focus-js-type-focus-sink-should-not-type-in-the-send-box-when-focus-is-on-a-text-box-of-an-adaptive-card-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/focus-js-type-focus-sink-should-paste-into-the-send-box-when-focus-is-on-the-transcript-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/input-js-textarea-input-shift-enter-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-carousel-should-scroll-to-the-left-instead-of-right-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-carousel-with-avatar-initials-should-display-user-and-bot-in-reversed-positions-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-with-adaptive-card-should-be-displayed-correctly-1-snap.png",
+    "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-text-from-user-on-messageback-1-snap.png",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-1-attachment-1-snap.png => html2/carousel/layout/noAvatar/with1Attachment.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-1-attachment-with-wide-screen-1-snap.png => html2/carousel/layout/noAvatar/with1Attachment.wideScreen.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-2-attachments-1-snap.png => html2/carousel/layout/noAvatar/with2Attachments.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-2-attachments-with-wide-screen-1-snap.png => html2/carousel/layout/noAvatar/with2Attachments.wideScreen.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-4-attachments-and-no-message-1-snap.png => html2/carousel/layout/noAvatar/with4Attachments.noMessage.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-4-attachments-and-no-message-2-snap.png => html2/carousel/layout/noAvatar/with4Attachments.noMessage.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-4-attachments-and-message-1-snap.png => html2/carousel/layout/noAvatar/with4Attachments.withMessage.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-4-attachments-and-message-2-snap.png => html2/carousel/layout/noAvatar/with4Attachments.withMessage.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/stacked-js-stacked-without-avatar-initials-1-attachment-1-snap.png => html2/carousel/layout/stacked/noAvatar/with1Attachment.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/stacked-js-stacked-without-avatar-initials-1-attachment-with-wide-screen-1-snap.png => html2/carousel/layout/stacked/noAvatar/with1Attachment.wideScreen.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/stacked-js-stacked-without-avatar-initials-4-attachments-1-snap.png => html2/carousel/layout/stacked/noAvatar/with4Attachments.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/stacked-js-stacked-with-avatar-initials-1-attachment-1-snap.png => html2/carousel/layout/stacked/withAvatar/with1Attachment.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/stacked-js-stacked-with-avatar-initials-1-attachment-with-wide-screen-1-snap.png => html2/carousel/layout/stacked/withAvatar/with1Attachment.wideScreen.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/stacked-js-stacked-with-avatar-initials-4-attachments-1-snap.png => html2/carousel/layout/stacked/withAvatar/with4Attachments.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-1-attachment-1-snap.png => html2/carousel/layout/withAvatar/with1Attachment.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-1-attachment-with-wide-screen-1-snap.png => html2/carousel/layout/withAvatar/with1Attachment.wideScreen.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-2-attachments-1-snap.png => html2/carousel/layout/withAvatar/with2Attachments.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-2-attachments-with-wide-screen-1-snap.png => html2/carousel/layout/withAvatar/with2Attachments.wideScreen.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-4-attachments-and-no-message-1-snap.png => html2/carousel/layout/withAvatar/with4Attachments.noMessage.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-4-attachments-and-no-message-2-snap.png => html2/carousel/layout/withAvatar/with4Attachments.noMessage.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-4-attachments-and-message-1-snap.png => html2/carousel/layout/withAvatar/with4Attachments.withMessage.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-4-attachments-and-message-2-snap.png => html2/carousel/layout/withAvatar/with4Attachments.withMessage.html.snap-2.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/username-js-send-username-in-activity-1-snap.png => html2/chatAdapter/userName.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/disabled-ui-js-tests-the-ui-of-disabled-web-chat-change-default-disabled-button-color-1-snap.png => html2/disabled/disabledUI.html.snap-1.png}",
+    "__tests__/html2/focusManagement/focusSink/keepFocusInAdaptiveCardTextInput.html.snap-1.png",
+    "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToAdaptiveCard.html.snap-1.png",
+    "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToAdaptiveCard.withCapsLock.html.snap-1.png",
+    "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToSendBox.html.snap-1.png",
+    "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToSendBox.withCapsLock.html.snap-1.png",
+    "__tests__/{__image_snapshots__/chrome-docker/focus-js-type-focus-sink-should-type-in-the-send-box-when-focus-is-on-the-transcript-1-snap.png => html2/focusManagement/focusSink/typeInChatHistorySendFocusToSendBox.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/language-js-setting-language-to-empty-string-should-not-crash-1-snap.png => html2/localization/locale.emptyString.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/attachment-middleware-js-file-upload-should-show-thumbnail-and-file-name-1-snap.png => html2/middleware/attachment/simple.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/card-action-middleware-js-card-action-open-url-1-snap.png => html2/middleware/cardAction/openURL.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/card-action-middleware-js-card-action-signin-1-snap.png => html2/middleware/cardAction/signIn.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/card-action-middleware-js-card-action-signin-when-direct-line-get-session-id-is-falsy-1-snap.png => html2/middleware/cardAction/signIn.noGetSessionId.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/adaptive-cards-js-action-styles-1-snap.png => html2/richCard/actionStyles.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/rich-cards-js-audio-card-1-snap.png => html2/richCard/audioCard.html.snap-1.png}",
+    "__tests__/html2/richCard/breakfastCard.html.snap-1.png",
+    "__tests__/html2/richCard/breakfastCard.withCustomHostConfig.html.snap-1.png",
+    "__tests__/html2/richCard/breakfastCard.withStyleOptions.html.snap-1.png",
+    "__tests__/{__image_snapshots__/chrome-docker/adaptive-cards-js-broken-card-of-invalid-version-1-snap.png => html2/richCard/brokenCard.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/adaptive-cards-js-container-styles-1-snap.png => html2/richCard/containerStyles.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/rich-cards-js-hero-card-1-snap.png => html2/richCard/heroCard.html.snap-1.png}",
+    "__tests__/html2/richCard/inputCard.withStyleOptions.html.snap-1.png",
+    "__tests__/{__image_snapshots__/chrome-docker/rich-cards-js-oauth-card-1-snap.png => html2/richCard/oauthCard.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/rich-cards-js-receipt-card-1-snap.png => html2/richCard/receiptCard.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/rich-cards-js-receipt-card-with-quantity-1-snap.png => html2/richCard/receiptCard.withQuantity.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/rich-cards-js-sign-in-card-1-snap.png => html2/richCard/signInCard.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/adaptive-cards-js-textblock-styles-1-snap.png => html2/richCard/textBlockStyle.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/rich-cards-js-thumbnail-card-1-snap.png => html2/richCard/thumbnailCard.html.snap-1.png}",
+    "__tests__/html2/rtl/adaptiveCard.html.snap-1.png",
+    "__tests__/{__image_snapshots__/chrome-docker/rtl-js-rtl-ui-with-audio-card-should-be-displayed-correctly-1-snap.png => html2/rtl/audioCard.html.snap-1.png}",
+    "__tests__/html2/rtl/avatarInitials.html.snap-1.png",
+    "__tests__/html2/rtl/carousel.html.snap-1.png",
+    "__tests__/{__image_snapshots__/chrome-docker/rtl-js-rtl-ui-should-show-unable-to-connect-ui-in-arabic-when-credentials-are-incorrect-1-snap.png => html2/rtl/connectionStatus.unableToConnect.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/rtl-js-rtl-ui-should-show-suggested-actions-with-images-1-snap.png => html2/rtl/suggestedActions.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/rtl-js-rtl-ui-unknown-command-with-nubs-should-display-correctly-1-snap.png => html2/rtl/unknownCommand.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/send-box-js-should-focus-send-box-when-message-is-being-sent-1-snap.png => html2/sendBox/focusSendBackToSendBox.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/input-js-textarea-long-text-1-snap.png => html2/sendBox/multiLine/longText.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/input-js-textarea-input-multiple-lines-1-snap.png => html2/sendBox/multiLine/multipleLines.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/input-js-textarea-input-resize-after-delete-1-snap.png => html2/sendBox/multiLine/resizeAfterDelete.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/input-js-textarea-input-scroll-1-snap.png => html2/sendBox/multiLine/scroll.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/input-js-textarea-send-on-enter-1-snap.png => html2/sendBox/multiLine/sendOnEnter.html.snap-1.png}",
+    "__tests__/html2/sendBox/multiLine/shiftEnter.html.snap-1.png",
+    "__tests__/{__image_snapshots__/chrome-docker/input-js-text-area-input-background-color-1-snap.png => html2/sendBox/multiLine/styleOptions.backgroundColor.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/input-js-textarea-input-with-whitespace-1-snap.png => html2/sendBox/multiLine/withWhiteSpace.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/input-js-text-box-input-background-color-1-snap.png => html2/sendBox/singleLine/styleOptions.backgroundColor.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-not-show-suggested-actions-not-destined-for-the-user-1-snap.png => html2/suggestedActions/layout/forOthers.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-no-text-from-user-on-imback-1-snap.png => html2/suggestedActions/layout/imBack.html.snap-1.png}",
+    "__tests__/html2/suggestedActions/layout/messageBack.asJSON.noDisplayText.html.snap-1.png",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-no-text-from-user-on-messageback-1-snap.png => html2/suggestedActions/layout/messageBack.asJSON.withDisplayText.html.snap-1.png}",
+    "__tests__/html2/suggestedActions/layout/messageBack.asString.html.snap-1.png",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-text-from-user-on-postback-1-snap.png => html2/suggestedActions/layout/postBack.asJSON.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-no-text-from-user-on-postback-1-snap.png => html2/suggestedActions/layout/postBack.asString.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-correctly-formatted-buttons-when-suggested-actions-are-displayed-1-snap.png => html2/suggestedActions/layout/simple.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-correctly-formatted-buttons-when-suggested-actions-are-displayed-as-stacked-1-snap.png => html2/suggestedActions/layout/stacked.height1000.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-a-max-height-of-50-with-overflow-scroll-1-snap.png => html2/suggestedActions/layout/stacked.height50.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-height-of-50-1-snap.png => html2/suggestedActions/layout/stacked.height50.overflowScroll.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-ignoring-max-height-0-and-overflow-hidden-1-snap.png => html2/suggestedActions/layout/stacked.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-auto-height-if-suggested-actions-do-not-need-the-assigned-max-height-1-snap.png => html2/suggestedActions/layout/stacked.maxHeight0.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-max-height-ignored-if-it-is-set-to-0-1-snap.png => html2/suggestedActions/layout/stacked.maxHeight0.overflowHidden.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-a-max-height-of-50-with-overflow-hidden-1-snap.png => html2/suggestedActions/layout/stacked.maxHeight50.overflowHidden.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-height-of-50-and-scroll-overflow-if-overflow-is-unassigned-1-snap.png => html2/suggestedActions/layout/stacked.maxHeight50.overflowScroll.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-suggested-actions-with-images-1-snap.png => html2/suggestedActions/layout/withImages.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-suggested-actions-with-larger-images-1-snap.png => html2/suggestedActions/layout/withImages.larger.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/suggested-actions-js-should-show-suggested-actions-with-larger-images-as-stacked-1-snap.png => html2/suggestedActions/layout/withImages.larger.stacked.html.snap-1.png}",
+    "__tests__/{__image_snapshots__/chrome-docker/video-js-video-1-snap.png => html2/video/youtube.skip.html.snap-1.png}"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-12-11T12:26:44Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "711f282fcc2178735a8e6c97c48d03513d9a8af8",
+      "message": "Port heroCard and sendBox",
+      "author": "compulim"
+    },
+    {
+      "sha": "503f5176c3bb46eda93ea884098fc6a16e2dc2d8",
+      "message": "Port suggestedActions layout",
+      "author": "compulim"
+    },
+    {
+      "sha": "a03719e3ffe070f9d6175d5226cb7f73dfc92012",
+      "message": "Port suggested actions stacked button text wrap",
+      "author": "compulim"
+    },
+    {
+      "sha": "40eeffa2980b2bb6e740d045fed27d6044eed614",
+      "message": "Port suggested actions style options",
+      "author": "compulim"
+    },
+    {
+      "sha": "7accc5b40784b89ce26b9f1319a58cfbc49b8c58",
+      "message": "Move tests to skipped",
+      "author": "compulim"
+    },
+    {
+      "sha": "c411d371e73fc1d8a036d5156df28e572d674ab9",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "c7a139032064c282f59a5c881548c5c0e6694dfb",
+      "message": "Default to html2",
+      "author": "compulim"
+    },
+    {
+      "sha": "a4dced9dfdddec852243c86387f15de6daeca630",
+      "message": "Move assets to html2",
+      "author": "compulim"
+    },
+    {
+      "sha": "17efe1048e5fef6a404e18c66bac957538e5bb01",
+      "message": "Fix html2 snapshot to use local",
+      "author": "compulim"
+    },
+    {
+      "sha": "968184121f72e8a2747b83add0eb1dbdda5dd7f7",
+      "message": "Remove leftovers",
+      "author": "compulim"
+    },
+    {
+      "sha": "a140112e39ea748497dc2d2cb1f2312e81fd2722",
+      "message": "Move assets",
+      "author": "compulim"
+    },
+    {
+      "sha": "d1401e501b8ba9878da5037d94f332dcf2c9bd1e",
+      "message": "Remove html and fix assets",
+      "author": "compulim"
+    },
+    {
+      "sha": "21bac140f494f444654043ed2e995df68c1f6953",
+      "message": "Upgrade adaptiveCards.js",
+      "author": "compulim"
+    },
+    {
+      "sha": "d12ee06c177408e8198a8c658081067466960d05",
+      "message": "Migrate attachment middleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "c95ce84524aba1b8d74362019dadd8d991c4e808",
+      "message": "Remove legacy test",
+      "author": "compulim"
+    },
+    {
+      "sha": "5d70951f84b1e26a80367ff22c0ef3260b31a81c",
+      "message": "Add new template for fat module",
+      "author": "compulim"
+    },
+    {
+      "sha": "30ab18f7c36d8863e147953c0ce352b2ff982b35",
+      "message": "Fat module with 2 flavors",
+      "author": "compulim"
+    },
+    {
+      "sha": "3a1ab9ec320e599394e9e68b22161565447f93f3",
+      "message": "Migrate cardActionMiddleware.openURL",
+      "author": "compulim"
+    },
+    {
+      "sha": "642d95e8211d1999e830748f516bed6165b969c5",
+      "message": "Migrate cardActionMiddleware.signIn",
+      "author": "compulim"
+    },
+    {
+      "sha": "4f22ce45724ed6ce99c49aee4d5499544d8bddbc",
+      "message": "Migrate cardActionMiddleware.disableNoMagicCode",
+      "author": "compulim"
+    },
+    {
+      "sha": "6869153d7947cb5bf0c8beb41bfdc842441e0dc8",
+      "message": "Migrate carousel.js",
+      "author": "compulim"
+    },
+    {
+      "sha": "2e90ed296147317cacccf99aacf50776af82d0ea",
+      "message": "Add testIds",
+      "author": "compulim"
+    },
+    {
+      "sha": "d0a97f84b47e24db480bf5ffba356bada9edef2f",
+      "message": "Migrate disabledUI",
+      "author": "compulim"
+    },
+    {
+      "sha": "975801cc811fee9e9bcebca820059d167572ebc0",
+      "message": "Migrate focus sink",
+      "author": "compulim"
+    },
+    {
+      "sha": "46a46728b27c917e227d7089aa6fbebcd740eaea",
+      "message": "Migrate inputs",
+      "author": "compulim"
+    },
+    {
+      "sha": "062a3713bfa9fcaaee322780dc23875a147b3e65",
+      "message": "Migrate language",
+      "author": "compulim"
+    },
+    {
+      "sha": "1c9968d4cc14e39216519f6e958cbbb9dc612e7f",
+      "message": "Migrate rich cards",
+      "author": "compulim"
+    },
+    {
+      "sha": "f3bf46153dcd49276c4b9e9400d5bd968d913dd7",
+      "message": "Remove language.js",
+      "author": "compulim"
+    },
+    {
+      "sha": "990f33b248e44450f592603ed1001882e477e4ab",
+      "message": "Migrate RTL",
+      "author": "compulim"
+    },
+    {
+      "sha": "d62b95cc34ce2b388d715547b09fdded46ae38ca",
+      "message": "Migrate sendBox",
+      "author": "compulim"
+    },
+    {
+      "sha": "482af9b4a9e903f434dbb38e3b01414688c51319",
+      "message": "Remove sendBox.js",
+      "author": "compulim"
+    },
+    {
+      "sha": "84216ea749eed5ce680b665251562aec42aadd98",
+      "message": "Migrate stacked",
+      "author": "compulim"
+    },
+    {
+      "sha": "4f917362deff18987b9463336e39bc00424431e4",
+      "message": "Migrate suggested actions",
+      "author": "compulim"
+    },
+    {
+      "sha": "339e3d367c6c815dc658b3c638775f5ece86d030",
+      "message": "Migrate username",
+      "author": "compulim"
+    },
+    {
+      "sha": "0bf952d86f1e9c88687c32d158d544e92f4fd75a",
+      "message": "Migrate video",
+      "author": "compulim"
+    },
+    {
+      "sha": "aff018e447995f0bc684498d7db3e72d57671d7e",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "5d4400af167bb1608161bf2c8c76c0d719dffb6b",
+      "message": "Remove legacy snapshots",
+      "author": "compulim"
+    },
+    {
+      "sha": "de016d83fec942dcdbf33d7c88d48aa0da9f4afb",
+      "message": "Add new speechPageObjects",
+      "author": "compulim"
+    },
+    {
+      "sha": "9ba42e61c0b4a5643f09f0a15291db1481406dd4",
+      "message": "Migrate speech.recognition",
+      "author": "compulim"
+    },
+    {
+      "sha": "e99ae676bcd4787ba072a6e8ad3ef2189583aff1",
+      "message": "Migrate selectVoice",
+      "author": "compulim"
+    },
+    {
+      "sha": "65d391ae0822d82a30084d7d6701b5f6c20b35e3",
+      "message": "Migrate speech.synthesis",
+      "author": "compulim"
+    },
+    {
+      "sha": "ebce54cb7e0ed90a1e4aca52cc95eadbc13e3b54",
+      "message": "Migrate inputHint",
+      "author": "compulim"
+    },
+    {
+      "sha": "b4ef702822edd31b2f160da394f33164949c7a77",
+      "message": "Migrate inputHint.consecutive",
+      "author": "compulim"
+    },
+    {
+      "sha": "bae39360916f4ea4bdd96654b8a0a53a386c439d",
+      "message": "Remove basic.js",
+      "author": "compulim"
+    },
+    {
+      "sha": "23c1f3285a968d1da51d43b39071f4759ac4fd30",
+      "message": "Merge branch 'main' into feat-legacy-test",
+      "author": "compulim"
+    },
+    {
+      "sha": "4e9ef6a5eba920c6bf52ac61afa190541b53e5c8",
+      "message": "Fix tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "2cb947a76174c999465d5248379d92ba01f65375",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "8d780af9c1c34e4d0d5d24cccd3be1c6b1f5d520",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "143b1cb51e90d29763c18558558399b9799ac71b",
+      "message": "Reduce flakiness",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-breakfast-card-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-breakfast-card-with-custom-host-config-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-breakfast-card-with-custom-style-options-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-inputs-card-with-custom-style-options-and-submit-action-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/focus-js-type-focus-sink-should-not-paste-in-the-send-box-when-focus-is-on-a-text-box-of-an-adaptive-card-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/focus-js-type-focus-sink-should-not-type-in-the-send-box-when-focus-is-on-a-text-box-of-an-adaptive-card-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/focus-js-type-focus-sink-should-paste-into-the-send-box-when-focus-is-on-the-transcript-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/input-js-textarea-input-shift-enter-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-carousel-should-scroll-to-the-left-instead-of-right-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-carousel-with-avatar-initials-should-display-user-and-bot-in-reversed-positions-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-with-adaptive-card-should-be-displayed-correctly-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-text-from-user-on-messageback-1-snap.png",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/adaptiveCards.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 186,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/attachmentMiddleware.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 68,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/basic.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 24,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/cardActionMiddleware.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 156,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/carousel.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 206,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/disabledUI.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 22,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/focus.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 164,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with1Attachment.html",
+      "status": "added",
+      "additions": 45,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with1Attachment.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-1-attachment-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with1Attachment.wideScreen.html",
+      "status": "added",
+      "additions": 47,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with1Attachment.wideScreen.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-1-attachment-with-wide-screen-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with2Attachments.html",
+      "status": "added",
+      "additions": 45,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with2Attachments.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-2-attachments-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with2Attachments.wideScreen.html",
+      "status": "added",
+      "additions": 47,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with2Attachments.wideScreen.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-2-attachments-with-wide-screen-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with4Attachments.noMessage.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with4Attachments.noMessage.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-4-attachments-and-no-message-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with4Attachments.noMessage.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-4-attachments-and-no-message-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with4Attachments.withMessage.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with4Attachments.withMessage.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-4-attachments-and-message-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/noAvatar/with4Attachments.withMessage.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-without-avatar-initials-4-attachments-and-message-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/noAvatar/with1Attachment.html",
+      "status": "added",
+      "additions": 47,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/noAvatar/with1Attachment.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/stacked-js-stacked-without-avatar-initials-1-attachment-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/noAvatar/with1Attachment.wideScreen.html",
+      "status": "added",
+      "additions": 49,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/noAvatar/with1Attachment.wideScreen.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/stacked-js-stacked-without-avatar-initials-1-attachment-with-wide-screen-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/noAvatar/with4Attachments.html",
+      "status": "added",
+      "additions": 47,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/noAvatar/with4Attachments.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/stacked-js-stacked-without-avatar-initials-4-attachments-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/withAvatar/with1Attachment.html",
+      "status": "added",
+      "additions": 48,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/withAvatar/with1Attachment.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/stacked-js-stacked-with-avatar-initials-1-attachment-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/withAvatar/with1Attachment.wideScreen.html",
+      "status": "added",
+      "additions": 50,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/withAvatar/with1Attachment.wideScreen.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/stacked-js-stacked-with-avatar-initials-1-attachment-with-wide-screen-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/withAvatar/with4Attachments.html",
+      "status": "added",
+      "additions": 48,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/stacked/withAvatar/with4Attachments.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/stacked-js-stacked-with-avatar-initials-4-attachments-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with1Attachment.html",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with1Attachment.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-1-attachment-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with1Attachment.wideScreen.html",
+      "status": "added",
+      "additions": 48,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with1Attachment.wideScreen.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-1-attachment-with-wide-screen-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with2Attachments.html",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with2Attachments.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-2-attachments-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with2Attachments.wideScreen.html",
+      "status": "added",
+      "additions": 48,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with2Attachments.wideScreen.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-2-attachments-with-wide-screen-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with4Attachments.noMessage.html",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with4Attachments.noMessage.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-4-attachments-and-no-message-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with4Attachments.noMessage.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-4-attachments-and-no-message-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with4Attachments.withMessage.html",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with4Attachments.withMessage.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-4-attachments-and-message-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/carousel/layout/withAvatar/with4Attachments.withMessage.html.snap-2.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/carousel-js-carousel-with-avatar-initials-4-attachments-and-message-2-snap.png"
+    },
+    {
+      "path": "__tests__/html2/chatAdapter/userName.html",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/chatAdapter/userName.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/username-js-send-username-in-activity-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/disabled/disabledUI.html",
+      "status": "added",
+      "additions": 43,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/disabled/disabledUI.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/disabled-ui-js-tests-the-ui-of-disabled-web-chat-change-default-disabled-button-color-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/keepFocusInAdaptiveCardTextInput.html",
+      "status": "added",
+      "additions": 51,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/keepFocusInAdaptiveCardTextInput.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToAdaptiveCard.html",
+      "status": "added",
+      "additions": 77,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToAdaptiveCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToAdaptiveCard.withCapsLock.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToAdaptiveCard.withCapsLock.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToSendBox.html",
+      "status": "added",
+      "additions": 77,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToSendBox.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToSendBox.withCapsLock.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/pressCtrlVToPasteToSendBox.withCapsLock.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/shouldNotFocusOnShiftKey.html",
+      "status": "added",
+      "additions": 45,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/typeInChatHistorySendFocusToSendBox.html",
+      "status": "added",
+      "additions": 47,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/focusSink/typeInChatHistorySendFocusToSendBox.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/focus-js-type-focus-sink-should-type-in-the-send-box-when-focus-is-on-the-transcript-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/focusManagement/sendBoxTextBoxSubmit.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/focusManagement/suggestedActions.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/localization/locale.emptyString.html",
+      "status": "added",
+      "additions": 45,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/localization/locale.emptyString.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/language-js-setting-language-to-empty-string-should-not-crash-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/middleware/attachment/simple.html",
+      "status": "added",
+      "additions": 87,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/attachment/simple.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/attachment-middleware-js-file-upload-should-show-thumbnail-and-file-name-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/middleware/cardAction/openURL.html",
+      "status": "added",
+      "additions": 61,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/cardAction/openURL.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/card-action-middleware-js-card-action-open-url-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/middleware/cardAction/signIn.html",
+      "status": "added",
+      "additions": 71,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/cardAction/signIn.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/card-action-middleware-js-card-action-signin-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/middleware/cardAction/signIn.noGetSessionId.html",
+      "status": "added",
+      "additions": 86,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/cardAction/signIn.noGetSessionId.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/card-action-middleware-js-card-action-signin-when-direct-line-get-session-id-is-falsy-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/actionStyles.html",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/actionStyles.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-action-styles-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/audioCard.html",
+      "status": "added",
+      "additions": 55,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/audioCard.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rich-cards-js-audio-card-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/breakfastCard.html",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/breakfastCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/breakfastCard.withCustomHostConfig.html",
+      "status": "added",
+      "additions": 44,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/breakfastCard.withCustomHostConfig.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/breakfastCard.withStyleOptions.html",
+      "status": "added",
+      "additions": 34,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/breakfastCard.withStyleOptions.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/brokenCard.html",
+      "status": "added",
+      "additions": 30,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/brokenCard.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-broken-card-of-invalid-version-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/containerStyles.html",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/containerStyles.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-container-styles-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/heroCard.html",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/heroCard.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rich-cards-js-hero-card-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/inputCard.withStyleOptions.html",
+      "status": "added",
+      "additions": 44,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/inputCard.withStyleOptions.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/oauthCard.html",
+      "status": "added",
+      "additions": 45,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/oauthCard.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rich-cards-js-oauth-card-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/receiptCard.html",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/receiptCard.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rich-cards-js-receipt-card-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/receiptCard.withQuantity.html",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/receiptCard.withQuantity.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rich-cards-js-receipt-card-with-quantity-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/signInCard.html",
+      "status": "added",
+      "additions": 45,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/signInCard.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rich-cards-js-sign-in-card-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/textBlockStyle.html",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/textBlockStyle.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/adaptive-cards-js-textblock-styles-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/thumbnailCard.html",
+      "status": "added",
+      "additions": 45,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/richCard/thumbnailCard.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rich-cards-js-thumbnail-card-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/richCard/unknownCard.html",
+      "status": "added",
+      "additions": 38,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/adaptiveCard.html",
+      "status": "added",
+      "additions": 47,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/adaptiveCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/audioCard.html",
+      "status": "added",
+      "additions": 57,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/audioCard.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-with-audio-card-should-be-displayed-correctly-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/rtl/avatarInitials.html",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/avatarInitials.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/carousel.html",
+      "status": "added",
+      "additions": 65,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/carousel.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/connectionStatus.unableToConnect.html",
+      "status": "added",
+      "additions": 59,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/connectionStatus.unableToConnect.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-should-show-unable-to-connect-ui-in-arabic-when-credentials-are-incorrect-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/rtl/suggestedActions.html",
+      "status": "added",
+      "additions": 56,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/suggestedActions.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-should-show-suggested-actions-with-images-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/rtl/unknownCommand.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/rtl/unknownCommand.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/rtl-js-rtl-ui-unknown-command-with-nubs-should-display-correctly-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/sendBox/focusSendBackToSendBox.html",
+      "status": "added",
+      "additions": 66,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/focusSendBackToSendBox.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/send-box-js-should-focus-send-box-when-message-is-being-sent-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/longText.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/longText.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/input-js-textarea-long-text-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/multipleLines.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/multipleLines.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/input-js-textarea-input-multiple-lines-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/resizeAfterDelete.html",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/resizeAfterDelete.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/input-js-textarea-input-resize-after-delete-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/scroll.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/scroll.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/input-js-textarea-input-scroll-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/sendOnEnter.html",
+      "status": "added",
+      "additions": 64,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/sendOnEnter.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/input-js-textarea-send-on-enter-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/shiftEnter.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/shiftEnter.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/styleOptions.backgroundColor.html",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/styleOptions.backgroundColor.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/input-js-text-area-input-background-color-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/withWhiteSpace.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/multiLine/withWhiteSpace.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/input-js-textarea-input-with-whitespace-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/sendBox/singleLine/styleOptions.backgroundColor.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendBox/singleLine/styleOptions.backgroundColor.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/input-js-text-box-input-background-color-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/simple/simple.fatModule.emulator.html",
+      "status": "added",
+      "additions": 39,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/simple/simple.fatModule.mockBot.html",
+      "status": "added",
+      "additions": 39,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint.acceptingInput.html",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 85,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint.ignoringInput.html",
+      "status": "modified",
+      "additions": 113,
+      "deletions": 110,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/acceptingInputViaKeyboard.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/acceptingInputViaMicrophone.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/consecutive/acceptingAccepting.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/consecutive/acceptingExpecting.html",
+      "status": "added",
+      "additions": 85,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/consecutive/acceptingIgnoring.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/consecutive/expectingAccepting.html",
+      "status": "added",
+      "additions": 85,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/consecutive/expectingExpecting.html",
+      "status": "added",
+      "additions": 85,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/consecutive/expectingIgnoring.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/consecutive/ignoringAccepting.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/consecutive/ignoringExpecting.html",
+      "status": "added",
+      "additions": 85,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/consecutive/ignoringIgnoring.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/expectingInputViaKeyboard.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/expectingInputViaMicrophone.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/ignoringInputViaKeyboard.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/ignoringInputViaMicrophone.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/undefinedViaKeyboard.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/inputHint/undefinedViaMicrophone.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/js/MockedSpeechSynthesis.js",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/js/MockedSpeechSynthesisErrorEvent.js",
+      "status": "added",
+      "additions": 21,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/js/MockedSpeechSynthesisVoice.js",
+      "status": "added",
+      "additions": 48,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/js/speechPageObjects.js",
+      "status": "added",
+      "additions": 224,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/abortAfterAudioStart.html",
+      "status": "added",
+      "additions": 76,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/birdTweet.html",
+      "status": "added",
+      "additions": 78,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/locale.html",
+      "status": "added",
+      "additions": 73,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/microphoneNotAllowed.html",
+      "status": "added",
+      "additions": 77,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/noNetwork.html",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/notConfident.html",
+      "status": "added",
+      "additions": 90,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/silent.html",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/stopRecognizingOnMicrophoneButtonClick.html",
+      "status": "added",
+      "additions": 78,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/stopSynthesizeOnKeyPress.html",
+      "status": "added",
+      "additions": 99,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/stopSynthesizeWhenKeyPressBeforeSynthesis.html",
+      "status": "added",
+      "additions": 93,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/recognition/unrecognizableSpeech.html",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/synthesis/adaptiveCards.html",
+      "status": "added",
+      "additions": 69,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/synthesis/consecutiveMessages.html",
+      "status": "added",
+      "additions": 70,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/synthesis/disableSynthesis.html",
+      "status": "added",
+      "additions": 81,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/synthesis/selectVoice.custom.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/synthesis/selectVoice.en-US.html",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/synthesis/selectVoice.zh-YUE.html",
+      "status": "added",
+      "additions": 81,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/synthesis/startRecognitionAfterFailedSynthesis.html",
+      "status": "added",
+      "additions": 89,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/speech/synthesis/stopSynthesisOnMicrophoneButton.html",
+      "status": "added",
+      "additions": 89,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/forOthers.html",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/forOthers.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-not-show-suggested-actions-not-destined-for-the-user-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/imBack.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/imBack.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-no-text-from-user-on-imback-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/messageBack.asJSON.noDisplayText.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/messageBack.asJSON.noDisplayText.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/messageBack.asJSON.withDisplayText.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/messageBack.asJSON.withDisplayText.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-no-text-from-user-on-messageback-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/messageBack.asString.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/messageBack.asString.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/postBack.asJSON.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/postBack.asJSON.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-text-from-user-on-postback-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/postBack.asString.html",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/postBack.asString.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-response-from-bot-and-no-text-from-user-on-postback-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/simple.html",
+      "status": "added",
+      "additions": 46,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/simple.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-correctly-formatted-buttons-when-suggested-actions-are-displayed-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.height1000.html",
+      "status": "added",
+      "additions": 50,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.height1000.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-correctly-formatted-buttons-when-suggested-actions-are-displayed-as-stacked-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.height50.html",
+      "status": "added",
+      "additions": 50,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.height50.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-a-max-height-of-50-with-overflow-scroll-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.height50.overflowScroll.html",
+      "status": "added",
+      "additions": 51,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.height50.overflowScroll.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-height-of-50-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.html",
+      "status": "added",
+      "additions": 56,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-ignoring-max-height-0-and-overflow-hidden-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.maxHeight0.html",
+      "status": "added",
+      "additions": 50,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.maxHeight0.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-auto-height-if-suggested-actions-do-not-need-the-assigned-max-height-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.maxHeight0.overflowHidden.html",
+      "status": "added",
+      "additions": 51,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.maxHeight0.overflowHidden.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-max-height-ignored-if-it-is-set-to-0-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.maxHeight50.overflowHidden.html",
+      "status": "added",
+      "additions": 51,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.maxHeight50.overflowHidden.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-a-max-height-of-50-with-overflow-hidden-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.maxHeight50.overflowScroll.html",
+      "status": "added",
+      "additions": 51,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/stacked.maxHeight50.overflowScroll.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-stacked-suggested-actions-with-height-of-50-and-scroll-overflow-if-overflow-is-unassigned-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/withImages.html",
+      "status": "added",
+      "additions": 55,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/withImages.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-suggested-actions-with-images-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/withImages.larger.html",
+      "status": "added",
+      "additions": 59,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/withImages.larger.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-suggested-actions-with-larger-images-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/withImages.larger.stacked.html",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/suggestedActions/layout/withImages.larger.stacked.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/suggested-actions-js-should-show-suggested-actions-with-larger-images-as-stacked-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/video/youtube.skip.html",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/video/youtube.skip.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/chrome-docker/video-js-video-1-snap.png"
+    },
+    {
+      "path": "__tests__/input.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 167,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/inputHint.consecutive.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 122,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/inputHint.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 189,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/language.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 22,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/richCards.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 119,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/rtl.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 167,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/sendBox.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 34,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/speech.recognition.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 226,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/speech.selectVoice.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 80,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/speech.synthesis.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 160,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/stacked.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 90,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/suggestedActions.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 356,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/username.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 22,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/video.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 72,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/BasicTranscript.tsx",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/IconButton.tsx",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/SendBox/MicrophoneButton.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/testIds.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/src/browser/proxies/host.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/src/host/common/host/executeScriptInFrame.js",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/src/host/common/host/index.js",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-11T18:17:16Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-12-12T05:41:34Z"
+    }
+  ],
+  "check_runs": []
+}

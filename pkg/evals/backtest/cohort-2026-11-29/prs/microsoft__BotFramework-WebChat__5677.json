@@ -1,0 +1,199 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5677,
+  "title": "fix: bundle CSS is not injected properly",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n> Fixes #\r\n\r\n## Changelog Entry\r\n\r\n- The `botframework-webchat` package now uses CSS modules for styling purposes, in PR [#5666](https://github.com/microsoft/BotFramework-WebChat/pull/5666), in PR [#5677](https://github.com/microsoft/BotFramework-WebChat/pull/5677) by [@OEvgeny](https://github.com/OEvgeny)\r\n\r\n## Description\r\n\r\nHotfix for my previous changes so NPM built Web Chat has the styles as well.\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- \r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n- [x] I have added tests and executed them locally\r\n- [x] I have updated `CHANGELOG.md`\r\n- [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n- [ ] Browser and platform compatibilities reviewed\r\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\r\n- [ ] Documents reviewed (docs, samples, live demo)\r\n- [ ] Internationalization reviewed (strings, unit formatting)\r\n- [ ] `package.json` and `package-lock.json` reviewed\r\n- [ ] Security reviewed (no data URIs, check for nonce leak)\r\n- [ ] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-01-21T01:12:52Z",
+  "merged_at": "2026-01-22T02:15:05Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "fix/bundle-css",
+  "head": "fix/bundle-css",
+  "base_sha": "aaf937bef1dd7b9b8cc5d16369abde08a6b08543",
+  "head_sha": "b8518745bd72f5884bf0e08a56e8f8392a3d809e",
+  "merge_sha": "81c9765f0e368ed72e3ee5683e26778558ff04cf",
+  "diff_sha256": "57b0cddf649833999783c832fa95861d2879ad87ab6d4515f37f71a40f860744",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-01-21T01:14:28Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "63bc1bf9fac9cdaf4472808613483933835686e4",
+      "message": "fix: bundle CSS is not injected properly",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "fc9ba68f63347a825daf263cd018e71b9f08b8e3",
+      "message": "Chnglg",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "0e412e5cbec34051cf8c68022b8ee7418979efa2",
+      "message": "Add vg rule and migrate other",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "b879fa2dc52b3e29bdcc335e952d3acd9a848bb9",
+      "message": "Improve css root lookup",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "436f13be61efcb6fca46b1b015a4cfab0aad1d65",
+      "message": "Merge branch 'main' into fix/bundle-css",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "d3447931b3faa31429af1b8660e27644a550d136",
+      "message": "Simplify outputs lookup",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "4c75685a0af06b877af821c34532c979277f5d5f",
+      "message": "Cleanup",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "6f3bc8a0e3fb7fcf5ab5b435fbb8c30a35e408ea",
+      "message": "Use Set.difference",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "b129b997cbfe675a413365ec8bb14fea6d00ac33",
+      "message": "Sort",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "b8518745bd72f5884bf0e08a56e8f8392a3d809e",
+      "message": "Fix warning",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/esbuild.static.mjs",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/tsup.config.ts",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/package.json",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/tsup.config.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/esbuild.static.mjs",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/package.json",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/tsup.config.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/styles/src/build/private/injectCSSPlugin.ts",
+      "status": "modified",
+      "additions": 178,
+      "deletions": 37,
+      "previous_path": null
+    },
+    {
+      "path": "packages/vibe-grep/src/rules/css-inject.yaml",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "DISMISSED",
+      "author": "compulim",
+      "submitted_at": "2026-01-21T04:30:56Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-01-21T23:18:41Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-01-21T23:19:12Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-01-22T02:10:03Z"
+    }
+  ],
+  "check_runs": []
+}

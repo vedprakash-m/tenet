@@ -1,0 +1,810 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5590,
+  "title": "feat: grouping refine part 2",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n- Added visual message grouping following the `isPartOf` property of the `Message` entity, in PR [#5553](https://github.com/microsoft/BotFramework-WebChat/pull/5553), in PR [#5585](https://github.com/microsoft/BotFramework-WebChat/pull/5585), in PR [#5590](https://github.com/microsoft/BotFramework-WebChat/pull/5590), by [@OEvgeny](https://github.com/OEvgeny)\r\n\r\n\r\n## Description\r\n\r\nThis is further refinement of the part grouping work. Focused mostly on:\r\n- bringing support of message status to the regular activities\r\n- adding keyboard navigation tests\r\n- minor tweaks and polishing\r\n\r\n## Specific Changes\r\n\r\n- `__tests__` have more tests for related aspects of UX\r\n- `component` has some improvements for Stacked Layout styles\r\n- `fluent-theme` has minor tweaks to make message status look nicer when not in the group\r\n\r\n## -\r\n\r\n-\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] ~I have updated documentation~\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\r\n-  [ ] Browser and platform compatibilities reviewed\r\n-  [ ] CSS styles reviewed (minimal rules, no `z-index`)\r\n-  [ ] Documents reviewed (docs, samples, live demo)\r\n-  [ ] Internationalization reviewed (strings, unit formatting)\r\n-  [ ] `package.json` and `package-lock.json` reviewed\r\n-  [ ] Security reviewed (no data URIs, check for nonce leak)\r\n-  [ ] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-09-22T20:31:01Z",
+  "merged_at": "2025-10-01T06:56:54Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat/grouping-refine-2",
+  "head": "feat/grouping-refine-2",
+  "base_sha": "2654667cf5458813c25a4f27f2f7eadea27b0c21",
+  "head_sha": "092175bb43a877f5c5eb49f6ddc623be4874c722",
+  "merge_sha": "29fde4f303c1f7de2e5eca27691754b2ba90d0ba",
+  "diff_sha256": "811a0d1bcef27e1852054bc60607e03792427bac1f4b59caca12746479fab0c8",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/activity/message-status.copilot.html.snap-1.png",
+    "__tests__/html2/activity/message-status.copilot.html.snap-2.png",
+    "__tests__/html2/activity/message-status.copilot.html.snap-3.png",
+    "__tests__/html2/activity/message-status.copilot.html.snap-4.png",
+    "__tests__/html2/activity/message-status.copilot.html.snap-5.png",
+    "__tests__/html2/activity/message-status.copilot.html.snap-6.png",
+    "__tests__/html2/activity/message-status.copilot.html.snap-7.png",
+    "__tests__/html2/activity/message-status.fluent.html.snap-1.png",
+    "__tests__/html2/activity/message-status.fluent.html.snap-2.png",
+    "__tests__/html2/activity/message-status.fluent.html.snap-3.png",
+    "__tests__/html2/activity/message-status.fluent.html.snap-4.png",
+    "__tests__/html2/activity/message-status.fluent.html.snap-5.png",
+    "__tests__/html2/activity/message-status.fluent.html.snap-6.png",
+    "__tests__/html2/activity/message-status.fluent.html.snap-7.png",
+    "__tests__/html2/activity/message-status.html.snap-1.png",
+    "__tests__/html2/activity/message-status.html.snap-2.png",
+    "__tests__/html2/activity/message-status.html.snap-3.png",
+    "__tests__/html2/activity/message-status.html.snap-4.png",
+    "__tests__/html2/activity/message-status.html.snap-5.png",
+    "__tests__/html2/activity/message-status.html.snap-6.png",
+    "__tests__/html2/activity/message-status.html.snap-7.png",
+    "__tests__/html2/part-grouping/avatar.html.snap-1.png",
+    "__tests__/html2/part-grouping/avatar.html.snap-2.png",
+    "__tests__/html2/part-grouping/avatar.html.snap-3.png",
+    "__tests__/html2/part-grouping/avatar.html.snap-4.png",
+    "__tests__/html2/part-grouping/avatar.html.snap-5.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-1.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-10.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-11.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-12.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-13.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-14.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-15.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-16.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-2.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-3.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-4.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-5.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-6.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-7.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-8.png",
+    "__tests__/html2/part-grouping/keyboard.html.snap-9.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-10.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-11.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-12.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-13.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-14.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-15.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-16.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-17.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-18.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-19.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-2.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-20.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-21.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-22.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-23.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-24.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-25.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-26.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-3.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-4.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-5.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-6.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-7.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-8.png",
+    "__tests__/html2/part-grouping/navigation.html.snap-9.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-09-30T01:24:08Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "7d23477fbc58422ba2460fc6ae20b6b404e3001b",
+      "message": "Revert \"Fix typings for FullChatComposer (#5580)\"",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "428c8152cb39c988b75f5fd2c6ef292676b47cbc",
+      "message": "test: add tests for keyboard collaps/expand",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "a8f52be9b7a86904681f6a13a55720eb73edd9de",
+      "message": "feat: support a11y for activity button",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "53fd42410f1aa424aa677477b1e425a7bed5c587",
+      "message": "feat: cleanup and improve custom properties",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "aa83ffd475ac7c391572693371ee0c2b09207757",
+      "message": "Add message status outside of group test",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "7bc8e335d0e2227ceec84776717e4014e52d541c",
+      "message": "Add support for <script type=\"module\"> (a.k.a. fat module) (#5592)",
+      "author": "compulim"
+    },
+    {
+      "sha": "a96270c14f081cc924b3ef9febb30d0a0a70927b",
+      "message": "Support `<script type=\"module\">` imports for Fluent skin pack (#5593)",
+      "author": "compulim"
+    },
+    {
+      "sha": "86ba85fd93a05d6d0be50a7ebc93c4c2a4f9a98a",
+      "message": "Print commit stats (#5596)",
+      "author": "compulim"
+    },
+    {
+      "sha": "cb43a9cc1968f51acb13388f033db39a682626c7",
+      "message": "Reorganize `/static` through vendor chunks (#5595)",
+      "author": "compulim"
+    },
+    {
+      "sha": "d385e2973aeaae95c590e32a14788598722522e3",
+      "message": "Add delay to --watch and better build validation (#5599)",
+      "author": "compulim"
+    },
+    {
+      "sha": "36f4c1d2276ad9f3c86d35f1ec654d7e522fc62c",
+      "message": "Show deprecation for legacy imports (#5600)",
+      "author": "compulim"
+    },
+    {
+      "sha": "c5662380c2a54da8d95d674bb98382c677709165",
+      "message": "Allow any ARIA role attribute/prop (#5601)",
+      "author": "compulim"
+    },
+    {
+      "sha": "55c7a6b0da21949a6edc5398cd2a905083159042",
+      "message": "Fix message status tests",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "c1724ccce8fdca116b9bcfb4f19a2741f4f34ac5",
+      "message": "Merge branch 'main', remote-tracking branch 'origin' into feat/grouping-refine-2",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "2f3af686901dc832d4bdeeb551f303998a66bb4a",
+      "message": "Merge remote-tracking branch 'origin' into feat/grouping-refine-2",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "cd6693c4c94d914f1a6bebb7068942ccbacbf49f",
+      "message": "Fix more",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "d253c6f0cfcadee6e1760fe2a9066f3db173e9ae",
+      "message": "More test fixes",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "061e91435c7f3a3b4c0e30af6d7bc9719b166e9f",
+      "message": "Revert unwanted",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "eb28f73b9b507522f76f668937a289959f721463",
+      "message": "Changelog",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "4e16dc2d3afbfde3c393cfeb8f5de874e87525b1",
+      "message": "Fix collapsible group content jump",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "42c650591008a9748dd29f2602f8407ca68f74f7",
+      "message": "Fix new custom elements",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "96cfd27a750a8d0bf8ec8a8266534e633cd2bcc4",
+      "message": "Update tests",
+      "author": "OEvgeny"
+    },
+    {
+      "sha": "092175bb43a877f5c5eb49f6ddc623be4874c722",
+      "message": "Another fix for content cut",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/assets/custom-element/custom-element.js",
+      "status": "added",
+      "additions": 127,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/assets/custom-element/event-stream.ce.html",
+      "status": "added",
+      "additions": 72,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/assets/custom-element/keyboard-event.ce.html",
+      "status": "added",
+      "additions": 152,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.copilot.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.copilot.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.copilot.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.copilot.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.copilot.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.copilot.html.snap-5.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.copilot.html.snap-6.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.copilot.html.snap-7.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.fluent.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.fluent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.fluent.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.fluent.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.fluent.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.fluent.html.snap-5.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.fluent.html.snap-6.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.fluent.html.snap-7.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.html",
+      "status": "added",
+      "additions": 365,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.html.snap-5.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.html.snap-6.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/message-status.html.snap-7.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/avatar.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/avatar.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/avatar.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/avatar.html.snap-4.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/avatar.html.snap-5.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html",
+      "status": "added",
+      "additions": 259,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-10.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-11.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-12.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-13.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-14.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-15.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-16.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-3.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-4.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-5.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-6.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-7.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-8.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/keyboard.html.snap-9.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 57,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-10.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-11.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-12.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-13.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-14.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-15.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-16.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-17.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-18.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-19.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-20.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-21.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-22.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-23.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-24.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-25.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-26.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-4.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-5.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-6.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-7.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-8.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/navigation.html.snap-9.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Activity/StackedLayout.module.css",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Attachment/Text/private/ActivityButton.tsx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Middleware/ActivityGrouping/ui/PartGrouping/CollapsibleGrouping.module.css",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/useCustomPropertiesClassName.ts",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/activity/PartGroupingDecorator.module.css",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "serve-test.json",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-24T23:39:58Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-09-29T19:09:39Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2025-10-01T06:43:19Z"
+    }
+  ],
+  "check_runs": []
+}
