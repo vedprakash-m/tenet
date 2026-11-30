@@ -1,0 +1,483 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5890,
+  "title": "Fix undefined and misnamed CSS variables in Fluent theme and decorator styles",
+  "body": "> Some Fluent theme and decorator styles use CSS variables that are undefined or misnamed, so the header width, the citation hover border, and the third fade color fall back to the wrong values.\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed undefined or misnamed CSS variables: `CopilotMessageHeader` is limited to the maximum message bubble width again instead of spanning the full transcript width in the Fluent theme, citation links in the Fluent theme use the brand stroke color for their hover border instead of the text color, and `--webchat-borderFlair-color3Fade` and `--webchat-borderLoader-color3Fade` now set the third fade color of the border flair and loader, in PR [#5890](https://github.com/microsoft/BotFramework-WebChat/pull/5890), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nA cross-check of the `var(--webchat…)` uses in the CSS modules of `component` and `fluent-theme` against the defined names found three bugs:\n\n- `CopilotMessageHeader` limits its width with `--webchat__bubble--max-width`. #5608 renamed that variable to `--webchat-part-grouping__bubble--max-width` but missed this file, so the header has no max width. In the Fluent variant, when Web Chat is wider than 450px, a long bot name and the \"AI-generated content may be incorrect\" badge run past the message bubble to the edge of the transcript.\n- Citation links in the Fluent theme set their hover border to `--webchat-colorBrandStroke2Hover`. #5258 added the hover and pressed border colors but mapped only the Stroke2Pressed token, so the hover border takes the text color (`#0f548c` instead of `#77b7f7` with `webLightTheme`).\n- In the border flair and loader, the third fade color reads the `--webchat-…-color1Fade` hook instead of `--webchat-…-color3Fade`, so hosts cannot set it.\n\n## Design\n\n- The Copilot variant header does not change: it sets the variable to `100%`, and the header already fills the row there.\n- The fallback for `--webchat-colorBrandStroke2Hover` (used without a `FluentProvider`) is `#5fc7f3`. Fluent maps `colorBrandStroke2Hover` to brand[120] (`#77b7f7` in `webLightTheme`). The neighboring fallbacks use a teal ramp at Fluent's positions (`colorBrandStroke2` `#9edcf7` is [140], `colorBrandBackground2Pressed` `#7fd2f5` is [130]), which has no [120] value, so `#5fc7f3` continues its evenly spaced [160] to [130] steps by one step. The same extrapolation gives Fluent's own web and Teams [120] within 5/255.\n- `color3Fade` falls back to the `color1Fade` hook, then `transparent`. Hosts that set only `color1Fade` see no change. Without hooks, all fades stay `transparent`.\n\n## Specific Changes\n\n- `CopilotMessageHeader.module.css`: `max-width` uses `--webchat-part-grouping__bubble--max-width`\n- Fluent `Theme.module.css`: added `--webchat-colorBrandStroke2Hover`, mapped to the Fluent `colorBrandStroke2Hover` token\n- `BorderFlair.module.css`, `BorderLoader.module.css`: `color3Fade` reads `--webchat-borderFlair-color3Fade` / `--webchat-borderLoader-color3Fade`\n- Added `part-grouping/copilotMessageHeader.html` and `copilotMessageHeader.copilot.html`: `CopilotMessageHeader` as the `PartGroupDecorator` header for a bot with a long name, checks name, tooltip, and badge, snapshot (the Copilot variant snapshot is the same as before the fix)\n- Added `fluentTheme/citation.hover.html`: hovers a citation, checks `:hover`, snapshot\n- Added `decorator/borderFadeColors.html`: sets the fade color hooks, freezes the loader and the flair, checks which one is shown, snapshots\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have updated `CHANGELOG.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-17T09:56:37Z",
+  "merged_at": "2026-10-18T05:35:38Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-copilot-message-header-max-width",
+  "head": "OEvgeny/fix-copilot-message-header-max-width",
+  "base_sha": "161bdf84ddf14dbe8fad23acb71b5a5f84abe0c0",
+  "head_sha": "945db6cf46bcee00a34f81623bae7130b8e8b5f2",
+  "merge_sha": "dfd49afaa864e8b84ef612ca142f7a7b5e77d4c3",
+  "diff_sha256": "f0fd009612d55939c668a7a7060821d2df58c0a922c5960991850d5865b7f20a",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/decorator/borderFadeColors.html.snap-1.png",
+    "__tests__/html2/decorator/borderFadeColors.html.snap-2.png",
+    "__tests__/html2/fluentTheme/citation.hover.html.snap-1.png",
+    "__tests__/html2/part-grouping/copilotMessageHeader.copilot.html.snap-1.png",
+    "__tests__/html2/part-grouping/copilotMessageHeader.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-17T14:33:03Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "ab5a834bbe5cc85546441dbe4fd2ac4b4c02630d",
+      "message": "Fix CopilotMessageHeader max width after the bubble variable rename",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "fd4dd5ea1227c5736798d32ff8149702fe071ec8",
+      "message": "Fluent: map colorBrandStroke2Hover for the citation hover border",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "2f9adae5a891c2ad137c1bd269c9bad3ee2b86d2",
+      "message": "Read the color3Fade hook in border flair and loader",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "bc370d7d2012141c0b72fc57460b956140d88384",
+      "message": "Add PR number to changelog",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "945db6cf46bcee00a34f81623bae7130b8e8b5f2",
+      "message": "Merge branch 'main' into OEvgeny/fix-copilot-message-header-max-width",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/decorator/borderFadeColors.html",
+      "status": "added",
+      "additions": 106,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/decorator/borderFadeColors.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/decorator/borderFadeColors.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/citation.hover.html",
+      "status": "added",
+      "additions": 96,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/citation.hover.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilotMessageHeader.copilot.html",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilotMessageHeader.copilot.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilotMessageHeader.html",
+      "status": "added",
+      "additions": 133,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/part-grouping/copilotMessageHeader.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/decorator/private/BorderFlair.module.css",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/decorator/private/BorderLoader.module.css",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/activity/CopilotMessageHeader.module.css",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/theme/Theme.module.css",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-17T14:33:09Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "compulim",
+      "submitted_at": "2026-10-18T00:22:22Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-18T05:35:11Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:28:26Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:58Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:28:19Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:49Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:05Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:33Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:51Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:18Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:29Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:49Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:04Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:08Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:53Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:16Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:12Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:24:54Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:50Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:14Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:14Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:25:45Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:43Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:22:27Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:20:32Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:21:42Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:17Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:25:55Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:25:39Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:22Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:37Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:25:00Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:41Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:27:00Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:39Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:25:27Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:28Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:10Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:25:55Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:25:46Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:39Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:07Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:26:15Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:20:53Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:19:59Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:22:20Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:16Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:12:49Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:14:42Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:13Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:44Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:56Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:24Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:02Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:15:21Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:01Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:44Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:14:19Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:18:10Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:18:18Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:23Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-18T01:13:49Z"
+    }
+  ]
+}

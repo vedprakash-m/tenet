@@ -1,0 +1,368 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 6033,
+  "title": "Raise the HTML test timeout in CI to 15 minutes",
+  "body": "> The slowest HTML test shard comes close to the 10-minute timeout of its jest step.\n\n## Changelog Entry\n\n### Changed\n\n- 👷🏻 Pull request validation allows 15 minutes for the tests of each HTML test shard, in PR [#6033](https://github.com/microsoft/BotFramework-WebChat/pull/6033), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nOver the last 40 pull request runs (Nov 5–9), the jest step of shard 5 took 516 s at the median and up to 551 s, against its 600 s limit; a timeout fails the shard and costs a re-run. This raises the step's `timeout-minutes` from 10 to 15; the job keeps its 30-minute limit.\n\n## Specific Changes\n\n- `pull-request-validation.yml`: HTML test jest step `timeout-minutes` 10 → 15\n\n- [ ] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-11-10T00:36:18Z",
+  "merged_at": "2026-11-10T05:13:37Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/ci-faster-shard-setup",
+  "head": "OEvgeny/ci-faster-shard-setup",
+  "base_sha": "48093d91e89f6e5e6b2f25379610141a9baeb13e",
+  "head_sha": "e4fe159928c69c024b64e747d37175fb62c88df0",
+  "merge_sha": "eb8bbed9754b7cf2e9c5d7ea9cf3b04b23aeb366",
+  "diff_sha256": "b066d128b8dac4d2bd6f7d8b81ad8f301731dc111584850accd43bf444a2e243",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-11-10T00:37:09Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "517e154b63dc33059b1bf70bcfd4f0405d758fb7",
+      "message": "Raise the HTML test timeout to 15 minutes",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "3f007b1e04cbb3e0f3d3139b789ca84aba20b00d",
+      "message": "Build and pull the Docker images while npm installs in the HTML test jobs",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "5289c9b56d0d5eb26f5f495b112818b239eb665b",
+      "message": "Pack the npm tarballs in parallel",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "95576ba7eff770b0be7c1bf4617bdd2baec81f60",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "34871f29bc2181972af29df83e97713c1272c8bd",
+      "message": "Pack the npm tarballs one workspace at a time again",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "1cf59ab76e0488e76d44dde965b9e1e2e345a627",
+      "message": "Run the HTML test setup commands one after the other again",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "b7f6f14896673fd9366bb2afc4fd8d8571fd119a",
+      "message": "Pull the Selenium images in their own step",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "85e23708d749077f1ab9237afab74fdd27e9e36f",
+      "message": "Restore the npm cache in the HTML test jobs",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "83ac7e9dc1ebf5fb1d9ea89ff25d68be1de8e80c",
+      "message": "Update the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "94fb856361f37acfa15fc4bf751728e8e2832a4b",
+      "message": "Remove the npm cache from the HTML test jobs",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "494800d343db20557f2e19d732a3fb3ace366aa1",
+      "message": "Pull the Selenium images in docker compose up again",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "341a6384b80884ff8bf651fd40fce9ddf3bde0e9",
+      "message": "Update the changelog fragment for the timeout change",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "e4fe159928c69c024b64e747d37175fb62c88df0",
+      "message": "Merge branch 'main' into OEvgeny/ci-faster-shard-setup",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/6033-ci-faster-shard-setup.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": ".github/workflows/pull-request-validation.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-11-10T00:37:17Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-10T00:40:12Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-11-10T01:02:03Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-11-10T04:49:43Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:15:03Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:13:15Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:01:36Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:12:21Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:11:04Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:12:29Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:10:36Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:12:52Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:12:36Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:11:47Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:13:07Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:12:20Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:10:52Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:09:44Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:11:38Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:12:22Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:12:29Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:12:02Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:11:57Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:03:16Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:11:39Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:03:36Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:03:03Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:03:35Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:03:32Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:03:56Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:03:23Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:02:35Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:02:37Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:03:26Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:02:58Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:02:37Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:02:29Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T05:03:10Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:54:31Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:51:22Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:54:55Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:55:37Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:57:26Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:54:47Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:53:33Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:53:28Z"
+    },
+    {
+      "name": "Package age",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:53:09Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:54:20Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:54:51Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-11-10T04:54:39Z"
+    }
+  ]
+}

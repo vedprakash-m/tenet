@@ -1,0 +1,358 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5996,
+  "title": "Fix the Fluent send box staying left-to-right in right-to-left languages",
+  "body": "> The Fluent send box stays left-to-right in right-to-left languages, such as Arabic, while the transcript and the default send box switch.\n\n## Changelog Entry\n\n### Fixed\n\n- Fixed the Fluent send box staying left-to-right in right-to-left languages, in PR [#5996](https://github.com/microsoft/BotFramework-WebChat/pull/5996), by [@OEvgeny](https://github.com/OEvgeny)\n\n## Description\n\nThe Fluent send box did not set `dir`, so it followed the page instead of Web Chat's `dir` prop and locale. It now sets `dir` from `useDirection()`, as the default send box does.\n\n## Design\n\n- `dir` on the send box form, not CSS `direction`: the same as the default send box and transcript, and the rules in the send box are already symmetric.\n\n## Specific Changes\n\n- Fluent `SendBox.tsx`: `dir={direction}` on the form\n- `FluentIcon.module.css`: the send icon points left in right-to-left (`:dir(rtl)`), as in the default theme\n- `TelephoneKeypad.tsx`: the keypad grid stays left-to-right (1 2 3), like a phone\n- `fluentTheme/sendBox.rtl.html`: Arabic locale; the send box and transcript are `dir=\"rtl\"`; snapshot 1 shows the placeholder on the right and the send button on the left, pointing left\n- `fluentTheme/telephoneKeypad.rtl.html`: Arabic locale; the keypad is `dir=\"ltr\"`; snapshot 1 shows 1 2 3 from left to right\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have added `.changelog/<PR#>-<slug>.md`\n- [ ] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [ ] Accessibility reviewed (tab order, content readability, alt text, color contrast)\n- [ ] Browser and platform compatibilities reviewed\n- [ ] CSS styles reviewed (minimal rules, no `z-index`)\n- [ ] Documents reviewed (docs, samples, live demo)\n- [ ] Internationalization reviewed (strings, unit formatting)\n- [ ] `package.json` and `package-lock.json` reviewed\n- [ ] Security reviewed (no data URIs, check for nonce leak)\n- [ ] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "OEvgeny",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-30T23:44:16Z",
+  "merged_at": "2026-10-31T01:24:05Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "OEvgeny/fix-fluent-send-box-rtl",
+  "head": "OEvgeny/fix-fluent-send-box-rtl",
+  "base_sha": "d2f9b417ff352aeabadb91763264911415df51f6",
+  "head_sha": "843d758d7d28a4448cd730c0b72b65feccb3064b",
+  "merge_sha": "dfd03021c088e6bc63ae311e89bf03662443bf00",
+  "diff_sha256": "4bd0cc8e521b501b128a99a181964623dcd826a0ab0b0a2fb532102ea1ea0391",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/fluentTheme/sendBox.rtl.html.snap-1.png",
+    "__tests__/html2/fluentTheme/telephoneKeypad.rtl.html.snap-1.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-31T00:36:15Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "8f4748f0bf860c978aafb7c67fa07316ff21c0ff",
+      "message": "Set the direction of the Fluent send box like the default send box",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "94f7438fa1973f91f229bac31e097b9a4ede2118",
+      "message": "Point the Fluent send icon to the left in right-to-left",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "427152a49e2a7d4b68e0dfa0b4aa48374b91ae20",
+      "message": "Keep the Fluent telephone keypad left-to-right in right-to-left",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "b8c1bf965329bcd75f62c1e8e2a745c78faebeb5",
+      "message": "Add the changelog fragment",
+      "author": "Eugene Olonov"
+    },
+    {
+      "sha": "843d758d7d28a4448cd730c0b72b65feccb3064b",
+      "message": "Merge branch 'main' into OEvgeny/fix-fluent-send-box-rtl",
+      "author": "OEvgeny"
+    }
+  ],
+  "files": [
+    {
+      "path": ".changelog/5996-fix-fluent-send-box-rtl.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/sendBox.rtl.html",
+      "status": "added",
+      "additions": 66,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/sendBox.rtl.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/telephoneKeypad.rtl.html",
+      "status": "added",
+      "additions": 72,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/telephoneKeypad.rtl.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/icon/FluentIcon.module.css",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/sendBox/SendBox.tsx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/fluent-theme/src/components/telephoneKeypad/private/TelephoneKeypad.tsx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-31T00:36:27Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "compulim",
+      "submitted_at": "2026-10-31T00:38:37Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:23:43Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:24:15Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:22:04Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:20:32Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:22:25Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:23:32Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:21:47Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:22:12Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:23:36Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:22:54Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:22:49Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:21:13Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:22:47Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:23:18Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:20:37Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:22:53Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:21:57Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:21:51Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:22:15Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:14:46Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:14:29Z"
+    },
+    {
+      "name": "Bundler test (vite, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:13:58Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:14:31Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:14:23Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:14:13Z"
+    },
+    {
+      "name": "Bundler test (vite, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:14:06Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 19)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:13:53Z"
+    },
+    {
+      "name": "Bundler test (webpack5, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:14:50Z"
+    },
+    {
+      "name": "Bundler test (webpack4, React 16)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:14:31Z"
+    },
+    {
+      "name": "Bundler test (vite, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:14:00Z"
+    },
+    {
+      "name": "Bundler test (esbuild, React 18)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:13:50Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:17:45Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:15:32Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:16:49Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:07:17Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:06:38Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:07:14Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:07:34Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:12:46Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:10:18Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:08:00Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:08:34Z"
+    },
+    {
+      "name": "Changelog",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:08:14Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:07:53Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-31T01:07:24Z"
+    }
+  ]
+}

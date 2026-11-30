@@ -1,0 +1,2610 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5515,
+  "title": "Introduction of `polymiddleware`",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n### Breaking changes\r\n\r\n- `activityMiddleware` is being deprecated in favor of [`polymiddleware`](./docs/MIDDLEWARE.md). It will be removed on or after 2027-08-16, related to PR [#5515](https://github.com/microsoft/BotFramework-WebChat/pull/5515)\r\n\r\n### Added\r\n\r\n- Added `polymiddleware`, a new [universal middleware for every UIs](./docs/MIDDLEWARE.md), by [@compulim](https://github.com/compulim) in PR [#5515](https://github.com/microsoft/BotFramework-WebChat/pull/5515)\r\n   - Added `polymiddleware` to `<ThemeProvider>`\r\n   - Currently supports activity middleware and the new error box middleware\r\n- New internal packages, by [@compulim](https://github.com/compulim) in PR [#5515](https://github.com/microsoft/BotFramework-WebChat/pull/5515)\r\n   - `@msinternal/botframework-webchat-api-middleware` for middleware branch of API package\r\n   - `@msinternal/botframework-webchat-debug-theme` package for enabling debugging scenarios\r\n   - `@msinternal/botframework-webchat-react-hooks` for helpers for React hooks\r\n\r\n### Removed\r\n\r\n- `activityMiddleware` is being deprecated in favor of [`polymiddleware`](./docs/MIDDLEWARE.md). It will be removed on or after 2027-08-16, related to PR [#5515](https://github.com/microsoft/BotFramework-WebChat/pull/5515)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nWeb Chat is becoming an UI orchestrator.\r\n\r\nWe are introducing the very first step: a new universal middleware called \"polymiddleware\".\r\n\r\nAs we enable different types of UI customization, we also introduced many middleware types, just to name a few: activity, activity grouping activity status, attachment, attachment for screen reader, card action.\r\n\r\nIt is increasingly difficult to manage: different API signature to suit different needs, multiple props to pass, not theme pack friendly.\r\n\r\nIn this pull request, we are introducing polymiddleware, an universal middleware that can handle all types of UI customization, including customizations we didn't introduce yet.\r\n\r\n```ts\r\nimport ReactWebChat, { createStoreWithOptions } from 'botframework-webchat';\r\nimport { type WebChatActivity } from 'botframework-webchat-core';\r\nimport {\r\n   activityComponent,\r\n   createActivityPolymiddleware,\r\n   type ActivityPolymiddlewareProps\r\n} from 'botframework-webchat/middleware';\r\nimport React, { memo } from 'react';\r\nimport { render } from 'react-dom';\r\n\r\ntype ChannelMessageProps = ActivityPolymiddlewareProps & {\r\n   readonly activity: WebChatActivity & {\r\n      type: 'message';\r\n   };\r\n};\r\n\r\nconst ChannelMessage = memo<ChannelMessageProps>(function ChannelMessage({ activity }) {\r\n   return (\r\n      <div className=\"channel-message\">\r\n         <div className=\"channel-message__body\">{activity.text}</div>\r\n      </div>\r\n   );\r\n});\r\n\r\nconst polymiddleware = [\r\n   createActivityPolymiddleware(next => request => {\r\n      const { activity } = request;\r\n\r\n      if (activity.from.role === 'channel' && activity.type === 'message') {\r\n         return activityComponent(ChannelMessage, { activity });\r\n      }\r\n\r\n      return next(request);\r\n   })\r\n];\r\n```\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\nPolymiddleware is very similar to traditional middleware.\r\n\r\n### `init` as the enhancer selector\r\n\r\nA normal middleware API: `init => next => request => next(request)`. FWIW, enhancer is `next => request => next(request)`.\r\n\r\nA polymiddleware for activity: `init => init === 'middleware' && (next => request => next(request))(props)`. It returns `false` if it is initialized with \"a topic it is not interested\", otherwise, return the enhancer.\r\n\r\n### Handler result: render function vs. component\r\n\r\nWe settled to use render function for handler result.\r\n\r\n- Render function can perform \"bind props\" with proper memoization\r\n   - When binding props to a component, the component must be re-rendered\r\n   - When binding props with same contents to the same component, it introduce wasted rendering\r\n- Render function can be converted into component via `<Fragment>{renderFn()}</Fragment>`\r\n\r\nNotes: \"bind props\" is for prepopulating props and conceptually same as the `Function.bind()` (bind arguments) in JavaScript. When the component is rendered, it will use the props bound.\r\n\r\nTo reduce confusion, all polymiddleware must use a set of APIs to instantiate the polymiddleware and its result.\r\n\r\n### Versionable APIs\r\n\r\nFor backward and forward compatibility, all polymiddleware are encapsulated behind set of APIs to enable versioning. The following example show the activity polymiddleware APIs:\r\n\r\n```ts\r\nfunction MyActivityComponent(props) {\r\n  return <div>{props.activity.text}</div>;\r\n}\r\n\r\nconst polymiddleware = [\r\n  createActivityPolymiddleware(request => next => {\r\n    const props = { activity: request.activity };\r\n\r\n    return activityComponent(MyActivityComponent, props);\r\n  })\r\n];\r\n```\r\n\r\nEvery type of middleware will have their own set of APIs. Therefore, they can be individually versioned and reduce frictions for their specific use case.\r\n\r\n### Bridging legacy activity middleware\r\n\r\nLegacy activity middleware has a few characteristics:\r\n\r\n- Request: `activity`, `renderAttachment`\r\n- Props: `hideTimestamp`, `renderActivityStatus`, `renderAvatar`, `showCallout`\r\n\r\nExcept `activity`, other request/props can be now obtained through hooks. However, legacy activity middleware still requires them.\r\n\r\nWe built the bridge middleware that would obtain those values through hooks and call legacy middleware. However, due to signature differences, the legacy middleware cannot call `next(request)`. Thus, the legacy activity middleware cannot have downstreamers of modern activity polymiddleware, which is actually okay.\r\n\r\n### Theme-ability\r\n\r\nA new `polymiddleware` props is introduced to `<ThemeProvider>` to enable cascade. The priority:\r\n\r\n- Polymiddleware closer to the leaf node is preferred: \"deeper win\"\r\n- Polymiddleware always win over legacy middleware: \"newer win\"\r\n\r\n### Error boundary\r\n\r\nError boundary is now a top-level decorative polymiddleware. It is purely decorative means it will always render downstreamers and is a perfect catch-all for errors catchable by React error boundary.\r\n\r\nThe new error boundary polymiddleware is opt-in on a per type basis set by Web Chat team.\r\n\r\n### New error box middleware and a new debug theme\r\n\r\nBefore this PR, we are using `node_env` to show/hide error box (a.k.a. red box.) This is only useful for web developers who import Web Chat via NPM and running the code in dev server. It is not available on bundle because bundle is always running in production mode.\r\n\r\nIn this PR, we are introducing a new (internal) debug theme and a new error box middleware. The theme will add the red box as a error box middleware.\r\n\r\nWhen the theme is enabled and error is caught, the red box will be shown if the debug theme is installed.\r\n\r\nThe debug theme is currently for internal use. In future, we will have some ways to enable the debug theme in your environment.\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Deprecating `activityMiddleware` in favor of the new `polymiddleware`\r\n   - Bridge middleware is introduced in `polymiddleware` and it will call the deprecated `activityMiddleware`\r\n- Added new `debug-theme` to add error box, instead of using `node_env === 'development'`\r\n- Added new `ErrorBoxPolymiddleware` and added as a prioritized decorative middleware\r\n- Bumped `react-chain-of-responsibility`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n-  [x] I have added tests and executed them locally\r\n-  [x] I have updated `CHANGELOG.md`\r\n-  [x] I have updated documentation\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n-  [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n-  [x] ~Browser and platform compatibilities reviewed~\r\n-  [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n-  [x] Documents reviewed (docs, samples, live demo)\r\n-  [x] ~Internationalization reviewed (strings, unit formatting)~\r\n-  [x] `package.json` and `package-lock.json` reviewed\r\n-  [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n-  [x] Tests reviewed (coverage, legitimacy)\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2025-07-16T19:07:24Z",
+  "merged_at": "2025-08-29T02:42:34Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-poly-middleware",
+  "head": "feat-poly-middleware",
+  "base_sha": "a1d0a3a26af0c30ffdf63acc346a5402ab684eef",
+  "head_sha": "5ddc4ffa246635d40f7e9a64eb0bdcd426b648e6",
+  "merge_sha": "88e4f00d5dcc776aa6a64388816ffb04e70465d7",
+  "diff_sha256": "5baa86341b502470b1fe5b19a9c0fdad1d1b93815af8bd159b8922c676bd5eb0",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/__image_snapshots__/html/render-activity-performance-js-activity-render-performance-does-not-produce-unnecessary-rerenders-1-snap.png",
+    "__tests__/__image_snapshots__/html/render-activity-profiling-js-activity-render-performance-render-activity-profiling-1-snap.png",
+    "__tests__/html2/activity/legacy/unknownActivity.html.snap-1.png",
+    "__tests__/html2/activity/legacy/unknownAttachment.html.snap-1.png",
+    "__tests__/html2/middleware/activity/emptyPolyMiddleware.html.snap-1.png",
+    "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/activityPolymiddlewareReturnInvalidActivityComponent.html.snap-1.png",
+    "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/activityPolymiddlewareThrowOnRender.html.snap-1.png",
+    "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/extraneousProps.html.snap-1.png",
+    "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/renderLegacyActivityMiddleware.html.snap-1.png",
+    "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/renderPolyMiddleware.html.snap-1.png",
+    "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/renderViaComposer.html.snap-1.png",
+    "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/simple.html.snap-1.png",
+    "__tests__/html2/middleware/activity/hooks/useCreateActivityRenderer/renderLegacyActivityMiddleware.html.snap-1.png",
+    "__tests__/{__image_snapshots__/html/hooks-use-create-activity-renderer-js-use-create-activity-renderer-should-render-activity-1-snap.png => html2/middleware/activity/hooks/useCreateActivityRenderer/useCreateActivityRenderer.html.snap-1.png}",
+    "__tests__/html2/middleware/activity/invalidMiddleware.createdOutsideOfFactory.html.snap-1.png",
+    "__tests__/html2/middleware/activity/legacyActivityMiddleware/hideTimestamp.html.snap-1.png",
+    "__tests__/html2/middleware/activity/legacyActivityMiddleware/renderActivityStatus.html.snap-1.png",
+    "__tests__/html2/middleware/activity/legacyActivityMiddleware/renderAttachment.html.snap-1.png",
+    "__tests__/html2/middleware/activity/legacyActivityMiddleware/renderAvatar.html.snap-1.png",
+    "__tests__/html2/middleware/activity/legacyActivityMiddleware/showCallout.html.snap-1.png",
+    "__tests__/html2/middleware/activity/legacyActivityMiddleware/simple.html.snap-1.png",
+    "__tests__/html2/middleware/activity/legacyActivityMiddleware/throw.html.snap-1.png",
+    "__tests__/html2/middleware/activity/polymiddleware/simple.html.snap-1.png",
+    "__tests__/html2/middleware/activity/warnWhenNoRenderer.html.snap-1.png",
+    "__tests__/html2/middleware/errorBox/simple.html.snap-1.png",
+    "__tests__/html2/middleware/errorBox/simple.noDebugProvider.html.snap-1.png",
+    "__tests__/html2/middleware/memoization.changeRelatedMiddleware.html.snap-1.png",
+    "__tests__/html2/middleware/memoization.changeRelatedMiddleware.html.snap-2.png",
+    "__tests__/html2/middleware/memoization.changeUnrelatedMiddleware.html.snap-1.png",
+    "__tests__/html2/middleware/memoization.changeUnrelatedMiddleware.html.snap-2.png",
+    "__tests__/html2/samples/middleware/channelMessage.html.snap-1.png",
+    "__tests__/html2/samples/middleware/decorateMessage.html.snap-1.png",
+    "docs/media/middleware/channel-message.png",
+    "docs/media/middleware/decorate-message.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2025-08-27T10:40:04Z"
+    },
+    {
+      "event": "ready_for_review",
+      "at": "2025-08-27T20:48:54Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "5671929d9ad30f7ee90026075eeda70597d801da",
+      "message": "Initial commit of polyMiddleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "6e33a6e811c458f6bf8bd138a266a5720c2b2bdf",
+      "message": "Bump react-chain-of-responsibility and handler-chain",
+      "author": "compulim"
+    },
+    {
+      "sha": "10d1d42a06075677dd9f890909390b9f834f21ed",
+      "message": "Move middleware typing to middleware package",
+      "author": "compulim"
+    },
+    {
+      "sha": "ff67e17aad8ec3d5710aa0f84fc11dec461f00dd",
+      "message": "Add useReduceMemo",
+      "author": "compulim"
+    },
+    {
+      "sha": "c36bed05ea079e354ffb4062dbaf760d3c812367",
+      "message": "Update performance snapshot",
+      "author": "compulim"
+    },
+    {
+      "sha": "58c6f7eba754e9d51f0483c8bd7ad8a71c11e05b",
+      "message": "Fix ESLint",
+      "author": "compulim"
+    },
+    {
+      "sha": "138146b19123409b016922aff388d4b7a751a0f5",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "e1effac35067b64ae3e4835eba9053fea5edac52",
+      "message": "Bump to latest",
+      "author": "compulim"
+    },
+    {
+      "sha": "f357ea53008739e2ae9069874fb8dfa43804b2bb",
+      "message": "Revert",
+      "author": "compulim"
+    },
+    {
+      "sha": "91d789407fca6843dab07c61d429365a48873dce",
+      "message": "Apply",
+      "author": "compulim"
+    },
+    {
+      "sha": "65eb7659129e739da197f65abe7cfadfa7e18328",
+      "message": "Revert",
+      "author": "compulim"
+    },
+    {
+      "sha": "5cd32f04f645db4302418b9b62c4ae0f57b9c8be",
+      "message": "Bump to latest",
+      "author": "compulim"
+    },
+    {
+      "sha": "2e038497ad645251cd277a51bd6304da19c92731",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "64ca8a2aa903141d1324cc06f9d4d8db9b42e9c0",
+      "message": "Add expectation",
+      "author": "compulim"
+    },
+    {
+      "sha": "bebeba332fcfc6aa6f69e59c2789e54f9c605924",
+      "message": "Group activities should invalidate callback on style options change",
+      "author": "compulim"
+    },
+    {
+      "sha": "df90db2bc060f7be2f571e6f183f42174ac6d3a3",
+      "message": "Add barrel file for Webpack4",
+      "author": "compulim"
+    },
+    {
+      "sha": "8690ee5d14db3a2cf6cf432af900ed9ecd5cfa78",
+      "message": "Rename",
+      "author": "compulim"
+    },
+    {
+      "sha": "c3e1f275770b415b5e0f6dba9b14c4f86407ee40",
+      "message": "Better comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "254769974b051073016ba9af0e83177a2427ab92",
+      "message": "Add comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "402454f3a5473f984cd2738a23a2eaabc1e35ac0",
+      "message": "Convert to class component",
+      "author": "compulim"
+    },
+    {
+      "sha": "c1af37839f9ed9c3cac18d3da5b9909d06426a3f",
+      "message": "Improve performance",
+      "author": "compulim"
+    },
+    {
+      "sha": "f972e635267d7ab2768d3a461a9c7e893f881535",
+      "message": "Reduce one use variable",
+      "author": "compulim"
+    },
+    {
+      "sha": "911e4728a07094118dfd6ac88138e5d8f1af8cb4",
+      "message": "Use internal current config",
+      "author": "compulim"
+    },
+    {
+      "sha": "447a112f5186f69b68801d57fff04519d0e570c4",
+      "message": "Hide Init",
+      "author": "compulim"
+    },
+    {
+      "sha": "370253edd3b7086ecfff37fe71658a70ae851989",
+      "message": "Add types=\"jest\"",
+      "author": "compulim"
+    },
+    {
+      "sha": "3b1f9ecdc139757e00391c2e118245b255843ed0",
+      "message": "Add comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "d408dc32ed2b9e55a9392d96d01ba661519b38dc",
+      "message": "Better comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "e27de2f4d1b23ba9803da6dbad0bb95e263d197f",
+      "message": "Fix reducer immutability",
+      "author": "compulim"
+    },
+    {
+      "sha": "a59abaf8354f324dac481f566234546c4a53b9ca",
+      "message": "Import botframework-webchat-middleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "d01d5e81875a439fcafcf5b9eb2b8f1d366a8752",
+      "message": "Export activity poly middleware components",
+      "author": "compulim"
+    },
+    {
+      "sha": "64c54e6fe4572a62c22f451dfee57f32e03fd846",
+      "message": "Add priority",
+      "author": "compulim"
+    },
+    {
+      "sha": "bf5a2c68c693c1bab85cd52e7072d454bb45619c",
+      "message": "Add TODO",
+      "author": "compulim"
+    },
+    {
+      "sha": "182246c3ae7a5851b3852e4a1342fcaaaa48088a",
+      "message": "Sort",
+      "author": "compulim"
+    },
+    {
+      "sha": "23056e3ecac03876276fff04b061b7c5305d5b87",
+      "message": "Unify react-chain-of-responsibility version",
+      "author": "compulim"
+    },
+    {
+      "sha": "54ca7f7c9d3c274a446588b6149efbbe86c27971",
+      "message": "WIP: Add test",
+      "author": "compulim"
+    },
+    {
+      "sha": "d65971c160f13e9c91316303ec0e1bebfa8d9c8b",
+      "message": "Port useCreateActivityRendererInternal hook",
+      "author": "compulim"
+    },
+    {
+      "sha": "d24b30ff845035e1025a7e13c8a5d9ea85b55b8d",
+      "message": "Upgrade test to html2",
+      "author": "compulim"
+    },
+    {
+      "sha": "843ad077f1349a79e08affdb7b65f75716cb728a",
+      "message": "Prefix Legacy* and allow extraneous activity props",
+      "author": "compulim"
+    },
+    {
+      "sha": "fb50ce59c4b8ae7c18194de0145fde03dfddfc57",
+      "message": "Fold unnecessary useCreateActivityRendererInternal",
+      "author": "compulim"
+    },
+    {
+      "sha": "11cb4701110dd96facf05e79bbe295491529103d",
+      "message": "Add no import rules",
+      "author": "compulim"
+    },
+    {
+      "sha": "b1dfe2e9c522e175a3f8ffce71688319dd7a7951",
+      "message": "Comments",
+      "author": "compulim"
+    },
+    {
+      "sha": "53229618824e5d4d33e968268651c6077e0b7a56",
+      "message": "Pass all legacy props",
+      "author": "compulim"
+    },
+    {
+      "sha": "e2768467bfacdacdbe3d6373418bbc97af03078d",
+      "message": "Add import restriction",
+      "author": "compulim"
+    },
+    {
+      "sha": "7ec1bc380316d7f3e2b242b7305b6326d0331916",
+      "message": "Move under folder",
+      "author": "compulim"
+    },
+    {
+      "sha": "35ec05745fa0db2b2dbd069b48ed8c8b8f2ba8c1",
+      "message": "Add test",
+      "author": "compulim"
+    },
+    {
+      "sha": "b88e124f9212535713e4aaf509b10c0c55c2cdba",
+      "message": "Bump react-chain-of-responsibility",
+      "author": "compulim"
+    },
+    {
+      "sha": "4223d7842c55603ebf32da9a2c59fec75a9b4875",
+      "message": "Add snapshot",
+      "author": "compulim"
+    },
+    {
+      "sha": "9af078ccd7035948664ec343a9418097067555fa",
+      "message": "Merge branch 'main' into feat-poly-middleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "3c30ba3d4410e3df206b5061c165f0b681782aa9",
+      "message": "Better comments",
+      "author": "compulim"
+    },
+    {
+      "sha": "60f272fb795769fd6a1b9c0ae863ff64c343704d",
+      "message": "Add tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "7d774c7e371a7ecb804909e361568ee67e7ef7dc",
+      "message": "Update comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "cb26a582d510525110f96e7176ce0b15211c4882",
+      "message": "Rename to LegacyAttachmentMiddleware and added bf-wc-middleware/internal",
+      "author": "compulim"
+    },
+    {
+      "sha": "5c5ceda341514e2cf216eb5636e01ad563614c10",
+      "message": "Check middleware factory marker",
+      "author": "compulim"
+    },
+    {
+      "sha": "21f940d4cbeb2311a2978d5d110c04b1ff2efcb8",
+      "message": "Add deprecation",
+      "author": "compulim"
+    },
+    {
+      "sha": "f66c541bcab7fc07f2e73497b02ec047def3aaea",
+      "message": "Use valibot for factory function validation",
+      "author": "compulim"
+    },
+    {
+      "sha": "e2513899921da9fd5dce9ef6683666abe7c45584",
+      "message": "Enhancer must be of type function",
+      "author": "compulim"
+    },
+    {
+      "sha": "cad87da76e58e3b09ee42932114bf94d1fb4e9c4",
+      "message": "Check for no console.warn",
+      "author": "compulim"
+    },
+    {
+      "sha": "46b5db61f5852a7ee0799cd889bfe2ad3cab8662",
+      "message": "Add comments",
+      "author": "compulim"
+    },
+    {
+      "sha": "fd175bb3b7dd9758dded184bc2c8e78b3550f6b4",
+      "message": "Add comments",
+      "author": "compulim"
+    },
+    {
+      "sha": "1b3a9537abb79742e264d07aa8829a2f11a22013",
+      "message": "Rename marker to tag",
+      "author": "compulim"
+    },
+    {
+      "sha": "9525a4dfd5f0ca60e5a35ad1bdd23a6d87d4c491",
+      "message": "Bump use-reduce-memo",
+      "author": "compulim"
+    },
+    {
+      "sha": "25cd9573af74bee759686b7d8060e82b3a19c2bd",
+      "message": "Add tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "eaa323ee61acbd89df3eaf0317fec4c1a0d6c905",
+      "message": "Better comments",
+      "author": "compulim"
+    },
+    {
+      "sha": "94ff79d045d9f30acf4f9b8c6b71a99fc23b4f49",
+      "message": "Prevent wasted rendering on unrelated middleware changes",
+      "author": "compulim"
+    },
+    {
+      "sha": "3536c4e0baa975a1d0290f8ce0e3cae683607f08",
+      "message": "Fix exports",
+      "author": "compulim"
+    },
+    {
+      "sha": "fd4b288dfd6db35ddf0fca96a9d54f7794b500f6",
+      "message": "Fix ESLint",
+      "author": "compulim"
+    },
+    {
+      "sha": "93d2acd22bdd0b6b8b1d2b122cd87381aec8668d",
+      "message": "Fix tests for extractEnhancer",
+      "author": "compulim"
+    },
+    {
+      "sha": "156ed899580f7f1e87c02ef6db00b2756adf6f29",
+      "message": "Add snapshots",
+      "author": "compulim"
+    },
+    {
+      "sha": "4909dd451302df20b42c2dfa8a5967b3a2eb9829",
+      "message": "Add React rules",
+      "author": "compulim"
+    },
+    {
+      "sha": "771347e37fd994b8058772ea8dc1a86ce8c6b19c",
+      "message": "Fix ESLint",
+      "author": "compulim"
+    },
+    {
+      "sha": "423735b99f9deb57cf8c1db79de9f4f207359381",
+      "message": "Better comments",
+      "author": "compulim"
+    },
+    {
+      "sha": "833e867633d0deab8e4062149979f28cb95a6fbc",
+      "message": "Use Object.defineProperty",
+      "author": "compulim"
+    },
+    {
+      "sha": "e2107f02d73ec1bafbc39952378cc823bc68650c",
+      "message": "Remove one-use",
+      "author": "compulim"
+    },
+    {
+      "sha": "6e4ba440221836221e853fb2644d7ca9e1a8be3d",
+      "message": "Offload things from LegacyActivityBridge to LegacyActivityComposer",
+      "author": "compulim"
+    },
+    {
+      "sha": "f7454925062e32cb2d3f586d757623646a329eb6",
+      "message": "Update snapshots",
+      "author": "compulim"
+    },
+    {
+      "sha": "9812ba381768654a21d6bb55f577ed041c9cdd57",
+      "message": "Provide deprecation path for api activityMiddleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "390ee09b9c08d66526e166ca4cc60e4b6a4b0dc2",
+      "message": "Remove unnecessary declaration of activityMiddleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "d3861bcd6fc3827aba9d988c5f2ca1d22c93f43f",
+      "message": "Simplify import",
+      "author": "compulim"
+    },
+    {
+      "sha": "e07074651b9ca883d2c6d84b55b4f1aef992e9e4",
+      "message": "Fix import",
+      "author": "compulim"
+    },
+    {
+      "sha": "c45b35f097beeabe7e5e4a667732306e97276392",
+      "message": "Rename to api-middleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "442c689ae29700b827a85a7560adde340d39edee",
+      "message": "Fix npm start",
+      "author": "compulim"
+    },
+    {
+      "sha": "9a80912c896068ff614debd9f74cd8c828ffcf6f",
+      "message": "Rename/add tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "822eb225dfe50f561472c46411684886ecd9064b",
+      "message": "Fix .eslintrc",
+      "author": "compulim"
+    },
+    {
+      "sha": "db3a917f303550c3c34f30c9ffd820746dc741b2",
+      "message": "Add tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "69cacafc8dcf7ac56b9e133f1d4c7ffb271d3ffe",
+      "message": "Add sample",
+      "author": "compulim"
+    },
+    {
+      "sha": "9ddea38e6d95fca61f2ff25dcb5095298c5f970e",
+      "message": "Add sample",
+      "author": "compulim"
+    },
+    {
+      "sha": "26deb14f07ed3e1cd1889f5faf7fe386aa9a7617",
+      "message": "Clean up docs",
+      "author": "compulim"
+    },
+    {
+      "sha": "a9a161af5f5e2b9127bd1dbe464262ad8d731428",
+      "message": "Rename PolyMiddleware to Polymiddleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "5dcee0a76d125b01b242fedb8012778975b99a85",
+      "message": "Cascade build",
+      "author": "compulim"
+    },
+    {
+      "sha": "0758b57b141d964376c45053518525c5609f1a70",
+      "message": "Ignore render thru error boundary",
+      "author": "compulim"
+    },
+    {
+      "sha": "997b41f2991ac6211b82f84bb52d10a0beb57ecb",
+      "message": "Add error box middleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "d4e1a58df23709f0b64b884642038f7a0ef03a43",
+      "message": "Fix falsy polymiddleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "22ecad23f7e7f47321c8c85066874d2b29057ecd",
+      "message": "Allow middleware of false",
+      "author": "compulim"
+    },
+    {
+      "sha": "489658d03c9a3959e413318cf35cc39b4d4283a1",
+      "message": "Remove unnecessary props",
+      "author": "compulim"
+    },
+    {
+      "sha": "902043077d46dbda229174796277d469329ebbae",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "c8f0357c99cbfc201fdbf44e78f3a809603191a9",
+      "message": "Fix grouping",
+      "author": "compulim"
+    },
+    {
+      "sha": "6e8b890e223939cd3ee2ae53a645f4cff117c1ba",
+      "message": "Fix ESLint",
+      "author": "compulim"
+    },
+    {
+      "sha": "6fab0e751d0dae1dbde803d588fd97fe537aea02",
+      "message": "Upgrade a test",
+      "author": "compulim"
+    },
+    {
+      "sha": "a3eeeefe415ac383773fd154e010f2e0b749e799",
+      "message": "Add trackException",
+      "author": "compulim"
+    },
+    {
+      "sha": "e297740c1a2b46f0431394f6e1c51a50bcdcc415",
+      "message": "Print error once by React",
+      "author": "compulim"
+    },
+    {
+      "sha": "87d286deda0c6083b9429fc8079ec72cdc843c25",
+      "message": "No export Provider and extract*",
+      "author": "compulim"
+    },
+    {
+      "sha": "f4cbb175afafc9bf632a8309334aa54d761fadf1",
+      "message": "Add priority",
+      "author": "compulim"
+    },
+    {
+      "sha": "eff52fbcecfa18ea66dba0ba855ce0af079ab179",
+      "message": "Rename",
+      "author": "compulim"
+    },
+    {
+      "sha": "26bac86efd3f9f64a98ebc53a4397dc1afa9e6f9",
+      "message": "Set TODO priority",
+      "author": "compulim"
+    },
+    {
+      "sha": "8ce8f4db5a419285a02f6539e26654f2583fa719",
+      "message": "Reduce exports",
+      "author": "compulim"
+    },
+    {
+      "sha": "1f9da89632462d4658ccf0def372991dee58be19",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "a7c0137b0173d3e676ce081e17db803612eabed0",
+      "message": "Add fallback error box",
+      "author": "compulim"
+    },
+    {
+      "sha": "c23a70848bcac028a1c31fc3a7782ecf03bcc571",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "226f09763de8a37f8d25c01359eca09a3d30876a",
+      "message": "Add snapshot",
+      "author": "compulim"
+    },
+    {
+      "sha": "f8011c09d4b533152916a40c17f1464231e473a8",
+      "message": "Add no error box test",
+      "author": "compulim"
+    },
+    {
+      "sha": "f0c59ac5e8f1ec90ce1f2e31ff2424b09e7f5f36",
+      "message": "Deconfuse render function with function component",
+      "author": "compulim"
+    },
+    {
+      "sha": "0c04c5315bf276985eb25a02da427b78d9050def",
+      "message": "Use ErrorBoxPolymiddlewareProxy",
+      "author": "compulim"
+    },
+    {
+      "sha": "5469cfef6db20814f951f9d1ae28084d5b9460af",
+      "message": "Fix homepage",
+      "author": "compulim"
+    },
+    {
+      "sha": "9495a18bb439c58901da93eb80045e39f52ad771",
+      "message": "Add new <DebugProvider>",
+      "author": "compulim"
+    },
+    {
+      "sha": "1b3c895a2959192e6a5ac40da0ec880ace539111",
+      "message": "Should not depends on bundle",
+      "author": "compulim"
+    },
+    {
+      "sha": "5dfe961f506272364a48a2741c9495c07db96012",
+      "message": "Remove dependency to bundle",
+      "author": "compulim"
+    },
+    {
+      "sha": "5dd43bd7dbf3dff0fab12c08820d0bbe98810fff",
+      "message": "Add debug-provider package",
+      "author": "compulim"
+    },
+    {
+      "sha": "eb2f2ac9f14e11018fc2031d65bcee5c78d0943d",
+      "message": "Add debug-theme",
+      "author": "compulim"
+    },
+    {
+      "sha": "389da17bfad893e0ea3f523f8704f25caa4c96e8",
+      "message": "Update tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "3d5673b0a1ec6fecb73db66fd41ae70686e641d3",
+      "message": "Remove unnecessary expect",
+      "author": "compulim"
+    },
+    {
+      "sha": "dcb193c3dc8cdb4b2faee0f62e45912f44330e40",
+      "message": "Add new test",
+      "author": "compulim"
+    },
+    {
+      "sha": "f56d743aa6aae50aefbe9b3f2bf1b0a58eccfe54",
+      "message": "Add a red box",
+      "author": "compulim"
+    },
+    {
+      "sha": "033274dc3f89164de79410acd772bb3da9daf6b8",
+      "message": "Remove node_env",
+      "author": "compulim"
+    },
+    {
+      "sha": "84bbe870e52d9697fe7ce096ae1fa138f521f70f",
+      "message": "Add date",
+      "author": "compulim"
+    },
+    {
+      "sha": "96dfccea973ac0228fe2d9bd9d6d38a3853077af",
+      "message": "Rename",
+      "author": "compulim"
+    },
+    {
+      "sha": "dc8a3383b5f489ff891b3adafe4d2423bf8f566c",
+      "message": "Remove localDependencies",
+      "author": "compulim"
+    },
+    {
+      "sha": "91a023319c1fbb4f2b0e0f26178239b1b41ee9a3",
+      "message": "Fix typing",
+      "author": "compulim"
+    },
+    {
+      "sha": "9baa36ccd2cad21102e17b6aea7de20566b1e058",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "6b5383665621488f51f157ae5c34611c9fd42664",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "4645fe08c0158a389519b0a16c5d59fd983c6554",
+      "message": "Merge branch 'main' into feat-poly-middleware",
+      "author": "compulim"
+    },
+    {
+      "sha": "0a3db13c54e6307eef31e3670c514bb115571ad9",
+      "message": "Apply suggestion",
+      "author": "compulim"
+    },
+    {
+      "sha": "9b9f157980b171ffafebefb6ce562c27da8cc28b",
+      "message": "Add botframework-webchat-react-hooks package",
+      "author": "compulim"
+    },
+    {
+      "sha": "f27045531ad5c5e439f6b4459b4eacfc88b6cd6d",
+      "message": "Use as unknown instead of as any",
+      "author": "compulim"
+    },
+    {
+      "sha": "1d9acb4afc08921976f60ca7f3a45bec1607667e",
+      "message": "Add prop type",
+      "author": "compulim"
+    },
+    {
+      "sha": "a6855c5506e5bac60dd3e0b62dc612f5694dbb32",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "796b75aa00f4d5550f8e4da30330561ec24faef6",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "24d19e03847fda36ca2f229043961af190859b3e",
+      "message": "Fix ESLint",
+      "author": "compulim"
+    },
+    {
+      "sha": "e0253bb942225c9852db5a6d85e9cfdbdac89bb8",
+      "message": "Typos",
+      "author": "compulim"
+    },
+    {
+      "sha": "ff230e41c68427271205daf7ecaddb068681ee04",
+      "message": "Typo",
+      "author": "compulim"
+    },
+    {
+      "sha": "e661ceeb2cbf5bcc1e575f42332b64925aa756a7",
+      "message": "Test bundle content",
+      "author": "compulim"
+    },
+    {
+      "sha": "cc91f3965dc3b69345016956c021b6db75e3ef09",
+      "message": "Reduce boot coed",
+      "author": "compulim"
+    },
+    {
+      "sha": "5ddc4ffa246635d40f7e9a64eb0bdcd426b648e6",
+      "message": "Add test for exports",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": ".dockerignore",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": ".github/workflows/pull-request-validation.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/render-activity-performance-js-activity-render-performance-does-not-produce-unnecessary-rerenders-1-snap.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/__image_snapshots__/html/render-activity-profiling-js-activity-render-performance-render-activity-profiling-1-snap.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/focusManagement.disableHeroCard.obsolete.html",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/hooks.useCreateActivityRenderer.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/renderActivity.performance.html",
+      "status": "modified",
+      "additions": 78,
+      "deletions": 59,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/renderActivity.profiling.html",
+      "status": "modified",
+      "additions": 290,
+      "deletions": 228,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html/timestamp.changeGrouping.html",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/legacy/unknownActivity.html",
+      "status": "modified",
+      "additions": 71,
+      "deletions": 22,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/legacy/unknownActivity.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/legacy/unknownAttachment.html",
+      "status": "modified",
+      "additions": 74,
+      "deletions": 21,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/activity/legacy/unknownAttachment.html.snap-1.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/boot/bundle.full-es5.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/boot/bundle.full.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/boot/bundle.html",
+      "status": "added",
+      "additions": 82,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/emptyPolyMiddleware.html",
+      "status": "added",
+      "additions": 80,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/emptyPolyMiddleware.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/activityPolymiddlewareReturnInvalidActivityComponent.html",
+      "status": "added",
+      "additions": 109,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/activityPolymiddlewareReturnInvalidActivityComponent.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/activityPolymiddlewareThrowOnRender.html",
+      "status": "added",
+      "additions": 105,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/activityPolymiddlewareThrowOnRender.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/extraneousProps.html",
+      "status": "added",
+      "additions": 104,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/extraneousProps.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/renderLegacyActivityMiddleware.html",
+      "status": "added",
+      "additions": 100,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/renderLegacyActivityMiddleware.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/renderPolyMiddleware.html",
+      "status": "added",
+      "additions": 109,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/renderPolyMiddleware.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/renderViaComposer.html",
+      "status": "added",
+      "additions": 96,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/renderViaComposer.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/simple.html",
+      "status": "added",
+      "additions": 81,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useBuildRenderActivityCallback/simple.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useCreateActivityRenderer/renderLegacyActivityMiddleware.html",
+      "status": "added",
+      "additions": 114,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useCreateActivityRenderer/renderLegacyActivityMiddleware.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useCreateActivityRenderer/useCreateActivityRenderer.html",
+      "status": "renamed",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": "__tests__/html/hooks.useCreateActivityRenderer.html"
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/hooks/useCreateActivityRenderer/useCreateActivityRenderer.html.snap-1.png",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "__tests__/__image_snapshots__/html/hooks-use-create-activity-renderer-js-use-create-activity-renderer-should-render-activity-1-snap.png"
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/invalidMiddleware.createdOutsideOfFactory.html",
+      "status": "added",
+      "additions": 96,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/invalidMiddleware.createdOutsideOfFactory.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/assumption.skip.html",
+      "status": "added",
+      "additions": 55,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/hideTimestamp.html",
+      "status": "added",
+      "additions": 90,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/hideTimestamp.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/renderActivityStatus.html",
+      "status": "added",
+      "additions": 87,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/renderActivityStatus.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/renderAttachment.html",
+      "status": "added",
+      "additions": 93,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/renderAttachment.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/renderAvatar.html",
+      "status": "added",
+      "additions": 92,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/renderAvatar.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/showCallout.html",
+      "status": "added",
+      "additions": 105,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/showCallout.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/simple.html",
+      "status": "added",
+      "additions": 90,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/simple.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/throw.html",
+      "status": "added",
+      "additions": 87,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/legacyActivityMiddleware/throw.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/polymiddleware/simple.html",
+      "status": "added",
+      "additions": 88,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/polymiddleware/simple.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/warnWhenNoRenderer.html",
+      "status": "added",
+      "additions": 85,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/activity/warnWhenNoRenderer.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/errorBox/simple.html",
+      "status": "added",
+      "additions": 89,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/errorBox/simple.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/errorBox/simple.noDebugProvider.html",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/errorBox/simple.noDebugProvider.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/memoization.changeRelatedMiddleware.html",
+      "status": "added",
+      "additions": 143,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/memoization.changeRelatedMiddleware.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/memoization.changeRelatedMiddleware.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/memoization.changeUnrelatedMiddleware.html",
+      "status": "added",
+      "additions": 122,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/memoization.changeUnrelatedMiddleware.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/middleware/memoization.changeUnrelatedMiddleware.html.snap-2.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/.gitignore",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/boot/exports.html",
+      "status": "added",
+      "additions": 13,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/boot/exports.tsx",
+      "status": "added",
+      "additions": 56,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/middleware/channelMessage.css",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/middleware/channelMessage.html",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/middleware/channelMessage.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/middleware/channelMessage.tsx",
+      "status": "added",
+      "additions": 75,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/middleware/decorateMessage.css",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/middleware/decorateMessage.html",
+      "status": "added",
+      "additions": 14,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/middleware/decorateMessage.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/middleware/decorateMessage.tsx",
+      "status": "added",
+      "additions": 77,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/middleware/env.d.ts",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/samples/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/telemetry/fatal.html",
+      "status": "added",
+      "additions": 71,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/telemetry/init.html",
+      "status": "added",
+      "additions": 66,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/telemetry.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 106,
+      "previous_path": null
+    },
+    {
+      "path": "docker-compose-wsl2.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "docs/MIDDLEWARE.md",
+      "status": "added",
+      "additions": 122,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "docs/media/middleware/channel-message.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "docs/media/middleware/decorate-message.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 140,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/.eslintrc.yml",
+      "status": "added",
+      "additions": 11,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/.gitignore",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/README.md",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/internal.js",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/legacy.js",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/package.json",
+      "status": "added",
+      "additions": 97,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/PolymiddlewareComposer.tsx",
+      "status": "added",
+      "additions": 84,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/activityPolymiddleware.tsx",
+      "status": "added",
+      "additions": 88,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/errorBoxPolymiddleware.tsx",
+      "status": "added",
+      "additions": 68,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/index.ts",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/internal.ts",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/internal/createActivityPolymiddlewareFromLegacy.tsx",
+      "status": "added",
+      "additions": 119,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/legacy.ts",
+      "status": "added",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/legacy/activityMiddleware.ts",
+      "status": "added",
+      "additions": 39,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/legacy/attachmentMiddleware.ts",
+      "status": "added",
+      "additions": 15,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/private/ErrorBoundaryForRenderFunction.tsx",
+      "status": "added",
+      "additions": 66,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/private/createErrorBoundaryMiddleware.ts",
+      "status": "added",
+      "additions": 54,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/private/templatePolymiddleware.check.test.tsx",
+      "status": "added",
+      "additions": 43,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/private/templatePolymiddleware.test.tsx",
+      "status": "added",
+      "additions": 105,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/private/templatePolymiddleware.tsx",
+      "status": "added",
+      "additions": 177,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/private/unwrapIfValiError.ts",
+      "status": "added",
+      "additions": 19,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/types/LegacyComponentMiddleware.ts",
+      "status": "added",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/src/types/Polymiddleware.ts",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api-middleware/tsup.config.ts",
+      "status": "added",
+      "additions": 23,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/middleware.js",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/package.json",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/decorator/ActivityGrouping/ActivityGroupingDecorator.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/errorBox/errorBoxTelemetryPolymiddleware.ts",
+      "status": "added",
+      "additions": 53,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/Composer.tsx",
+      "status": "modified",
+      "additions": 48,
+      "deletions": 46,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/index.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/internal/ErrorBox.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 34,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/internal/WebChatAPIContext.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 13,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/internal/useCreateActivityRendererInternal.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 46,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/internal/useErrorBoxClass.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/middleware/UserlandBoundary.js",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/middleware/applyMiddleware.js",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useCreateActivityRenderer.ts",
+      "status": "modified",
+      "additions": 27,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useRenderAttachment.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/index.ts",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/internal.ts",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/legacy/LegacyActivityBridge.tsx",
+      "status": "added",
+      "additions": 78,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/legacy/LegacyActivityBridgeContext.ts",
+      "status": "added",
+      "additions": 23,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/middleware.ts",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/middleware/private/templateMiddleware.tsx",
+      "status": "renamed",
+      "additions": 25,
+      "deletions": 3,
+      "previous_path": "packages/api/src/middleware/private/templateMiddleware.ts"
+    },
+    {
+      "path": "packages/api/src/providers/ActivityTyping/private/useMemoWithPrevious.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 17,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/providers/ActivityTyping/private/useReduceActivities.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/providers/GroupActivities/GroupActivitiesComposer.tsx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/types/ActivityMiddleware.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 36,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/types/AttachmentMiddleware.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 16,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/tsup.config.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/.eslintrc.yml",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/middleware.js",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/package.json",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AdaptiveCardRenderer.tsx",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/actual/full-es5.ts",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/actual/full.ts",
+      "status": "modified",
+      "additions": 33,
+      "deletions": 40,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/actual/middleware.ts",
+      "status": "added",
+      "additions": 28,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/actual/minimal.ts",
+      "status": "modified",
+      "additions": 24,
+      "deletions": 33,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/bundle/full-es5.ts",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/bundle/full.ts",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/bundle/minimal.ts",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/bundle/polyfill/es5.ts",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "packages/bundle/src/boot/bundle/polyfill.ts"
+    },
+    {
+      "path": "packages/bundle/src/boot/bundle/polyfill/modern.ts",
+      "status": "renamed",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": "packages/bundle/src/boot/bundle/modern-polyfill.ts"
+    },
+    {
+      "path": "packages/bundle/src/boot/exports/full-es5.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/exports/full.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/exports/middleware.ts",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/boot/exports/minimal.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/tsup.config.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/.eslintrc.yml",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/package.json",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Composer.tsx",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 11,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ErrorBox.tsx",
+      "status": "modified",
+      "additions": 38,
+      "deletions": 10,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Middleware/ActivityGrouping/ui/LegacyActivityBridgeComposer.tsx",
+      "status": "added",
+      "additions": 91,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Middleware/ActivityGrouping/ui/RenderActivity.tsx",
+      "status": "added",
+      "additions": 37,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Middleware/ActivityGrouping/ui/RenderActivityGrouping.tsx",
+      "status": "modified",
+      "additions": 26,
+      "deletions": 18,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/ErrorBox.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Transcript/TranscriptActivity.tsx",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 105,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/internal.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/RenderingActivities/RenderingActivitiesComposer.tsx",
+      "status": "modified",
+      "additions": 40,
+      "deletions": 21,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/RenderingActivities/private/RenderingActivitiesContext.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/RenderingActivities/private/useInternalActivitiesWithRenderer.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 78,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/RenderingActivities/useActivityRendererMap.ts",
+      "status": "added",
+      "additions": 9,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/RenderingActivities/useGetRenderActivityCallback.ts",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 11,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/Theme/ThemeProvider.tsx",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/providers/Theme/private/Context.ts",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/.eslintrc.yml",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/.eslintrc.yml",
+      "status": "added",
+      "additions": 11,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/.gitignore",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/README.md",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/package.json",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/DebugProvider.tsx",
+      "status": "added",
+      "additions": 39,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/bundle.ts",
+      "status": "added",
+      "additions": 6,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/external.umd/botframework-webchat-api/index.ts",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/external.umd/botframework-webchat-api/middleware.ts",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/external.umd/botframework-webchat-component/index.ts",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/external.umd/botframework-webchat-component/internal.ts",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/external.umd/react.ts",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/index.ts",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/private/ErrorBox.tsx",
+      "status": "added",
+      "additions": 12,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/src/tsconfig.json",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/debug-theme/tsup.config.ts",
+      "status": "added",
+      "additions": 77,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-hooks/.eslintrc.yml",
+      "status": "added",
+      "additions": 7,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-hooks/.gitignore",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-hooks/README.md",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-hooks/package.json",
+      "status": "added",
+      "additions": 57,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-hooks/src/index.ts",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-hooks/src/tsconfig.json",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-hooks/src/useMemoWithPrevious.ts",
+      "status": "renamed",
+      "additions": 1,
+      "deletions": 3,
+      "previous_path": "packages/component/src/hooks/internal/useMemoWithPrevious.ts"
+    },
+    {
+      "path": "packages/react-hooks/tsup.config.ts",
+      "status": "added",
+      "additions": 21,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-valibot/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-valibot/src/validateProps.ts",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/redux-store/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/dev-server/src/index.js",
+      "status": "modified",
+      "additions": 40,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/src/globals/pageElements/sendBoxTextBox.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 7,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/src/globals/pageElements/typingIndicator.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "serve-test.json",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "serve.json",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-07-17T06:06:46Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-07-17T06:15:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-07-17T06:20:46Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-07-17T06:23:05Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-07-28T09:00:08Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-07-29T00:45:10Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-07-30T00:42:41Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-13T00:56:46Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-13T05:29:42Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-13T06:12:49Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-13T06:21:43Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-13T07:27:33Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-22T17:00:43Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-22T23:58:21Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-25T04:44:40Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-25T04:48:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-26T00:32:34Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-26T15:35:09Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T03:02:12Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T08:40:53Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T08:50:02Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T08:50:52Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T08:51:49Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T08:53:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T09:03:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T09:14:37Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T09:16:32Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T16:40:51Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T16:42:50Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T16:46:02Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T16:48:55Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T16:50:13Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T16:51:32Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T16:53:30Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T17:17:16Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T17:18:05Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T17:27:17Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T19:01:59Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T19:05:10Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T19:08:32Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T19:25:24Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T19:27:02Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T19:30:13Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T21:38:33Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T22:48:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T22:49:51Z"
+    },
+    {
+      "state": "DISMISSED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-27T22:59:39Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "xTEddie",
+      "submitted_at": "2025-08-27T23:19:43Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "xTEddie",
+      "submitted_at": "2025-08-27T23:21:24Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "xTEddie",
+      "submitted_at": "2025-08-27T23:22:49Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "xTEddie",
+      "submitted_at": "2025-08-27T23:28:04Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "xTEddie",
+      "submitted_at": "2025-08-27T23:28:15Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T23:30:18Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T23:30:31Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T23:30:51Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-27T23:31:03Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "xTEddie",
+      "submitted_at": "2025-08-27T23:32:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "xTEddie",
+      "submitted_at": "2025-08-27T23:33:19Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-28T00:15:25Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-28T00:24:58Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-28T00:33:16Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-28T00:53:46Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-28T08:03:16Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-28T08:07:29Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-28T08:09:04Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-28T21:13:25Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-29T00:11:13Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-29T00:15:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-29T00:23:42Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2025-08-29T00:24:00Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-29T02:31:45Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2025-08-29T02:38:11Z"
+    }
+  ],
+  "check_runs": []
+}

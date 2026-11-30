@@ -16,6 +16,10 @@ export const messageTemplates = {
     "message": "Acceptance items not passing: {ids}.",
     "fix": "Add passing tests tagged with [AB-n] or fix failing tests for {ids}."
   },
+  "TN-BACKTEST-INCOMPLETE": {
+    "message": "Backtest cohort has incomplete coverage ({coverage} / {cohort_size} PRs).",
+    "fix": "Complete missing PR records before claiming the 100-PR backtest threshold."
+  },
   "TN-BLESS-INFERRED": {
     "message": "Section {slug} still contains inferred statements ({ids}).",
     "fix": "Edit or adopt {ids}, then run `tenet bless`."
@@ -192,6 +196,10 @@ export const messageTemplates = {
     "message": "Unknown policy rule or setting {name} in tenet.yaml.",
     "fix": "Remove or fix {name} in tenet.yaml against the active pack."
   },
+  "TN-POLICY-RULE-DECISION": {
+    "message": "Promoting rule {rule} to {mode} requires an approved change-policy decision.",
+    "fix": "Record an approved `change-policy` decision first, then re-run `tenet rules`."
+  },
   "TN-POLICY-SCHEMA": {
     "message": "tenet.yaml does not match the alpha.0 schema: {detail}.",
     "fix": "Fix tenet.yaml or remove fields that are not available in alpha.0."
@@ -275,7 +283,26 @@ export const messageTemplates = {
 } as const satisfies Record<string, DiagnosticText>;
 
 const wildcardPrefixes = ["TN-GATE-*", "TN-USAGE-*", "TN-WEAK-*"] as const;
-const templates: Readonly<Record<string, DiagnosticText>> = messageTemplates;
+// Alpha.1 event templates are specified in messages.md §3.
+const eventTemplates = {
+  "TN-EV-CROSS-WORK": {
+    "message": "Event {id} references predecessor {prev} from another work item.",
+    "fix": "Fix predecessor link on {id} to reference an event in the same work item."
+  },
+  "TN-EV-CYCLE": {
+    "message": "Event {id} participates in a cycle or self-link.",
+    "fix": "Remove the cyclic predecessor edge on {id} before reducing."
+  },
+  "TN-EV-NO-CREATE": {
+    "message": "Work item {work} has no valid unique creation event.",
+    "fix": "Supply or resolve the canonical `work.created` event for {work}."
+  },
+  "TN-EV-RESOLVE": {
+    "message": "Resolution {id} omits one or more active conflict heads.",
+    "fix": "Record a `resolve` event whose `prev` includes every active conflict head."
+  }
+} as const satisfies Record<string, DiagnosticText>;
+const templates: Readonly<Record<string, DiagnosticText>> = { ...messageTemplates, ...eventTemplates };
 
 export function messageTemplate(code: string): Readonly<DiagnosticText> | undefined {
   if (Object.hasOwn(templates, code)) return templates[code];

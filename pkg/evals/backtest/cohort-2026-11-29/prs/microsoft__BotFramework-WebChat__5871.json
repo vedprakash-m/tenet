@@ -1,0 +1,1478 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5871,
+  "title": "Add `replyToId` for \"IM back\", \"post back\", and \"message back\" originated from Web Chat",
+  "body": "<!-- Please provide the issue number here if any -->\n\n> Related to #5862.\n\n## Changelog Entry\n\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\n\n### Added\n\n- Rich cards: added fill-in of `replyToId` for \"post back\" card actions, in PR [#5871](https://github.com/microsoft/BotFramework-WebChat/pull/5871), by [@compulim](https://github.com/compulim)\n\n## Description\n\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\n\nWhen clicking on a card action of type `postBack`, the outgoing activity will now contain `replyToId` to reference which activity it was replying to.\n\n## Design\n\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\n\n## Specific Changes\n\n<!-- Please list the changes in a concise manner. -->\n\n- Added `replyToId` to\n   - All card action middleware\n   - Hook:\n      - `useSendMessage` for IM back\n      - `useSendMessageaBack` for message back\n      - `useSendPostBack` for post back\n      - `usePerformCardAction` for all card action\n- Added `InferReactProps<T>` for better representing Valibot prop types\n- Changed \"stable screenshot\" requirement from 2 to 5, each test run added ~300 ms to trade for less flakiness\n- Delayed some tests to show tooltip before taking screenshot\n\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\n\n- [x] I have added tests and executed them locally\n- [x] I have updated `CHANGELOG.md`\n- [x] I have updated documentation\n\n## Review Checklist\n\n> This section is for contributors to review your work.\n\n- [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\n- [x] ~Browser and platform compatibilities reviewed~\n- [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\n- [x] Documents reviewed (docs, samples, live demo)\n- [x] ~Internationalization reviewed (strings, unit formatting)~\n- [x] ~`package.json` and `package-lock.json` reviewed~\n- [x] ~Security reviewed (no data URIs, check for nonce leak)~\n- [x] Tests reviewed (coverage, legitimacy)\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-10-09T19:20:55Z",
+  "merged_at": "2026-10-15T23:19:32Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "feat-postback-reply-to-id",
+  "head": "feat-postback-reply-to-id",
+  "base_sha": "d2e9bbd9ac652e375e79e302d939792e315e0898",
+  "head_sha": "df7ed8cce16469915a4a547a8030aac5e8819c83",
+  "merge_sha": "1f4e9bcf497569ceabfb878967b87516cac4b7f6",
+  "diff_sha256": "befb141c58e354fcd265efeffee3d3624a5238081254ab480cf11d83a18a5e0e",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [
+    "__tests__/html2/feedbackForm/behavior.resetByEscapeKey.html.snap-2.png",
+    "__tests__/html2/feedbackForm/feedback.form.activity.html.snap-2.png",
+    "__tests__/html2/feedbackForm/layout.userReview.html.snap-3.png",
+    "__tests__/html2/fluentTheme/defaultFeedback.activity.dark.html.snap-2.png",
+    "__tests__/html2/fluentTheme/defaultFeedback.activity.html.snap-2.png",
+    "__tests__/html2/hooks/useSendMessageBack.withReplyToId.html.snap-1.png",
+    "__tests__/html2/hooks/useSendPostBack.replyToId.html.snap-1.png",
+    "__tests__/html2/hooks/useSendPostBack.text.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/adaptiveCard.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/animationCard.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/audioCard.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/heroCard.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/imBack.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/messageBack.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/oauthCard.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/receiptCard.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/signInCard.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/thumbnailCard.html.snap-1.png",
+    "__tests__/html2/replyToId/cardAction/videoCard.html.snap-1.png",
+    "__tests__/html2/sendAttachmentOn/useSendMessage.customThumbnail.invalid.html.snap-1.png",
+    "__tests__/html2/side-by-side/feedback.custom-variant.navigation.dark.html.snap-3.png",
+    "__tests__/html2/side-by-side/feedback.custom-variant.navigation.html.snap-3.png",
+    "__tests__/html2/side-by-side/feedback.navigation.dark.html.snap-3.png",
+    "__tests__/html2/side-by-side/feedback.navigation.html.snap-3.png"
+  ],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-10-15T17:47:00Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "9a1bec9def9b5411b5b016f866459c90738342e6",
+      "message": "Add tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "97fc298a309934b2300906dc459aa7d17d30f3ad",
+      "message": "Add doc",
+      "author": "compulim"
+    },
+    {
+      "sha": "ab975459c90c77602a9d4d32f32f4a84bd05abe4",
+      "message": "Add TODOs",
+      "author": "compulim"
+    },
+    {
+      "sha": "7423d40588414dd878cc965d19c94be16698a394",
+      "message": "Add tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "5e2eab782c542a6ffbef0247004ddfb2cba23dcc",
+      "message": "Add doc",
+      "author": "compulim"
+    },
+    {
+      "sha": "cb043d5e2e7d0259fa0de89faa3dc1fa30bb42ad",
+      "message": "Add doc",
+      "author": "compulim"
+    },
+    {
+      "sha": "63befa001e6e4cca837f892768a0d0051ef3641a",
+      "message": "Fix indent",
+      "author": "compulim"
+    },
+    {
+      "sha": "c3ba32d67745027e762ebd159b6c732ef1d3970c",
+      "message": "Add replyToId in hero card",
+      "author": "compulim"
+    },
+    {
+      "sha": "9ca8ae75081140ca7cef2859b1444bd391f34277",
+      "message": "Hero card to export type",
+      "author": "compulim"
+    },
+    {
+      "sha": "84fe37c1e3dbd0993137e74e64f0143b77f2f3a4",
+      "message": "Add InferReactProps",
+      "author": "compulim"
+    },
+    {
+      "sha": "96e65e7b4905327837e61ecb7d06990f43e62799",
+      "message": "Add animation card",
+      "author": "compulim"
+    },
+    {
+      "sha": "af054656adfc653a96c88f99a058aa457b6c205c",
+      "message": "Add rationale",
+      "author": "compulim"
+    },
+    {
+      "sha": "d3ae1baacb314b8fe3f7e1acbd5225fea6886968",
+      "message": "Add audio card",
+      "author": "compulim"
+    },
+    {
+      "sha": "a60bc5c76b0e6b1e20106825bd0d81153811bedc",
+      "message": "Fix card action import",
+      "author": "compulim"
+    },
+    {
+      "sha": "1c6913c5657e3b0ba5735ccb75b9204168dc9f27",
+      "message": "Add OAuth card",
+      "author": "compulim"
+    },
+    {
+      "sha": "a18a7ddcfbb82303f1b18502cddcc5766fae7add",
+      "message": "Export prop types",
+      "author": "compulim"
+    },
+    {
+      "sha": "344f47522fef57ac8b8244e72d46c9300e823b66",
+      "message": "Add receipt card",
+      "author": "compulim"
+    },
+    {
+      "sha": "6d92b9f14df885546f3a912f521ae9a247105407",
+      "message": "Add sign-in card",
+      "author": "compulim"
+    },
+    {
+      "sha": "24f7c677328fae6f78273f7a1382d61d9f86fed1",
+      "message": "Add thumbnail card",
+      "author": "compulim"
+    },
+    {
+      "sha": "eb62084e05765f03a80f9f64cf06050079567e36",
+      "message": "Add video card",
+      "author": "compulim"
+    },
+    {
+      "sha": "6c1595267d293acf4e0ab26b3690391478220d6a",
+      "message": "Fix coalesce",
+      "author": "compulim"
+    },
+    {
+      "sha": "97c2fae27b093bf69466519b253cb0eb65e18421",
+      "message": "Export prop types",
+      "author": "compulim"
+    },
+    {
+      "sha": "65d4b69fe1b636c833f7454013d20fd54891f67a",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "fe22b44e9bfb6f2629addf19a14ab46b8a10e034",
+      "message": "Update entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "83fe7cae5d58f49a7513359ca5fa4a6cff011bee",
+      "message": "Add snapshots",
+      "author": "compulim"
+    },
+    {
+      "sha": "bf34055405cf48e02daffc1f624ed9ebd7c32c3e",
+      "message": "Add PR number",
+      "author": "compulim"
+    },
+    {
+      "sha": "4eb682d4993a714b30343d822bd4680d3cbaa749",
+      "message": "Conditionally render AudioCardContent based on content",
+      "author": "compulim"
+    },
+    {
+      "sha": "4f1b393852677c14d75fc5510085ee20e781500a",
+      "message": "Change content type from animation to audio card",
+      "author": "compulim"
+    },
+    {
+      "sha": "76c93b58e1d374feb81120f6aa4eb8b608e88d5f",
+      "message": "Revise cardActionMiddleware documentation",
+      "author": "compulim"
+    },
+    {
+      "sha": "db38c13c10d0f775fd93b579685ca39834914d0f",
+      "message": "Remove TODO comments about content prop validation",
+      "author": "compulim"
+    },
+    {
+      "sha": "11e0511b5b915985ddea124bc472db5e7daaf7a0",
+      "message": "Fix HTML entity encoding in OAuthCardAttachment",
+      "author": "compulim"
+    },
+    {
+      "sha": "dfcab3bcd74dcdec49d1c8278fd672764ae65212",
+      "message": "Unify typing",
+      "author": "compulim"
+    },
+    {
+      "sha": "995cd87be5d7733c4c0537106c2953824c1fd5d8",
+      "message": "Update usePerformCardAction type definition",
+      "author": "compulim"
+    },
+    {
+      "sha": "bf2ff12a930fdb89ea14e9707d19aafb30e305b8",
+      "message": "Fix tap action",
+      "author": "compulim"
+    },
+    {
+      "sha": "718256749f573552cdfd7e795e7c5003a5a3e57a",
+      "message": "Fix Prettier",
+      "author": "compulim"
+    },
+    {
+      "sha": "63f46257ff2e46e436b783f7fbd288d78682d930",
+      "message": "Allow more complex type",
+      "author": "compulim"
+    },
+    {
+      "sha": "50f3a84542669043d2eacbb3308b9719723c1fb9",
+      "message": "Hide video controls",
+      "author": "compulim"
+    },
+    {
+      "sha": "22cfc74bf8b5ee22e4fa99474b48db33eb1e670e",
+      "message": "Fix flakiness",
+      "author": "compulim"
+    },
+    {
+      "sha": "8bec5b1bb1e2b0298941f2cac3a822786946ae1f",
+      "message": "Fix broken test",
+      "author": "compulim"
+    },
+    {
+      "sha": "43d1c99e7d85f922daaea1468b99ece736232343",
+      "message": "Mark value as optional",
+      "author": "compulim"
+    },
+    {
+      "sha": "3f8ac037fe97510016421f19cb050511bac3866f",
+      "message": "Fix snapshots",
+      "author": "compulim"
+    },
+    {
+      "sha": "31f690d595daa66a5776573d1275016d452a5204",
+      "message": "Fix flakiness",
+      "author": "compulim"
+    },
+    {
+      "sha": "303ae34b67f701754e21e8821a4c67d8581ea5e2",
+      "message": "Fix Prettier",
+      "author": "compulim"
+    },
+    {
+      "sha": "ebf81499b27861f84e55b5ce25f4ffcddfae53f9",
+      "message": "Refactor card action schema and tests for consistency",
+      "author": "compulim"
+    },
+    {
+      "sha": "8fbf1595d5df02425679869e48c1cf8aff737ae0",
+      "message": "Fix empty content",
+      "author": "compulim"
+    },
+    {
+      "sha": "593bb847bc99948e062531a216820d6e26c9330e",
+      "message": "Style",
+      "author": "compulim"
+    },
+    {
+      "sha": "8d5ae454ea6f37d3df48b9a3cdf4ef1fb6fc3e6e",
+      "message": "Add plan",
+      "author": "compulim"
+    },
+    {
+      "sha": "bc9d7c842cc39a4032922d3a82249034d93fffcc",
+      "message": "Add comment",
+      "author": "compulim"
+    },
+    {
+      "sha": "9c687492fe9098fa9f9861a2f81ab86d8f18c94f",
+      "message": "Move entry to unreleased",
+      "author": "compulim"
+    },
+    {
+      "sha": "dfacf09da9cb99169469e86faa81b6d317e16d84",
+      "message": "Fix Prettier",
+      "author": "compulim"
+    },
+    {
+      "sha": "a07cd9871fd8f6d16c7bb4da96ece40600bdc027",
+      "message": "Add `replyToId` to \"imBack\" and \"messageBack\"",
+      "author": "compulim"
+    },
+    {
+      "sha": "e27aa56dee9daff054a58e454e0b30ae4f8435a8",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "1e557a75e31ddf40a29d14eba9e4916b5d9c1246",
+      "message": "Allow URL of type string",
+      "author": "compulim"
+    },
+    {
+      "sha": "b004365c754dab0127d58965987e67e05d656c91",
+      "message": "Add replyToId to API hook and add test",
+      "author": "compulim"
+    },
+    {
+      "sha": "4c229a6e645d628494bcde91ff319c599d220cc2",
+      "message": "Stable after 5 screenshots",
+      "author": "compulim"
+    },
+    {
+      "sha": "7fddf9724f3a7c8a3520030cd477495334b4d20e",
+      "message": "Take last screenshots",
+      "author": "compulim"
+    },
+    {
+      "sha": "830e64c92fa424215803e0f48a1d036449599cc8",
+      "message": "Fix test to show tooltip and align tooltip",
+      "author": "compulim"
+    },
+    {
+      "sha": "6d16746c9cd7fd597f025e103c3a44724318df84",
+      "message": "Add replyToId to useSendMessageBack",
+      "author": "compulim"
+    },
+    {
+      "sha": "7c9aa6cc8f00b084e32cfa37992e313703470f6c",
+      "message": "Add doc",
+      "author": "compulim"
+    },
+    {
+      "sha": "4a7e2339b517dc4afd5575dd000cd70099af6556",
+      "message": "Ignore invalid thumbnailURL",
+      "author": "compulim"
+    },
+    {
+      "sha": "5ec95578bcc6c1b8b88a00dd9d819c6e3550b8a2",
+      "message": "Add test",
+      "author": "compulim"
+    },
+    {
+      "sha": "d6596c2e2938f94d108dcc4e93e4660bea819e83",
+      "message": "Fix ESLint",
+      "author": "compulim"
+    },
+    {
+      "sha": "54e15ab228b27493d604c49da48a62c5dc1a1c40",
+      "message": "Fix test",
+      "author": "compulim"
+    },
+    {
+      "sha": "81dea53ed7468cb0ead979bbc3e7715d19889b3b",
+      "message": "Fix flaky tests",
+      "author": "compulim"
+    },
+    {
+      "sha": "ccf6ac8d53193ea1515318e940ab1d0ccaadb5f4",
+      "message": "Add snapshot",
+      "author": "compulim"
+    },
+    {
+      "sha": "5421bf47517fdd82383ea461cd84ff1818c1955e",
+      "message": "Attachments to support Iterable<T>",
+      "author": "compulim"
+    },
+    {
+      "sha": "b3c94352cbc5bd7c314575f625c481c852a3f13f",
+      "message": "Fix undefined attachments",
+      "author": "compulim"
+    },
+    {
+      "sha": "07074d2bcd475474befb56cede80e6f27190c730",
+      "message": "Support Iterable<T> in api/useSendMessage",
+      "author": "compulim"
+    },
+    {
+      "sha": "76391388716c6d6ee967d579e149462573ce5dc6",
+      "message": "Use Record<> for message back",
+      "author": "compulim"
+    },
+    {
+      "sha": "f3d332bcfc7f87abd02c6207fe50e9f979c105e2",
+      "message": "Fix typing",
+      "author": "compulim"
+    },
+    {
+      "sha": "e4b249b5d95f8a38d62714021336b2755ee85028",
+      "message": "Use any instead of unknown for message back",
+      "author": "compulim"
+    },
+    {
+      "sha": "2060f25bb6e4764183f9726eb959af88546e9217",
+      "message": "Allow nullish messageBack value",
+      "author": "compulim"
+    },
+    {
+      "sha": "634719b3085ce30b57c121b3aa55d68c5f3b89ee",
+      "message": "Use unknown for messageBack value",
+      "author": "compulim"
+    },
+    {
+      "sha": "10521629cc46a9150531300ab35c440b8bb729aa",
+      "message": "Add wait for tooltip",
+      "author": "compulim"
+    },
+    {
+      "sha": "076d6054eed32d3829b8bc6e0ef1d058daa111dc",
+      "message": "Take screenshot immediately for copy button",
+      "author": "compulim"
+    },
+    {
+      "sha": "8a5b0195310b85754d1a86181717997d51006720",
+      "message": "Fix Prettier",
+      "author": "compulim"
+    },
+    {
+      "sha": "55ce0f71f81fe313bc3d9ff17dcf6ff75e011339",
+      "message": "Improve stability",
+      "author": "compulim"
+    },
+    {
+      "sha": "fad78b33ee421e740c34b9a5cf65dd162158d250",
+      "message": "Add entry",
+      "author": "compulim"
+    },
+    {
+      "sha": "f222c8281bbd91bab56d99138b50aa84d4b0ed61",
+      "message": "Add { stable: false }",
+      "author": "compulim"
+    },
+    {
+      "sha": "df7ed8cce16469915a4a547a8030aac5e8819c83",
+      "message": "Preserve synchronicity",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/avatar/layout.default.oneSide.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/behavior.resetByEscapeKey.html",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/behavior.resetByEscapeKey.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/feedback.form.activity.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/feedback.form.activity.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/layout.userReview.html",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/feedbackForm/layout.userReview.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/defaultFeedback.activity.dark.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/defaultFeedback.activity.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/fluentTheme/defaultFeedback.activity.html.snap-2.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/usePerformCardAction.replyToId.html",
+      "status": "added",
+      "additions": 71,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useSendMessage.withReplyToId.html",
+      "status": "added",
+      "additions": 69,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useSendMessageBack.withReplyToId.html",
+      "status": "added",
+      "additions": 71,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useSendMessageBack.withReplyToId.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useSendPostBack.replyToId.html",
+      "status": "added",
+      "additions": 84,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useSendPostBack.replyToId.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useSendPostBack.text.html",
+      "status": "added",
+      "additions": 85,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/hooks/useSendPostBack.text.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/adaptiveCards/behavior.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/behavior.highlighted.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/markdown/codeBlockCopyButton/behavior.html",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/adaptiveCard.html",
+      "status": "added",
+      "additions": 111,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/adaptiveCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/animationCard.html",
+      "status": "added",
+      "additions": 107,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/animationCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/audioCard.html",
+      "status": "added",
+      "additions": 106,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/audioCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/heroCard.html",
+      "status": "added",
+      "additions": 94,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/heroCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/imBack.html",
+      "status": "added",
+      "additions": 98,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/imBack.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/messageBack.html",
+      "status": "added",
+      "additions": 99,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/messageBack.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/oauthCard.html",
+      "status": "added",
+      "additions": 96,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/oauthCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/receiptCard.html",
+      "status": "added",
+      "additions": 108,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/receiptCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/signInCard.html",
+      "status": "added",
+      "additions": 94,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/signInCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/thumbnailCard.html",
+      "status": "added",
+      "additions": 100,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/thumbnailCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/videoCard.html",
+      "status": "added",
+      "additions": 110,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/replyToId/cardAction/videoCard.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendAttachmentOn/useSendMessage.customThumbnail.invalid.html",
+      "status": "added",
+      "additions": 96,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/sendAttachmentOn/useSendMessage.customThumbnail.invalid.html.snap-1.png",
+      "status": "added",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/side-by-side/feedback.custom-variant.navigation.dark.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/side-by-side/feedback.custom-variant.navigation.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/side-by-side/feedback.navigation.dark.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/side-by-side/feedback.navigation.html.snap-3.png",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "__tests__/html2/side-by-side/index.html",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "docs/API.md",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "previous_path": null
+    },
+    {
+      "path": "docs/HOOKS.md",
+      "status": "modified",
+      "additions": 37,
+      "deletions": 14,
+      "previous_path": null
+    },
+    {
+      "path": "package-lock.json",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/boot/hook.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/index.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/middleware/createDefaultCardActionMiddleware.ts",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useSendMessage.ts",
+      "status": "modified",
+      "additions": 23,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "packages/api/src/hooks/useSendMessageBack.ts",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AdaptiveCardAttachment.tsx",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AdaptiveCardRenderer.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AnimationCardAttachment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 28,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AnimationCardAttachment.tsx",
+      "status": "added",
+      "additions": 38,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AnimationCardContent.tsx",
+      "status": "modified",
+      "additions": 23,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AudioCardAttachment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 34,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AudioCardAttachment.tsx",
+      "status": "added",
+      "additions": 40,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/AudioCardContent.tsx",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/CommonCard.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 51,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/CommonCard.tsx",
+      "status": "added",
+      "additions": 63,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/HeroCardAttachment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 33,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/HeroCardAttachment.tsx",
+      "status": "added",
+      "additions": 31,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/HeroCardContent.tsx",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/OAuthCardAttachment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 23,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/OAuthCardAttachment.tsx",
+      "status": "added",
+      "additions": 34,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/OAuthCardContent.tsx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/ReceiptCardAttachment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 49,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/ReceiptCardAttachment.tsx",
+      "status": "added",
+      "additions": 38,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/ReceiptCardContent.tsx",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/SignInCardAttachment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 21,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/SignInCardAttachment.tsx",
+      "status": "added",
+      "additions": 38,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/SignInCardContent.tsx",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/ThumbnailCardAttachment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 34,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/ThumbnailCardAttachment.tsx",
+      "status": "added",
+      "additions": 38,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/ThumbnailCardContent.tsx",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/VideoCardAttachment.js",
+      "status": "removed",
+      "additions": 0,
+      "deletions": 35,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/VideoCardAttachment.tsx",
+      "status": "added",
+      "additions": 40,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/VideoCardContent.tsx",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/private/directLineCardActionSchema.ts",
+      "status": "added",
+      "additions": 162,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/Attachment/private/directLineSchema.ts",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 30,
+      "previous_path": null
+    },
+    {
+      "path": "packages/bundle/src/adaptiveCards/createAdaptiveCardsAttachmentMiddleware.tsx",
+      "status": "modified",
+      "additions": 34,
+      "deletions": 8,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/ActivityFeedback/private/ThumbButton.module.css",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/Styles/StyleSet/ThumbButton.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 5,
+      "previous_path": null
+    },
+    {
+      "path": "packages/component/src/hooks/useSendMessage.ts",
+      "status": "modified",
+      "additions": 21,
+      "deletions": 25,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/actions/sendMessage.ts",
+      "status": "modified",
+      "additions": 42,
+      "deletions": 9,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/actions/sendMessageBack.ts",
+      "status": "modified",
+      "additions": 43,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/index.ts",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 6,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/sagas/sendMessageBackToPostActivitySaga.ts",
+      "status": "renamed",
+      "additions": 11,
+      "deletions": 4,
+      "previous_path": "packages/core/src/sagas/sendMessageBackToPostActivitySaga.js"
+    },
+    {
+      "path": "packages/core/src/sagas/sendMessageToPostActivitySaga.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/types/SendBoxAttachment.ts",
+      "status": "modified",
+      "additions": 50,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/core/src/types/external/DirectLineCardAction.ts",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 4,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-valibot/src/InferReactProps.ts",
+      "status": "added",
+      "additions": 35,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/react-valibot/src/index.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/src/host/common/host/snapshot.js",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/src/host/common/takeStabilizedScreenshot.js",
+      "status": "modified",
+      "additions": 23,
+      "deletions": 20,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/harness/src/host/dev/hostOverrides/snapshot.js",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 1,
+      "previous_path": null
+    },
+    {
+      "path": "packages/test/page-object/src/globals/pageConditions/allOutgoingActivitiesSent.js",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 1,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-09T21:59:55Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-12T22:34:12Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-12T22:49:54Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-12T22:51:20Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-13T09:44:40Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-13T18:26:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-14T00:10:45Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-14T20:43:54Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-14T20:47:05Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-14T21:07:47Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-14T23:16:17Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-14T23:34:05Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-15T08:24:20Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-15T08:24:49Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-15T08:31:49Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-10-15T09:31:37Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-15T09:47:34Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-10-15T10:35:42Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-15T22:56:39Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-10-15T22:57:34Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T17:47:10Z"
+    },
+    {
+      "name": "copilot-pull-request-reviewer",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:35:32Z"
+    },
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:18:43Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:18:16Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:16:57Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:17:17Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:17:44Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:16:13Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:16:07Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:16:06Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:17:01Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:15:56Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:16:12Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:17:47Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:17:00Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:17:44Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:16:38Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:17:57Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:17:22Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:17:09Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:16:40Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:13:01Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:10:44Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:12:07Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:05:45Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:08:40Z"
+    },
+    {
+      "name": "Verify build-browser (macos-26)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:06:39Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:06:15Z"
+    },
+    {
+      "name": "Verify build-browser (windows-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:07:14Z"
+    },
+    {
+      "name": "Verify build-browser (ubuntu-latest)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:05:58Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:05:43Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:06:28Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-10-15T10:05:51Z"
+    }
+  ]
+}

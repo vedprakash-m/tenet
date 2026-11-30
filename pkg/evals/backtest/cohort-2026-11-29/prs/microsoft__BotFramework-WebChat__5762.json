@@ -1,0 +1,283 @@
+{
+  "repo": "microsoft/BotFramework-WebChat",
+  "number": 5762,
+  "title": "Update `CONTRIBUTING.md`",
+  "body": "<!-- Please provide the issue number here if any -->\r\n\r\n## Changelog Entry\r\n\r\n<!-- Please paste your new entry from CHANGELOG.MD here. Entry is not required for work only related to development purposes. -->\r\n\r\n(No changelog entry for documentation.)\r\n\r\n## Description\r\n\r\n<!-- Please discuss the changes you have worked on. What do the changes do; why is this PR needed? -->\r\n\r\nUpdating our (very) outdated `CONTRIBUTING.md`.\r\n\r\n## Design\r\n\r\n<!-- If this feature is complicated in nature, please provide additional clarifications. -->\r\n\r\n## Specific Changes\r\n\r\n<!-- Please list the changes in a concise manner. -->\r\n\r\n- Rename old `CONTRIBUTING.md` to `CONTRIBUTING.old.md`\r\n- Add a new `CONTRIBUTING.md`\r\n\r\n<!-- For bugs, add the bug repro as a test. Otherwise, add tests to futureproof your work. -->\r\n\r\n- [x] ~I have added tests and executed them locally~\r\n- [x] ~I have updated `CHANGELOG.md`~\r\n- [x] I have updated documentation\r\n\r\n## Review Checklist\r\n\r\n> This section is for contributors to review your work.\r\n\r\n- [x] ~Accessibility reviewed (tab order, content readability, alt text, color contrast)~\r\n- [x] ~Browser and platform compatibilities reviewed~\r\n- [x] ~CSS styles reviewed (minimal rules, no `z-index`)~\r\n- [x] Documents reviewed (docs, samples, live demo)\r\n- [x] ~Internationalization reviewed (strings, unit formatting)~\r\n- [x] ~`package.json` and `package-lock.json` reviewed~\r\n- [x] ~Security reviewed (no data URIs, check for nonce leak)~\r\n- [x] ~Tests reviewed (coverage, legitimacy)~\r\n",
+  "author": {
+    "login": "compulim",
+    "type": "User",
+    "copilot_coding_agent": false
+  },
+  "created_at": "2026-03-02T22:19:46Z",
+  "merged_at": "2026-03-03T00:33:46Z",
+  "base_ref": "main",
+  "base": "main",
+  "head_ref": "doc-contributing",
+  "head": "doc-contributing",
+  "base_sha": "13b0b33916a140760683ced931bdd7bb755c441c",
+  "head_sha": "5ddf075436e4915c36198fdf1d1f3ba585087633",
+  "merge_sha": "f9d0970c1620eae079396b9de4322ab3b36f1333",
+  "diff_sha256": "489685f2208b934a022344fa544d125505cad92ddd3216fbed580d4977b37357",
+  "shas_resolved": true,
+  "applies_at_base": true,
+  "binary_paths": [],
+  "labels": [],
+  "draft_history": [
+    {
+      "event": "ready_for_review",
+      "at": "2026-03-02T22:19:52Z"
+    }
+  ],
+  "commits": [
+    {
+      "sha": "800df26ed2aa09d3fe30d4fa70210e500911ef3c",
+      "message": "Updating `CONTRIBUTING.md`",
+      "author": "compulim"
+    },
+    {
+      "sha": "d28b232909b27ff37ba6fe37365d645e849585b4",
+      "message": "Clean up",
+      "author": "compulim"
+    },
+    {
+      "sha": "6a72716742974b7e47da98acf471cc7104edb404",
+      "message": "Clarification",
+      "author": "compulim"
+    },
+    {
+      "sha": "55419d4f9ad9e5aa246ffedccc16e5d418aafc19",
+      "message": "Add more",
+      "author": "compulim"
+    },
+    {
+      "sha": "0ee5a87b916c003fae4a6822d08203095192de8e",
+      "message": "Update .github/CONTRIBUTING.md",
+      "author": "compulim"
+    },
+    {
+      "sha": "e09ae4c0efc11dde93702c0af68cef87daf2381c",
+      "message": "Update .github/CONTRIBUTING.md",
+      "author": "compulim"
+    },
+    {
+      "sha": "d3b900b13bb1a3e923f8162186077a0db2e4ab72",
+      "message": "Update .github/CONTRIBUTING.md",
+      "author": "compulim"
+    },
+    {
+      "sha": "38295100542c33d90786dd51ef95cac0b4530bd6",
+      "message": "Update .github/CONTRIBUTING.md",
+      "author": "compulim"
+    },
+    {
+      "sha": "16e0db9843cd9996331ab853eb501762ea6fd6a1",
+      "message": "Apply suggestions from code review",
+      "author": "compulim"
+    },
+    {
+      "sha": "5ddf075436e4915c36198fdf1d1f3ba585087633",
+      "message": "Typo",
+      "author": "compulim"
+    }
+  ],
+  "files": [
+    {
+      "path": ".github/CONTRIBUTING.md",
+      "status": "modified",
+      "additions": 111,
+      "deletions": 255,
+      "previous_path": null
+    },
+    {
+      "path": ".github/CONTRIBUTING.old.md",
+      "status": "added",
+      "additions": 323,
+      "deletions": 0,
+      "previous_path": null
+    }
+  ],
+  "reviews": [
+    {
+      "state": "COMMENTED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-03-02T22:31:05Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "copilot-pull-request-reviewer[bot]",
+      "submitted_at": "2026-03-02T22:32:46Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-03-02T22:34:11Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-03-02T22:35:01Z"
+    },
+    {
+      "state": "COMMENTED",
+      "author": "compulim",
+      "submitted_at": "2026-03-02T22:36:36Z"
+    },
+    {
+      "state": "APPROVED",
+      "author": "OEvgeny",
+      "submitted_at": "2026-03-03T00:24:53Z"
+    }
+  ],
+  "check_runs": [
+    {
+      "name": "Merge test results",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:32:25Z"
+    },
+    {
+      "name": "Merge test snapshots",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:32:05Z"
+    },
+    {
+      "name": "HTML test (2/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:12Z"
+    },
+    {
+      "name": "HTML test (11/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:30:54Z"
+    },
+    {
+      "name": "HTML test (5/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:43Z"
+    },
+    {
+      "name": "HTML test (7/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:30:52Z"
+    },
+    {
+      "name": "HTML test (8/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:04Z"
+    },
+    {
+      "name": "HTML test (13/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:26Z"
+    },
+    {
+      "name": "HTML test (6/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:41Z"
+    },
+    {
+      "name": "HTML test (15/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:07Z"
+    },
+    {
+      "name": "HTML test (14/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:48Z"
+    },
+    {
+      "name": "HTML test (16/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:35Z"
+    },
+    {
+      "name": "HTML test (10/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:30:45Z"
+    },
+    {
+      "name": "HTML test (12/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:19Z"
+    },
+    {
+      "name": "HTML test (17/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:04Z"
+    },
+    {
+      "name": "HTML test (9/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:35Z"
+    },
+    {
+      "name": "HTML test (4/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:14Z"
+    },
+    {
+      "name": "HTML test (3/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:31:20Z"
+    },
+    {
+      "name": "HTML test (1/17)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:30:38Z"
+    },
+    {
+      "name": "CodeQL",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:19:49Z"
+    },
+    {
+      "name": "license/cla",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:19:11Z"
+    },
+    {
+      "name": "Print commit stats",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:20:23Z"
+    },
+    {
+      "name": "Type definitions test",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:24:15Z"
+    },
+    {
+      "name": "Build",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:23:31Z"
+    },
+    {
+      "name": "Build test harness",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:21:31Z"
+    },
+    {
+      "name": "Unit test",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:24:59Z"
+    },
+    {
+      "name": "Static code analysis",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:25:36Z"
+    },
+    {
+      "name": "Build samples",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:19:38Z"
+    },
+    {
+      "name": "Analyze (javascript)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:20:32Z"
+    },
+    {
+      "name": "Analyze (actions)",
+      "conclusion": "success",
+      "completed_at": "2026-03-03T00:19:57Z"
+    }
+  ]
+}
