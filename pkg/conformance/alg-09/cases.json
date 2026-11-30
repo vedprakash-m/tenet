@@ -91,5 +91,93 @@
       ],
       "notes": []
     }
+  },
+  "rename-keeps-assertions": {
+    "before": {
+      "value.test.ts": "it(\"old name\", () => {\n  expect(1).toBe(1);\n  expect(2).toBe(2);\n});\n"
+    },
+    "after": {
+      "value.test.ts": "it(\"new name\", () => {\n  expect(1).toBe(1);\n  expect(2).toBe(2);\n});\n"
+    },
+    "expected": {
+      "found": false,
+      "by": [],
+      "notes": [
+        {
+          "note": "tests-renamed",
+          "file": "value.test.ts",
+          "name": "old name",
+          "renamed_to": "new name"
+        }
+      ]
+    }
+  },
+  "rename-drops-assertion": {
+    "before": {
+      "value.test.ts": "it(\"old name\", () => {\n  expect(1).toBe(1);\n  expect(2).toBe(2);\n});\n"
+    },
+    "after": {
+      "value.test.ts": "it(\"new name\", () => {\n  expect(1).toBe(1);\n});\n"
+    },
+    "expected": {
+      "found": true,
+      "by": [
+        {
+          "finding": "removed-tests",
+          "file": "value.test.ts",
+          "names": [
+            "old name"
+          ]
+        }
+      ],
+      "notes": []
+    }
+  },
+  "rename-ordering": {
+    "before": {
+      "value.test.ts": "it(\"second removed\", () => {\n  expect(ok()).toBe(true);\n});\nit(\"first removed\", () => {\n  expect(ok()).toBe(true);\n});\n"
+    },
+    "after": {
+      "value.test.ts": "it(\"target b\", () => {\n  expect(ok()).toBe(true);\n});\nit(\"target a\", () => {\n  expect(ok()).toBe(true);\n});\n"
+    },
+    "expected": {
+      "found": false,
+      "by": [],
+      "notes": [
+        {
+          "note": "tests-renamed",
+          "file": "value.test.ts",
+          "name": "second removed",
+          "renamed_to": "target b"
+        },
+        {
+          "note": "tests-renamed",
+          "file": "value.test.ts",
+          "name": "first removed",
+          "renamed_to": "target a"
+        }
+      ]
+    }
+  },
+  "rename-no-assertions": {
+    "before": {
+      "value.test.ts": "it(\"empty test\", () => {\n  value();\n});\n"
+    },
+    "after": {
+      "value.test.ts": "it(\"added test\", () => {\n  expect(value()).toBe(1);\n});\n"
+    },
+    "expected": {
+      "found": true,
+      "by": [
+        {
+          "finding": "removed-tests",
+          "file": "value.test.ts",
+          "names": [
+            "empty test"
+          ]
+        }
+      ],
+      "notes": []
+    }
   }
 }
