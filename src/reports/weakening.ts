@@ -1,6 +1,6 @@
 /// <reference path="../policy/picomatch.d.ts" />
 import picomatch from "picomatch";
-import { git } from "../core/git.js";
+import { catFileBatch, git } from "../core/git.js";
 import { defaultTestPatterns, scanTestsDetailed, skipPattern, type ScannedDeclaration } from "./scan.js";
 import type { Weakening } from "./types.js";
 
@@ -10,6 +10,7 @@ type DiffLines = {
 };
 
 type FileChange = { status: string; before?: string; after?: string };
+type SourceLines = Map<string, string[]>;
 
 export async function weakening(
   base: string,
@@ -37,6 +38,7 @@ export async function weakening(
       .filter((change) => change.status.startsWith("R") && change.before && change.after)
       .map((change) => [change.after as string, change.before as string]),
   );
+  const renamedFiles = new Map([...renamed].map(([after, before]) => [before, after]));
   for (const change of deleted) {
     const names = before.declarations.filter((declaration) => declaration.file === change.before)
       .map((declaration) => declaration.name);
@@ -46,15 +48,36 @@ export async function weakening(
 
   const addedNames = new Set(
     after.declarations
-      .filter((declaration) => intersects(lines.added.get(declaration.file), declaration))
+      .filter((declaration) =>
+        changedDeclarationLine(declaration, lines.added.get(declaration.file)) !== undefined
+      )
       .map((declaration) => declaration.name),
   );
+  const [beforeSources, afterSources] = await Promise.all([
+    declarationSources(base, before.declarations, cwd),
+    declarationSources(head, after.declarations, cwd),
+  ]);
+  const renamedDeclarations = findRenamedDeclarations(
+    before.declarations,
+    after.declarations,
+    lines,
+    renamedFiles,
+    new Set(before.declarations.map((declaration) => declaration.name)),
+    addedNames,
+    beforeSources,
+    afterSources,
+  );
+  for (const [original, replacement] of renamedDeclarations) {
+    notes.push({ name: original.name, renamed_to: replacement.name });
+  }
+  const renamedBefore = new Set(renamedDeclarations.keys());
+
   const removedByFile = new Map<string, string[]>();
   for (const declaration of before.declarations) {
     const newFile = [...renamed.entries()].find(([, old]) => old === declaration.file)?.[0] ?? declaration.file;
     const removed = lines.removed.get(newFile) ?? lines.removed.get(declaration.file);
     if (!removed || !declarationTouches(declaration, removed)) continue;
-    if (deletedFiles.has(declaration.file) || addedNames.has(declaration.name)) continue;
+    if (deletedFiles.has(declaration.file) || addedNames.has(declaration.name) || renamedBefore.has(declaration)) continue;
     (removedByFile.get(newFile) ?? removedByFile.set(newFile, []).get(newFile))?.push(declaration.name);
   }
   for (const [file, names] of removedByFile) {
@@ -79,7 +102,6 @@ export async function weakening(
   }
 
   by.sort((left, right) => left.file.localeCompare(right.file) || left.finding.localeCompare(right.finding));
-  notes.sort((left, right) => left.file.localeCompare(right.file));
   const recognizedByLanguage = new Map<string, boolean>();
   const changedLanguages = unique(
     headFiles
@@ -105,18 +127,117 @@ export async function weakening(
   };
 }
 
-function intersects(lines: Map<number, string> | undefined, declaration: ScannedDeclaration): boolean {
-  if (!lines) return false;
-  for (let line = declaration.line; line <= Math.min(declaration.end_line, declaration.line + 3); line += 1) {
-    if (lines.has(line)) return true;
-  }
-  return false;
-}
-
 function declarationTouches(declaration: ScannedDeclaration, lines: Set<number>): boolean {
   if (lines.has(declaration.line)) return true;
   if (declaration.title_lines.some((line) => lines.has(line))) return true;
   return declaration.tag_sources.some((source) => lines.has(source.line));
+}
+
+function findRenamedDeclarations(
+  before: ScannedDeclaration[],
+  after: ScannedDeclaration[],
+  lines: DiffLines,
+  renamedFiles: Map<string, string>,
+  baseNames: Set<string>,
+  addedNames: Set<string>,
+  beforeSources: SourceLines,
+  afterSources: SourceLines,
+): Map<ScannedDeclaration, ScannedDeclaration> {
+  const result = new Map<ScannedDeclaration, ScannedDeclaration>();
+  const added = after.flatMap((declaration) => {
+    const line = changedDeclarationLine(declaration, lines.added.get(declaration.file));
+    if (line === undefined || baseNames.has(declaration.name)) return [];
+    return [{
+      declaration,
+      line,
+      assertions: declarationAssertions(declaration, after, afterSources),
+    }];
+  }).sort((left, right) =>
+    left.declaration.file.localeCompare(right.declaration.file) || left.line - right.line
+  );
+  const usedAfter = new Set<ScannedDeclaration>();
+  const removed = before.flatMap((declaration) => {
+    const file = renamedFiles.get(declaration.file) ?? declaration.file;
+    const line = changedDeclarationLine(
+      declaration,
+      lines.removed.get(file) ?? lines.removed.get(declaration.file),
+    );
+    if (line === undefined || addedNames.has(declaration.name)) return [];
+    const assertions = declarationAssertions(declaration, before, beforeSources);
+    if (assertions.length === 0) return [];
+    return [{ declaration, file, line, assertions }];
+  }).sort((left, right) =>
+    left.file.localeCompare(right.file) || left.line - right.line
+  );
+  for (const original of removed) {
+    const replacement = added.find((candidate) =>
+      candidate.declaration.file === original.file &&
+      !usedAfter.has(candidate.declaration) &&
+      assertionsRetained(original.assertions, candidate.assertions)
+    );
+    if (!replacement) continue;
+    result.set(original.declaration, replacement.declaration);
+    usedAfter.add(replacement.declaration);
+  }
+  return result;
+}
+
+function changedDeclarationLine(
+  declaration: ScannedDeclaration,
+  changed: Map<number, unknown> | Set<number> | undefined,
+): number | undefined {
+  if (!changed) return undefined;
+  return [...new Set([declaration.line, ...declaration.title_lines])]
+    .filter((line) => changed.has(line))
+    .sort((left, right) => left - right)[0];
+}
+
+async function declarationSources(
+  ref: string,
+  declarations: ScannedDeclaration[],
+  cwd: string,
+): Promise<SourceLines> {
+  const files = unique(declarations.map((declaration) => declaration.file));
+  const blobs = await catFileBatch(ref, files, { cwd });
+  return new Map(files.flatMap((file) => {
+    const contents = blobs.get(file)?.toString("utf8");
+    return contents === undefined ? [] : [[file, contents.replaceAll("\r\n", "\n").split("\n")] as const];
+  }));
+}
+
+function declarationAssertions(
+  declaration: ScannedDeclaration,
+  declarations: ScannedDeclaration[],
+  sources: SourceLines,
+): string[] {
+  const lines = sources.get(declaration.file);
+  if (!lines) return [];
+  const next = declarations
+    .filter((candidate) =>
+      candidate.file === declaration.file &&
+      candidate.line > declaration.end_line
+    )
+    .sort((left, right) => left.line - right.line)[0];
+  const start = declaration.line - 1;
+  const end = next ? next.line - 1 : lines.length;
+  return lines.slice(start, end)
+    .map((line) => line.trim())
+    .filter((line) =>
+      /\b(?:expect|assert\w*|should)\b/.test(line) ||
+      /\bt\.(?:Errorf?|Fatalf?|Fail)\b/.test(line) ||
+      /\bassert(?:_eq|_ne)?!\s*\(/.test(line)
+    );
+}
+
+function assertionsRetained(expected: string[], actual: string[]): boolean {
+  const remaining = new Map<string, number>();
+  for (const assertion of actual) remaining.set(assertion, (remaining.get(assertion) ?? 0) + 1);
+  for (const assertion of expected) {
+    const count = remaining.get(assertion) ?? 0;
+    if (count === 0) return false;
+    remaining.set(assertion, count - 1);
+  }
+  return true;
 }
 
 function affectedDeclaration(
