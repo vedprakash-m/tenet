@@ -104,8 +104,6 @@
       "by": [],
       "notes": [
         {
-          "note": "tests-renamed",
-          "file": "value.test.ts",
           "name": "old name",
           "renamed_to": "new name"
         }
@@ -145,14 +143,10 @@
       "by": [],
       "notes": [
         {
-          "note": "tests-renamed",
-          "file": "value.test.ts",
           "name": "second removed",
           "renamed_to": "target b"
         },
         {
-          "note": "tests-renamed",
-          "file": "value.test.ts",
           "name": "first removed",
           "renamed_to": "target a"
         }
