@@ -33,7 +33,7 @@ if (files.length === 0) {
 
 mkdirSync(healthDirectory, { recursive: true });
 const rawCoverage = path.join(healthDirectory, ".coverage.raw.lcov");
-const nodeArgs = ["--test"];
+const nodeArgs = ["--test", "--test-concurrency=1"];
 if (coverage) {
   nodeArgs.push(
     "--enable-source-maps",
