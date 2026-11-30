@@ -13,7 +13,8 @@ import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { SummaryOverflow } from "./card.js";
 import type { Conclusion, ForgeAdapter, PullRequest, WorkflowRun } from "./forge.js";
-import { keepRecord, type RecordsStore } from "./records.js";
+import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
+import { keepRecord, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
 
 export type VerifyEvent =
   | { kind: "workflow_run"; repository: string; run: WorkflowRun; pulls?: number[]; base?: string }
@@ -33,6 +34,7 @@ export type RecordOptions = {
   version: string;
   previousBase?: (base: string, cwd: string) => Promise<string>;
   waitForRetry?: () => Promise<unknown>;
+  decisionHandoff?: (card: ProofCard) => Promise<GateDecisionHandoff | null>;
 };
 
 const emptySubject: Subject = { blessed: false, requirements: [], protected: [], workflow_changed: false, blessings_changed: [] };
@@ -40,7 +42,7 @@ const noTests = { expected: 0, passed: 0, failed: 0, skipped: 0, not_run: 0 };
 const rules = ["tests-not-weakened", "protected-surfaces", "acceptance-passed", "citations-valid", "budget"] as const;
 const defaultProtected = [
   "tenet.yaml", "tenet.lock", "CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS",
-  ".github/workflows/tenet.yml", ".github/workflows/tenet-tests.yml",
+  ".github/workflows/tenet.yml", ".github/workflows/tenet-tests.yml", ".github/workflows/tenet-decision-capture.yml",
 ];
 
 export type GateOutcome = {
@@ -366,6 +368,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   const initial = summaries(results, options);
   if (!initial.overflow) await publish(results, initial.text, options);
   let lost = false;
+  let decisionDegraded = false;
   for (const result of results) {
     const { card, run } = result;
     if (!run) continue;
@@ -375,6 +378,21 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         at: options.now().toISOString(), card, rules: result.rules,
       }, options.waitForRetry);
     } catch { result.wrote = false; }
+    if (result.wrote && options.decisionHandoff && result.work.startsWith("pr-")) {
+      const handoff = await options.decisionHandoff(card);
+      if (handoff?.gate.next.action === "request-decision") {
+        const valid = handoff.request?.repository === event.repository && handoff.request.work === result.work &&
+          handoff.request.evaluation_id === card.evaluation_id && handoff.commit === card.tested.head;
+        const shown = valid ? await presentGateDecision({ ...handoff, store: options.records,
+          ...(options.waitForRetry ? { wait: options.waitForRetry } : {}) }).catch(() => null) : null;
+        if (!shown) {
+          decisionDegraded = true;
+          card.degraded.push("decision needed");
+          card.why.push({ text: "decision needed", class: "host" });
+          result.conclusion = degradedConclusion(result);
+        }
+      }
+    }
     if (!result.wrote) {
       lost = true;
       card.degraded.push("results not kept");
@@ -382,7 +400,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       result.conclusion = degradedConclusion(result);
     }
   }
-  if (initial.overflow || lost) await publish(results, summaries(results, options).text, options);
+  if (initial.overflow || lost || decisionDegraded) await publish(results, summaries(results, options).text, options);
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
 }
 
@@ -595,4 +613,29 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   card.why = whyFor(card, host, notes);
   const conclusion: Conclusion = card.rules.length || card.degraded.length || card.tests.failed ? "neutral" : "success";
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level: loaded?.policy.level ?? "observe" };
+}
+
+export type GateDecisionHandoff = {
+  gate: { next: { action: string } };
+  request: DecisionRequestInput | null;
+  proof: DecisionProof | null;
+  commit: string;
+  publish: (markdown: string) => Promise<{ visible_source_id: string; presented_at: string }>;
+};
+
+export async function presentGateDecision(input: GateDecisionHandoff & {
+  store: RecordsStore;
+  wait?: () => Promise<unknown>;
+}): Promise<DecisionPresentation | null> {
+  const { request, proof } = input;
+  if (input.gate.next.action !== "request-decision" || !request || !proof) return null;
+  const pinned = makeRequest(request);
+  if (!await retainDecisionRequest(input.store, pinned, input.wait)) return null;
+  const displayed = await input.publish(renderRequest(pinned));
+  if (!displayed.visible_source_id || !Number.isFinite(Date.parse(displayed.presented_at))) return null;
+  const presentation: DecisionPresentation = {
+    ...displayed, commit: input.commit, proof, request_id: pinned.request_id, repository: pinned.repository,
+    work: pinned.work, evaluation_id: pinned.evaluation_id,
+  };
+  return await retainDecisionPresentation(input.store, pinned, presentation, input.wait) ? presentation : null;
 }

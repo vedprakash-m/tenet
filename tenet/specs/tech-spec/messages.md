@@ -3,8 +3,8 @@ tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.1", owner: ved}
 sections:
   _preamble: {state: draft, digest: sha256:26d538ceb8dca906e155bd8ee2209a4ef194ceac3f9e0e88616357a537553101, flags: []}
   1-placeholder-rules: {state: draft, digest: sha256:1e6a1cd11219981b7881f104b427d462b41e4b1d5a94909057cdead5325a084b, flags: []}
-  2-message-and-fix-table: {state: draft, digest: sha256:efe407e09a19266b548f17e02a3d0bd74d575336294e4bad27244cadbe1f4754, flags: []}
-  3-alpha1-message-templates: {state: draft, digest: sha256:9d1890e39bc6819df9a73252af56bac863402502a3a6c60025c906e419e3dd82, flags: []}
+  2-message-and-fix-table: {state: draft, digest: sha256:e217b3d046f40927315725eab12fc011e72c61e474bda4e9f7033ef2bb0f07a3, flags: []}
+  3-alpha1-message-templates: {state: draft, digest: sha256:721dba11a5d9b9c09c8a6ef5f3485c38ceb0969107fd5ed7cd0492292b783353, flags: []}
   4-01x-message-templates: {state: draft, digest: sha256:654fea1db55c4ca9d63acd84ea1f39951adfcb5e699eba2f01c0db40956e6422, flags: []}
 ---
 # Tenet technical specification: error messages
@@ -39,6 +39,13 @@ sections:
 | `TN-CITE-HEADING` | Cited heading #{slug} was not found in {path}. | Update the doc: citation to an existing heading slug in {path}. |
 | `TN-CITE-RANGE` | Citation {cite} has an invalid line range or format. | Fix {cite} to use a valid path:line or path:start-end within file length. |
 | `TN-CITE-TEST` | Cited test {name} was not found in {file}. | Update the test: citation to match a declared test in {file}. |
+| `TN-DEC-ACTOR` | Forge actor {actor} is not eligible to answer this request. | Have an authorized owner from allowed_actors submit the decision. |
+| `TN-DEC-AMBIGUOUS` | Unqualified reply matches {count} open decision requests. | Specify @<evaluation_id> or target choice on the reply. |
+| `TN-DEC-CONFLICT` | Competing decision choices ({choices}) leave request {id} unresolved. | Record an authorized resolve decision or issue a fresh request. |
+| `TN-DEC-EXPIRED` | Decision reply arrived after request {id} expired at {expires_at}. | Open a fresh decision request before replying. |
+| `TN-DEC-KEY-REVOKED` | Signing key for actor {actor} was revoked at {revoked}. | Sign with an active registered owner key. |
+| `TN-DEC-SELF-VERIFY` | Actor {actor} cannot approve their own pull request at level {level}. | Have another owner or reviewer submit the decision. |
+| `TN-DEC-STALE` | Reply targets evaluation {actual}, but current evaluation is {expected}. | Review the latest card and reply against {expected}. |
 | `TN-ENV-GIT` | Git {found} is below required version 2.40. | Install Git 2.40 or newer and retry. |
 | `TN-ENV-NO-COMMIT` | Repository has no commits yet. | Make a first commit, then run `tenet onboard`. |
 | `TN-ENV-NODE` | Node.js {found} is below required version 22. | Install Node.js 22 LTS or newer and retry. |

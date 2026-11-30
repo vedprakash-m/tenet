@@ -18,7 +18,7 @@ import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle
 import { renderCard, renderCheckSummary } from "../verify/card.js";
 import { GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
 import { record, type VerifyEvent } from "../verify/record.js";
-import { ForgeRecordsNotKept, GitRecords, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
+import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 
 const deps: VerifyDeps = { check, touched, deltas, parseDoc, sectionDigest };
@@ -275,6 +275,51 @@ async function lifecycleRecorder(
   }
 }
 
+
+async function decisionRecorder(
+  parsed: Extract<VerifyEvent, { kind: "workflow_run" }>,
+  forge: GitHubForge,
+  records: GitRecords,
+  context: VerifyCommandContext,
+) {
+  const capturePath = process.env.TENET_DECISION_CAPTURE_PATH;
+  if (!capturePath) return { value: { decision: null, degraded: ["decision needed"] } };
+  let capture: unknown;
+  try {
+    const bytes = await readFile(capturePath);
+    if (bytes.byteLength > 2_000_000) throw new Error("decision capture exceeds size limit");
+    capture = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return { value: { decision: null, degraded: ["decision needed"] } };
+  }
+  const captured = await forge.decisionCapture(parsed.run, capture).catch(() => null);
+  if (!captured) return { value: { decision: null, degraded: ["decision needed"] } };
+  const pr = await forge.getPullRequest(captured.number);
+  const latestPath = "proof/pr-" + pr.number + "/latest";
+  const { files } = await records.read([latestPath]);
+  let evaluation_id = "";
+  if (files[latestPath]) {
+    const latest = readProofRecord(latestPath, Buffer.from(files[latestPath]));
+    evaluation_id = required(object(latest.data).evaluation_id);
+  }
+  const outcome = await persistDecisionAnswer({
+    pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
+  });
+  const { decision, findings } = outcome.result;
+  if (!outcome.kept) {
+    const policy = await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null);
+    const failure = !policy || policy.level === "verify" || policy.level === "assure";
+    return {
+      value: { decision: null, wrote: false, conclusion: failure ? "failure" : "neutral", degraded: ["results not kept"] },
+      exitCode: failure ? 1 : 0,
+    };
+  }
+  return {
+    value: { decision, observation: outcome.result.observation, wrote: true },
+    findings, exitCode: findings.some(({ severity }) => severity === "error") ? 1 : 0,
+  };
+}
+
 async function verify(context: VerifyCommandContext) {
   const modes = ["run-checks", "bundle", "record", "local"].filter(
     (flag) => context.options[`--${flag}`] === true,
@@ -300,10 +345,14 @@ async function verify(context: VerifyCommandContext) {
     } catch (error) { return usage(error instanceof Error ? error.message : "invalid recorder event"); }
     const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
     if (!token) return usage("provide the recorder's GitHub token");
+    const forge = new GitHubForge(parsed.repository, githubRequest(token, process.env.GITHUB_API_URL));
+    const records = new GitRecords(cwd);
+    if (parsed.kind === "workflow_run" && parsed.run.workflow === "Tenet decision capture") {
+      return decisionRecorder(parsed, forge, records, context);
+    }
     const result = await record(parsed, deps, {
       cwd, now: context.now, version, render: renderCheckSummary,
-      forge: new GitHubForge(parsed.repository, githubRequest(token, process.env.GITHUB_API_URL)),
-      records: new GitRecords(cwd),
+      forge, records,
     });
     return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };
   }
