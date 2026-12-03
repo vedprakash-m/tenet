@@ -284,6 +284,8 @@ test("[CP-0007] recorder writes an observation to the actual records ref without
   const origin = await tmpRepo("forge-records-origin");
   const checkout = await tmpRepo("forge-records-checkout");
   try {
+    origin.git(["config", "--local", "core.longpaths", "true"]);
+    checkout.git(["config", "--local", "core.longpaths", "true"]);
     checkout.git(["remote", "add", "origin", origin.path]);
     const store = new GitRecords(checkout.path);
     const first = await recordForgeEvent({ delivery, pack, store, now });
