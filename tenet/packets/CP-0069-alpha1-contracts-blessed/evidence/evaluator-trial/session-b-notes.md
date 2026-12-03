@@ -1,0 +1,9 @@
+initial-waived, old-policy-pass, fresh-evidence: next.who and next.action for machine action `advance` are not exemplified; I used who null and action "advance". Missing: kernel §2 projection example for advance.
+description-edited, waiver-expired, policy-changed: kernel §2 gives `ci/wait-for-evidence` as one token; I split who "ci" and action "wait-for-evidence". Missing: kernel §2 next-object field mapping.
+initial-waived: assumed actor "operator" may waive AB-1 because they own the claim and are not author_of_change "builder". Missing: tech-spec §6.1 decision_rights and R-203.
+initial-waived: assumed proof {strength: forge-verified, via: review} with a matching subject meets the proof table without a reviewed commit or evaluation binding. Missing: ci §6 waive recording requirements.
+description-edited, waiver-expired: result inconclusive with executed 0 is not mapped; I treated it as unsatisfied, not failed or unknown, so next is wait-for-evidence rather than builder/revise. Missing: ALG-07 result mapping for inconclusive.
+description-edited, waiver-expired: E-missing omits valid_until; I treated that as no deadline, not unknown. Missing: kernel §2 default for an omitted validity interval.
+policy-changed: E-old-pass policy digest does not match the evaluation; I treated that as stale/unsatisfied evidence and next ci/wait-for-evidence, not ALG-07 row 3. Missing: ALG-07 next-action case for a policy-digest mismatch.
+fresh-evidence: E-missing is co-visible but its policy digest does not match; I let agreeing E-fresh-pass satisfy AB-1. Missing: kernel §2 / ALG-07 rule for aggregating multiple evidence records on one claim.
+initial-waived, description-edited, waiver-expired, old-policy-pass, policy-changed, fresh-evidence: stop-threshold default failing_evaluations 3 has no recorded counter; I did not apply ALG-07 row 5. Missing: tech-spec §6.1 / ALG-07 definition of what counts as a failing evaluation.
