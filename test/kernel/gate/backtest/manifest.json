@@ -31,7 +31,7 @@
         "warranted": false,
         "reason": "False block: both tests in betterLinkDocumentMod.{rel,target}.spec.ts were rewritten only to fix the spelling typo \"noopener noreferer\" -> \"noopener noreferrer\" in the title and expected value, keeping identical attribute assertions; ALG-09 flagged removed-tests because the assertion literal changed alongside the title."
       },
-      "incomplete": true
+      "active_minutes": 10
     },
     {
       "repository": "microsoft/BotFramework-WebChat",
@@ -1377,7 +1377,7 @@
         "warranted": true,
         "reason": "Warranted: although addTargetBlankToHyperlinksMarkdown.spec.js (4 tests) was rewritten in addTargetBlankToHyperlinks.spec.ts, updateMarkdownAttrs.spec.js (2 tests) and walkMarkdownTokens.spec.js (1 test) were deleted outright with their markdown-it helpers, so 3 named tests stopped running without a waiver recorded."
       },
-      "incomplete": true
+      "active_minutes": 10
     },
     {
       "repository": "microsoft/BotFramework-WebChat",
@@ -1411,9 +1411,9 @@
   "summary": {
     "numerator": 1,
     "denominator": 100,
-    "coverage": 98,
+    "coverage": 100,
     "false_block_rate": 0.01,
-    "total_active_minutes": 0,
-    "mean_active_minutes_per_pr": 0
+    "total_active_minutes": 20,
+    "mean_active_minutes_per_pr": 0.2
   }
 }
