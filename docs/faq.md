@@ -34,11 +34,11 @@ Tagged results passed, but Tenet could not match them to every tagged test for t
 
 ## Will Tenet block a pull request?
 
-Setup starts in `observe`. The card reports findings and what a rule would have blocked. Rule enforcement starts in later releases.
+Setup starts in `observe`. The card reports findings and what a rule would have blocked. Alpha.1 adds `advise` and `enforce`; enforcement needs the matching adoption level and any approved policy decision. Sealed verification and person-present activation start in later releases.
 
 ## Where can I see which sections are waiting for me?
 
-Run `tenet board`. It lists sections awaiting blessing, edited sections, changed sources and specification debt.
+Run `tenet board`. It lists sections awaiting blessing, edited sections, changed sources and specification debt. Alpha.1 also adds work, decision, review and friction data; `--since` filters the view, `--fetch` reads allowed external refs and `--open` opens the generated board. These alpha.1 parts depend on the Owner's packet assignment.
 
 ## What if the package and the lock disagree?
 
