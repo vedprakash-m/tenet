@@ -30,4 +30,4 @@ Users get the full work, decision, review, run, friction and 30-day flow board. 
 
 ALG-09 now notes `tests-renamed` when a test keeps its assertion lines while changing name (L-0051 B-1, #121/#119). L-0051 also freezes a fresh 100-PR `microsoft/BotFramework-WebChat` cohort and L-0052 fixes the target policy to the protect column of tech-spec.md §6.1.
 
-The evaluator trial passed in two isolated sessions, byte for byte against both the expected result and each other (#123). The 100-PR backtest result is pending final Owner timing; no final false-block or active-minute numbers are published until #124 completes that timing. The 0.2.0 gate audit (#125) records the exact-head CI and release-gate evidence.
+The evaluator trial passed in two isolated sessions, byte for byte against both the expected result and each other (#123). The final 100-PR backtest has 1 false block per 100 and a mean of 0.2 active Tenet minutes per PR over 100 PRs. The timings of the two blocked PRs are an Owner estimate (L-0054, #124). The 0.2.0 gate audit (#125) records the exact-head CI and release-gate evidence.

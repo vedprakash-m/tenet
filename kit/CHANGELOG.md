@@ -20,7 +20,7 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 - ALG-09 now reports `tests-renamed` for a test renamed within the same file when its assertion lines are kept; renaming with assertions removed remains `removed-tests` (L-0051 B-1, #121/#119).
 - L-0051 freezes the 0.2.0 backtest as a fresh 100-PR `microsoft/BotFramework-WebChat` cohort with a tests-renamed rule, and L-0052 sets the target policy to the protect column of tech-spec.md §6.1.
 - The evaluator trial passed for two isolated sessions, byte for byte against the expected result and each other (#123).
-- The 100-PR backtest result is pending final Owner timing; final false-block and active-minute numbers are not yet complete (#124).
+- The final 100-PR backtest has 1 false block per 100 and a mean of 0.2 active Tenet minutes per PR over 100 PRs; the timings of the two blocked PRs are an Owner estimate (L-0054, #124).
 - The 0.2.0 gate audit records the exact-head CI and release-gate evidence and waits on the backtest, one sandbox replay and unresolved local gap (#125).
 
 ### Migrations
