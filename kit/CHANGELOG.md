@@ -21,7 +21,7 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 - L-0051 freezes the 0.2.0 backtest as a fresh 100-PR `microsoft/BotFramework-WebChat` cohort with a tests-renamed rule, and L-0052 sets the target policy to the protect column of tech-spec.md §6.1.
 - The evaluator trial passed for two isolated sessions, byte for byte against the expected result and each other (#123).
 - The final 100-PR backtest has 1 false block per 100 and a mean of 0.2 active Tenet minutes per PR over 100 PRs; the timings of the two blocked PRs are an Owner estimate (L-0054, #124).
-- The 0.2.0 gate audit records the exact-head CI and release-gate evidence and waits on the backtest, one sandbox replay and unresolved local gap (#125).
+- The 0.2.0 gate audit records the exact-head CI and release-gate evidence (#125); the live sandbox replay is deferred to 0.2.1 (L-0053).
 
 ### Migrations
 
