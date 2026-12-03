@@ -25,3 +25,9 @@ Users get immutable decision requests and presentations, forge-bound answers, re
 ## CP-0008 · Full board
 
 Users get the full work, decision, review, run, friction and 30-day flow board. Alpha.0 fields stay valid, and `board --since`, `--fetch` and `--open` let users filter and read the board. The same snapshot renders JSON, Markdown and self-contained HTML. Requirements: R-032, R-073, R-082, R-216.
+
+## Backtest and gate evidence
+
+ALG-09 now notes `tests-renamed` when a test keeps its assertion lines while changing name (L-0051 B-1, #121/#119). L-0051 also freezes a fresh 100-PR `microsoft/BotFramework-WebChat` cohort and L-0052 fixes the target policy to the protect column of tech-spec.md §6.1.
+
+The evaluator trial passed in two isolated sessions, byte for byte against both the expected result and each other (#123). The 100-PR backtest result is pending final Owner timing; no final false-block or active-minute numbers are published until #124 completes that timing. The 0.2.0 gate audit (#125) records the exact-head CI and release-gate evidence.
