@@ -15,7 +15,7 @@
      - `tenet/specs/tech-spec/contracts.md` §1, §11
      - `tenet/specs/tech-spec/evidence.md` §1, §3
      - `tenet/specs/tech-spec/ci.md` §1, §3, §6, §10
-4. Have Session A and Session B write their JSON output and assumption log outside git-tracked paths (for example `.tenet/cache/evaluator-trial/session-a.json` + `.tenet/cache/evaluator-trial/session-a-notes.md`, and `session-b.json` + `session-b-notes.md`). `.tenet/*` is git-ignored.
+4. Have Session A and Session B write their JSON output and assumption log outside git-tracked paths (for example `.tenet/cache/evaluator-trial/session-a.json` + `.tenet/cache/evaluator-trial/session-a-notes.md`, and `session-b.json` + `session-b-notes.md`). `.tenet/cache/` is git-ignored.
 
 ## Session prompt
 
