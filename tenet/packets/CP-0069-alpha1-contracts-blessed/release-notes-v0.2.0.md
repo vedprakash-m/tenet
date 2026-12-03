@@ -20,7 +20,7 @@ Users get enforce and advise rule modes, `tenet level` and `tenet rules`, comple
 
 ## CP-0019 · Decisions on pull requests
 
-Users get immutable decision requests and presentations, forge-bound answers, replay-safe observations, native or reply approval handling, blessing decisions and not-useful findings. Requirements: R-090, R-101, R-102, R-108, R-123, R-177, R-203.
+Users get immutable decision requests and presentations, forge-bound answers, replay-safe observations, native or reply approval handling, blessing decisions and not-useful findings. Requirements: R-090, R-101, R-102, R-108, R-123, R-177, R-203. Decision capture is proven against fixtures and the independent decision cases; the live forge replay in `tenet-sandbox` comes in 0.2.1 (L-0053).
 
 ## CP-0008 · Full board
 
