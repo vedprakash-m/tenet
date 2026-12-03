@@ -1,8 +1,8 @@
-# Tenet package pin: 0.1.2
+# Tenet package pin: 0.2.0
 name: Tenet recorder
 on:
-  workflow_run: {workflows: [Tenet tests], types: [completed]}
-  pull_request_target: {types: [edited]}
+  workflow_run: {workflows: [Tenet tests, Tenet decision capture], types: [completed]}
+  pull_request_target: {types: [edited, ready_for_review, converted_to_draft, closed]}
 permissions: {contents: write, checks: write, pull-requests: read, actions: read}
 concurrency: {group: "tenet-record-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}", cancel-in-progress: false}
 jobs:
@@ -81,7 +81,15 @@ jobs:
           if (actual !== lock.integrity) throw new Error("Tenet package integrity differs from the target lock.");
           npm("install", "--no-save", "--ignore-scripts", "--no-audit", "--no-fund", "./" + packed.filename);
           TENET_BOOTSTRAP
+      - name: Read the decision capture
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Tenet decision capture' && github.event.workflow_run.conclusion == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: tenet-decision-event
+          path: ${{ runner.temp }}/tenet-decision-capture
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
       - name: Record CI proof
         shell: bash
-        env: {TENET_GITHUB_TOKEN: "${{ github.token }}"}
+        env: {TENET_GITHUB_TOKEN: "${{ github.token }}", TENET_DECISION_CAPTURE_PATH: "${{ runner.temp }}/tenet-decision-capture/tenet-decision-event.json"}
         run: node "$RUNNER_TEMP/tenet-tool/node_modules/@vedprakash-m/tenet/dist/cli.js" verify --record
