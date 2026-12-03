@@ -393,14 +393,48 @@ test("[CP-0050] [R-215] level and rules persist authorized promotions in order",
   );
 });
 
-test("[CP-0050] [R-031] incomplete backtest manifest remains unclaimable", async () => {
+test("[CP-0050] [R-031] frozen 100-PR backtest meets the release thresholds", async () => {
   const manifest = await json(path.resolve(
     implementationRoot,
     "test/kernel/gate/backtest/manifest.json",
   )) as BacktestManifest;
+  const cohort = await readFile(path.resolve(
+    implementationRoot,
+    "pkg/evals/backtest/cohort-2026-11-29/cohort.yaml",
+  ), "utf8");
+  const cohortNumbers = [...cohort.matchAll(/^[ \t]+number:[ \t]+(\d+)[ \t]*\r?$/gm)]
+    .map(([, number]) => Number(number));
+  const ascending = (a: number, b: number) => a - b;
+
   assert.equal(manifest.cohort_size, 100);
-  assert.equal(manifest.prs.length, 22);
-  assert.ok(manifest.prs.every((row) => row.repository !== "tenet"));
+  assert.equal(manifest.prs.length, 100);
+  assert.deepEqual(manifest.prs.map(({ pr }) => pr).sort(ascending), cohortNumbers.sort(ascending));
+
+  const result = validateBacktest(manifest);
+  assert.equal(result.valid, true, result.error_code);
+  assert.equal(result.passes_thresholds, true, JSON.stringify(result.summary));
+});
+
+test("[CP-0050] [R-031] backtest rejects a row without active minutes", () => {
+  const frozenAt = "2026-11-29T00:00:00Z";
+  const adjudicatedRow = {
+    repository: "example/project",
+    head_sha: "a".repeat(40),
+    decided_at: frozenAt,
+    policy_revision: "b".repeat(40),
+    rules_triggered: [],
+    enforced_refused: false,
+    independent_adjudication: { warranted: false, reason: "No block warranted" },
+  };
+  const manifest: BacktestManifest = {
+    schema_version: 1,
+    frozen_at: frozenAt,
+    cohort_size: 2,
+    prs: [
+      { ...adjudicatedRow, pr: 1, active_minutes: 1 },
+      { ...adjudicatedRow, pr: 2 },
+    ],
+  };
   assert.deepEqual(validateBacktest(manifest), {
     valid: false,
     error_code: "TN-BACKTEST-INCOMPLETE",

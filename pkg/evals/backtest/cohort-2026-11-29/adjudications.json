@@ -1,0 +1,12 @@
+{
+  "5863": {
+    "warranted": false,
+    "reason": "False block: both tests in betterLinkDocumentMod.{rel,target}.spec.ts were rewritten only to fix the spelling typo \"noopener noreferer\" -> \"noopener noreferrer\" in the title and expected value, keeping identical attribute assertions; ALG-09 flagged removed-tests because the assertion literal changed alongside the title.",
+    "person_action": "Inspect the removed-tests refusal on betterLinkDocumentMod.{rel,target}.spec.ts, confirm the checks stayed intact after the typo fix, and record a /tenet not-useful observation or scoped waiver for tests-not-weakened."
+  },
+  "5825": {
+    "warranted": true,
+    "reason": "Warranted: although addTargetBlankToHyperlinksMarkdown.spec.js (4 tests) was rewritten in addTargetBlankToHyperlinks.spec.ts, updateMarkdownAttrs.spec.js (2 tests) and walkMarkdownTokens.spec.js (1 test) were deleted outright with their markdown-it helpers, so 3 named tests stopped running without a waiver recorded.",
+    "person_action": "Inspect the file-deleted findings on the 3 removed .spec.js files, verify addTargetBlankToHyperlinks.spec.ts covers the 4 hyperlink checks and that updateMarkdownAttrs.js and walkMarkdownTokens.js were intentionally retired with markdown-it, and record a scoped waiver for tests-not-weakened."
+  }
+}
