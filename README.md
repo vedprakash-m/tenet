@@ -46,7 +46,7 @@ You need Node.js 22+ and Git, in a repository with at least one commit.
 
 ~~~sh
 npm install --global @vedprakash-m/tenet
-tenet init       # shows every file it will write, then asks; nothing ever blocks a merge in 0.1.0
+tenet init       # shows every file it will write, then asks; nothing blocks a merge until you turn a rule on
 tenet onboard    # takes stock of your project and prepares a drafting assignment
 ~~~
 
@@ -76,10 +76,10 @@ flowchart LR
 
 - **Specifications are the source of truth.** Blessed text stays in force until you bless a change. Edits wait for your approval, and if cited code changes, Tenet asks you to confirm.
 - **Proof, not claims.** Results come from tests that ran on the exact commit, tied to the requirements they prove, never from what an agent says it did.
-- **Adopt in steps.** Tenet starts by observing and advising. Rules that block arrive in 0.2.0, and only the ones you turn on.
+- **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.1.0
+## What you get in 0.2.0
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
@@ -87,6 +87,15 @@ flowchart LR
 - **Proof cards** on GitHub pull requests, including from forks: requirements touched, tests that passed on the tested commit, and deleted or skipped tests.
 - **Checks and a board** for broken citations, unblessed drafts, changed sources and specification debt.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
+
+New in 0.2.0, Protect:
+
+- **Rules you turn on.** Each rule observes, advises or enforces, set with `tenet level` and `tenet rules`. On a fixed backtest of 100 real pull requests, the two rules it covers wrongly blocked one.
+- **Decisions on pull requests.** Tenet asks for a decision on the pull request and records the answer, whether you approve natively or reply, so it can be replayed later.
+- **Replayable records.** Work, events and decisions are typed records that replay to the same state on any machine.
+- **The full board.** Work, decisions, reviews, runs, friction and 30-day flow, as JSON, Markdown or a self-contained HTML page.
+
+See the [0.2.0 release notes][notes] for details.
 
 ## Commands
 
@@ -96,7 +105,9 @@ flowchart LR
 | `tenet onboard` | Takes stock of your project and prepares the drafting assignment; `--card` summarizes the draft |
 | `tenet bless` | Reads and blesses specification sections in your terminal |
 | `tenet check` | Checks structure, citations and integrity |
-| `tenet board` | Shows drafts, edits, changed sources and specification debt |
+| `tenet board` | Shows work, decisions, reviews, runs, specification debt and flow; `--open` writes and opens an HTML page |
+| `tenet level` · `tenet rules` | Reads or changes the project's policy level and each rule's mode |
+| `tenet fix` · `tenet split` | Repairs mechanical specification problems, or moves a section into its own part |
 | `tenet context` · `tenet mcp` | Gives agents the relevant blessed context, directly or over local MCP |
 | `tenet verify` | Runs in CI: collects test evidence and posts the proof card |
 | `tenet upgrade` · `tenet remove` | Updates or cleanly removes Tenet's files |
@@ -140,7 +151,8 @@ tenet upgrade --offline
 
 ## Roadmap
 
-- **0.2.0 · Protect:** rules you turn on, decisions on pull requests, the full board.
+- **0.2.0 · Protect (current):** rules you turn on, decisions on pull requests, the full board.
+- **0.2.1:** decisions on pull requests proven end to end against a live GitHub repository.
 - **0.3.0 · Verify:** signed evidence and a hardened CI verifier.
 - **0.4.0 · Careful lane:** reference agents, independently written tests for risky changes, a minimal runner.
 
@@ -162,4 +174,5 @@ Code is licensed under [Apache-2.0](LICENSE). The standard and documentation are
 [vision]: https://github.com/vedprakash-m/tenet/blob/main/tenet/vision.md
 [plan]: https://github.com/vedprakash-m/tenet/blob/main/tenet/specs/plan.md
 [issues]: https://github.com/vedprakash-m/tenet/issues
+[notes]: https://github.com/vedprakash-m/tenet/blob/main/tenet/packets/CP-0069-alpha1-contracts-blessed/release-notes-v0.2.0.md
 [license-docs]: https://github.com/vedprakash-m/tenet/blob/main/LICENSE-docs
