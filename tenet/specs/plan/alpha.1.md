@@ -12,7 +12,7 @@ sections:
     flags: []
   cp-0050:
     state: draft
-    digest: sha256:06863f5a806bb718a83afd641f3c25909cbd65c01da968f81d58dc1aef9e6ed0
+    digest: sha256:e0a5be7c9d7f59a7dc0c39bc456a6f58f09c3744f34640abe404b5f42af65fb6
     flags: []
   cp-0019:
     state: draft
@@ -69,7 +69,7 @@ sections:
 4. *Behavior:* Validate target policy and freshness. Evaluate every applicable ALG-07 row. Return its verdict, disposition, ordered reasons, blocker and next action. `blocking.rule` is `"always-enforce"` for rows 1–4 (OD-9). Any promotion to a stricter rule mode requires an approved change-policy decision (`TN-POLICY-RULE-DECISION`). Self-waivers fail with `TN-GATE-SELF-WAIVE`. Backtest the fixed 100-PR cohort and time active work per K §4.
 5. *Edge cases:* Advisory and enforced failures together, expiry at the deadline, stronger policy, changed requirements, missing inputs and incomplete backtest.
 6. *Out of scope:* Signing, forge replies and undeclared policy changes.
-7. *Fixtures:* `test/kernel/gate/{mixed,expired,stale,stop,unknown}/`, one input for every ALG-07 row, `pkg/conformance/gate/`, and the refreshed `pkg/conformance/evaluator-trial/` (OD-3). Validate `test/kernel/gate/backtest/manifest.json` against `pkg/evals/backtest/cohort.yaml` with the exact versioned wire shape in K §4.
+7. *Fixtures:* `test/kernel/gate/{mixed,expired,stale,stop,unknown}/`, one input for every ALG-07 row, `pkg/conformance/gate/`, and the refreshed `pkg/conformance/evaluator-trial/` (OD-3). Validate `test/kernel/gate/backtest/manifest.json` against `pkg/evals/backtest/cohort-2026-11-29/cohort.yaml` (L-0051) with the exact versioned wire shape in K §4.
 8. *Proving:* `npm test -- test/kernel/gate` runs the independent gate/trial projections and validates the backtest manifest. An enforced failure never weakens disposition. Incomplete coverage gives `TN-BACKTEST-INCOMPLETE`. Require 100 adjudicated, timed PRs, fewer than two false blocks per 100, and mean active Tenet time under two minutes per PR. Preserve canonical evaluator-trial results, thresholds, reasons, numerator, denominator, coverage, per-rule counts and total active minutes.
 
 ## CP-0019

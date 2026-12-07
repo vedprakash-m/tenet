@@ -3,5 +3,6 @@ dist/
 coverage/
 *.tsbuildinfo
 .test-tmp/
+.tenet/cache/
 .tenet/health/
 .tenet/health-suite-time.json

@@ -1,0 +1,19 @@
+name: Tenet decision capture
+on:
+  pull_request_review: {types: [submitted, edited, dismissed]}
+  issue_comment: {types: [created, edited]}
+permissions: {contents: read}
+jobs:
+  capture:
+    if: github.event_name == 'pull_request_review' || github.event.issue.pull_request != null
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy the forge event
+        shell: bash
+        run: cp -- "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/tenet-decision-event.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tenet-decision-event
+          path: ${{ runner.temp }}/tenet-decision-event.json
+          if-no-files-found: error
+          retention-days: 7
