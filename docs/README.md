@@ -1,5 +1,7 @@
 # Tenet documentation
 
+Status: ready for 0.2.0.
+
 - [Getting started](getting-started.md) - install Tenet and set up a repository
 - [Commands](commands.md) - command options and output
 - [Concepts](concepts.md) - specifications, blessing and proof cards
