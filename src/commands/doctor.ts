@@ -21,15 +21,20 @@ export function makeDoctorCommand(dependencies: DoctorDependencies = {}): Comman
       try {
         const evaluation = await evaluate({ cwd: context.cwd });
         if (!context.json) {
-          context.stdout.write(`${evaluation.checks
+          const trust = evaluation.trust
+            ? [`trust: ${evaluation.trust.guarantee} · T1=${String(evaluation.trust.t1)} · T2=${String(evaluation.trust.t2)} · T3=${String(evaluation.trust.t3)} · T4=${evaluation.trust.t4} · required status=${String(evaluation.trust.merge_requires_status)}`]
+            : [];
+          context.stdout.write(`${[...evaluation.checks
             .map((check) => `${check.ok ? "✓" : "×"} ${check.name}: ${check.detail}`)
-            .join("\n")}\n`);
+            , ...trust].join("\n")}\n`);
         }
         for (const notice of evaluation.notices ?? []) {
           context.stderr.write(`Warning: ${notice}\n`);
         }
         return {
-          result: context.json ? { checks: evaluation.checks } : null,
+          result: context.json
+            ? { checks: evaluation.checks, ...(evaluation.trust ? { trust: evaluation.trust } : {}) }
+            : null,
           findings: evaluation.findings,
           exitCode: evaluation.exitCode,
         };

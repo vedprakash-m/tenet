@@ -1,6 +1,7 @@
 import type { Finding } from "../core/output.js";
 import type { CheckResult } from "../specs/check.js";
 import type { LockVerification } from "../policy/index.js";
+import type { TrustObservation } from "../kernel/replay.js";
 
 export type HostCapability = "skills+mcp" | "mcp" | "instructions";
 export type SelectableHost = "claude" | "cursor" | "copilot" | "vscode";
@@ -96,6 +97,7 @@ export type PreflightEnvironment = {
     gh?: string | null;
   };
   installedVersion?: string;
+  trust_observation?: Record<string, unknown>;
   registry?: {
     package?: string;
     releases?: Record<string, { integrity: string }>;
@@ -312,6 +314,7 @@ export type DoctorCheck = {
 
 export type DoctorResult = {
   checks: DoctorCheck[];
+  trust?: TrustObservation;
 };
 
 export type DoctorEvaluation = DoctorResult & {
@@ -340,6 +343,8 @@ export type DoctorDependencies = {
 export type DoctorOptions = {
   cwd?: string;
   platform?: NodeJS.Platform | string;
+  asOf?: string;
+  trust?: Record<string, unknown>;
   environment?: PreflightEnvironment;
   runTool?: DoctorToolRun;
   runners?: Partial<Record<DoctorTool, DoctorToolRun>>;
