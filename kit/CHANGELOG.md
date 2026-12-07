@@ -2,6 +2,21 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.2.1 · Draft
+
+### Added
+
+- A one-sitting Owner runbook for the CP-0019 live sandbox replay, including CP-0040 fork required-check paths and CP-0046 real-sandbox signing paths.
+
+### Changed
+
+- The 0.2.1 release waits for live replay evidence. It does not claim that native approval, reply approval, stale edit, ambiguous reply, ready, draft or close passed until the sandbox replay is complete.
+- The live replay remains the required CP-0019 gate; recorded fixtures and independent cases from 0.2.0 do not replace it.
+
+### Migrations
+
+- None. Upgrade from 0.2.0 remains the same migration surface until replay evidence changes the release contract.
+
 ## 0.2.0
 
 ### Added
