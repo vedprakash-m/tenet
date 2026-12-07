@@ -1,0 +1,223 @@
+# 0.2.1 sandbox replay runbook
+
+Use this runbook in one Owner sitting after a second GitHub identity exists. It combines the CP-0019 decision replay, CP-0040 Spike B fork check, and CP-0046 real-sandbox signing paths. This file gives commands only. It does not call a forge API.
+
+## Before the sitting
+
+1. Confirm Node 22+, Git, and GitHub CLI are installed on the Owner's machine.
+2. Create or select the second account. It must be a separate GitHub user.
+3. In `vedprakash-m/tenet-sandbox`, grant the second account:
+   - repository read and write access;
+   - permission to open pull requests and submit pull-request reviews;
+   - permission to read Actions and rerun workflows;
+   - permission to read and write checks only if the repository administrator allows that role.
+4. Add both accounts to `gh`, in separate browser sessions or with separate sign-in profiles. Keep the credential in GitHub CLI's OS credential store or the normal `GH_CONFIG_DIR`. Do not:
+   - run `gh auth token`;
+   - copy a token into a file in this repository;
+   - add a token to `.env`, Git, a workflow, a packet, evidence or a ledger;
+   - set `GH_TOKEN` for the replay.
+5. Make sure the sandbox default branch has the Tenet tests, decision capture, and recorder workflows, and that no existing pull request is reused.
+
+## Switch identities
+
+Use two explicit `gh` account selections. Replace `<author-login>` and `<approver-login>` with the actual logins.
+
+```text
+gh auth switch --hostname github.com --user <author-login>
+gh api user --jq .login
+```
+
+The printed login must be `<author-login>`.
+
+```text
+gh auth switch --hostname github.com --user <approver-login>
+gh api user --jq .login
+```
+
+The printed login must be `<approver-login>` and must differ from `<author-login>`.
+
+## CP-0019 dry run
+
+The Owner performs these checks while no live forge action is in progress:
+
+```text
+node tenet/packets/CP-0019-decisions/replay-sandbox.mjs --identity author --repo vedprakash-m/tenet-sandbox --dry-run
+node tenet/packets/CP-0019-decisions/replay-sandbox.mjs --identity approver --repo vedprakash-m/tenet-sandbox --dry-run
+node --test tenet/packets/CP-0019-decisions/replay-sandbox.test.mjs
+```
+
+Pass when both dry runs print `DRY RUN: no gh command` and the test reports 3 passing tests. These commands write no evidence.
+
+## CP-0019 author phase
+
+Switch back to the author account:
+
+```text
+gh auth switch --hostname github.com --user <author-login>
+gh api user --jq .login
+```
+
+Run:
+
+```text
+node tenet/packets/CP-0019-decisions/replay-sandbox.mjs --identity author --repo vedprakash-m/tenet-sandbox
+```
+
+Copy the printed run ID. The script creates isolated replay branches and pull requests, waits for presentations, applies the lifecycle changes, and writes resumable state.
+
+Evidence written:
+
+- `tenet/packets/CP-0019-decisions/evidence/sandbox-replay/<run-id>/state.json`;
+- one set of branch and pull-request identifiers in the run state;
+- presentation and request data for native approval, reply approval, stale edit and ambiguous reply;
+- before and after lifecycle responses for ready, draft and close.
+
+The author phase passes only when it creates all seven scenario pull requests and all required requests appear.
+
+## CP-0019 approver phase
+
+Switch to the approver account:
+
+```text
+gh auth switch --hostname github.com --user <approver-login>
+gh api user --jq .login
+```
+
+Run:
+
+```text
+node tenet/packets/CP-0019-decisions/replay-sandbox.mjs --identity approver --repo vedprakash-m/tenet-sandbox --run-id <run-id>
+```
+
+The script submits the native approval and replies, waits for recorder delivery, reruns workflow attempts, and writes the comparison result.
+
+Evidence written:
+
+- `workflow-payloads/`;
+- `trusted-token-evidence/`;
+- `decision-records/`;
+- `check-conclusions/`;
+- `redelivery-results/result.json`;
+- `latest.json`.
+
+## Scenario pass criteria
+
+### Native approval
+
+Pass only when the second identity submits an approving native review for the presented evaluation and the replay records it against the exact pull-request head. A review before presentation, by the author, or after a stale head is a failure.
+
+The evidence must show:
+
+- the review workflow payload;
+- trusted workflow-run metadata;
+- a decision record bound to the presented evaluation;
+- the correct check conclusion.
+
+### Reply approval
+
+Pass only when `/tenet approve @<evaluation>` by the second identity selects the exact historical request. A bare or mismatched reply must not approve.
+
+The evidence must show:
+
+- the reply payload and actor;
+- the historical evaluation ID;
+- the accepted decision record;
+- no matching record for an incorrect evaluation.
+
+### Stale edit
+
+Pass only when the author edits the tested revision after the first presentation and the approver replies to the historical evaluation. The reply must be rejected as stale. The evidence must contain both evaluation facts and prove that no new approval was accepted.
+
+### Ambiguous reply
+
+Pass only when one pull request presents two eligible requests and the approver submits an unqualified `/tenet approve`. The reply must be rejected as ambiguous. No request may be selected by position or message order.
+
+### Ready
+
+Pass only when an author-created draft pull request becomes ready and the recorder writes the ready lifecycle observation. The pull request must remain unmerged.
+
+### Draft
+
+Pass only when an author-created ready pull request becomes draft and the recorder writes the draft lifecycle observation.
+
+### Close
+
+Pass only when the author closes an isolated replay pull request without merging it. The close event must produce an unmerged close outcome, not an integrated result.
+
+### Redelivery
+
+The approver run reruns the relevant workflow deliveries. Pass only when:
+
+- the rerun attempt is recorded;
+- records-ref tips and relevant paths are compared;
+- decisions, observations and works are unchanged;
+- proof paths for separate attempts are not incorrectly treated as unequal.
+
+Stop if a request, trusted token, workflow payload, check conclusion, record, or redelivery result is missing.
+
+## CP-0040 Spike B fork check
+
+Perform this after the CP-0019 replay, with the second account and the sandbox repository.
+
+1. The second account forks `vedprakash-m/tenet-sandbox` to its personal namespace.
+2. Require the Tenet test and recorder checks in sandbox branch protection.
+3. As the second account, create a fork branch and open a pull request against the sandbox default branch.
+4. Set the required check run to `neutral`. Confirm GitHub reports the required status as not satisfied and merge is blocked.
+5. Change the same pull request's check result to `failure`. Confirm merge remains blocked and the required status is recorded as `failure`, not `neutral`.
+6. Run the check again through the normal retry path. Capture the run ID, conclusion, head SHA, and attempt number.
+
+Evidence:
+
+- fork pull-request URL;
+- branch-protection setting snapshot;
+- workflow payload and trusted run metadata;
+- check conclusion for `neutral`;
+- check conclusion for `failure`;
+- retry run metadata;
+- records showing the required status stayed blocked.
+
+The pass criterion is that `neutral` is not treated as successful by GitHub and `failure` is enforced at `verify`. Both cases must remain merge-blocked.
+
+## CP-0046 real-sandbox paths
+
+Run the CP-0046 cases only in `vedprakash-m/tenet-sandbox`, not with fixture-only verification.
+
+Open or update a protected pull request and exercise these paths:
+
+1. Normal pass: the sealed test job runs with no write token and no network or shared cache with the attest job; the attest job signs the receipt and writes it to the evidence ref.
+2. Signed candidate: create a fixed candidate by head SHA and prove the candidate cannot be reused after the SHA changes.
+3. Tampered report: change the test bundle after the sealed job writes it; the verify result must be `failure`, not a success or neutral result.
+4. Wrong run: present a bundle from another workflow run; it must return `TN-RECORD-BUNDLE`.
+5. Retry: retry the workflow; the run ID and attempt must remain distinct while the relevant result stays idempotent.
+6. Partial shards: withhold or corrupt one matrix bundle; no partial result may become complete.
+7. Fork: rerun a fork pull request and prove the writer path resolves the fork head and base without accepting the fork token as the protected identity.
+8. Person presence: submit one ordinary key and one security-key presence path if the signing backend supports it. Ordinary keys record presence unavailable; a reused challenge must fail.
+9. Missing key or signature: remove or invalidate the protected signing identity; the result must be `failure` with an unsigned or unavailable evidence state.
+
+Evidence:
+
+- sealed workflow and attest workflow run IDs;
+- test bundle and attest metadata;
+- candidate IDs and SHA bindings;
+- tamper and wrong-run diagnostics;
+- retry attempt and redelivery data;
+- fork event payload;
+- signature, key ID and evidence-store path;
+- person-presence payload and challenge result.
+
+Pass CP-0046 only when the real-sandbox normal pass, candidate, tamper, wrong-run, retry, partial-shard, fork, and missing-key paths match the contract and each `failure` remains observable.
+
+## Final evidence check
+
+Before closing CP-0019 or CP-0046, confirm the run directory contains:
+
+- the complete replay run ID and run state;
+- every workflow payload;
+- trusted token evidence;
+- every decision record;
+- every check conclusion;
+- every redelivery result;
+- CP-0040 fork and required-status evidence;
+- CP-0046 signed and failure evidence.
+
+Do not merge, tag, publish or rewrite a packet as part of this run. Record the evidence, then decide each packet from the recorded result.
