@@ -143,10 +143,13 @@ export function observeTrust(
   if (!Number.isFinite(now)) throw new RangeError("invalid trust asOf");
   const stale = source.stale === true ||
     (Number.isFinite(observed) ? now - observed > sevenDays : source.stale !== false);
-  const openedBy = source.pr_opened_by_agent_session_for ?? input.pr_opened_by_agent_session_for;
-  const decisionActor = source.decision_actor_account ?? input.decision_actor_account;
-  const hostT4 = source.host_t4_attested ?? input.host_t4_attested;
-  const sharedAccount = typeof openedBy === "string" && openedBy === decisionActor;
+  const openedBy = input.pr_opened_by_agent_session_for ?? source.pr_opened_by_agent_session_for;
+  const decisionActor = input.decision_actor_account ?? source.decision_actor_account;
+  const hostT4 = input.host_t4_attested ?? source.host_t4_attested;
+  const normalizedSharedAccount = source.t4_attested === false ||
+    (Array.isArray(source.reasons) && source.reasons.includes("shared-decision-account"));
+  const sharedAccount = (typeof openedBy === "string" && openedBy === decisionActor) ||
+    (normalizedSharedAccount && hostT4 !== true);
   const hostAttested = hostT4 === true;
   const t4Value = hostAttested ? "enforced" : rawT4;
   const hasObservation = t1 !== null || t2 !== null || t3 !== null || t4Value !== "unknown" ||
@@ -280,11 +283,10 @@ function transitionFor(
   asOf: number,
   byId: ReadonlyMap<string, Event>,
   applied: ReadonlySet<string>,
-  held: ReadonlySet<string>,
 ): ReplayTransition {
   const explicit = explicitTransition(event, snapshot);
   if (explicit) return { event_id: event.id, type: event.type, ...explicit };
-  if (held.has(event.id)) return { event_id: event.id, type: event.type, status: "unjustified" };
+  if (!applied.has(event.id)) return { event_id: event.id, type: event.type, status: "unjustified" };
   if (event.type === "work.moved" && event.data?.tentative === true) {
     const pendingHours = snapshot.pack?.replay?.pending_hours ??
       snapshot.pack?.pending_hours ??
@@ -423,7 +425,6 @@ export function replay(
   }
   const byId = canonical;
   const applied = new Set(reduced.applied);
-  const held = new Set(reduced.held);
   const selected = visible.filter((event) => event.work === work);
   const selectedIds = new Set(selected.map((event) => event.id));
   const transitionIds = [
@@ -433,7 +434,7 @@ export function replay(
   const transitions = transitionIds.flatMap((id) => {
     const event = byId.get(id);
     return event && (event.type === "work.moved" || event.type === "work.closed")
-      ? [transitionFor(event, snapshot, instant, byId, applied, held)]
+      ? [transitionFor(event, snapshot, instant, byId, applied)]
       : [];
   });
   const state = reduced.state === null

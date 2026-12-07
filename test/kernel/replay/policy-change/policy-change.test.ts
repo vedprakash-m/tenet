@@ -115,3 +115,45 @@ test("transition order and duplicates are deterministic", () => {
   assert.deepEqual(forward.transitions, reverse.transitions);
   assert.equal(forward.transitions.length, 1);
 });
+
+test("conflicting moves are not justified when neither transition applied", () => {
+  const result = replay([
+    {
+      id: "01JDF000000000000000000101",
+      prev: [],
+      type: "work.created",
+      work: "pr-18",
+      time: "2026-11-23T12:00:00Z",
+      data: { station: "build" },
+    },
+    {
+      id: "01JDF000000000000000000102",
+      prev: ["01JDF000000000000000000101"],
+      type: "gate",
+      work: "pr-18",
+      time: "2026-11-23T12:01:00Z",
+      data: { verdict: "advance", evaluated_at: "2026-11-23T12:01:00Z" },
+    },
+    {
+      id: "01JDF000000000000000000103",
+      prev: ["01JDF000000000000000000102"],
+      type: "work.moved",
+      work: "pr-18",
+      time: "2026-11-23T12:02:00Z",
+      data: { station: "verify" },
+    },
+    {
+      id: "01JDF000000000000000000104",
+      prev: ["01JDF000000000000000000102"],
+      type: "work.moved",
+      work: "pr-18",
+      time: "2026-11-23T12:02:00Z",
+      data: { station: "close" },
+    },
+  ], {}, "2026-11-23T12:10:00Z");
+  assert.deepEqual(result.transitions.map(({ status }) => status), [
+    "unjustified",
+    "unjustified",
+  ]);
+  assert.equal(result.state?.station, "build");
+});

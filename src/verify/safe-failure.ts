@@ -128,7 +128,7 @@ export function requiredOutcome(input: RequiredOutcomeInput): RequiredOutcome {
   const expired = typeof evaluatedAt === "string" &&
     typeof validUntil === "string" &&
     Date.parse(evaluatedAt) >= Date.parse(validUntil);
-  const situation = expired ? "evidence-expired" : input.situation ?? (
+  const situation = input.situation ?? (
     typeof input.state === "string" ? input.state :
       typeof evaluation?.situation === "string" ? evaluation.situation : undefined
   );
@@ -142,7 +142,7 @@ export function requiredOutcome(input: RequiredOutcomeInput): RequiredOutcome {
   const unavailableTrust = high && (trust === undefined || trust.guarantee === "unavailable");
   if (unavailableTrust) degraded.push("required trust control unavailable");
   const explicitFailure = input.conclusion === "failure" || evaluation?.conclusion === "failure";
-  const failed = adverse(situation, high, input) || unavailableTrust || explicitFailure;
+  const failed = expired || adverse(situation, high, input) || unavailableTrust || explicitFailure;
   const conclusion: Conclusion = accepted
     ? "neutral"
     : failed
