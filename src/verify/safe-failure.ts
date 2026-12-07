@@ -41,42 +41,41 @@ function highLevel(level: PolicyLevel | undefined): boolean {
   return level === "verify" || level === "assure";
 }
 
-function normalizedTrust(input: RequiredOutcomeInput): TrustObservation | undefined {
+function normalizedTrust(input: RequiredOutcomeInput, evaluatedAt?: string): TrustObservation | undefined {
   const candidate = input.trust ?? input.trust_observation;
   if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
     const trust = candidate as TrustObservationInput;
-    if ("guarantee" in trust) {
-      const guaranteed = trust.guarantee;
-      if (guaranteed === "enforced*" || guaranteed === "detected" ||
-          guaranteed === "advisory" || guaranteed === "unavailable") {
-        const asOf = typeof trust.observed_at === "string"
-          ? input.as_of ?? input.evaluated_at ?? trust.observed_at
-          : input.as_of ?? input.evaluated_at ?? new Date(0).toISOString();
-        return { ...observeTrust(trust, asOf), guarantee: guaranteed };
-      }
+    const merged: TrustObservationInput = { ...trust };
+    for (const key of [
+      "pr_opened_by_agent_session_for",
+      "decision_actor_account",
+      "host_t4_attested",
+    ] as const) {
+      if (input[key] !== undefined) merged[key] = input[key];
     }
-    const asOf = input.as_of ?? input.evaluated_at ?? (
+    const asOf = input.as_of ?? evaluatedAt ?? (
       typeof trust.observed_at === "string" ? trust.observed_at : new Date(0).toISOString()
     );
-    return observeTrust(trust, asOf);
+    return observeTrust(merged, asOf);
   }
   if (input.t1 !== undefined || input.t2 !== undefined || input.t3 !== undefined ||
       input.t4 !== undefined || input.merge_requires_status !== undefined ||
       input.pr_opened_by_agent_session_for !== undefined) {
-    return observeTrust(input as TrustObservationInput, input.as_of ?? input.evaluated_at ?? new Date(0).toISOString());
+    return observeTrust(input as TrustObservationInput,
+      input.as_of ?? evaluatedAt ?? new Date(0).toISOString());
   }
   return undefined;
 }
 
-function overrideActive(input: RequiredOutcomeInput): boolean {
+function overrideActive(input: RequiredOutcomeInput, evaluatedAt?: string): boolean {
   if (input.override === true) return true;
   const waiver = object(input.waiver) ?? object(input.override);
   if (!waiver || (waiver.kind !== "waive" && waiver.name !== "override" && waiver.override !== true)) return false;
   const expiry = typeof waiver.expiry === "string"
     ? Date.parse(waiver.expiry)
     : Number.NaN;
-  const now = Date.parse(input.as_of ?? input.evaluated_at ?? "");
-  return !Number.isFinite(expiry) || !Number.isFinite(now) || now < expiry;
+  const now = Date.parse(input.as_of ?? evaluatedAt ?? "");
+  return Number.isFinite(expiry) && (!Number.isFinite(now) || now < expiry);
 }
 
 function degradation(situation: string | undefined): string | undefined {
@@ -133,8 +132,8 @@ export function requiredOutcome(input: RequiredOutcomeInput): RequiredOutcome {
     typeof input.state === "string" ? input.state :
       typeof evaluation?.situation === "string" ? evaluation.situation : undefined
   );
-  const trust = normalizedTrust(input);
-  const accepted = overrideActive(input);
+  const trust = normalizedTrust(input, evaluatedAt);
+  const accepted = overrideActive(input, evaluatedAt);
   const degradationReason = degradation(situation);
   const degraded = degradationReason === undefined ? [] : [degradationReason];
   const reasons = trust?.reasons ? [...trust.reasons] : [];
@@ -142,11 +141,12 @@ export function requiredOutcome(input: RequiredOutcomeInput): RequiredOutcome {
   if (expired) reasons.push("evidence-expired");
   const unavailableTrust = high && (trust === undefined || trust.guarantee === "unavailable");
   if (unavailableTrust) degraded.push("required trust control unavailable");
+  const explicitFailure = input.conclusion === "failure" || evaluation?.conclusion === "failure";
   const failed = adverse(situation, high, input) || unavailableTrust;
   const conclusion: Conclusion = accepted
     ? "neutral"
     : failed
-      ? high || alwaysFailure(situation) ? "failure" : "neutral"
+      ? high || alwaysFailure(situation) || explicitFailure ? "failure" : "neutral"
       : "success";
   const guarantee: TrustGuarantee = accepted
     ? "advisory"

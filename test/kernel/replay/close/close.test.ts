@@ -17,6 +17,7 @@ test("close endpoints distinguish verified integration from unverified external 
   }), "implemented-unverified");
   assert.equal(computeCloseEndpoint({ closure_kind: "cancelled", closed: true }), "cancelled");
   assert.equal(computeCloseEndpoint({ closure_kind: "superseded", closed: true }), "superseded");
+  assert.equal(computeCloseEndpoint({ closed: false, merged: false }), null);
 });
 
 test("replay computes the close endpoint instead of trusting an external endpoint", () => {
@@ -39,6 +40,29 @@ test("replay computes the close endpoint instead of trusting an external endpoin
     },
   ], {}, "2026-11-23T12:15:00Z");
   assert.equal(result.state?.endpoint, "implemented-unverified");
+});
+
+test("an orphan close event cannot compute a closed endpoint", () => {
+  const result = replay([
+    {
+      id: "01JDF000000000000000000043",
+      prev: [],
+      type: "work.created",
+      work: "pr-14",
+      time: "2026-11-23T12:00:00Z",
+      data: { station: "verify" },
+    },
+    {
+      id: "01JDF000000000000000000044",
+      prev: ["01JDF000000000000000000999"],
+      type: "work.closed",
+      work: "pr-14",
+      time: "2026-11-23T12:10:00Z",
+      data: { closure_kind: "cancelled" },
+    },
+  ], {}, "2026-11-23T12:15:00Z");
+  assert.equal(result.state?.endpoint, null);
+  assert.ok(result.findings.some(({ code }) => code === "TN-EV-ORPHAN"));
 });
 
 test("a PR head never establishes the exact merge candidate", () => {

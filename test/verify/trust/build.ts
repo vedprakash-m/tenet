@@ -17,7 +17,7 @@ const compiled = spawnSync(process.execPath, [
   "node_modules/typescript/bin/tsc", "--target", "ES2023", "--module", "NodeNext",
   "--moduleResolution", "NodeNext", "--strict", "--noUncheckedIndexedAccess", "--exactOptionalPropertyTypes",
   "--verbatimModuleSyntax", "--skipLibCheck", "--outDir", dist, "--rootDir", "src",
-  "src/verify/trust.ts", "src/verify/safe-failure.ts", "src/install/doctor.ts",
+  "src/verify/trust.ts", "src/verify/safe-failure.ts", "src/install/doctor.ts", "src/commands/doctor.ts",
 ], { cwd: repository, encoding: "utf8" });
 if (compiled.status !== 0) throw new Error(compiled.stderr || compiled.stdout);
 

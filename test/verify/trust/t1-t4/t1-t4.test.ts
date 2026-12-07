@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Readable } from "node:stream";
 import { test } from "node:test";
 import { tmpRepo } from "../../../helpers/tmpRepo.ts";
 import { built } from "../build.ts";
@@ -6,6 +7,7 @@ import { repository } from "../build.ts";
 
 const { observeTrust } = await import(built("verify/trust.js"));
 const { doctorEvaluation } = await import(built("install/doctor.js"));
+const { makeDoctorCommand } = await import(built("commands/doctor.js"));
 
 test("fresh T1-T4 and a required status produce enforced-star", () => {
   assert.deepEqual(observeTrust({
@@ -112,4 +114,47 @@ test("doctor reads the latest trust observation from the local records ref", asy
     }),
   });
   assert.equal(result.trust?.guarantee, "enforced*");
+});
+
+test("doctor command uses its injected clock and keeps JSON compatible", async () => {
+  let observedAsOf = "";
+  let stdout = "";
+  const command = makeDoctorCommand({
+    doctor: async ({ asOf }: { asOf: string }) => {
+      observedAsOf = asOf;
+      return {
+        checks: [{ name: "node", ok: true, detail: "Node.js 22.0.0" }],
+        findings: [],
+        exitCode: 0,
+        trust: {
+          t1: true,
+          t2: true,
+          t3: true,
+          t4: "enforced",
+          merge_requires_status: true,
+          observed_at: asOf,
+          stale: false,
+          guarantee: "enforced*",
+        },
+      };
+    },
+  });
+  const result = await command.run?.({
+    args: [],
+    options: {},
+    cwd: repository,
+    stdin: Readable.from([]),
+    stdout: { write: (value: string | Uint8Array) => { stdout += String(value); } },
+    stderr: { write: () => undefined },
+    now: () => new Date("2026-11-23T12:00:00Z"),
+    json: true,
+    quiet: false,
+    verbose: false,
+    offline: true,
+  });
+  assert.equal(observedAsOf, "2026-11-23T12:00:00.000Z");
+  assert.equal(stdout, "");
+  assert.deepEqual(result.result, {
+    checks: [{ name: "node", ok: true, detail: "Node.js 22.0.0" }],
+  });
 });

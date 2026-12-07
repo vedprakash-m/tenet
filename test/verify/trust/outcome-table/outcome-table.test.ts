@@ -53,6 +53,70 @@ test("a complete verify evaluation preserves enforced-star", () => {
   assert.equal(result.guarantee, "enforced*");
 });
 
+test("stored trust guarantees are recomputed at the requested evaluation time", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    trust: {
+      t1: true,
+      t2: true,
+      t3: true,
+      t4: "enforced",
+      merge_requires_status: true,
+      observed_at: "2026-11-16T11:59:59Z",
+      stale: false,
+      guarantee: "enforced*",
+    },
+    as_of: "2026-11-23T12:00:00Z",
+    situation: "all-clear",
+  });
+  assert.equal(result.guarantee, "detected");
+  assert.equal(result.conclusion, "success");
+});
+
+test("top-level shared-account facts qualify a supplied trust observation", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    trust: {
+      t1: true,
+      t2: true,
+      t3: true,
+      t4: "enforced",
+      merge_requires_status: true,
+      observed_at: "2026-11-23T11:00:00Z",
+    },
+    pr_opened_by_agent_session_for: "ved",
+    decision_actor_account: "ved",
+    host_t4_attested: false,
+    as_of: "2026-11-23T12:00:00Z",
+  });
+  assert.equal(result.guarantee, "detected");
+  assert.equal(result.t4_attested, false);
+  assert.ok(result.reasons.includes("shared-decision-account"));
+});
+
+test("an enforced failure remains failure below verify", () => {
+  assert.equal(requiredOutcome({ level: "protect", conclusion: "failure" }).conclusion, "failure");
+  assert.equal(requiredOutcome({
+    level: "observe",
+    evaluation: { conclusion: "failure" },
+  }).conclusion, "failure");
+});
+
+test("an override expires using a nested evaluation instant", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    situation: "store-loss",
+    evaluation: { evaluated_at: "2026-11-25T00:00:00Z" },
+    waiver: {
+      kind: "waive",
+      name: "override",
+      expiry: "2026-11-24T00:00:00Z",
+    },
+  });
+  assert.equal(result.accepted_without_verification, undefined);
+  assert.equal(result.conclusion, "failure");
+});
+
 test("shared-account trust degrades the required outcome", () => {
   const result = requiredOutcome({
     level: "verify",

@@ -1,3 +1,4 @@
+import { jcs } from "../core/hash.js";
 import type { Event, Finding } from "../types/generated.js";
 import { reduce, type ReplayPack } from "./reduce.js";
 
@@ -198,7 +199,7 @@ function visibleEvidence(
     (validUntil === undefined || evaluatedAt < validUntil);
 }
 
-function ancestors(event: Event, byId: ReadonlyMap<string, Event>): Event[] {
+function stateSegment(event: Event, byId: ReadonlyMap<string, Event>): Event[] {
   const result: Event[] = [];
   const seen = new Set<string>();
   const pending = [...event.prev];
@@ -208,6 +209,7 @@ function ancestors(event: Event, byId: ReadonlyMap<string, Event>): Event[] {
     seen.add(id);
     const current = byId.get(id);
     if (!current) continue;
+    if (current.type === "work.moved" || current.type === "work.closed") continue;
     result.push(current);
     pending.push(...current.prev);
   }
@@ -222,25 +224,27 @@ function supportingGate(
 ): Event | undefined {
   const movedAt = eventAt(event);
   if (movedAt === undefined) return undefined;
-  const gates = ancestors(event, byId).filter((candidate) => {
+  const gates = stateSegment(event, byId).filter((candidate) => {
     const evaluatedAt = timestamp(candidate.data?.evaluated_at) ?? eventAt(candidate);
     return candidate.type === "gate" &&
       applied.has(candidate.id) &&
-      candidate.data?.verdict === "advance" &&
       evaluatedAt !== undefined &&
       evaluatedAt <= movedAt;
-  }).sort((left, right) => (eventAt(right) ?? 0) - (eventAt(left) ?? 0));
+  }).sort((left, right) =>
+    (eventAt(right) ?? 0) - (eventAt(left) ?? 0) || right.id.localeCompare(left.id));
   const rows = evidenceRows(snapshot);
-  return gates.find((gate) => {
-    const argument = Array.isArray(gate.data?.argument)
-      ? gate.data?.argument.map(object).filter((entry): entry is WireObject => entry !== undefined)
-      : [];
-    if (rows === undefined || argument.length === 0) return true;
-    const evaluatedAt = timestamp(gate.data?.evaluated_at) ?? eventAt(gate) ?? movedAt;
-    return argument.every((entry) =>
-      entry.decision !== undefined ||
-      visibleEvidence(entry.evidence ?? entry.evidence_id, rows, evaluatedAt));
-  });
+  const gate = gates[0];
+  if (gate?.data?.verdict !== "advance") return undefined;
+  const argument = Array.isArray(gate.data?.argument)
+    ? gate.data.argument.map(object).filter((entry): entry is WireObject => entry !== undefined)
+    : [];
+  if (rows === undefined || argument.length === 0) return gate;
+  const evaluatedAt = timestamp(gate.data?.evaluated_at) ?? eventAt(gate) ?? movedAt;
+  return argument.every((entry) =>
+    entry.decision !== undefined ||
+    visibleEvidence(entry.evidence ?? entry.evidence_id, rows, evaluatedAt))
+    ? gate
+    : undefined;
 }
 
 function explicitTransition(
@@ -305,7 +309,7 @@ export function computeCloseEndpoint(input: CloseInput): CloseEndpoint | null {
   if (kind === "cancelled" || kind === "superseded") return kind;
   const closed = input.closed === true ||
     input.external_close === true ||
-    input.merged !== undefined ||
+    input.merged === true ||
     (typeof input.endpoint === "string" && input.endpoint.length > 0);
   if (!closed) return null;
   if (input.accepted_without_verification === true || input.all_claims_satisfied !== true) {
@@ -314,8 +318,9 @@ export function computeCloseEndpoint(input: CloseInput): CloseEndpoint | null {
   return input.merged === true || input.endpoint === "integrated" ? "integrated" : "checked";
 }
 
-function closedEvent(events: readonly Event[]): Event | undefined {
-  return [...events].filter((event) => event.type === "work.closed").sort((left, right) =>
+function closedEvent(events: readonly Event[], applied: ReadonlySet<string>): Event | undefined {
+  return [...events].filter((event) =>
+    event.type === "work.closed" && applied.has(event.id)).sort((left, right) =>
     (eventAt(right) ?? 0) - (eventAt(left) ?? 0))[0];
 }
 
@@ -339,7 +344,7 @@ function closeFromHistory(
   byId: ReadonlyMap<string, Event>,
   applied: ReadonlySet<string>,
 ): CloseEndpoint | null {
-  const event = closedEvent(events);
+  const event = closedEvent(events, applied);
   if (!event) {
     const closure = object(snapshot.closure);
     const closureClosed = bool(closure?.closed);
@@ -403,14 +408,33 @@ export function replay(
     ...(snapshot.eligible_resolve_ids !== undefined
       ? { eligibleResolveIds: snapshot.eligible_resolve_ids } : {}),
   });
-  const byId = new Map(visible.map((event) => [event.id, event]));
+  const versions = new Map<string, Event[]>();
+  for (const event of visible) {
+    const entries = versions.get(event.id) ?? [];
+    entries.push(event);
+    versions.set(event.id, entries);
+  }
+  const canonical = new Map<string, Event>();
+  for (const [id, entries] of versions) {
+    entries.sort((left, right) => jcs(left) < jcs(right) ? -1 : jcs(left) > jcs(right) ? 1 : 0);
+    const event = entries[0];
+    if (event) canonical.set(id, event);
+  }
+  const byId = canonical;
   const applied = new Set(reduced.applied);
   const held = new Set(reduced.held);
   const selected = visible.filter((event) => event.work === work);
-  const transitions = visible
-    .filter((event) => event.work === work &&
-      (event.type === "work.moved" || event.type === "work.closed"))
-    .map((event) => transitionFor(event, snapshot, instant, byId, applied, held));
+  const selectedIds = new Set(selected.map((event) => event.id));
+  const transitionIds = [
+    ...reduced.applied.filter((id) => selectedIds.has(id)),
+    ...[...selectedIds].filter((id) => !applied.has(id)).sort(),
+  ];
+  const transitions = transitionIds.flatMap((id) => {
+    const event = byId.get(id);
+    return event && (event.type === "work.moved" || event.type === "work.closed")
+      ? [transitionFor(event, snapshot, instant, byId, applied, held)]
+      : [];
+  });
   const state = reduced.state === null
     ? null
     : {

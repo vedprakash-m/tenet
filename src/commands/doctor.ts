@@ -19,7 +19,10 @@ export function makeDoctorCommand(dependencies: DoctorDependencies = {}): Comman
         return { findings: [fail("TN-USAGE-DOCTOR", words.message, words.fix)] };
       }
       try {
-        const evaluation = await evaluate({ cwd: context.cwd });
+        const evaluation = await evaluate({
+          cwd: context.cwd,
+          asOf: context.now().toISOString(),
+        });
         if (!context.json) {
           const trust = evaluation.trust
             ? [`trust: ${evaluation.trust.guarantee} · T1=${String(evaluation.trust.t1)} · T2=${String(evaluation.trust.t2)} · T3=${String(evaluation.trust.t3)} · T4=${evaluation.trust.t4} · required status=${String(evaluation.trust.merge_requires_status)}`]
@@ -32,9 +35,7 @@ export function makeDoctorCommand(dependencies: DoctorDependencies = {}): Comman
           context.stderr.write(`Warning: ${notice}\n`);
         }
         return {
-          result: context.json
-            ? { checks: evaluation.checks, ...(evaluation.trust ? { trust: evaluation.trust } : {}) }
-            : null,
+          result: context.json ? { checks: evaluation.checks } : null,
           findings: evaluation.findings,
           exitCode: evaluation.exitCode,
         };

@@ -46,3 +46,72 @@ test("replay uses the recorded policy snapshot instead of today's stricter polic
   assert.equal(result.transitions[0]?.status, "justified");
   assert.deepEqual(result.findings, []);
 });
+
+test("an earlier advance cannot justify a move after a refusal", () => {
+  const result = replay([
+    {
+      id: "01JDF000000000000000000051",
+      prev: [],
+      type: "work.created",
+      work: "pr-15",
+      time: "2026-11-23T12:00:00Z",
+      data: { station: "define" },
+    },
+    {
+      id: "01JDF000000000000000000052",
+      prev: ["01JDF000000000000000000051"],
+      type: "gate",
+      work: "pr-15",
+      time: "2026-11-23T12:01:00Z",
+      data: { verdict: "advance", evaluated_at: "2026-11-23T12:01:00Z" },
+    },
+    {
+      id: "01JDF000000000000000000053",
+      prev: ["01JDF000000000000000000052"],
+      type: "work.moved",
+      work: "pr-15",
+      time: "2026-11-23T12:02:00Z",
+      data: { station: "build" },
+    },
+    {
+      id: "01JDF000000000000000000054",
+      prev: ["01JDF000000000000000000053"],
+      type: "gate",
+      work: "pr-15",
+      time: "2026-11-23T12:03:00Z",
+      data: { verdict: "refuse", evaluated_at: "2026-11-23T12:03:00Z" },
+    },
+    {
+      id: "01JDF000000000000000000055",
+      prev: ["01JDF000000000000000000054"],
+      type: "work.moved",
+      work: "pr-15",
+      time: "2026-11-23T12:04:00Z",
+      data: { station: "verify" },
+    },
+  ], {}, "2026-11-23T12:10:00Z");
+  assert.deepEqual(result.transitions.map(({ status }) => status), ["justified", "unjustified"]);
+});
+
+test("transition order and duplicates are deterministic", () => {
+  const created = {
+    id: "01JDF000000000000000000061",
+    prev: [],
+    type: "work.created",
+    work: "pr-16",
+    time: "2026-11-23T12:00:00Z",
+    data: { station: "build" },
+  };
+  const moved = {
+    id: "01JDF000000000000000000062",
+    prev: [created.id],
+    type: "work.moved",
+    work: "pr-16",
+    time: "2026-11-23T12:01:00Z",
+    data: { station: "verify", tentative: true },
+  };
+  const forward = replay([created, moved, moved], {}, "2026-11-23T12:02:00Z");
+  const reverse = replay([moved, created, moved], {}, "2026-11-23T12:02:00Z");
+  assert.deepEqual(forward.transitions, reverse.transitions);
+  assert.equal(forward.transitions.length, 1);
+});

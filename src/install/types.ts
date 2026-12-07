@@ -314,11 +314,11 @@ export type DoctorCheck = {
 
 export type DoctorResult = {
   checks: DoctorCheck[];
-  trust?: TrustObservation;
 };
 
 export type DoctorEvaluation = DoctorResult & {
   findings: Finding[];
+  trust?: TrustObservation;
   exitCode: 0 | 1 | 3;
   notices?: string[];
 };

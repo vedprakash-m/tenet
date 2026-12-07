@@ -437,6 +437,6 @@ export async function doctorEvaluation(
 }
 
 export async function doctor(options: DoctorOptions = {}, supplied: DoctorDependencies = {}): Promise<DoctorResult> {
-  const { checks, trust } = await doctorEvaluation(options, supplied);
-  return { checks, ...(trust ? { trust } : {}) };
+  const { checks } = await doctorEvaluation(options, supplied);
+  return { checks };
 }
