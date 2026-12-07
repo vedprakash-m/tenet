@@ -73,6 +73,24 @@ test("stored trust guarantees are recomputed at the requested evaluation time", 
   assert.equal(result.conclusion, "success");
 });
 
+test("a stale computed trust observation cannot be promoted without a new time", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    trust: {
+      t1: true,
+      t2: true,
+      t3: true,
+      t4: "enforced",
+      merge_requires_status: true,
+      observed_at: "2026-11-16T11:59:59Z",
+      stale: true,
+      guarantee: "detected",
+    },
+    situation: "all-clear",
+  });
+  assert.equal(result.guarantee, "detected");
+});
+
 test("top-level shared-account facts qualify a supplied trust observation", () => {
   const result = requiredOutcome({
     level: "verify",
@@ -94,11 +112,54 @@ test("top-level shared-account facts qualify a supplied trust observation", () =
   assert.ok(result.reasons.includes("shared-decision-account"));
 });
 
+test("top-level shared-account facts qualify a wrapped observation", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    trust: {
+      observation: {
+        observed_at: "2026-11-23T11:00:00Z",
+        t1: true,
+        t2: true,
+        t3: true,
+        t4: "enforced",
+        merge_requires_status: true,
+      },
+    },
+    pr_opened_by_agent_session_for: "ved",
+    decision_actor_account: "ved",
+    host_t4_attested: false,
+    as_of: "2026-11-23T12:00:00Z",
+  });
+  assert.equal(result.guarantee, "detected");
+  assert.equal(result.t4_attested, false);
+  assert.ok(result.reasons.includes("shared-decision-account"));
+});
+
 test("an enforced failure remains failure below verify", () => {
   assert.equal(requiredOutcome({ level: "protect", conclusion: "failure" }).conclusion, "failure");
   assert.equal(requiredOutcome({
     level: "observe",
     evaluation: { conclusion: "failure" },
+  }).conclusion, "failure");
+  assert.equal(requiredOutcome({
+    level: "protect",
+    situation: "review-unobservable",
+    conclusion: "failure",
+  }).conclusion, "failure");
+  assert.equal(requiredOutcome({
+    level: "verify",
+    lane: "explore",
+    situation: "no-acceptance",
+    conclusion: "failure",
+    trust: {
+      t1: true,
+      t2: true,
+      t3: true,
+      t4: "enforced",
+      merge_requires_status: true,
+      observed_at: "2026-11-23T11:00:00Z",
+    },
+    as_of: "2026-11-23T12:00:00Z",
   }).conclusion, "failure");
 });
 

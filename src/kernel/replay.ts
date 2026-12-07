@@ -141,12 +141,13 @@ export function observeTrust(
   const observed = observedAt === null ? Number.NaN : Date.parse(observedAt);
   const now = Date.parse(asOf);
   if (!Number.isFinite(now)) throw new RangeError("invalid trust asOf");
-  const stale = typeof source.stale === "boolean" && !Number.isFinite(observed)
-    ? source.stale
-    : !Number.isFinite(observed) || now - observed > sevenDays;
-  const sharedAccount = typeof source.pr_opened_by_agent_session_for === "string" &&
-    source.pr_opened_by_agent_session_for === source.decision_actor_account;
-  const hostAttested = source.host_t4_attested === true;
+  const stale = source.stale === true ||
+    (Number.isFinite(observed) ? now - observed > sevenDays : source.stale !== false);
+  const openedBy = source.pr_opened_by_agent_session_for ?? input.pr_opened_by_agent_session_for;
+  const decisionActor = source.decision_actor_account ?? input.decision_actor_account;
+  const hostT4 = source.host_t4_attested ?? input.host_t4_attested;
+  const sharedAccount = typeof openedBy === "string" && openedBy === decisionActor;
+  const hostAttested = hostT4 === true;
   const t4Value = hostAttested ? "enforced" : rawT4;
   const hasObservation = t1 !== null || t2 !== null || t3 !== null || t4Value !== "unknown" ||
     merge !== "unavailable" || sharedAccount;
