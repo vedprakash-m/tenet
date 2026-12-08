@@ -70,6 +70,17 @@ test("Sigstore and OIDC adapters use the documented envelope backends", () => {
     }, key);
     assert.equal(signed.envelope.algorithm, algorithm);
     assert.equal(verifyReceipt({ ...signed, key }).valid, true);
+    const tamperedAlgorithm = algorithm === "sigstore" ? "oidc" : "sigstore";
+    assert.equal(verifyReceipt({
+      ...signed,
+      envelope: { ...signed.envelope, algorithm: tamperedAlgorithm },
+      key,
+    }).valid, false);
+    assert.equal(verifyReceipt({
+      ...signed,
+      envelope: { ...signed.envelope, key_id: "attacker-key" },
+      key,
+    }).valid, false);
   }
 });
 

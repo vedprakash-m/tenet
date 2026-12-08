@@ -179,6 +179,10 @@ export function verifySignature(
     const verifier = adapter.verify as ReceiptKey["verify"] | undefined;
     if (verifier) {
       if (!algorithms.has(envelope.algorithm)) return false;
+      const configuredAlgorithm = adapter.algorithm ?? adapter.backend;
+      if (typeof configuredAlgorithm === "string" && configuredAlgorithm !== envelope.algorithm) return false;
+      const configuredKeyId = adapter.key_id ?? adapter.keyId;
+      if (typeof configuredKeyId === "string" && configuredKeyId !== envelope.key_id) return false;
       return verifier(bytes, decoded, {
         ...envelope,
         signature: typeof signature === "string" ? signature : Buffer.from(signature).toString("base64"),

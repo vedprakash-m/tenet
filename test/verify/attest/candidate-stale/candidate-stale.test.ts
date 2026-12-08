@@ -141,3 +141,17 @@ test("matrix shards must carry the same candidate binding", async (t) => {
   assert.equal(results[0].conclusion, "failure");
   assert.ok(results[0].card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"));
 });
+
+test("every merge member needs its own acceptance block at verify", async (t) => {
+  const { results } = await provenanceFixture(t, "merge-group", {
+    level: "verify",
+    memberWork: ["pr-7", "pr-8"],
+    acceptanceBodies: {
+      7: "## Acceptance\n- [AB-1] A checked behavior\n",
+      8: "A refactor without an acceptance block.\n",
+    },
+  });
+  assert.equal(results[0].conclusion, "failure");
+  assert.equal(results[0].card.items.length, 1);
+  assert.ok(results[0].card.degraded.some((value) => value.includes("TN-ACC-MISSING-ID")));
+});

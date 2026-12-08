@@ -235,6 +235,12 @@ function parseCandidateAcceptance(bodies: string[]) {
     ...items.map(({ id, text }) => `- [${id}] ${text}`),
   ].join("\n"));
   combined.problems.push(...parsed.flatMap((entry) => entry.problems));
+  for (const entry of parsed) {
+    if (entry.items.length === 0) {
+      const [missing] = parseAcceptance("## Acceptance\n- Acceptance item needs an ID").problems;
+      if (missing) combined.problems.push(missing);
+    }
+  }
   return combined;
 }
 

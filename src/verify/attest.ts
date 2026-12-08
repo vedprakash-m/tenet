@@ -168,15 +168,15 @@ function keyAuthority(
   selectedKey: ReceiptKey | KeyLike | undefined,
 ): boolean {
   const key = record(selectedKey);
-  const actor = typeof input.actor_id === "string" ? input.actor_id : typeof key.actor_id === "string" ? key.actor_id : undefined;
+  if (input.actor_id !== undefined && input.actor_id !== value.actor_id) return false;
+  if (typeof key.actor_id === "string" && key.actor_id !== value.actor_id) return false;
   if (input.repository && input.repository !== value.repository) return false;
-  if (actor && actor !== value.actor_id) return false;
   const allowed = key.allowed_actor_ids;
   if (Array.isArray(allowed) && !allowed.includes(value.actor_id)) return false;
   const revoked = key.revoked_at ?? key.revoked;
   if (revoked !== undefined) {
     if (typeof revoked !== "string" && typeof revoked !== "number") return false;
-    const revokedAt = Date.parse(String(revoked));
+    const revokedAt = typeof revoked === "number" ? revoked : Date.parse(revoked);
     if (!Number.isFinite(revokedAt) || signedAt >= revokedAt) return false;
   }
   return true;
