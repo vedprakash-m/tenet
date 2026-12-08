@@ -1,6 +1,6 @@
-tenet · cp-0069/records-0.2.0 a345ee4 · level observe
+tenet · cp-0069/records-0.2.0 45a629a · level observe
 No active work items.
-Waiting for you (147)
+Waiting for you (148)
   Bless tenet/vision.md#purpose
   Bless tenet/vision.md#north-star
   Bless tenet/vision.md#value
@@ -40,6 +40,7 @@ Waiting for you (147)
   Bless tenet/specs/plan.md#3-m0-packets
   Bless tenet/specs/plan.md#4-build-contract
   Bless tenet/specs/plan.md#5-after-01x
+  Bless tenet/specs/plan/0.1.x.md#build-contracts
   Bless tenet/specs/plan/alpha.0.md#a0-1
   Bless tenet/specs/plan/alpha.0.md#a0-2
   Bless tenet/specs/plan/alpha.0.md#a0-3
@@ -202,6 +203,8 @@ tenet/specs/plan.md
   3-m0-packets · draft
   4-build-contract · draft
   5-after-01x · draft
+tenet/specs/plan/0.1.x.md
+  build-contracts · draft
 tenet/specs/plan/alpha.0.md
   a0-1 · draft
   a0-2 · draft
