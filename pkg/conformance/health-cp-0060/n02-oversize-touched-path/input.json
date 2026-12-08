@@ -7,7 +7,7 @@
       "agent_definition": "builder",
       "work_type": "feature",
       "origin_commit": "eeeeeeee",
-      "integrated_at": "2026-12-01T12:00:00Z",
+      "integrated_at": "2026-10-20T12:00:00Z",
       "path": "src/oversize.ts",
       "changed_lines": 20001,
       "open_lines": []
