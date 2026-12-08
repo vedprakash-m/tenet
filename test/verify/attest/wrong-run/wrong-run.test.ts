@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { provenanceFixture } from "../record-fixtures.ts";
 
@@ -14,4 +15,31 @@ test("an unavailable signing control fails closed at verify", async (t) => {
   assert.equal(results[0].conclusion, "failure");
   assert.ok(results[0].card.degraded.includes("unsigned"));
   assert.equal(results[0].card.tests.total, 0);
+});
+
+test("a verify policy with an invalid lock fails closed even without base parent", async (t) => {
+  const { results } = await provenanceFixture(t, "fork", {
+    level: "verify",
+    lockFailure: true,
+  });
+  assert.ok(results.every((result) => result.conclusion === "failure"));
+});
+
+test("verify publishes no transient success before required stores are complete", async (t) => {
+  const pair = generateKeyPairSync("ed25519");
+  const evidence = {
+    files: {},
+    read: async () => ({ tip: null, files: {} }),
+    write: async () => false,
+  };
+  const { results, published } = await provenanceFixture(t, "fork", {
+    level: "verify",
+    signingKey: { key_id: "store-key", private_key: pair.privateKey },
+    evidence,
+  });
+  assert.ok(results.every((result) => result.conclusion === "failure"));
+  assert.ok(results.every((result) => result.wrote === false));
+  assert.equal(published.length, 1);
+  assert.equal(published[0].conclusion, "failure");
+  assert.ok(results.every((result) => result.card.degraded.includes("results not kept")));
 });

@@ -125,6 +125,23 @@ test("signed bytes cannot transfer to another request or an invalid revocation",
       revoked_at: "not-a-date",
     },
   }).valid, false);
+  const extended = personPresentPayload(
+    { ...request, expires_at: "2031-01-01T00:00:00Z" },
+    "approve",
+    "owner",
+    "bound-expiry",
+  );
+  assert.equal(verifyPersonPresent({
+    payload: extended,
+    signature: sign(null, extended, pair.privateKey),
+    key: { key_id: "owner-key", public_key: pair.publicKey },
+    user_presence: "observed",
+    request,
+    choice: "approve",
+    actor: "owner",
+    challenge: "bound-expiry",
+    now: "2029-01-01T00:00:00Z",
+  }).valid, false);
 });
 
 test("missing touch and expired signatures are not accepted", () => {

@@ -30,6 +30,12 @@ export async function provenanceFixture(
     attempts?: number[];
     signingKey?: { key_id: string; private_key: import("node:crypto").KeyObject };
     evidence?: ReturnType<typeof memoryStore>;
+    candidateRevision?: string;
+    lockFailure?: boolean;
+    memberWork?: string[];
+    acceptanceBodies?: Record<number, string>;
+    omitCandidateRef?: boolean;
+    candidateMetadataMismatch?: boolean;
   } = {},
 ) {
   const repo = await tmpRepo(mode);
@@ -38,7 +44,11 @@ export async function provenanceFixture(
   repo.git(["add", "."]);
   repo.git(["commit", "-qm", "base"]);
   const base = repo.git(["rev-parse", "HEAD"]).trim();
-  await repo.write("test/behavior.test.ts", 'test("[AB-1] A checked behavior", () => {});\n');
+  await repo.write("test/behavior.test.ts", [
+    'test("[AB-1] A checked behavior", () => {});',
+    ...(options.memberWork ? ['test("[AB-2] Another checked behavior", () => {});'] : []),
+    "",
+  ].join("\n"));
   repo.git(["add", "."]);
   repo.git(["commit", "-qm", "head"]);
   const head = repo.git(["rev-parse", "HEAD"]).trim();
@@ -51,17 +61,23 @@ export async function provenanceFixture(
     repository,
     startedAt: "2026-11-23T10:00:00Z",
   };
-  const report = Buffer.from("<testsuite><testcase name=\"[AB-1] A checked behavior\"/></testsuite>");
-  const bundle = (wrongRun = false, attempt = 1) => decodeBundle(new Map([
+  const report = Buffer.from(
+    `<testsuite><testcase name="[AB-1] A checked behavior"/>${options.memberWork?.length
+      ? '<testcase name="[AB-2] Another checked behavior"/>'
+      : ""}</testsuite>`,
+  );
+  const bundle = (wrongRun = false, attempt = 1, index = 0, candidateId = "candidate-1") => decodeBundle(new Map([
     ["bundle.json", Buffer.from(JSON.stringify({
       schema_version: 1,
       "x-repository": repository,
-      run: { id: wrongRun ? "41" : run.id, attempt, workflow: run.workflow, job: "test", index: 0 },
+      run: { id: wrongRun ? "41" : run.id, attempt, workflow: run.workflow, job: "test", index },
       tested: { commit: head, kind: mode === "merge-group" ? "merge-candidate" : "head", head, base },
       ...(mode === "merge-group" ? {
-        "x-candidate-id": "candidate-1",
-        "x-candidate-ref": "refs/heads/gh-readonly-queue/main/pr-7",
-        "x-member-work": ["pr-7"],
+        "x-candidate-id": candidateId,
+        ...(!options.omitCandidateRef ? {
+          "x-candidate-ref": "refs/heads/gh-readonly-queue/main/pr-7",
+        } : {}),
+        "x-member-work": options.memberWork ?? ["pr-7"],
       } : {}),
       checks: [{
         name: "unit",
@@ -81,7 +97,8 @@ export async function provenanceFixture(
     number,
     head,
     base,
-    body: "## Acceptance\n- [AB-1] A checked behavior\n",
+    body: options.acceptanceBodies?.[number] ??
+      "## Acceptance\n- [AB-1] A checked behavior\n",
   });
   const policy = {
     level: options.level ?? "observe",
@@ -90,6 +107,7 @@ export async function provenanceFixture(
   };
   const pulls = mode === "fork" ? [pull(1), pull(2)] : mode === "merge-group" ? [] : [pull(1)];
   const calls: string[] = [];
+  const published: Array<{ head: string; conclusion: string }> = [];
   const records = memoryStore();
   const results = [];
   for (const attempt of options.attempts ?? [1]) {
@@ -107,7 +125,9 @@ export async function provenanceFixture(
       touched: async () => [],
       deltas: async () => [],
       policy: async () => policy as never,
-      verifyLock: async () => {},
+      verifyLock: async () => {
+        if (options.lockFailure) throw new Error("invalid lock");
+      },
       specification: async () => ({ blessed: false, requirements: [], blessings_changed: [] }),
     },
     {
@@ -117,6 +137,7 @@ export async function provenanceFixture(
       render: () => "card",
       checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
       policyBlob: async () => base,
+      ...(options.lockFailure ? { previousBase: async () => { throw new Error("no parent"); } } : {}),
       waitForRetry: async () => {},
       forge: {
         getPullRequest: async (number: number) => pull(number),
@@ -124,15 +145,26 @@ export async function provenanceFixture(
         latestRun: async () => attemptedRun,
         downloadBundles: async () => mode === "partial-shards"
           ? { total: 2, missing: 1, bundles: [bundle(false, attempt)] }
-          : { total: 1, missing: 0, bundles: [bundle(mode === "wrong-run", attempt)] },
-        upsertCheckRun: async ({ head: checked }: { head: string }) => { calls.push(checked); },
+          : options.candidateMetadataMismatch
+            ? {
+              total: 2,
+              missing: 0,
+              bundles: [bundle(false, attempt), bundle(false, attempt, 1, "candidate-2")],
+            }
+            : { total: 1, missing: 0, bundles: [bundle(mode === "wrong-run", attempt)] },
+        upsertCheckRun: async ({ head: checked, conclusion }: { head: string; conclusion: string }) => {
+          calls.push(checked);
+          published.push({ head: checked, conclusion });
+        },
       },
       records,
       ...(options.signingKey ? { signingKey: options.signingKey } : {}),
       ...(options.evidence ? { evidence: options.evidence } : {}),
-      ...(mode === "merge-group" ? { currentCandidateRevision: async () => head } : {}),
+      ...(mode === "merge-group" ? {
+        currentCandidateRevision: async () => options.candidateRevision ?? head,
+      } : {}),
     },
     ));
   }
-  return { results, head, calls, records: records.files };
+  return { results, head, calls, published, records: records.files };
 }

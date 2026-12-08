@@ -76,6 +76,18 @@ function identifier(value: string | { id: string }, key: string): string {
   return result;
 }
 
+function keyLike(value: ReceiptKey | KeyLike | undefined, seen = new Set<object>()): KeyLike | undefined {
+  if (typeof value === "string" || Buffer.isBuffer(value) || value instanceof KeyObject) return value;
+  if (!value || typeof value !== "object" || seen.has(value)) return undefined;
+  seen.add(value);
+  const details = record(value);
+  return keyLike(
+    (details.public_key ?? details.publicKey ?? details.private_key ?? details.privateKey) as
+      ReceiptKey | KeyLike | undefined,
+    seen,
+  );
+}
+
 export function personPresentPayload(
   request: Record<string, unknown>,
   choice: PersonPresentChoice,
@@ -180,6 +192,7 @@ function expectedScope(input: PersonPresentInput, value: PersonPresentRecord): b
     ["subject", "subject"],
     ["policy_revision", "policy_revision"],
     ["decision_kind", "decision_kind"],
+    ["expires_at", "expires_at"],
   ] as const;
   for (const [inputField, payloadField] of fields) {
     const expected = expectedRequest[inputField];
@@ -208,6 +221,17 @@ export function verifyPersonPresent(input: PersonPresentInput): PersonPresentRes
   const signedAt = input.signed_at ? Date.parse(input.signed_at) : now;
   const key = input.public_key ?? input.key;
   const selected = record(key);
+  const explicitKeyId = selected.key_id ?? selected.keyId;
+  const rawVerificationKey = keyLike(key);
+  const signatureKey = explicitKeyId || selected.verify || selected.algorithm === "sigstore" ||
+    selected.algorithm === "oidc" || selected.backend === "sigstore" || selected.backend === "oidc"
+    ? key
+    : rawVerificationKey
+      ? {
+        public_key: rawVerificationKey,
+        key_id: "person-present",
+      }
+      : undefined;
   const validSignature = Boolean(key) && expectedScope(input, value) &&
     Number.isFinite(signedAt) && keyAuthority(input, value, signedAt, key) &&
     now < Date.parse(value.expires_at) &&
@@ -222,7 +246,7 @@ export function verifyPersonPresent(input: PersonPresentInput): PersonPresentRes
         : typeof selected.keyId === "string"
           ? selected.keyId
         : "person-present",
-    }, key);
+    }, signatureKey);
   const presence = presenceOf(input);
   const digest = sha256(bytes);
   const signature = signatureText(input.signature);
@@ -317,7 +341,8 @@ function candidateRecord(input: CandidateInput): CandidateRecord {
   }
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(input.candidate_revision)) throw new Error("invalid candidate revision");
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(input.target_revision)) throw new Error("invalid target revision");
-  if (!Array.isArray(input.member_work) || input.member_work.some((work) => typeof work !== "string" || !work)) {
+  if (!Array.isArray(input.member_work) || input.member_work.length === 0 ||
+    input.member_work.some((work) => typeof work !== "string" || !work)) {
     throw new Error("invalid candidate work list");
   }
   return {
@@ -365,20 +390,7 @@ export async function recordCandidate(
     const existing = snapshot.files[path];
     if (existing !== undefined) {
       if (existing === content) return true;
-      let previous: CandidateRecord;
-      try {
-        previous = JSON.parse(existing) as CandidateRecord;
-      } catch {
-        throw new Error("candidate record key already holds different content");
-      }
-      const { status: previousStatus, ...previousIdentity } = previous;
-      const { status: nextStatus, ...nextIdentity } = value;
-      if (jcs(previousIdentity) !== jcs(nextIdentity)) {
-        throw new Error("candidate record key already holds different content");
-      }
-      const promotion = previousStatus === "failed" && nextStatus === "verified";
-      const superseded = previousStatus !== "stale" && nextStatus === "stale";
-      if (!promotion && !superseded) return true;
+      throw new Error("candidate record key already holds different content");
     }
     if (await store.write(snapshot, { [path]: content }, `tenet: candidate ${value.candidate_id} ${value.candidate_revision}`)) {
       return true;

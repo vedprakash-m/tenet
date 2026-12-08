@@ -224,6 +224,20 @@ function fields(input: unknown): Record<string, unknown> {
   return input && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : {};
 }
 
+function parseCandidateAcceptance(bodies: string[]) {
+  const parsed = bodies.map((body) => parseAcceptance(body));
+  const implemented = [...new Set(parsed.flatMap((entry) =>
+    Reflect.get(entry, "implements") as string[]))];
+  const items = parsed.flatMap((entry) => entry.items);
+  const combined = parseAcceptance([
+    "## Acceptance",
+    ...(implemented.length ? [`Implements: ${implemented.join(", ")}`] : []),
+    ...items.map(({ id, text }) => `- [${id}] ${text}`),
+  ].join("\n"));
+  combined.problems.push(...parsed.flatMap((entry) => entry.problems));
+  return combined;
+}
+
 async function specifications(
   base: string, tested: string, policy: Policy, cwd: string, deps: VerifyDeps,
 ): Promise<Pick<Subject, "blessed" | "requirements" | "blessings_changed">> {
@@ -370,7 +384,9 @@ function whyFor(card: ProofCard, host: string[], notes: string[] = []): ProofCar
   ];
 }
 
-async function policyFor(base: string, deps: VerifyDeps, options: RecordOptions): Promise<{ policy: Policy; ref: string; warning?: string }> {
+async function policyFor(base: string, deps: VerifyDeps, options: RecordOptions): Promise<{
+  policy: Policy; ref: string; warning?: string; requiredLevel?: Policy["level"];
+}> {
   const load = deps.policy ?? (async (ref, cwd) => {
     try { await git(["cat-file", "-e", `${ref}^{commit}`], { cwd }); }
     catch { await git(["fetch", "--no-tags", "--filter=blob:none", "origin", commit(ref)], { cwd }); }
@@ -378,11 +394,38 @@ async function policyFor(base: string, deps: VerifyDeps, options: RecordOptions)
   });
   const lock = deps.verifyLock ?? (async (ref, cwd) => { await verifyLock({ ref, cwd }); });
   const read = async (ref: string) => { const policy = await load(ref, options.cwd); await lock(ref, options.cwd); return policy; };
-  try { return { policy: await read(base), ref: base }; }
+  let targetLevel: Policy["level"] | undefined;
+  try {
+    const policy = await load(base, options.cwd);
+    targetLevel = policy.level;
+    await lock(base, options.cwd);
+    return { policy, ref: base };
+  }
   catch (error) {
-    const previous = await (options.previousBase ?? (async (ref, cwd) => (await git(["rev-parse", `${ref}^`], { cwd })).trim()))(base, options.cwd);
-    if (!previous) throw error;
-    return { policy: await read(previous), ref: previous, warning: "policy failed to load at head; using previous policy from base (tenet.yaml)" };
+    let previous: string;
+    try {
+      previous = await (options.previousBase ?? (async (ref, cwd) =>
+        (await git(["rev-parse", `${ref}^`], { cwd })).trim()))(base, options.cwd);
+    } catch (fallbackError) {
+      throw Object.assign(fallbackError instanceof Error ? fallbackError : new Error(String(fallbackError)), {
+        policyLevel: targetLevel,
+      });
+    }
+    if (!previous) throw Object.assign(error instanceof Error ? error : new Error(String(error)), {
+      policyLevel: targetLevel,
+    });
+    try {
+      return {
+        policy: await read(previous),
+        ref: previous,
+        warning: "policy failed to load at head; using previous policy from base (tenet.yaml)",
+        ...(targetLevel ? { requiredLevel: targetLevel } : {}),
+      };
+    } catch (fallbackError) {
+      throw Object.assign(fallbackError instanceof Error ? fallbackError : new Error(String(fallbackError)), {
+        policyLevel: targetLevel,
+      });
+    }
   }
 }
 
@@ -407,24 +450,40 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   for (const pr of candidates) results.push(await evaluate(event, pr, deps, options));
   if (!results.length) return [];
   const initial = summaries(results, options);
-  if (!initial.overflow) await publish(results, initial.text, options);
   let lost = false;
   let decisionDegraded = false;
   let evidenceDegraded = false;
   for (const result of results) {
     const { card, run } = result;
     if (!run) continue;
+    let evidenceKept = true;
+    let candidateKept = true;
+    if (options.decisionHandoff && result.work.startsWith("pr-")) {
+      const handoff = await options.decisionHandoff(card);
+      if (handoff?.gate.next.action === "request-decision") {
+        const valid = handoff.request?.repository === event.repository && handoff.request.work === result.work &&
+          handoff.request.evaluation_id === card.evaluation_id && handoff.commit === card.tested.head;
+        const shown = valid ? await presentGateDecision({ ...handoff, store: options.records,
+          ...(options.waitForRetry ? { wait: options.waitForRetry } : {}) }).catch(() => null) : null;
+        if (!shown) {
+          decisionDegraded = true;
+          card.degraded.push("decision needed");
+          card.why.push({ text: "decision needed", class: "host" });
+          result.conclusion = degradedConclusion(result);
+        }
+      }
+    }
     const signedLevel = result.level === "verify" || result.level === "assure";
     if (signedLevel) {
-      let kept = false;
-      if (options.signingKey && options.evidence) {
+      let signed;
+      if (options.signingKey) {
         try {
           const subject = {
             repository: result.candidate?.repository ?? event.repository,
             commit: result.candidate?.revision ?? card.tested.commit,
             target: result.candidate?.target ?? card.tested.base,
           };
-          const signed = signReceipt({
+          signed = signReceipt({
             schema_version: 1,
             id: `${card.evaluation_id}-${run.id}-${run.attempt}`,
             subject_digest: `sha256:${sha256(jcs(subject))}`,
@@ -435,16 +494,33 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
             card,
             conclusion: result.conclusion,
           }, options.signingKey);
-          kept = await keepEvidence(options.evidence, signed, options.waitForRetry);
         } catch {
-          kept = false;
+          signed = undefined;
         }
       }
-      if (!kept) {
+      if (!signed) {
         evidenceDegraded = true;
         card.degraded.push("unsigned");
         card.why.push({ text: "unsigned", class: "host" });
         result.conclusion = "failure";
+      } else if (!options.evidence) {
+        lost = true;
+        card.degraded.push("results not kept");
+        card.why.push({ text: "signed evidence store unavailable", class: "host" });
+        result.conclusion = "failure";
+        evidenceKept = false;
+      } else {
+        try {
+          evidenceKept = await keepEvidence(options.evidence, signed, options.waitForRetry);
+        } catch {
+          evidenceKept = false;
+        }
+        if (!evidenceKept) {
+          lost = true;
+          card.degraded.push("results not kept");
+          card.why.push({ text: "signed evidence results not kept", class: "host" });
+          result.conclusion = "failure";
+        }
       }
     }
     if (result.candidate) {
@@ -462,6 +538,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         kept = false;
       }
       if (!kept) {
+        candidateKept = false;
         lost = true;
         card.degraded.push("results not kept");
         card.why.push({ text: "candidate results not kept", class: "host" });
@@ -474,29 +551,18 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         at: options.now().toISOString(), card, rules: result.rules,
       }, options.waitForRetry);
     } catch { result.wrote = false; }
-    if (result.wrote && options.decisionHandoff && result.work.startsWith("pr-")) {
-      const handoff = await options.decisionHandoff(card);
-      if (handoff?.gate.next.action === "request-decision") {
-        const valid = handoff.request?.repository === event.repository && handoff.request.work === result.work &&
-          handoff.request.evaluation_id === card.evaluation_id && handoff.commit === card.tested.head;
-        const shown = valid ? await presentGateDecision({ ...handoff, store: options.records,
-          ...(options.waitForRetry ? { wait: options.waitForRetry } : {}) }).catch(() => null) : null;
-        if (!shown) {
-          decisionDegraded = true;
-          card.degraded.push("decision needed");
-          card.why.push({ text: "decision needed", class: "host" });
-          result.conclusion = degradedConclusion(result);
-        }
-      }
-    }
     if (!result.wrote) {
       lost = true;
       card.degraded.push("results not kept");
       card.why.push({ text: "results not kept", class: "host" });
       result.conclusion = degradedConclusion(result);
     }
+    result.wrote &&= evidenceKept && candidateKept;
   }
-  if (initial.overflow || lost || decisionDegraded || evidenceDegraded) await publish(results, summaries(results, options).text, options);
+  void initial;
+  void lost;
+  void evidenceDegraded;
+  await publish(results, summaries(results, options).text, options);
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
 }
 
@@ -556,7 +622,14 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const head = commit(pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
   let run = event.kind === "workflow_run" ? event.run : null;
   let base = pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
-  let loaded = base ? await policyFor(commit(base), deps, options).catch(() => undefined) : undefined;
+  let policyLevelHint: Policy["level"] | undefined;
+  let loaded = base ? await policyFor(commit(base), deps, options).catch((error) => {
+    const level: unknown = Reflect.get(error as object, "policyLevel");
+    if (level === "observe" || level === "protect" || level === "verify" || level === "assure") {
+      policyLevelHint = level;
+    }
+    return undefined;
+  }) : undefined;
   const workflow = loaded?.policy.ci?.test_workflow ?? "Tenet tests";
   if (!run) run = await forge.latestRun(head, workflow);
 
@@ -575,10 +648,22 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       } else {
         base ??= downloaded.bundles[0]?.bundle.tested.base;
         if (!base) throw new Error("bundle has no target revision");
-        loaded ??= await policyFor(commit(base), deps, options).catch(() => undefined);
+        loaded ??= await policyFor(commit(base), deps, options).catch((error) => {
+          const level: unknown = Reflect.get(error as object, "policyLevel");
+          if (level === "observe" || level === "protect" || level === "verify" || level === "assure") {
+            policyLevelHint = level;
+          }
+          return undefined;
+        });
         data = verifiedBundles(downloaded.bundles, run, base, loaded?.policy.ci?.test_workflow ?? "Tenet tests");
         const tested = data[0]?.bundle.tested;
         if (!tested || data.some((item) => jcs(item.bundle.tested) !== jcs(tested))) throw new Error("matrix tested different revisions");
+        const candidateMetadata = data.map(({ bundle }) => jcs({
+          id: Reflect.get(bundle, "x-candidate-id") ?? null,
+          ref: Reflect.get(bundle, "x-candidate-ref") ?? null,
+          members: Reflect.get(bundle, "x-member-work") ?? null,
+        }));
+        if (new Set(candidateMetadata).size !== 1) throw new Error("matrix candidate binding differs");
       }
     } catch (error) {
       unavailable = true;
@@ -593,6 +678,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const candidateRef = data[0] ? Reflect.get(data[0].bundle, "x-candidate-ref") : undefined;
   const candidateMembers = data[0] ? Reflect.get(data[0].bundle, "x-member-work") : undefined;
   let body = pr?.body ?? "";
+  let memberBodies: string[] | undefined;
   const memberHeads: string[] = [];
   if (!pr && typeof candidateId === "string" && Array.isArray(candidateMembers)) {
     const bodies: string[] = [];
@@ -613,8 +699,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       }
     }
     body = bodies.join("\n");
+    memberBodies = bodies;
   }
-  const acceptance = parseAcceptance(body);
+  const acceptance = memberBodies ? parseCandidateAcceptance(memberBodies) : parseAcceptance(body);
   const problems = acceptance.problems.map((finding) => `${finding.code}: ${finding.message}`);
   let evidence = noEvidence();
   let subject = emptySubject;
@@ -687,7 +774,12 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       reportFindings = checked.findings;
       const specOptions = { cwd: snapshot.cwd, prefix: policy.specs.id_prefix };
       [touched, deltas, declared, weakened] = await Promise.all([
-        deps.touched(tested.base, tested.commit, acceptance.implements, specOptions),
+        deps.touched(
+          tested.base,
+          tested.commit,
+          Reflect.get(acceptance, "implements") as string[],
+          specOptions,
+        ),
         deps.deltas(tested.base, tested.commit, specOptions),
         declaredTags(tested.base, tested.commit, policy.specs.id_prefix, { cwd: snapshot.cwd }),
         weakening(tested.base, tested.commit, {
@@ -713,8 +805,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     unavailable = true;
     host.push("not checked: sealed check changed tracked files (TN-SEALED-DIRTY)");
   }
-  if (typeof candidateId === "string" &&
-    (!Array.isArray(candidateMembers) || candidateMembers.some((work) => typeof work !== "string" || !work))) {
+  const fixedCandidate = !pr && tested.kind === "merge-candidate";
+  if (fixedCandidate && (typeof candidateId !== "string" || typeof candidateRef !== "string" ||
+    !Array.isArray(candidateMembers) || candidateMembers.length === 0 ||
+    candidateMembers.some((work) => typeof work !== "string" || !work))) {
+    unavailable = true;
     host.push("not checked: merge candidate member work unavailable");
   }
   if (!unavailable && evidence.missing) host.push("not checked: test report missing");
@@ -725,7 +820,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const work = pr ? `pr-${pr.number}` : "main";
   const policyBlob = loaded ? await (options.policyBlob ?? (async (ref, cwd) =>
     (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd })).trim()))(loaded.ref, cwd) : "";
-  const implemented = subject.requirements.filter((item) => acceptance.implements.includes(item.id))
+  const implemented = subject.requirements.filter((item) =>
+    (Reflect.get(acceptance, "implements") as string[]).includes(item.id))
     .map(({ id, blessed_digest }) => ({ id, blessed_digest })).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const reports = evidence.report;
   const requirements = touched.flatMap(({ id, why }) => {
@@ -762,7 +858,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const ruleOutcomes = checkReasons(card, reportFindings, problems, unavailable);
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
-  const level = loaded?.policy.level ?? "observe";
+  const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
   const blocked = card.rules.length || card.degraded.length || card.tests.failed || unavailable;
   const conclusion: Conclusion = blocked && (level === "verify" || level === "assure")
     ? "failure"

@@ -92,4 +92,9 @@ test("raw keys verify against the derived key identifier", () => {
     envelope: { ...signed.envelope, key_id: "tampered" },
     key: pair.publicKey,
   }).valid, false);
+  assert.equal(verifyReceipt({
+    ...signed,
+    envelope: { ...signed.envelope, key_id: "person-present" },
+    key: pair.publicKey,
+  }).valid, false);
 });

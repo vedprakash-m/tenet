@@ -49,8 +49,25 @@ test("candidate records bind the exact revision and retry immutable writes", asy
   await assert.rejects(recordCandidate(store, { ...base, member_work: ["pr-3"] }), /different content/);
   const retry = memoryStore();
   await recordCandidate(retry, { ...base, verification: "failed" });
-  await recordCandidate(retry, { ...base, verification: "verified" });
-  assert.equal(JSON.parse(retry.files[candidateRecordPath(base)]).status, "verified");
+  await assert.rejects(
+    recordCandidate(retry, { ...base, verification: "verified" }),
+    /different content/,
+  );
+  assert.equal(JSON.parse(retry.files[candidateRecordPath(base)]).status, "failed");
+  await assert.rejects(
+    recordCandidate(memoryStore(), { ...base, member_work: [] }),
+    /invalid candidate work list/,
+  );
+  const alreadyVerified = memoryStore();
+  await recordCandidate(alreadyVerified, base);
+  await assert.rejects(
+    recordCandidate(alreadyVerified, { ...base, verification: "failed" }),
+    /different content/,
+  );
+  const alreadyStale = memoryStore();
+  await recordCandidate(alreadyStale, { ...base, superseded_by: "c".repeat(40) });
+  await assert.rejects(recordCandidate(alreadyStale, base), /different content/);
+  assert.throws(() => candidateRecordPath({ ...base, candidate_id: "." }), /invalid candidate ID/);
 });
 
 test("superseded candidates and incomplete observations have no authority", async () => {
@@ -78,4 +95,49 @@ test("the recorder binds member work and publishes a verified merge-group candid
   });
   assert.equal(JSON.parse(records[path]).status, "verified");
   assert.deepEqual(JSON.parse(records[path]).member_work, ["pr-7"]);
+});
+
+test("a superseded live merge ref remains stale without authority", async (t) => {
+  const { results, head, records } = await provenanceFixture(t, "merge-group", {
+    candidateRevision: "f".repeat(40),
+  });
+  assert.ok(results[0].card.degraded.includes("merge-candidate-stale"));
+  const path = candidateRecordPath({
+    candidate_id: "candidate-1",
+    candidate_revision: head,
+  });
+  assert.equal(JSON.parse(records[path]).status, "stale");
+});
+
+test("multi-member merge acceptance is parsed for every member", async (t) => {
+  const { results } = await provenanceFixture(t, "merge-group", {
+    memberWork: ["pr-7", "pr-8"],
+    acceptanceBodies: {
+      7: "## Acceptance\n- [AB-1] A checked behavior\n",
+      8: "## Acceptance\n- [AB-2] Another checked behavior\n",
+    },
+  });
+  assert.equal(results[0].conclusion, "success");
+  assert.deepEqual(results[0].card.items.map(({ id, result }) => [id, result]), [
+    ["AB-1", "passed"],
+    ["AB-2", "passed"],
+  ]);
+});
+
+test("missing fixed-candidate metadata fails closed", async (t) => {
+  const { results } = await provenanceFixture(t, "merge-group", {
+    omitCandidateRef: true,
+    level: "verify",
+  });
+  assert.equal(results[0].conclusion, "failure");
+  assert.ok(results[0].card.degraded.includes("not checked: merge candidate member work unavailable"));
+});
+
+test("matrix shards must carry the same candidate binding", async (t) => {
+  const { results } = await provenanceFixture(t, "merge-group", {
+    candidateMetadataMismatch: true,
+    level: "verify",
+  });
+  assert.equal(results[0].conclusion, "failure");
+  assert.ok(results[0].card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"));
 });

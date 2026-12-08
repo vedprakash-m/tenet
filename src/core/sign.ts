@@ -192,9 +192,7 @@ export function verifySignature(
     const explicitKeyId = details.key_id ?? details.keyId;
     const expectedKeyId = typeof explicitKeyId === "string" && explicitKeyId
       ? explicitKeyId
-      : envelope.key_id === "person-present"
-        ? envelope.key_id
-        : keyIdOf(key, publicKey);
+      : keyIdOf(key, publicKey);
     if (expectedKeyId !== envelope.key_id) return false;
     return verify(null, bytes, publicKey, decoded);
   } catch {
