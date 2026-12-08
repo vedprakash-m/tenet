@@ -1,7 +1,8 @@
 {
   "schema_version": 1,
   "package": "@vedprakash-m/tenet",
-  "version": "0.2.0",
-  "integrity": "sha512-vhtM0MVKPT8GAADsU0sCl2b6xGzUzLQEo9pjdOqeDV8tP9UUwoQ2o04QRVeUFQ7XW6q9gpdtKbcZM3R6yjpTAg==",
+  "version": "0.3.0",
+  "integrity": "sha512-F4hrWB/weztKT40dz7FPyI1uKNkk35YQ/5pveNkRqn4FL3QAnfOXlEP3R5UzLfU18xiKaZ2ctuhmQUPyZ/spLA==",
+  "x-integrity-source": "local",
   "kit_sha256": "e51b06c89b0287a9075c25529efcc48c9ab910a1475a7f5767cac3f7e6a2e45a"
 }

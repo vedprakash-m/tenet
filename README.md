@@ -153,7 +153,7 @@ tenet upgrade --offline
 
 - **0.2.0 · Protect (current):** rules you turn on, decisions on pull requests, the full board.
 - **0.2.1:** live decision capture against a second GitHub identity is verified.
-- **0.3.0 · Verify:** signed evidence and a hardened CI verifier.
+- **0.3.0 · Verify (draft):** signed evidence and a hardened CI verifier; pending required real-sandbox evidence.
 - **0.4.0 · Careful lane:** reference agents, independently written tests for risky changes, a minimal runner.
 
 The longer arc runs from one developer and one agent to whole software factories: declared, measured and compared on the same open records. See the [vision][vision] and the [plan][plan].

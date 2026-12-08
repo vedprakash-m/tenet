@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "x-created-directories": [
     ".tenet/cache",
     ".tenet/onboard",
@@ -22,11 +22,11 @@
     },
     {
       "path": ".gitattributes",
-      "sha256": "d591a6397365c8c51d685c4c3bff7b9c9a195fddcef2716ba4a58712ba9ace6f"
+      "sha256": "554b20e325666c90814f8b2832c5df32aef85d362db604c4477ff14f61e5bac2"
     },
     {
       "path": ".github/pull_request_template.md",
-      "sha256": "87f82d2da5c0bde1f7263817b9c18716dd394f0cff608499d16b94213588e6c2"
+      "sha256": "924d6023901ff26a19921bb91b8f9a9095b382329c2119d2657594785b96d7fd"
     },
     {
       "path": ".github/workflows/tenet-decision-capture.yml",
@@ -34,23 +34,23 @@
     },
     {
       "path": ".github/workflows/tenet-tests.yml",
-      "sha256": "aa8cbd670b6fa0ae5fa117854b948345726b8a1f33a52479536ab1f109d2e033"
+      "sha256": "252983b6079d13bf0de51f9f3bd337363d1c52b275cae27c71ceae0ae560d026"
     },
     {
       "path": ".github/workflows/tenet.yml",
-      "sha256": "b6a20db6cba82ef803e5c5137b40b3cb52eabb377bb16bdef5f0d69f4d492b2f"
+      "sha256": "c7c48978ba417f2267cda87acdc3da72ba55d62b541692c7843e5b122b2a4254"
     },
     {
       "path": ".gitignore",
-      "sha256": "ace99fb94c88e640aa5518bdfcdd9d1cc64ea49689c34216425d864c1c8472d9"
+      "sha256": "852310e9f7270a7fa6a684f123bc763e7e2c96b6dc0357a8ffb36b9caaabe11b"
     },
     {
       "path": "AGENTS.md",
-      "sha256": "339752685d87825ae915d71b02d51530ca608f0acc7287fa8629f4386cee1828"
+      "sha256": "256a48ed4af87a228ea62e99e4730e044b8d95efbe18287d86af1a09f9b33dcd"
     },
     {
       "path": "tenet.lock",
-      "sha256": "f546ef326e7a1eae2d52e7294cbded5770db2380d5f651fd1ae12d0f0851bc21"
+      "sha256": "9670a3efafcf19c31c176d5147a83c9528b48bce0ea5ccae54477019b0399285"
     },
     {
       "path": "tenet.yaml",
@@ -61,28 +61,28 @@
     {
       "path": ".gitattributes",
       "kind": "yaml",
-      "marker": "# tenet:begin v0.2.0",
+      "marker": "# tenet:begin v0.3.0",
       "previous_block": "# tenet:begin v0.0.0\n.agents/skills/tenet-draft-specs/SKILL.md text eol=lf\n.agents/skills/tenet-review-with-findings/SKILL.md text eol=lf\n.agents/skills/tenet-work-a-change/SKILL.md text eol=lf\n.gitattributes text eol=lf\n.github/pull_request_template.md text eol=lf\n.github/workflows/tenet-tests.yml text eol=lf\n.github/workflows/tenet.yml text eol=lf\n.gitignore text eol=lf\n.tenet/manifest.json text eol=lf\nAGENTS.md text eol=lf\ntenet.lock text eol=lf\ntenet.yaml text eol=lf\ntenet/intent.md text eol=lf\n# tenet:end",
       "prefix_sep": ""
     },
     {
       "path": ".github/pull_request_template.md",
       "kind": "markdown",
-      "marker": "<!-- tenet:begin v0.2.0 -->",
+      "marker": "<!-- tenet:begin v0.3.0 -->",
       "previous_block": null,
       "prefix_sep": ""
     },
     {
       "path": ".gitignore",
       "kind": "yaml",
-      "marker": "# tenet:begin v0.2.0",
+      "marker": "# tenet:begin v0.3.0",
       "previous_block": null,
       "prefix_sep": ""
     },
     {
       "path": "AGENTS.md",
       "kind": "markdown",
-      "marker": "<!-- tenet:begin v0.2.0 -->",
+      "marker": "<!-- tenet:begin v0.3.0 -->",
       "previous_block": "<!-- tenet:begin v0.0.0 -->\n## Working with Tenet\n\nThis repository's intent lives in specifications: tenet/vision.md (L0), tenet/specs/prd.md (L1), tenet/specs/tech-spec.md (L2), tenet/specs/ux-spec.md (L2), tenet/specs/plan.md (L2).\nBlessed text is the source of truth. Drafts are hints only.\n\nBefore you change code:\n1. Get context for the paths you will touch: the MCP tool `tenet_context`, or\n   `tenet context --paths <paths>`. Read every blessed requirement it returns,\n   including the global rules. If it lists omitted IDs, ask for them by ID.\n2. A requirement flagged `edited` or `sources-changed` still applies as blessed.\n   Say so in your pull request if your change depends on it.\n\nEvery pull request:\n- Has a `## Acceptance` section: an `Implements: R-12, R-14` line, then\n  one line per item, `- [AB-1] what must hold`. Number items from 1 in each pull\n  request. (A packet keeps this block in its `definition.md`.)\n- Tags each test that shows an item: `tenet_<ID with underscores>` in the test name, or the `tenet.case` property.\n  A test that should keep proving a requirement also carries `[R-12]`.\n- Never deletes, skips or weakens a test to make a check pass. If a test is wrong,\n  explain why in the pull request.\n\nSpecifications:\n- To change the L0–L2 documents listed above, edit the specification file in this pull request\n  and say why. The edit is a proposal: the blessed text stays in force until its\n  owner blesses the change. Never bless.\n- A change to `tenet.yaml` (for example a new check) is also a proposal: make it\n  in this pull request and say why; it counts once the Owner approves it.\n- Never edit `tenet/blessed/`, blessing fields in front matter, `tenet.lock`\n  or Tenet's workflows.\n\nWorking rules:\n- State your assumptions. If the task can be read more than one way, say so and ask; don't choose silently.\n- Make the smallest change that meets the acceptance items. No features, options or abstractions nobody asked for.\n- Touch only what the task needs. Match the existing style. Don't tidy unrelated code; mention it instead.\n- Remove only what your own change made unused.\n- Before you start, say how each step will be checked; finish only when it is.\n- Write plain words: say what you mean, without flourish.\n\nStop and write your question in the pull request when a requirement conflicts\nwith the task, the same check fails three times, or passing would need a changed\ntest, acceptance item or specification.\n<!-- tenet:end -->",
       "prefix_sep": ""
     }
