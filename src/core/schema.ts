@@ -16,6 +16,8 @@ const schemaNames = [
   "event",
   "evidence",
   "finding",
+  "health-baseline",
+  "health-input",
   "interview",
   "inventory",
   "lock",

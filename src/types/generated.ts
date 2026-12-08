@@ -319,6 +319,9 @@ export type Bundle = {
   report: string;
   report_sha256: string;
   inputs: Array<unknown>;
+  config_digest?: string;
+  complete?: boolean | null;
+  missing_metadata?: Array<string>;
 }>;
 };
 
@@ -463,6 +466,80 @@ export type Finding = {
   line: number | null;
   message: string;
   fix: string;
+};
+
+export type HealthBaseline = {
+  schema_version: 1;
+  entries: {
+  [key: string]: {
+  area: string;
+  indicator: string;
+  origin?: "observed";
+  tool: string;
+  tool_version: string;
+  config_digest: string;
+  scope_digest: string;
+  kind: "scalar";
+  value?: number;
+  numerator?: number;
+  denominator?: number;
+} | {
+  area: string;
+  indicator: string;
+  origin?: "observed";
+  tool: string;
+  tool_version: string;
+  config_digest: string;
+  scope_digest: string;
+  kind: "finding_set";
+  allowed_counts: {
+  [key: string]: number;
+};
+};
+};
+};
+
+export type HealthInput = {
+  schema_version: 1;
+  coverage: {
+  complete: boolean;
+  analyzed_paths?: Array<string>;
+  analyzed_modules?: Array<string>;
+};
+  scope_digest: string;
+  entries: Array<{
+  area: string;
+  indicator: string;
+  kind: "scalar";
+  population: "area" | "touched" | "sampled_runs";
+  unit: string;
+  direction: "up" | "down";
+  value?: number;
+  numerator?: number;
+  denominator?: number;
+} | {
+  area: string;
+  indicator: string;
+  kind: "finding_set";
+  findings: Array<{
+  rule_id: string;
+  file: string;
+  line: number;
+  end_line: number;
+  symbol?: string;
+  snippet_hash: string;
+  hint?: string;
+  referenced_paths?: Array<string>;
+}>;
+  architecture_graph?: {
+  modules: Array<string>;
+  edges: Array<{
+  from_module: string;
+  to_module: string;
+}>;
+  module_map_digest?: string;
+};
+}>;
 };
 
 export type Interview = {
@@ -818,6 +895,29 @@ export type ProofCard = {
   class: "checked" | "judge" | "host" | "not-tenet";
 }>;
   degraded: Array<string>;
+  health?: {
+  totals: {
+  holding: number;
+  improved: number;
+  regressed: number;
+  waived: number;
+  unknown: number;
+  n_a: number;
+};
+  sections: {
+  blocking_regressed: Array<string>;
+  tamper_watch: Array<string>;
+  stale: Array<string>;
+  config_changed: Array<string>;
+  unknown: Array<string>;
+  waived: Array<string>;
+  advisory_regressed: Array<string>;
+  improved: Array<string>;
+  holding: Array<string>;
+};
+};
+  tamper?: Array<string>;
+  overflow_ref?: string;
 };
 
 export type SpecFrontMatter = {
@@ -929,12 +1029,18 @@ export type TenetYaml = {
   [key: string]: {
   setup?: Array<string>;
   run: string;
-  report: "junit" | "ctrf" | "go-test-json" | "jest-json" | "none";
+  report: "junit" | "ctrf" | "go-test-json" | "jest-json" | "none" | "tenet-health-json" | "sarif" | "lcov" | "cobertura";
   report_from?: "file" | "stdout";
   report_path?: string;
   inputs?: Array<string>;
   owner?: string;
   timeout_minutes?: number;
+  tool?: {
+  name: string;
+  version: string;
+  config_digest: string;
+};
+  suppression_patterns?: Array<string>;
 };
 };
   ci?: {
@@ -957,7 +1063,67 @@ export type TenetYaml = {
   owners?: Array<string>;
   decision_rights?: Array<string>;
   wip?: number;
+  dependencies?: Array<string>;
 };
+};
+  health?: {
+  waiver_max_days?: number;
+  architecture?: {
+  modules: {
+  [key: string]: {
+  paths: Array<string>;
+  area?: string;
+};
+};
+};
+  indicators: {
+  [key: string]: {
+  area: string;
+  check: string;
+  mode?: "observe" | "advise" | "enforce";
+  scope_globs: Array<string>;
+  exclude_globs: Array<string>;
+  owner?: string;
+  kind: "scalar";
+  population: "area" | "touched" | "sampled_runs";
+  unit: string;
+  direction: "up" | "down";
+  tolerance: {
+  kind: "absolute" | "relative-pct";
+  value: number;
+};
+  min_samples?: number;
+  low_sample_under?: number;
+} | {
+  area: string;
+  check: string;
+  mode?: "observe" | "advise" | "enforce";
+  scope_globs: Array<string>;
+  exclude_globs: Array<string>;
+  owner?: string;
+  kind: "finding_set";
+  scope: "area" | "touched_files" | "touched_lines";
+  rule_scope: string;
+  max_new: number;
+};
+};
+};
+  bots?: Array<{
+  id: string;
+  name: string;
+  roles?: Array<string>;
+  keys?: Array<{
+  public_key: string;
+  added: string;
+  revoked?: string;
+}>;
+  forge_accounts?: Array<string>;
+}>;
+  lane_checks?: {
+  express?: Array<string>;
+  quick?: Array<string>;
+  careful?: Array<string>;
+  deep?: Array<string>;
 };
 };
 

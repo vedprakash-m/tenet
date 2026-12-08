@@ -4,10 +4,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { git } from "../core/git.js";
+import { mapDiff } from "../core/diff-mapper.js";
 import { message } from "../core/messages.js";
 import { version } from "../core/output.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
+import { healthAreaDefinitions } from "../policy/load.js";
+import { isHealthFormat } from "../reports/health.js";
 import { check } from "../specs/check.js";
 import { deltas } from "../specs/deltas.js";
 import { parseDoc } from "../specs/parse.js";
@@ -17,6 +20,8 @@ import type { Finding, ProofCard } from "../types/generated.js";
 import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle.js";
 import { renderCard, renderCheckSummary } from "../verify/card.js";
 import { GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
+import { requiredHealthChecks } from "../verify/health.js";
+import { laneHealthChecks } from "../verify/health-record.js";
 import { record, type VerifyEvent } from "../verify/record.js";
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
@@ -314,6 +319,11 @@ async function decisionRecorder(
       exitCode: failure ? 1 : 0,
     };
   }
+  if (decision?.kind === "waive" && decision.name === "accept-health-regression") {
+    await record({ kind: "edited", repository: parsed.repository, number: pr.number }, deps, {
+      cwd: context.cwd, now: context.now, version, render: renderCheckSummary, forge, records,
+    });
+  }
   return {
     value: { decision, observation: outcome.result.observation, wrote: true },
     findings, exitCode: findings.some(({ severity }) => severity === "error") ? 1 : 0,
@@ -370,7 +380,11 @@ async function verify(context: VerifyCommandContext) {
   }
   const result = await (modes[0] === "run-checks" ? runChecks : bundleExisting)(policy, options, deps);
   const findings = checkFindings(result.bundle, policy, options.proposed);
-  return { value: result.bundle, findings, exitCode: result.bundle.checks.some((check) => check.outcome !== "success") ? 1 : 0 };
+  const mapped = policy.health ? await mapDiff(options.tested.base, options.tested.commit, cwd).catch(() => undefined) : undefined;
+  const mandatory = requiredHealthChecks(policy, healthAreaDefinitions(policy), mapped?.changes, laneHealthChecks(policy));
+  const failed = result.bundle.checks.some((check) => check.outcome !== "success" &&
+    (!check["x-report-kind"] || !isHealthFormat(check["x-report-kind"]) || mandatory.has(check.name)));
+  return { value: result.bundle, findings, exitCode: failed ? 1 : 0 };
 }
 
 export const verifyCommand = {

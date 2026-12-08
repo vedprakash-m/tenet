@@ -4,6 +4,7 @@ import path from "node:path";
 import { confine } from "../core/fs.js";
 import { sha256 } from "../core/hash.js";
 import type { Policy } from "../policy/index.js";
+import { isHealthFormat, readHealthReport } from "../reports/health.js";
 import {
   bundleLimit, parseBundledReport, safeEntry, writeBundle,
   type BundleData, type CheckEntry, type CommandRun, type ReportKind, type VerificationBundle, type VerifyDeps,
@@ -24,6 +25,7 @@ type Production = {
 
 const extensions: Record<ReportKind, string> = {
   junit: "xml", ctrf: "json", "go-test-json": "json", "jest-json": "json", none: "txt",
+  "tenet-health-json": "json", sarif: "sarif", lcov: "lcov", cobertura: "xml",
 };
 
 export function executeCommand(
@@ -105,6 +107,7 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
       }
     }
     let report: Buffer | undefined;
+    let healthMetadata: Pick<CheckEntry, "config_digest" | "complete" | "missing_metadata"> = {};
     if (kind !== "none") {
       if (execute && check.report_from === "stdout" && stdout) {
         await mkdir(path.dirname(reportPath), { recursive: true });
@@ -121,8 +124,18 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
       if (!report && outcome !== "timeout") outcome = "report-missing";
       if (report && outcome !== "timeout") {
         try {
-          const parsed = await parseBundledReport(kind, report, policy.specs.id_prefix);
-          if (parsed.teardown_failed || parsed.cases.some((item) => item.status === "error" || item.status === "fail")) outcome = "failure";
+          if (isHealthFormat(kind)) {
+            const admitted = readHealthReport(kind, report);
+            healthMetadata = {
+              ...(check.tool ? { config_digest: check.tool.config_digest } : {}),
+              ...("coverage" in admitted ? { complete: admitted.coverage.complete } :
+                { complete: null, missing_metadata: [...admitted.missingMetadata] }),
+            };
+          }
+          else {
+            const parsed = await parseBundledReport(kind, report, policy.specs.id_prefix);
+            if (parsed.teardown_failed || parsed.cases.some((item) => item.status === "error" || item.status === "fail")) outcome = "failure";
+          }
         } catch {
           outcome = "report-malformed";
         }
@@ -133,6 +146,7 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
     entries.push({
       name, exit_code: exit, outcome, duration_ms: execute ? Math.max(0, Math.round(clock() - start)) : null,
       report: entryPath, report_sha256: sha256(report ?? Buffer.alloc(0)), inputs: check.inputs ?? [],
+      ...healthMetadata,
       "x-report-kind": kind, ...(proposed ? { "x-proposed": true } : {}),
     });
   }

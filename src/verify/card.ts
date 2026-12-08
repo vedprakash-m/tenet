@@ -64,6 +64,25 @@ function markdown(model: ProofCard, omitPassingNames: boolean): string {
     ? `! protected files touched: ${model.protected.join(", ")}${model.workflow_changed ? " (test workflow changed)" : ""}`
     : "✓ no protected files touched";
   lines.push(`Tests ${testsClause} · ${weakened} · ${protectedFiles}`);
+  if (model.health) {
+    const { totals, sections } = model.health;
+    lines.push(`Health: ${totals.holding} holding · ${totals.improved} improved · ${totals.regressed} regressed · ${totals.waived} waived · ${totals.unknown} unknown · ${totals.n_a} n/a`);
+    const groups = [
+      ["Blocking health regressions:", sections.blocking_regressed],
+      ["! Tamper watch:", sections.tamper_watch],
+      ["Baseline stale:", sections.stale],
+      ["Health configuration changed:", sections.config_changed],
+      ["Health unknown:", sections.unknown],
+      ["Health waivers:", sections.waived],
+      ["Advisory health regressions:", sections.advisory_regressed],
+      ["Health improved:", sections.improved],
+    ] as const;
+    for (const [header, entries] of groups) {
+      if (entries.length) lines.push(header, ...entries.map((entry) => `  ${entry}`));
+    }
+    if (sections.holding.length) lines.push(`<details><summary>${sections.holding.length} holding</summary>`,
+      ...sections.holding.map((entry) => `  ${entry}`), "</details>");
+  }
   if (model.blessings_changed.length) {
     lines.push(`Blessings changed: ${model.blessings_changed.map((item) =>
       `${item.doc}#${item.section} blessed by ${item.blessed_by} (committed by ${item.commit_author})`).join(", ")}`);
@@ -92,10 +111,20 @@ export function renderCheckSummary(model: ProofCard, limit = 60_000): string {
   if (withoutSameArea.length <= limit) return withoutSameArea;
   const withoutPassingNames = markdown(prominent, true);
   if (withoutPassingNames.length <= limit) return withoutPassingNames;
-  const essential = markdown({
+  const reduced = {
     ...prominent, requirements: prominent.requirements.filter(({ tests }) => tests.expected === 0 ||
       tests.failed > 0 || tests.not_run > 0 || tests.passed < tests.expected),
-  }, true);
+  };
+  let essential = markdown(reduced, true);
+  if (reduced.health && essential.length > limit) {
+    const health = { ...reduced.health, sections: { ...reduced.health.sections } };
+    const shed = ["holding", "improved", "advisory_regressed", "waived", "stale", "config_changed", "unknown"] as const;
+    for (const section of shed) {
+      health.sections[section] = [];
+      essential = markdown({ ...reduced, health }, true);
+      if (essential.length <= limit) return essential;
+    }
+  }
   if (essential.length > limit) throw new SummaryOverflow(essential);
   return essential;
 }

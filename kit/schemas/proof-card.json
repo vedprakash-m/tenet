@@ -503,6 +503,135 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "totals": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "holding": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "improved": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "regressed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "waived": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unknown": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "n_a": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "holding",
+            "improved",
+            "regressed",
+            "waived",
+            "unknown",
+            "n_a"
+          ]
+        },
+        "sections": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "blocking_regressed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "tamper_watch": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "stale": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "config_changed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unknown": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "waived": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "advisory_regressed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "improved": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "holding": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "blocking_regressed",
+            "tamper_watch",
+            "stale",
+            "config_changed",
+            "unknown",
+            "waived",
+            "advisory_regressed",
+            "improved",
+            "holding"
+          ]
+        }
+      },
+      "required": [
+        "totals",
+        "sections"
+      ]
+    },
+    "tamper": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "overflow_ref": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [
