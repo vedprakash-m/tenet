@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "work": "CP-0022",
-  "implements": ["R-012", "R-013", "R-015"],
+  "work": "${assignment.work}",
+  "implements": ["${assignment.implements}"],
   "acceptance": [
     {
       "id": "AB-1",

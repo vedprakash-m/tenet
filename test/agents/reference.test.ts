@@ -4,10 +4,30 @@ import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { checkAgentCards, validateAgentAssignment } from "../../dist/commands/agent.js";
+import { checkAgentCards, instantiateCriteriaTemplate, validateAgentAssignment } from "../../dist/commands/agent.js";
+import { validate } from "../../dist/core/schema.js";
 
 const names = ["cards", "unknown-skill", "widened-tools", "same-definition", "wrong-role"];
 const kit = path.resolve("kit");
+
+test("[R-015] careful-build criteria instantiate from an assignment", async () => {
+  const template = JSON.parse(await readFile(path.join(kit, "criteria", "careful-build.json"), "utf8"));
+  const assignment = { work: "pr-27", implements: ["R-012", "R-015"] };
+  const record = instantiateCriteriaTemplate(template, assignment);
+  assert.equal(record.work, assignment.work);
+  assert.deepEqual(record.implements, assignment.implements);
+  assert.deepEqual(record.acceptance, template.acceptance);
+  assert.equal(validate("criteria", record).ok, true);
+  assert.equal(template.work, "${assignment.work}");
+  assert.deepEqual(template.implements, ["${assignment.implements}"]);
+  assert.throws(() => instantiateCriteriaTemplate(template, { ...assignment, work: "invalid work id" }),
+    /invalid instantiated criteria/);
+
+  const instance = JSON.parse(await readFile(path.join("tenet", "packets", "CP-0022-reference-agents", "criteria.json"), "utf8"));
+  assert.deepEqual(instance, instantiateCriteriaTemplate(template, {
+    work: "CP-0022", implements: ["R-012", "R-013", "R-015"],
+  }));
+});
 
 for (const name of names) {
   test("[R-012] reference agents " + name, async () => {

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "work": "CP-0022",
+  "implements": ["R-012", "R-013", "R-015"],
+  "acceptance": [
+    {
+      "id": "AB-1",
+      "text": "The result identifies the assigned work and tested revision, and the proof card refers to the same revision.",
+      "class": "scope-bound",
+      "methods": ["review"],
+      "pass_rule": "binary",
+      "test_ids": ["tenet_AB_1"]
+    },
+    {
+      "id": "AB-2",
+      "text": "The evidence references the approved definition and verified independent test pins.",
+      "class": "independent",
+      "methods": ["review"],
+      "pass_rule": "binary",
+      "test_ids": ["tenet_AB_2"]
+    },
+    {
+      "id": "AB-3",
+      "text": "Each finding names an assigned criterion and gives concrete evidence within that criterion's scope.",
+      "class": "advisory",
+      "methods": ["review"],
+      "pass_rule": "binary",
+      "test_ids": ["tenet_AB_3"]
+    }
+  ]
+}

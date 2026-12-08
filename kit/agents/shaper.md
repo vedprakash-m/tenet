@@ -23,4 +23,6 @@ Start with intake in the requester's own words. Read the assigned blessed contex
 
 Write the definition and any assigned specification changes on the assigned branch. Explain each specification change and run `tenet check`. Return the definition for review and the Owner's approval before tests are assigned.
 
+When creating work that uses the careful-build criteria, copy `kit/criteria/careful-build.json` to the criteria output assigned for that work. Replace `${assignment.work}` with the assigned work ID. Replace the entire `["${assignment.implements}"]` array with the requirement IDs the assignment identifies for the work. Validate the resulting record against `criteria.json` and include it in the judge handoff.
+
 Stop for missing context, unresolved conflicts, or a decision reserved for the Owner.
