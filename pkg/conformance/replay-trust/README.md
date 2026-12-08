@@ -4,7 +4,7 @@ Independent conformance cases for `CP-0042` (`src/kernel/replay.ts`, `src/verify
 
 Every case now carries its exact settled `expected.json` projection.
 
-## Cases (9 positive, 7 negative)
+## Cases (9 positive, 8 negative)
 
 | Case | Kind | Spec line exercised | Expected output |
 |---|---|---|---|
@@ -23,4 +23,5 @@ Every case now carries its exact settled `expected.json` projection.
 | [n04-verify-unavailable-control-never-neutral](n04-verify-unavailable-control-never-neutral/input.json) | negative | [CI §10 lines 233–245](../../../tenet/specs/tech-spec/ci.md#10-outcomes), [CP-0042](../../../tenet/specs/plan/alpha.2.md) · At `verify` or `assure`, unavailable required checks conclude `failure`, never `neutral`. | [expected.json](n04-verify-unavailable-control-never-neutral/expected.json) |
 | [n05-store-loss-results-not-kept](n05-store-loss-results-not-kept/input.json) | negative | [CI §10 line 239](../../../tenet/specs/tech-spec/ci.md#10-outcomes), [CP-0042](../../../tenet/specs/plan/alpha.2.md) · Store loss gives `neutral` (`results not kept`) below `verify` and `failure` at `verify`. | [expected.json](n05-store-loss-results-not-kept/expected.json) |
 | [n06-shared-decision-account-without-t4](n06-shared-decision-account-without-t4/input.json) | negative | [CI §6 line 209](../../../tenet/specs/tech-spec/ci.md#6-decisions-and-proof), [evidence.md §4 line 80](../../../tenet/specs/tech-spec/evidence.md#4-trust-observations-and-guarantee-levels), [answers-r12 Q2, Q3](../../../tenet/packets/CP-0042-replay-trust-observations-and-close/escalations/answers-r12.md) · Owner approving own bot/agent PR without host T4 attestation caps approval at `detected` (`shared-decision-account`). | [expected.json](n06-shared-decision-account-without-t4/expected.json) |
-| [n07-missing-trust-observed-at](n07-missing-trust-observed-at/input.json) | negative | [evidence.md §4](../../../tenet/specs/tech-spec/evidence.md#4-trust-observations-and-guarantee-levels), [L-0056 D3 / PR #148](https://github.com/vedprakash-m/tenet/pull/148) · Missing `observed_at` cannot establish fresh trust, so the required outcome must not be `enforced*`. | [expected.json](n07-missing-trust-observed-at/expected.json) |
+| [n07-missing-trust-observed-at](n07-missing-trust-observed-at/input.json) | negative | [evidence.md §4](../../../tenet/specs/tech-spec/evidence.md#4-trust-observations-and-guarantee-levels), [L-0056 D3](../../../tenet/ledger/L-0056-alpha2-owner-decisions.md) · Missing `observed_at` cannot establish fresh trust, so the required outcome must not be `enforced*`. | [expected.json](n07-missing-trust-observed-at/expected.json) |
+| [n08-missing-evaluation-as-of](n08-missing-evaluation-as-of/input.json) | negative | [evidence.md §4](../../../tenet/specs/tech-spec/evidence.md#4-trust-observations-and-guarantee-levels), [L-0056 D3](../../../tenet/ledger/L-0056-alpha2-owner-decisions.md) · Missing `as_of` cannot establish freshness even when `observed_at` is present, so the required outcome must not be `enforced*`. | [expected.json](n08-missing-evaluation-as-of/expected.json) |
