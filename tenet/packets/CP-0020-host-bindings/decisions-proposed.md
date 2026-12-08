@@ -1,6 +1,6 @@
 # CP-0020 proposed decisions
 
-These answer the 11 questions in [preflight.md](preflight.md), plus one found later (D12). Each item gives the rule I recommend, the exact text and where it goes, one or two alternatives, and the recommendation. The Owner approves or changes them item by item. Nothing here takes effect until the Owner approves it.
+These answer the 11 questions in [preflight.md](preflight.md), plus two found later (D12, and D13 from the CP-0055 preflight). Each item gives the rule I recommend, the exact text and where it goes, one or two alternatives, and the recommendation. The Owner approves or changes them item by item. Nothing here takes effect until the Owner approves it.
 
 Drafted by the independent reviewer (Sonnet). The reviewer will later review CP-0020's build against the text the Owner approves, not against this draft.
 
@@ -24,6 +24,7 @@ Answer each item with *approve*, *approve with change: …*, *take alternative A
 | D10 | Leases and resume | Take ID is the generation; `resume` never launches or pushes | plan, AG §5 |
 | D11 | Host rendering | One managed block; hosts come from the install manifest | plan |
 | D12 | Criteria input | Add a `criteria` input and output; the judge reads the work's instance | AG §5 |
+| D13 | Exports the runner needs | `next` and `record --run` (with CP-0055 E2, E3) | plan, C §8 (protected) |
 
 ---
 
@@ -375,3 +376,23 @@ steps:
 - B. Have the judge read `kit/criteria/` directly. Then it reads the template, not the instance bound to the work.
 
 **Recommendation.** The proposed rule. If the Owner approves it, the C §14 loop schema needs no change, because input names are pack data.
+
+## D13. Exports the runner needs (from CP-0055 E2 and E3)
+
+**Question.** The CP-0055 preflight (branch `sonnet/cp-0055-contract`) found two gaps that CP-0020 must fill:
+- The runner reads `tenet_next`, an MCP tool, while it may import only the SDK.
+- CP-0020 has no command that appends `run.*` events.
+
+**Proposed rule.**
+- Add a read-only `next [<work>]` command. Its result is `{next_actions}`, the same as MCP `tenet_next`; both call one function in `src/work/`.
+- Add `record --run <file>`, which validates one `run.*` event's `data` and appends it to the packet's `events/`. A quick change keeps run events in `.tenet/runs/pr-<n>/events/`.
+- Neither stores transcripts or secrets (R-107).
+
+**Exact text.**
+- Plan 0.1.0, CP-0020 *Exports*: add `next` after `status`.
+- *Behavior*: add "`next` is read-only and returns MCP `tenet_next`'s `next_actions`. `record --run <file>` appends one `run.*` event."
+- C §8 (**PROTECTED – needs Owner approval**): add `next` to the 0.1.0 work row, with its result.
+
+**Alternatives.** See CP-0055 E2 and E3 (an MCP client in the runner, or the runner writing event files itself).
+
+**Recommendation.** The proposed rule. Approve it together with CP-0055 E2 and E3.
