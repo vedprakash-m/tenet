@@ -39,11 +39,11 @@ The tooling reads and writes files and git: no server, no database, no model cli
 | `src/reports/` | Test-report readers, the acceptance block, weakening | `types`, `core` |
 | `src/kernel/` | Subjects, events, reduction, gate, replay, decisions (alpha.1) | `types`, `core`, `policy` |
 | `src/verify/` | The test job, the recorder (the attest job from `verify`), the forge binding | all above except `install`, `mcp` |
-| `src/views/` | Boards and their renderings | `types`, `core`, `policy`, `specs`, `reports`, `kernel` |
+| `src/views/` | Boards and their renderings; the shared `next` projection (0.1.0) | `types`, `core`, `policy`, `specs`, `reports`, `kernel` |
 | `src/mcp/` | The local MCP server | `types`, `core`, `policy`, `specs`, `context`, `views` |
 | `src/bindings/` | Host renderings: `agents-md.ts` (AGENTS block, skills, MCP entry, capability table) (0.1.0) | `types`, `core`, `policy` |
 | `src/install/` | `init`, manifest, hosts, `upgrade`, `remove` | all above except `verify` |
-| `src/work/` | Work commands' logic: creation, moves, tasks, close, decisions, escalation, leases, assignments, results, pins, resume (0.1.0) | `types`, `core`, `policy`, `specs`, `context`, `reports`, `kernel`, `verify` |
+| `src/work/` | Work commands' logic: creation, moves, tasks, close, decisions, escalation, leases, assignments, results, pins, resume (0.1.0) | `types`, `core`, `policy`, `specs`, `context`, `reports`, `kernel`, `verify`, `views` |
 | `src/commands/` | One file per command; `index.ts` lists them | all except `mcp` |
 | `src/sdk.ts`, `src/cli.ts` | Public API; entry point | all |
 | `runner/` (separate package) | The reference runner and its adapters (agents.md §6) | the published SDK only |

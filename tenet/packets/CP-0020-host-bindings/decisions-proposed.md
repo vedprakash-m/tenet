@@ -2,6 +2,8 @@
 
 These answer the 11 questions in [preflight.md](preflight.md), plus two found later (D12, and D13 from the CP-0055 preflight). Each item gives the rule I recommend, the exact text and where it goes, one or two alternatives, and the recommendation. The Owner approves or changes them item by item. Nothing here takes effect until the Owner approves it.
 
+**Revision 2.** GPT cross-reviewed the first draft ([#151 comment 7527034050](https://github.com/vedprakash-m/tenet/pull/151#issuecomment-7527034050)). [Revision 2](#revision-2-after-gpts-cross-review) at the end of this file answers each point. Where a rule there differs from the first draft above, Revision 2 wins. The spec text on this branch follows Revision 2.
+
 Drafted by the independent reviewer (Sonnet). The reviewer will later review CP-0020's build against the text the Owner approves, not against this draft.
 
 Short names: TS is the [tech spec](../../specs/tech-spec.md), C is [contracts](../../specs/tech-spec/contracts.md), AG is [agents](../../specs/tech-spec/agents.md), K is [kernel](../../specs/tech-spec/kernel.md). Every change to C §8 or C §13 is marked **PROTECTED – needs Owner approval**.
@@ -255,7 +257,7 @@ limits: {rounds: 5}
 steps:
   - {id: inspect, kind: agent, card: judge, inputs: [result, card, definition], outputs: [findings], tools: read-only, lanes: [careful, deep]}
   - {id: next, kind: route, on: {advance: done, human-gate: decide, refuse: back}}
-  - {id: back, kind: script, run: move --to build --reason verify-refused}
+  - {id: back, kind: script, run: "move --to build --reason verify-refused"}
   - {id: decide, kind: human_gate, decision: accept-findings, options: [{option: stop, goto: stop}, {option: revise, goto: back}, {option: accept-with-findings, goto: done}]}
 ```
 
@@ -267,7 +269,7 @@ limits: {rounds: 5}
 steps:
   - {id: count, kind: set, set: {rounds: +1}, then: repair}
   - {id: repair, kind: agent, card: builder, inputs: [assignment, context, tests, findings], outputs: [result]}
-  - {id: checks, kind: script, run: verify --local --work {work}}
+  - {id: checks, kind: script, run: "verify --local --work {work}"}
   - {id: next, kind: route, on: {advance: done, human-gate: stop, refuse: {if: "rounds < limits.rounds", goto: count, else: stop}}}
 ```
 
@@ -396,3 +398,250 @@ steps:
 **Alternatives.** See CP-0055 E2 and E3 (an MCP client in the runner, or the runner writing event files itself).
 
 **Recommendation.** The proposed rule. Approve it together with CP-0055 E2 and E3.
+
+---
+
+## Revision 2 (after GPT's cross-review)
+
+GPT reviewed head `8580738` and marked every item blocked. For each item below:
+- **Resolved** means I changed the rule as GPT asked, or in a way that removes the problem.
+- **Disagree** gives my reason. The Owner decides.
+
+The whole set still waits for the Owner, item by item.
+
+**Where the approved text lives.** GPT asked that approved rules sit in the merged sections, or that every affected field link to the approved record.
+- A new spec part (for example `tech-spec/work-commands.md`) would need a `tenet.yaml` `specs.documents` entry. Only the Owner edits `tenet.yaml`.
+- So I propose: when the Owner approves, they record a ledger entry citing this file at its commit.
+- The CP-0020 contract's *Exports*, *Behavior* and *Edge cases* and contracts §8 each link to the D-item they rely on. This branch now does that.
+- Alternative: the Owner adds `work-commands.md` to `tenet.yaml` and the forms move there from §8. **PROTECTED – needs Owner approval**, because it changes what §8 points to.
+
+### R2-D1. Local verification
+
+**Resolved.**
+1. **Order.** In the runner and in host-driven mode alike, the accepted result is committed *before* local checks. The runner commits with `Tenet-Agent` (AG §6 step 2); a person commits by hand.
+2. **Refusal.** `verify --local --work <work>` refuses `TN-WORK-STALE` when tracked files differ from `HEAD`. Then the tested snapshot is always a commit, and no dirty-tree digest is needed.
+3. **Card file.** `.tenet/runs/<work>/card.json` is `{schema_version: 1, work, result: {id, digest}, tested_revision, subject, card}`.
+   - `result` is the newest accepted result's ID and its RFC 8785 digest.
+   - `tested_revision` is the full `HEAD` commit ID.
+   - `subject` is the ALG-01 `git-tree` subject of that commit.
+   - `card` is the existing preview card (C §5).
+4. **`written`** is the sorted list of repository-relative paths the command wrote. It is `[".tenet/runs/<work>/card.json"]`, or `[]` without `--work`.
+5. **Release label.** C §8 says "`--local` in 0.1.1", which is the npm 0.1.1 point release of alpha.0, not a later standard milestone. The row should read "(`--local` in npm 0.1.1; `--work` in 0.1.0)". **PROTECTED – needs Owner approval.**
+
+### R2-D2. Close and move
+
+**Partly resolved; one point of disagreement.**
+
+1. **Pinned sources.** `close` reads:
+   - the packet's events at `HEAD`, through TS §5 "Reading events", pinned to that revision;
+   - the local copy of `refs/tenet/records` as it already is. `close` never fetches (R-080). `board --fetch` or the runner fetches.
+2. **One writer.** `tenet close` is the only writer of `work.closed` in every mode. The idempotency key is the work's ULID: a second `close` returns the existing event with `TN-WORK-DUPLICATE` and appends nothing.
+   - **Disagree with recorder-owned native closure.** CI §3 (protected) says the forge's `closed` delivery causes "no state change", and alpha.0 closed-unmerged pull requests "stop at their last evaluation". A recorder that writes `work.closed` would need a protected CI §3 change. I keep `close` local and list recorder-owned closure as alternative C, which needs the Owner to change CI §3.
+3. **Endpoints**, from recorded `gate` events at the pinned revision:
+   - `integrated` needs the latest `integrate` gate with verdict `advance`.
+   - `checked` needs the latest `verify` gate with verdict `advance` and no `integrate` gate.
+   - If the deciding gate is `pending-evidence`, or there is none yet, `close` refuses `TN-WORK-STALE` ("evaluation pending"). A pending evaluation never becomes a terminal endpoint.
+   - `implemented-unverified` needs every task done (the build exit) plus a `close-work` decision that chooses it. Missing proof becomes terminal only by that explicit decision.
+4. **Cancel and supersede** are legal from any station before `integrate`. `close-work` is a `choose` decision whose subject is the work's current `git-tree` subject and whose target is the work's ULID.
+   - CI §6 has no row for it. I propose `close-work` at `forge-verified`, with the below-`verify` self-acceptance of CI §6. **PROTECTED – needs Owner approval (CI §6 row).**
+5. **Forge edges**, aligned with CI §3. The minimal pack maps:
+   - `ready_for_review` to `→ verify`;
+   - merge to `verify → integrate`;
+   - `converted_to_draft` to Define. The minimal pack has no edge into Define from build or verify, so it stays an observation, as CI §3 already says.
+
+   While the work has a pull request, a local `move` along `→ verify` or `verify → integrate` refuses `TN-WORK-EDGE`. Order of checks: first, if replay already shows the work at the target station, return `TN-WORK-DUPLICATE` (exit 0); only then refuse a forge edge.
+
+### R2-D3. Command forms and results
+
+**Resolved.**
+1. **Work selector.** It is always `--work <work>`, never a positional argument, so `task done <task-id>` and `release <lease-id>` read unambiguously. When it is omitted, use the checked-out `tenet/<alias>-<slug>` branch, or refuse `TN-USAGE-WORK`.
+2. **Shared result.** `{work: {alias, id, station, status, lane, endpoint} | null, events: [string], next: {who, action, command} | null}`.
+   - `who` matches the kernel's `next.who` (kernel §1 projection, lower-case actions). `actor` is dropped.
+   - `lane` and `endpoint` are `null` when unknown. `next` is `null` only for closed work.
+   - `events` lists the IDs appended, in append (ULID) order; it is `[]` when nothing was written.
+   - An exact duplicate returns `events: []` and a `TN-WORK-DUPLICATE` finding naming the existing event ID.
+   - Quick `new` returns `work: null`, `events: []` and `next: {who: "person", action: "open-pull-request", command: null}`. Tenet names no forge tool (R-003).
+3. **Messages and fixes for the new codes** (**PROTECTED – needs Owner approval**, C §13 and messages §2):
+
+| Code | Exit, severity | Message | Fix |
+|---|---|---|---|
+| `TN-USAGE-WORK` | 2, error | No work selected and the current branch is not a work branch. | Pass `--work <alias>`, or switch to the work's branch. |
+| `TN-WORK-EXISTS` | 4, error | Branch {branch} exists but holds no creation intent or packet for {alias}. | Choose another title, or delete the stray branch. |
+| `TN-WORK-EDGE` | 4, error | {from} → {to} is not a legal local move for {work}: {reason}. | {forge action}, or move along a loop-back the pack lists. |
+| `TN-WORK-STALE` | 4, error | {what} changed since {when}: expected {expected}, found {actual}. | Re-run `tenet assign` (or the named step) on the current state. |
+| `TN-WORK-ATTEMPT` | 4, error | Result is for attempt {actual} of {station}/{step}; the newest is {expected}. | Discard this result; the newer attempt owns the step. |
+| `TN-WORK-PIN` | 4, error | Independent test pin for {work}: {reason}. | Have the test writer pin again before build, or escalate. |
+| `TN-WORK-AUTHORITY` | 4, error | {actor} cannot {action} here: {reason}. | Ask {who} to post {forge reply}. |
+| `TN-WORK-DUPLICATE` | 0, warning | Already recorded as {event}; nothing new was written. | None needed. |
+| `TN-WORK-LEASE` | 0, warning | {owner} holds a lease on {paths} until {expires}. | Coordinate with {owner}, or wait for the lease to end. |
+
+### R2-D4. Architecture
+
+**Resolved.**
+- **`next` projection.** The shared `next` projection lives in `src/views/next.ts`. `src/mcp/` may already import `views`, so MCP `tenet_next` and CLI `next` call the same function with no new dependency for MCP.
+- **Dependency table.**
+  - `src/work/` may import `types`, `core`, `policy`, `specs`, `context`, `reports`, `kernel`, `verify`, `views`.
+  - `src/bindings/` may import `types`, `core`, `policy`.
+- **SDK surface, pinned.** `src/sdk.ts` exports one named function per work command:
+  - `workNew`, `workMove`, `workStatus`, `workNext`, `taskDone`, `workClose`, `workResume`, `workDecide`, `workResolve`, `workEscalate`, `workLease`, `workRelease`, `workAssign`, `workResult`, `workInspect`, `recordPinTests`, `recordRun`, `skillList`, `buildAgentsMd`.
+  - Each takes `{cwd, stdin, stdout, now}` plus its options and returns the command's `result`.
+  - The runner calls these, not `run`.
+
+### R2-D5. Work creation and tasks
+
+**Resolved.**
+1. **Inputs.**
+   - `new --title <text> --type <type> --work-type <work-type> [--lane quick|careful|deep] [--base <branch>] [--parent <work>]`.
+   - `--type` is the record `type` from `packet.json`'s enum. `--work-type` is the pack's `work_types[]` entry. The two stay separate.
+   - `--base` defaults to the branch `origin/HEAD` names. If that is unset, `new` refuses `TN-USAGE-WORK` and asks for `--base`.
+2. **Creation intent.** Before any branch change, `new` writes `.tenet/runs/new/<ulid>.json` with `{ulid, alias, slug, title, type, work_type, lane, base, base_commit, branch}`.
+   - The branch is created at `base_commit`.
+   - A rerun with the same title, type, work type and base reuses that intent: same ULID, same branch. It writes the packet if the packet is missing.
+   - A branch that exists without a matching intent or packet refuses `TN-WORK-EXISTS`.
+   - The intent is deleted after the staging rename succeeds.
+3. **Quick lane.** `new --lane quick` writes nothing and returns the quick result (R2-D3).
+4. **Tasks.**
+   - `tasks.yaml` is `{tasks: [{id, text}]}` with `id` matching `^T-[0-9]+$`, unique in the file.
+   - `task done` appends `work.changed` with `data: {tasks_done: [<id>]}`. This is the "tasks done" field TS §5 lists.
+
+### R2-D6. Assign and result
+
+**Resolved.**
+1. **Attempt key.** It is (work, station, step, attempt), so Build's and Verify's `inspect` steps no longer collide.
+   - Assignment path: `.tenet/runs/<work>/assignments/<station>-<step>-<attempt>.json`.
+   - The merged assignment record already has `station`, so the schema is unchanged and `step` stays the step ID.
+2. **Assignment receipt.** The lease link and the trust check go in a separate receipt, `…/<station>-<step>-<attempt>.receipt.json`, not in the assignment:
+   - `{assignment_digest, fence, actor, card: {name, digest}, inputs: [{name, hash}], checked_at}`.
+   - Before writing it, `assign` runs the R-105 pre-dispatch check:
+     - the card passes `agent check`;
+     - the step's `tools` are no wider than the card's;
+     - each input's `trust` is a value the pack defines;
+     - each input's hash matches the bytes it names.
+3. **Retries.** If the same inputs hash the same, `assign` returns the existing assignment, which is canonical. Any changed input makes a new attempt.
+4. **Proposed events.**
+   - A result may propose only `claim.stated`, `work.changed` (tasks done) and `evidence.recorded`.
+   - Tenet sets `id`, `prev` (the heads at acceptance), `by` (the assignment's actor) and `time`. The result supplies only `type` and `data`.
+5. **Acceptance journal.** Before any append, `result` writes `.tenet/runs/<work>/journal/<result-digest>.json` by temp file and rename. It holds the whole event set with final IDs and bytes.
+   - It then checks every ID for a conflict, and appends files in ID order.
+   - A journal on disk means "acceptance in progress". `resume` finishes it (R2-D10).
+   - Readers read events from a pinned commit (TS §5). Uncommitted event files are advisory, so a half-published set is never read as history.
+6. **Waits and gate events.**
+   - A missing result or receipt makes the runner wait without a new attempt (AG §5). That is an executor rule; C §14 only validates loop shape.
+   - Refusals for staleness, attempt or fence happen before the gate runs, and write no `gate` event.
+   - A result the gate refuses writes the `gate` event, as TS §4 requires of every evaluation.
+7. **Fixture.** `test/work/duplicate-result/` gains a case that kills `result` after the journal and after one of three appends. It checks that `resume` produces the same three event files byte for byte.
+
+### R2-D7. Independent test pins
+
+**Resolved.**
+1. **Approval.** The pin records `definition_approval`: the `decision.made` event that approved the definition. Its `definition_digest` must equal the digest that approval bound.
+2. **Baseline.** The baseline is an explicit rule: the ALG-01 subject of the merge base of the work branch and its `base` (R2-D5), at the time the pin is made, which is the code without the change. The pinned tests must fail there with the expected `failure_id` for each mapped case, or the pin is `inconclusive` (AG §5).
+3. **Checks.**
+   - The mapped cases must be a subset of the definition's acceptance case IDs.
+   - Independence is checked against the *actual* builder card when `assign` writes the build assignment, not when the pin is made.
+4. **Current pin.** The newest pin whose writer attempt was accepted and whose `definition_approval` is still the latest approval.
+   - Pin ID = SHA-256 of (`assignment_digest`, `definition_digest`), so rerunning `record --pin-tests` returns the same pin and appends no second `evidence.recorded`.
+5. **After build has started**, an invalid pin refuses the next build `assign` with `TN-WORK-PIN`. The build loop then goes to `stop`, and `escalate` asks the Owner. The minimal pack has no `build → define` loop-back, and C §14 allows `fix:<id>` only to an earlier step in the same loop, so there is no automatic route back.
+   - Alternative: add a `build → define` loop-back to the minimal pack (a kit change).
+   - Pin history is kept.
+
+### R2-D8. Verify and fix loops
+
+**Resolved.**
+1. **YAML.** Every `run:` value that contains `{` is quoted, for example `run: "verify --local --work {work}"`. This applies in the build and fix loops on this branch.
+2. **Verify loop:**
+
+   ```yaml
+   steps:
+     - {id: inspect, kind: agent, card: judge, inputs: [result, card, definition, criteria], outputs: [findings], tools: read-only, lanes: [careful, deep]}
+     - {id: next, kind: route, on: {advance: done, human-gate: decide, refuse: back}}
+     - {id: decide, kind: human_gate, decision: accept-findings, options: [{option: stop, goto: stop}, {option: revise, goto: back}, {option: accept-with-findings, goto: done}]}
+     - {id: back, kind: script, run: "move --to build --reason verify-refused"}
+   ```
+
+   `back` is last. **New executor rule** (AG §5): a loop ends after its last step, and the executor then runs the loop for the work's current station. That is Build, after the loop-back.
+3. **Quick repair.** `tests` is required only where the lane requires a pin (careful, deep). In quick it is omitted, like `context`, and the fix loop runs on `assignment`, `context` and `findings`.
+4. **CI card.** Verify's route evaluates only once the CI card for the exact tested revision exists. Before that it waits (R2-D13 says how `next` reports it).
+5. **Late evidence** is recorded. It supports a new evaluation only if its subject and evaluation basis match that evaluation (TS §4, kernel §2). Otherwise it stays visible and has no effect.
+6. **Counting.**
+   - Evaluations are deduplicated first, by (work, station, tested subject, policy revision).
+   - A failure is a distinct evaluation whose disposition is `blocks`.
+   - The count resets only on a distinct evaluation whose ALG-07 *verdict* is `advance`.
+   - An advisory refusal (verdict refuse, disposition records or advises) goes down the `advance` route edge (C §14), but neither counts nor resets.
+   - The third failure meets `stop.failing_evaluations`, and the escalation key is in R2-D9.
+
+### R2-D9. Decisions and escalation
+
+**Resolved.**
+1. **`decide` answers locally only where local proof suffices:**
+   - a decision whose pack entry says `proof: local` (none in the minimal pack);
+   - below `verify`, the Owner's self-acceptance of an `approve` or `waive` named in CI §6, recorded with `proof.self_accepted: true`, exactly as CI §6 allows.
+
+   Everything else refuses `TN-WORK-AUTHORITY` and prints the forge reply. The author rule is now one rule: at `verify` and above an author may not approve their own change; below `verify` the Owner may, marked `self_accepted`.
+2. **`resolve` never decides locally.** `resolve-conflict` needs `forge-verified` at every level (CI §6).
+   - `resolve --work <w> --keep <event>` appends a `decision.requested` (name `resolve-conflict`) whose data names the conflict key and the kept event.
+   - The conflict key is the SHA-256 of the sorted IDs of the competing heads.
+   - It prints the reply to post. The recorder presents the request and accepts the reply (R-080).
+3. **Escalation key.** `escalation:<work>:<station>:<trigger>`, where `trigger` is the gate event that met the threshold, or `manual:<ulid>` for a person's `escalate`.
+   - Order: the report file `escalations/<key-hash>.md` first, then `work.status` and `decision.requested`, both carrying the key.
+   - `resume` finishes a half-written escalation from the report.
+   - A second `escalate` with the same key returns `TN-WORK-DUPLICATE`.
+
+### R2-D10. Leases and resume
+
+**Resolved.**
+1. **Fence.** The fence is separate from expiry. When an attempt starts, its receipt records `fence`: the ID of the lease take current at that moment.
+   - A renewal is a new take whose data carries `renews: <take>` and `fence: <same fence>`.
+   - `result` checks that a current take with that fence exists. Renewal never makes a running assignment stale.
+   - A new fence appears only when someone *else* takes over.
+2. **Event data change.** The two data keys `renews` and `fence` change `event.json`'s `lease.taken` data. That is a kit schema change (CP-0049's file). If the Owner prefers no schema change, they become `x-renews` and `x-fence`.
+3. **Release** names a take ID and is allowed for that take's owner, current or superseded. Takes stay independent until released or expired (TS §5).
+4. **Lock.** Lease, assign and result serialize their read-check-append on `.tenet/runs/<work>/lock`, created exclusively and removed afterwards. This is local only; no cross-clone exclusivity is claimed (R-037).
+5. **Absent or expired.**
+   - With no take, assign records `fence: null`, and `result` accepts only while no other owner has taken a lease since.
+   - With an expired fence, `result` refuses `TN-WORK-STALE` unless a renewal carries that fence.
+   - At `assign`, another owner's unexpired lease is a `TN-WORK-LEASE` warning, not a refusal. Only `result` fences.
+6. **`resume`** processes acceptance journals (R2-D6) and half-written escalations (R2-D9) first, then reports everything else as in D10.
+
+### R2-D11. Host rendering
+
+**Resolved.**
+1. **Hosts.** The merged manifest records created paths, blocks and keys, not hosts. `build` derives a host only from managed entries the manifest already records, mapping each known host's file or key path to its host ID.
+   - It updates only those entries. It never adds a host, and never touches a key or file the manifest does not list, so user and profile settings stay untouched.
+2. **Collisions.** A destination file that exists but is not managed is a collision. `build` leaves it, lists it in `collisions`, and exits 1 under `--check`.
+3. **Manifest.** Each rewritten managed entry gets its new digest in `.tenet/manifest.json`, written once, last, by temp file and rename.
+4. **Capabilities.** These are the binding's own names, independent of the runner: `instructions` (the AGENTS block), `skills`, `mcp` and `protected-write-refusal` (`none` in 0.1.0). Each is `enforced`, `declared` or `none`.
+5. **Result.** `{wrote, unchanged, collisions, capabilities}`.
+6. **Effective skill.** For each name: a project skill in `.tenet/skills/<name>/` whose digest passes `tenet check`'s pinned-skills rule; otherwise the kit skill, with a finding.
+
+### R2-D12. Criteria
+
+**Resolved.**
+1. **Validation.** `criteria.json` validates against `kit/schemas/criteria.json`. Its `implements` must equal the definition's requirement IDs.
+2. **Binding.** The `approve-definition` request binds both the definition digest and the criteria digest, so approval covers both.
+3. **Judge assignment.** The `criteria` input's hash must equal the approved criteria digest. Otherwise `TN-WORK-STALE` names the drift.
+4. **Quick.** Quick has no judge step (lanes careful and deep), and so no criteria.
+
+### R2-D13. `next` and `record --run`
+
+**Resolved.**
+1. **`next --work <w>`** reads `HEAD` and the local `refs/tenet/records`, never fetching. It returns:
+
+   ```
+   {records_revision, work, next_actions: [{who, action, command, request?: {id, name, options, evaluation, expires}, card?: {evaluation, tested_revision, run, attempt, conclusion, locator}}]}
+   ```
+
+   - `records_revision` is the commit of the local records ref, or `null`.
+   - `card` is included only for the evaluation matching the work's newest tested revision.
+   - A card for another revision is reported as superseded (`action: ci/wait-for-evidence`).
+   - MCP `tenet_next` returns the same object.
+2. **`record --run <file>`.** The file is a typed request:
+
+   ```
+   {schema_version: 1, type: run.started | run.steered | run.ended, work, by, run_id, seq, data}
+   ```
+
+   - The retry key is (work, run_id, type, seq). A repeat returns `TN-WORK-DUPLICATE`.
+   - `data` keys come from a fixed list: actor chain, environment, usage, cost with status, subrun summaries.
+   - `transcript` is refused outright, which resolves the conflict with CP-0055 E11: any transcript pointer stays in local runner metadata only, never in an event.
+   - A quick change keeps its events in `.tenet/runs/pr-<n>/events/`, and nothing reads them except local `status` and `inspect`.
