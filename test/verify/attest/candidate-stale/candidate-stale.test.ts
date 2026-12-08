@@ -142,6 +142,27 @@ test("matrix shards must carry the same candidate binding", async (t) => {
   assert.ok(results[0].card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"));
 });
 
+test("candidate metadata is refused on pull-request test bundles", async (t) => {
+  const { results } = await provenanceFixture(t, "fork", {
+    forceCandidateMetadata: true,
+    level: "verify",
+  });
+  assert.ok(results.every((result) => result.conclusion === "failure"));
+  assert.ok(results.every((result) =>
+    result.card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)")));
+  assert.ok(results.every((result) => result.card.tests.total === 0));
+});
+
+test("a non-PR candidate cannot hide behind tested.kind head", async (t) => {
+  const { results, records } = await provenanceFixture(t, "merge-group", {
+    candidateKindHead: true,
+    level: "verify",
+  });
+  assert.equal(results[0].conclusion, "failure");
+  assert.ok(results[0].card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"));
+  assert.equal(Object.keys(records).some((path) => path.startsWith("candidates/")), false);
+});
+
 test("every merge member needs its own acceptance block at verify", async (t) => {
   const { results } = await provenanceFixture(t, "merge-group", {
     level: "verify",

@@ -142,9 +142,12 @@ function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, wor
     const parsed = decodeBundle(files);
     const bundle = parsed.bundle;
     const shard = `${bundle.run.job}/${bundle.run.index}`;
+    const candidateMetadata = ["x-candidate-id", "x-candidate-ref", "x-member-work"]
+      .some((key) => Reflect.get(bundle, key) !== undefined);
     const fixedCandidate = typeof Reflect.get(bundle, "x-candidate-id") === "string";
     if (bundle["x-repository"] !== run.repository || bundle.run.id !== run.id || bundle.run.attempt !== run.attempt ||
         bundle.run.workflow !== workflow || run.workflow !== workflow || bundle.tested.head !== run.head ||
+        candidateMetadata && bundle.tested.kind !== "merge-candidate" ||
         (bundle.tested.kind === "head" || fixedCandidate) && bundle.tested.commit !== run.head ||
         bundle.tested.base !== base || shards.has(shard)) {
       throw new Error("bundle provenance or shard differs");
@@ -446,6 +449,12 @@ export async function record(event: VerifyEvent, deps: VerifyDeps, options: Reco
 
 export async function recordAll(event: VerifyEvent | UnmergedClose, deps: VerifyDeps, options: RecordOptions): Promise<CardResult[]> {
   if (event.kind === "pull_request") return [];
+  if (event.kind === "workflow_run" && !event.base && !event.pulls?.length) {
+    event = {
+      ...event,
+      base: commit((await git(["rev-parse", "HEAD^{commit}"], { cwd: options.cwd })).trim()),
+    };
+  }
   const { forge } = options;
   const prs = event.kind === "edited" ? [await forge.getPullRequest(event.number)] : event.pulls?.length
     ? await Promise.all([...new Set(event.pulls)].map((number) => forge.getPullRequest(number)))
@@ -662,6 +671,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           return undefined;
         });
         data = verifiedBundles(downloaded.bundles, run, base, loaded?.policy.ci?.test_workflow ?? "Tenet tests");
+        const forgedCandidateMetadata = pr && data.some(({ bundle }) =>
+          ["x-candidate-id", "x-candidate-ref", "x-member-work"]
+            .some((key) => Reflect.get(bundle, key) !== undefined));
+        if (forgedCandidateMetadata) throw new Error("candidate binding is not valid for a pull-request run");
         const tested = data[0]?.bundle.tested;
         if (!tested || data.some((item) => jcs(item.bundle.tested) !== jcs(tested))) throw new Error("matrix tested different revisions");
         const candidateMetadata = data.map(({ bundle }) => jcs({
@@ -683,10 +696,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const candidateId = data[0] ? Reflect.get(data[0].bundle, "x-candidate-id") : undefined;
   const candidateRef = data[0] ? Reflect.get(data[0].bundle, "x-candidate-ref") : undefined;
   const candidateMembers = data[0] ? Reflect.get(data[0].bundle, "x-member-work") : undefined;
+  const fixedCandidate = !pr && tested.kind === "merge-candidate";
   let body = pr?.body ?? "";
   let memberBodies: string[] | undefined;
   const memberHeads: string[] = [];
-  if (!pr && typeof candidateId === "string" && Array.isArray(candidateMembers)) {
+  if (fixedCandidate && Array.isArray(candidateMembers)) {
     const bodies: string[] = [];
     for (const member of candidateMembers) {
       const match = typeof member === "string" ? /^pr-(\d+)$/.exec(member) : null;
@@ -759,7 +773,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       snapshot = await (options.checkout ?? checkoutTested)(tested, { cwd, ...(pr ? { number: pr.number } : {}) });
       candidateStale = snapshot.stale;
       if (snapshot.stale) host.push("merge-candidate-stale");
-      if (typeof candidateId === "string" && typeof candidateRef === "string") {
+      if (fixedCandidate && typeof candidateRef === "string") {
         const current = await (options.currentCandidateRevision ?? (async (ref, project) => {
           if (!/^refs\/[A-Za-z0-9._/-]+$/.test(ref)) throw new Error("invalid candidate ref");
           const line = (await git(["ls-remote", "origin", ref], { cwd: project })).trim();
@@ -811,7 +825,6 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     unavailable = true;
     host.push("not checked: sealed check changed tracked files (TN-SEALED-DIRTY)");
   }
-  const fixedCandidate = !pr && tested.kind === "merge-candidate";
   if (fixedCandidate && (typeof candidateId !== "string" || typeof candidateRef !== "string" ||
     !Array.isArray(candidateMembers) || candidateMembers.length === 0 ||
     candidateMembers.some((work) => typeof work !== "string" || !work))) {
@@ -869,7 +882,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const conclusion: Conclusion = blocked && (level === "verify" || level === "assure")
     ? "failure"
     : blocked ? "neutral" : "success";
-  const candidate = typeof candidateId === "string"
+  const candidate = fixedCandidate && typeof candidateId === "string" &&
+    typeof candidateRef === "string" && Array.isArray(candidateMembers) && candidateMembers.length > 0
     ? {
       id: candidateId,
       repository: event.repository,

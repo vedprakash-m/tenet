@@ -43,3 +43,16 @@ test("verify publishes no transient success before required stores are complete"
   assert.equal(published[0].conclusion, "failure");
   assert.ok(results.every((result) => result.card.degraded.includes("results not kept")));
 });
+
+test("a non-PR recorder run resolves verify policy before a partial bundle failure", async (t) => {
+  const { results } = await provenanceFixture(t, "merge-group", {
+    level: "verify",
+    omitEventBase: true,
+    missingBundles: true,
+  });
+  assert.equal(results[0].conclusion, "failure");
+  assert.ok(
+    results[0].card.degraded.includes("not checked: 2 of 2 bundles unavailable"),
+    JSON.stringify(results[0].card.degraded),
+  );
+});

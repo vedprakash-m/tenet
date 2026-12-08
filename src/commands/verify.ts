@@ -368,6 +368,12 @@ async function verify(context: VerifyCommandContext) {
         return lifecycleRecorder(lifecycle, event, token, context);
       }
     } catch (error) { return usage(error instanceof Error ? error.message : "invalid recorder event"); }
+    if (parsed.kind === "workflow_run" && !parsed.base) {
+      parsed = {
+        ...parsed,
+        base: oid((await git(["rev-parse", "HEAD^{commit}"], { cwd: context.cwd })).trim()),
+      };
+    }
     const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
     if (!token) return usage("provide the recorder's GitHub token");
     const forge = new GitHubForge(parsed.repository, githubRequest(token, process.env.GITHUB_API_URL));

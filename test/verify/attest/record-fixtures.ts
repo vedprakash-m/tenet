@@ -36,6 +36,10 @@ export async function provenanceFixture(
     acceptanceBodies?: Record<number, string>;
     omitCandidateRef?: boolean;
     candidateMetadataMismatch?: boolean;
+    forceCandidateMetadata?: boolean;
+    candidateKindHead?: boolean;
+    omitEventBase?: boolean;
+    missingBundles?: boolean;
   } = {},
 ) {
   const repo = await tmpRepo(mode);
@@ -71,8 +75,13 @@ export async function provenanceFixture(
       schema_version: 1,
       "x-repository": repository,
       run: { id: wrongRun ? "41" : run.id, attempt, workflow: run.workflow, job: "test", index },
-      tested: { commit: head, kind: mode === "merge-group" ? "merge-candidate" : "head", head, base },
-      ...(mode === "merge-group" ? {
+      tested: {
+        commit: head,
+        kind: mode === "merge-group" && !options.candidateKindHead ? "merge-candidate" : "head",
+        head,
+        ...(options.omitEventBase ? {} : { base }),
+      },
+      ...(mode === "merge-group" || options.forceCandidateMetadata ? {
         "x-candidate-id": candidateId,
         ...(!options.omitCandidateRef ? {
           "x-candidate-ref": "refs/heads/gh-readonly-queue/main/pr-7",
@@ -118,7 +127,7 @@ export async function provenanceFixture(
       repository,
       run: attemptedRun,
       ...(mode === "fork" || mode === "merge-group" ? {} : { pulls: [1] }),
-      base,
+      ...(options.omitEventBase ? {} : { base }),
     },
     {
       check: async () => ({ findings: [], summary: { errors: 0, warnings: 0, advises: 0 } }),
@@ -145,6 +154,8 @@ export async function provenanceFixture(
         latestRun: async () => attemptedRun,
         downloadBundles: async () => mode === "partial-shards"
           ? { total: 2, missing: 1, bundles: [bundle(false, attempt)] }
+          : options.missingBundles
+            ? { total: 2, missing: 2, bundles: [] }
           : options.candidateMetadataMismatch
             ? {
               total: 2,
