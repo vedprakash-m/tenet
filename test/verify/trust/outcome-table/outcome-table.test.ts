@@ -110,6 +110,28 @@ test("the evaluation_instant compatibility alias does not replace as_of preceden
   assert.equal(result.stale, false);
 });
 
+test("one compatibility evaluation instant drives trust and expiry", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    trust: {
+      t1: true,
+      t2: true,
+      t3: true,
+      t4: "enforced",
+      merge_requires_status: true,
+      observed_at: "2026-11-23T11:59:59Z",
+    },
+    evaluation_instant: "2026-11-23T12:00:00Z",
+    evaluated_at: "2026-11-23T12:10:00Z",
+    evidence_valid_until: "2026-11-23T12:05:00Z",
+    situation: "all-clear",
+  });
+  assert.equal(result.guarantee, "enforced*");
+  assert.equal(result.stale, false);
+  assert.equal(result.claim_state, undefined);
+  assert.equal(result.conclusion, "success");
+});
+
 test("an as_of evaluation with an observation time preserves enforced-star", () => {
   const result = requiredOutcome({
     level: "verify",

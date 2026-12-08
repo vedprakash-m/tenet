@@ -44,7 +44,7 @@ function highLevel(level: PolicyLevel | undefined): boolean {
 }
 
 function normalizedTrust(input: RequiredOutcomeInput, evaluatedAt?: string): TrustObservation | undefined {
-  const evaluationInstant = input.as_of ?? input.evaluation_instant ?? evaluatedAt;
+  const evaluationInstant = input.as_of ?? evaluatedAt;
   const hasEvaluationInstant = typeof evaluationInstant === "string" &&
     Number.isFinite(Date.parse(evaluationInstant));
   const normalize = (trust: TrustObservationInput): TrustObservation => {
@@ -87,7 +87,7 @@ function overrideActive(input: RequiredOutcomeInput, evaluatedAt?: string): bool
   const expiry = typeof waiver.expiry === "string"
     ? Date.parse(waiver.expiry)
     : Number.NaN;
-  const now = Date.parse(input.as_of ?? input.evaluation_instant ?? evaluatedAt ?? "");
+  const now = Date.parse(input.as_of ?? evaluatedAt ?? "");
   return Number.isFinite(expiry) && (!Number.isFinite(now) || now < expiry);
 }
 
@@ -134,7 +134,7 @@ export function requiredOutcome(input: RequiredOutcomeInput): RequiredOutcome {
   const evaluation = object(input.evaluation);
   const level = input.level ?? (typeof evaluation?.level === "string" ? evaluation.level : undefined);
   const high = highLevel(level);
-  const evaluatedAt = input.as_of ?? input.evaluated_at ?? input.evaluation_instant ??
+  const evaluatedAt = input.as_of ?? input.evaluation_instant ?? input.evaluated_at ??
     (typeof evaluation?.as_of === "string" ? evaluation.as_of : undefined) ??
     (typeof evaluation?.evaluated_at === "string" ? evaluation.evaluated_at : undefined) ??
     (typeof evaluation?.evaluation_instant === "string" ? evaluation.evaluation_instant : undefined);

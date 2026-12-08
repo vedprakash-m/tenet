@@ -7,6 +7,7 @@ import { provenanceFixture } from "../record-fixtures.ts";
 
 buildVerify();
 const { runChecks } = await import("../../../../dist/verify/run-checks.js");
+const { checkFindings } = await import("../../../../dist/commands/verify.js");
 
 test("a sealed check that mutates tracked files emits TN-SEALED-DIRTY before report use", async (t) => {
   const repo = await tmpRepo("sealed-dirty");
@@ -39,6 +40,10 @@ test("a sealed check that mutates tracked files emits TN-SEALED-DIRTY before rep
   assert.equal(Reflect.get(result.bundle.checks[0], "x-sealed-dirty"), true);
   assert.equal(Reflect.get(result.bundle.checks[0], "x-sealed-error"), "TN-SEALED-DIRTY");
   assert.equal(result.bundle.checks[0].report, "none");
+  const findings = checkFindings(result.bundle, policy as never);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].code, "TN-SEALED-DIRTY");
+  assert.equal(findings[0].file, null);
 });
 
 test("the recorder refuses sealed-dirty report bytes at verify", async (t) => {

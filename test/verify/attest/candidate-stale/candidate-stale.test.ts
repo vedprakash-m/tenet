@@ -133,6 +133,10 @@ test("candidate acceptance keeps PR-local acceptance IDs without cross-PR duplic
     },
   });
   assert.equal(results[0].card.items.filter(({ id }) => id === "AB-1").length, 2);
+  assert.deepEqual(
+    results[0].card.items.filter(({ id }) => id === "AB-1").map(({ text }) => text),
+    ["First member check", "Second member check"],
+  );
   assert.equal(results[0].card.degraded.some((value) => value.includes("TN-ACC-DUP-ID")), false);
 });
 

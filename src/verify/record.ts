@@ -872,8 +872,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     const result = itemResults([{ id }], reports, { acceptance: declared.requirement })[0];
     return [{ ...description, why, tests: result?.tests ?? noTests }];
   });
-  const items = itemResults(acceptance.items, reports, declared).map(({ first_failure, ...item }) => ({
-    id: item.id, text: acceptance.items.find((candidate) => candidate.id === item.id)?.text ?? "",
+  const items = itemResults(acceptance.items, reports, declared).map(({ first_failure, ...item }, index) => ({
+    id: item.id, text: acceptance.items[index]?.text ?? "",
     result: unavailable || evidence.missing || evidence.malformed || evidence.report.inconclusive ? "not-run" as const : item.result,
     coverage: item.coverage, tests: item.tests, names: item.names, authorship: item.authorship,
     ...(first_failure ? { first_failure: first_failure.full_name } : {}),

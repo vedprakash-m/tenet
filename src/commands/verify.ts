@@ -174,7 +174,7 @@ export function checkFindings(bundle: BundleData["bundle"], policy: Policy, prop
         code: "TN-SEALED-DIRTY",
         severity: "error",
         rule: null,
-        file,
+        file: null,
         line: null,
         ...message("TN-SEALED-DIRTY", { check: entry.name }),
       });
