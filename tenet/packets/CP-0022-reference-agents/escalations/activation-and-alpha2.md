@@ -15,13 +15,13 @@ The four cards, two skills, judge criteria, and static `agent check` are impleme
 
 ## Where it rubs
 
-The build contract ships reusable judge criteria. The published `criteria.json` schema requires `work` and `implements`, and the current kit file names this repository's `CP-0022` and its requirements. The Owner needs to decide whether the kit should ship a criteria template instantiated from each project's assignment or a different portable record. The builder needs the approved shape and validation contract before changing what subscribers load.
+The build contract calls for reusable judge criteria. The published `criteria.json` schema requires `work` and `implements`, and the original kit file named this repository's `CP-0022` and its requirements. The builder asked how the shipped criteria should bind to each project's work.
 
 ## Resolution
 
 The independent activation track must supply or confirm the private suites and retain their five outcomes per suite. Until then, CP-0022's activation proving item stays open. Leave packet state as recorded.
 
-Keep the shipped criteria question open for the Owner. Record the selected format and binding before changing the schema or its consumers.
+The Owner approved shipping `kit/criteria/careful-build.json` as a template. When creating the work, the shaper replaces `${assignment.work}` with the assigned work ID and replaces the entire `["${assignment.implements}"]` array with the assigned requirement IDs. The instantiated record validates against the existing `criteria.json` schema. This repository's [CP-0022 instance](../criteria.json) stays with the packet.
 
 ## Recheck after CP-0046
 
@@ -36,5 +36,5 @@ Keep the shipped criteria question open for the Owner. Record the selected forma
 ## Completeness checklist
 
 - [x] Names the missing activation evidence and the independent track that supplies it.
-- [x] Records the Owner question about shipped criteria.
+- [x] Records the Owner's decision on the shipped template and assignment binding.
 - [x] Lists the alpha.2 interface rechecks before closure.

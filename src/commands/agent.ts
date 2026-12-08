@@ -10,7 +10,7 @@ import { message } from "../core/messages.js";
 import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
 import { loadKit, loadPolicy, match } from "../policy/index.js";
-import type { AgentCard } from "../types/generated.js";
+import type { AgentCard, Criteria } from "../types/generated.js";
 
 type ReferenceCard = AgentCard & { "x-skills"?: unknown; "x-distinct-from"?: unknown; "x-activation"?: unknown };
 type CardCheck = { name: string; role: string; digest: string; activation: "advisory"; valid: boolean };
@@ -76,6 +76,17 @@ async function readText(root: string, filename: string): Promise<string> {
   return readFile(await confine(filename, root), "utf8");
 }
 
+export function instantiateCriteriaTemplate(template: unknown, assignment: Pick<Criteria, "work" | "implements">): Criteria {
+  const fields = template as Partial<Record<keyof Criteria, unknown>> | null;
+  if (fields?.work !== "${assignment.work}" || !Array.isArray(fields.implements) ||
+      fields.implements.length !== 1 || fields.implements[0] !== "${assignment.implements}") {
+    throw new Error("invalid criteria template placeholders");
+  }
+  const record = { ...fields, work: assignment.work, implements: [...assignment.implements] };
+  if (!validate("criteria", record).ok) throw new Error("invalid instantiated criteria");
+  return record as Criteria;
+}
+
 async function references(root: string, source: CardSource): Promise<Finding[]> {
   const { filename, card } = source;
   const findings: Finding[] = [];
@@ -102,10 +113,11 @@ async function references(root: string, source: CardSource): Promise<Finding[]> 
     if (card.role === "spec-reviewer" && (typeof criterion === "string" || criterion && typeof criterion === "object" &&
         Object.keys(criterion).length === 1 && Object.values(criterion).every((value) => typeof value === "string"))) continue;
     try {
-      const item = criterion as { path?: string };
+      const item = criterion as { path?: string; template?: true };
       if (!item?.path || !/^criteria\/[a-z0-9-]+\.json$/.test(item.path)) throw new Error("invalid criteria reference");
       const data: unknown = JSON.parse(await readText(root, item.path));
-      if (!validate("criteria", data).ok) throw new Error("invalid criteria schema");
+      if (item.template === true) instantiateCriteriaTemplate(data, { work: "pr-1", implements: ["R-1"] });
+      else if (!validate("criteria", data).ok) throw new Error("invalid criteria schema");
     } catch { findings.push(diagnostic(filename, "Missing or invalid criteria reference.", "/criteria")); }
   }
   return findings;
