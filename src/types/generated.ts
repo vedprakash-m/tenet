@@ -116,9 +116,7 @@ export type Board = {
   branch: string | null;
   age: number | string | null;
   depends_on: Array<string>;
-  replay: string | {
-  [key: string]: unknown;
-} | null;
+  replay: string | Record<string, unknown> | null;
   lease: string | null;
   next_actions: Array<{
   who: string;
@@ -255,9 +253,7 @@ export type Board = {
   reason: string;
   path?: string;
 }>;
-  modes?: {
-  [key: string]: "observe" | "advise" | "enforce";
-};
+  modes?: Record<string, "observe" | "advise" | "enforce">;
   findings?: Array<{
   code: string;
   severity: "error" | "warning" | "advise";
@@ -288,9 +284,7 @@ export type Board = {
   id?: string;
   kind: string;
   schema_version: 1;
-  data?: {
-  [key: string]: unknown;
-};
+  data?: Record<string, unknown>;
   [key: string]: unknown;
 }>;
 };
@@ -412,9 +406,7 @@ export type Event = {
   work: string;
   time?: string;
   by?: string;
-  data?: {
-  [key: string]: unknown;
-};
+  data?: Record<string, unknown>;
   sig?: string;
 };
 
@@ -470,8 +462,7 @@ export type Finding = {
 
 export type HealthBaseline = {
   schema_version: 1;
-  entries: {
-  [key: string]: {
+  entries: Record<string, {
   area: string;
   indicator: string;
   origin?: "observed";
@@ -492,11 +483,8 @@ export type HealthBaseline = {
   config_digest: string;
   scope_digest: string;
   kind: "finding_set";
-  allowed_counts: {
-  [key: string]: number;
-};
-};
-};
+  allowed_counts: Record<string, number>;
+}>;
 };
 
 export type HealthInput = {
@@ -658,9 +646,7 @@ export type Loop = {
 } | {
   id: string;
   kind: "set";
-  set: {
-  [key: string]: string | number;
-};
+  set: Record<string, string | number>;
   then: string;
 } | {
   id: string;
@@ -707,9 +693,7 @@ export type Manifest = {
 
 export type ManifestLocal = {
   schema_version: 1;
-  profile_roots: {
-  [key: string]: string;
-};
+  profile_roots: Record<string, string>;
   keys: Array<{
   host: string;
   path: string;
@@ -982,9 +966,7 @@ export type StepResult = {
   work: string;
   time?: string;
   by?: string;
-  data?: {
-  [key: string]: unknown;
-};
+  data?: Record<string, unknown>;
   sig?: string;
 }>;
 };
@@ -1069,15 +1051,12 @@ export type TenetYaml = {
   health?: {
   waiver_max_days?: number;
   architecture?: {
-  modules: {
-  [key: string]: {
+  modules: Record<string, {
   paths: Array<string>;
   area?: string;
+}>;
 };
-};
-};
-  indicators: {
-  [key: string]: {
+  indicators: Record<string, {
   area: string;
   check: string;
   mode?: "observe" | "advise" | "enforce";
@@ -1105,8 +1084,7 @@ export type TenetYaml = {
   scope: "area" | "touched_files" | "touched_lines";
   rule_scope: string;
   max_new: number;
-};
-};
+}>;
 };
   bots?: Array<{
   id: string;
@@ -1174,7 +1152,5 @@ export type Work = {
 };
   owner_role?: string | null;
   claimed_by?: string | null;
-  "x-legacy-packet"?: {
-  [key: string]: unknown;
-};
+  "x-legacy-packet"?: Record<string, unknown>;
 };
