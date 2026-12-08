@@ -11,7 +11,7 @@ sections:
 
 > Draft decision brief for the Owner. The linked edits in [health.md](health.md) and [plan 0.1.x](../plan/0.1.x.md#build-contracts) are pending approval. Builders remain gated on that approval and acceptance of the independent cases.
 
-Question wording follows the four `QUESTIONS.md` files in [PR #147](https://github.com/vedprakash-m/tenet/pull/147) at [05518c27a9cd420ddc758b0374e9c383a34b21b1](https://github.com/vedprakash-m/tenet/tree/05518c27a9cd420ddc758b0374e9c383a34b21b1/pkg/conformance). Each proposed answer below is copied into its specified health section. Register the two proposed writer/recovery diagnostics under contracts §13 and the message registry when implementing CP-0062, subject to the same approval. Existing code names continue to use their registered templates. The stable reason fields below let independent fixtures distinguish conditions without adding per-case codes.
+Questions follow the original four `QUESTIONS.md` files in [PR #147](https://github.com/vedprakash-m/tenet/pull/147). Marks compare [cases at 515d034](https://github.com/vedprakash-m/tenet/tree/515d034b0a43ac71f925c8920120b0f0863712b3/pkg/conformance) unless a note names Sonnet's reviewed head. Each rule appears in the linked health section. Register the two proposed CP-0062 codes under contracts §13 and the message registry after approval.
 
 ## CP-0060. Durability
 
@@ -19,9 +19,13 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 
 **Proposed text**
 
-> Cache `.tenet/durability-state.json` as `{schema_version: 1, processed_head, as_of, commits, open_lines, outcomes, gaps}`. `commits[sha]` is `{integrated_at, time_source: "receipt" | "git", work_id, agent_definition, work_type, attribution_revision}` with nullable attribution fields. `open_lines[path][]` is `{line, origin_commit, origin_path, origin_line, integrated_at}`. `outcomes[]` is `{origin_commit, origin_path, origin_line, changed_in, kind: "rewritten" | "reverted"}`. `gaps[]` is `{from_commit, to_commit, path, reason, uncertain_lines}` with nullable path and count. `tenet board --durability [--json]` reports `{as_of, processed_head, complete, cohorts, gaps}`. Cohorts carry `{agent_definition, work_type, eligible_lines, rewritten_lines, reverted_lines, uncertain_lines}`. Count each `(origin_commit, origin_path, origin_line)` once. An unknown count is `null`. Gaps set `complete: false` and preserve the normal view exit.
+> Cache `.tenet/durability-state.json` as `{schema_version: 1, processed_head, as_of, commits, open_lines, outcomes, gaps}`. `commits[sha]` is `{integrated_at, time_source: "receipt" | "git", work_id, agent_definition, work_type, attribution_revision}` with nullable attribution fields. `open_lines[path][]` is `{line, origin_commit, origin_path, origin_line, integrated_at}`. `outcomes[]` is `{origin_commit, origin_path, origin_line, changed_in, kind: "rewritten" | "reverted"}`. `gaps[]` is `{from_commit, to_commit, path, reason, uncertain_lines}` with nullable path and count. `tenet board --durability [--json]` reports `{as_of, processed_head, complete, cohorts, gaps}`. Cohorts carry `{agent_definition, work_type, eligible_lines, rewritten_lines, reverted_lines, uncertain_lines}`. Deduplicate `(origin_commit, origin_path, origin_line)`. Unknown counts are `null`. Gaps set `complete: false`, exit 0.
 
 **Placement** · [health.md §4](health.md#4-durability)
+
+changes independent case `n01-incomplete-span` · changes independent case `n02-oversize-touched-path` · changes independent case `n03-conflicting-attribution` · changes independent case `p01-30-day-window` · changes independent case `p02-same-day-cutoff` · changes independent case `p03-dated-gap`.
+
+changes independent case `p04-delayed-integration` · changes independent case `p05-delayed-human-agent-backfill` · changes independent case `p06-rename-plus-rewrite` · changes independent case `p07-over250-commits` · changes independent case `p08-revert-in-window` · changes independent case `p09-outside-window`. These case summaries expect a `status` field.
 
 **New diagnostics** · None.
 
@@ -31,9 +35,13 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 
 **Proposed text**
 
-> An accepted `work.integrated` receipt naming the exact integration commit replaces its fallback Git committer time. Update `commits[sha].integrated_at`, `time_source` and every matching open line's timestamp. Recompute cohort membership and outcome ages using corrected times on both sides. Preserve origin IDs and first-parent order. Record ambiguous receipt bindings as gaps.
+> An accepted `work.integrated` naming the integration commit replaces its Git committer time. Update `commits[sha].integrated_at`, `time_source` and matching open-line times. Recompute cohorts and outcome ages on both sides. Keep origin IDs and first-parent order. Record ambiguous bindings as gaps.
+
+changes independent case `p04-delayed-integration`. The accepted receipt moves the origin into the cohort window.
 
 **Placement** · [health.md §4](health.md#4-durability)
+
+changes independent case `n03-conflicting-attribution`.
 
 **New diagnostics** · None.
 
@@ -43,9 +51,11 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 
 **Proposed text**
 
-> Use CP-0037 revisions bound to the origin commit and work. Explicit supersession works in either attribution direction. Identical retries are idempotent. Unresolved competing heads produce an `attribution-conflict` gap. Count known affected origins as uncertain in the unknown-attribution cohort until an accepted revision resolves all heads.
+> Bind CP-0037 revisions to origin commit and work. Supersede in either direction and deduplicate retries. Competing heads produce an `attribution-conflict` gap. Count known affected origins as uncertain in the unknown-attribution cohort until a revision resolves all heads.
 
 **Placement** · [health.md §4](health.md#4-durability)
+
+changes independent case `n02-oversize-touched-path`.
 
 **New diagnostics** · None.
 
@@ -58,6 +68,8 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 > A touched text path is oversize when either blob exceeds 20,000 logical lines. A terminal newline adds no line. Record an `oversize-path` gap for the step and path. Count known affected origins once. If any affected origins are unenumerable, use `uncertain_lines: null`, also for missing spans or binary lineage.
 
 **Placement** · [health.md §4](health.md#4-durability)
+
+At Sonnet's reviewed head `2d72e64`, this changes independent case `p01-30-day-window` · changes independent case `p02-same-day-cutoff` · changes independent case `n02-oversize-touched-path` · changes independent case `n03-conflicting-attribution`. #147 has since redated those origins into the window.
 
 **New diagnostics** · None.
 
@@ -93,9 +105,11 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 
 **Proposed text**
 
-> For matrix checks this section extends §1. Require `mode: "matrix-agree" | "matrix-distinct"` and nonempty `shards`. Each shard requires unique ASCII `id` and pinned `job`. Omit `index` only for a single execution. `scope_globs` is required for distinct shards and defaults to indicator scope for agree. `required` defaults true. An optional shard may be absent only if full expected coverage remains. Bundle reports bind `(check, shard_id, slot)`. `slot` defaults to `report`. `checks.<name>.health_reports[]` entries are `{id, format, indicators}`. An indicator consumes one pinned slot.
+> For matrix checks this extends §1. Require `mode: "matrix-agree" | "matrix-distinct"` and nonempty `shards`. Each shard needs unique ASCII `id` and pinned `job`. Omit `index` only for one execution. Require `scope_globs` for distinct and default to indicator scope for agree. `required` defaults true. Missing optional shards must leave full expected coverage. Bind reports by `(check, shard_id, slot)`. `slot` defaults to `report`. `checks.<name>.health_reports[]` entries are `{id, format, indicators}`. Each indicator consumes one pinned slot.
 
 **Placement** · [health.md §5](health.md#5-matrix-and-multi-run-reduction)
+
+changes independent case `n01-missing-last-shard` · changes independent case `n02-extra-or-unknown-shard` · changes independent case `n03-swapped-scope` · changes independent case `n04-conflicting-payload` · changes independent case `n05-matrix-without-manifest` · changes independent case `n06-overlapping-selectors`.
 
 **New diagnostics** · None.
 
@@ -118,6 +132,8 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 **Proposed text**
 
 > Distinct scalar shards need equal units and additive integer numerator and denominator. Sum exactly and use ALG-16 for zero denominator. Reject non-additive inputs with `TN-HEALTH-INCOMPATIBLE`, reason `non-additive-scalar`. Agree uses canonical normalized equality, except advisory `sampled_runs` concatenates in `(shard, slot, run index, sample index)` order.
+
+changes independent case `n07-nonadditive-scalar`. The reducer refuses this input with a defined reason.
 
 **Placement** · [health.md §5](health.md#5-matrix-and-multi-run-reduction)
 
@@ -155,7 +171,7 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 
 **Proposed text**
 
-> Reviewed floor: `<target>:.tenet/health-baseline.json`. Active overlay: `refs/tenet/records:health/baseline.json` with `{schema_version: 1, main_commit, floor_sha256, health_basis_digest, snapshot_sha256, entries}` and per-entry `reset_seq`. Require CP-0046 for writes and recovery. Store signed `{schema_version: 1, main_commit, floor_sha256, health_basis_digest, entries, predecessor_sha256}` at `refs/tenet/evidence:<subject-digest>/<snapshot_sha256>.json`. The filename digest hashes the RFC 8785 payload. Resolve predecessors across subjects by digest. Only a reviewed-floor bootstrap has a null predecessor. Only successful records-ref CAS activates an overlay.
+> Reviewed floor: `<target>:.tenet/health-baseline.json`. Active overlay: `refs/tenet/records:health/baseline.json` with `{schema_version: 1, main_commit, floor_sha256, health_basis_digest, snapshot_sha256, entries}` and per-entry `reset_seq`. Require CP-0046 for writes and recovery. Store signed `{schema_version: 1, main_commit, floor_sha256, health_basis_digest, entries, predecessor_sha256}` at `refs/tenet/evidence/<subject-digest>/<snapshot_sha256>.json`. Per CI §5, the ID is the lowercase SHA-256 hex of the RFC 8785 payload. Resolve predecessors across subjects by digest. Only a reviewed-floor bootstrap has a null predecessor. Only successful records-ref CAS activates an overlay.
 
 **Placement** · [health.md §6](health.md#6-automatic-baseline-tightening)
 
@@ -167,7 +183,7 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 
 **Proposed text**
 
-> An approved default-branch `change-policy` commit under applicable decision rights advances a reset key's committed `reset_seq` by exactly one and supplies the new floor. Missing legacy epoch means zero. Tool, version, config or scope drift requires a reset. The recorder verifies approval and updates by CAS. Sibling epochs and limits stay intact. Within one epoch scalars tighten in the configured improving direction and each finding allowance can only decrease.
+> An authorized default-branch `change-policy` commit advances only the reset key's `reset_seq` by one and sets its floor. Legacy epoch defaults to zero. Tool, version, config or scope drift needs a reset. The recorder verifies approval and uses CAS. Siblings stay intact. Within an epoch scalars tighten in their configured direction and finding allowances can only decrease.
 
 **Placement** · [health.md §6](health.md#6-automatic-baseline-tightening)
 
@@ -182,6 +198,8 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 > Recover the unique verified descendant chain from the active snapshot or reviewed bootstrap anchor. Verify links, signer, policy, approvals, floor, ancestry and monotonicity before replay through CAS. Missing predecessor or invalid signature uses `TN-HEALTH-PROVENANCE`. Multiple eligible children use `TN-HEALTH-RECOVERY-CONFLICT` and preserve the overlay pending an approved `change-policy` choosing the anchor and child or supplying a fresh floor.
 
 **Placement** · [health.md §6](health.md#6-automatic-baseline-tightening), with proposed diagnostic registration in [contracts §13](contracts.md#13-error-codes)
+
+changes independent case `n04-signed-orphan-recovery`.
 
 **New diagnostics** · `TN-HEALTH-RECOVERY-CONFLICT`. Message `Multiple signed health baseline snapshots continue predecessor {predecessor}.` Fix `Record an approved change-policy decision choosing a verified child of {predecessor}, or record a fresh reviewed floor.`
 
@@ -203,9 +221,11 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 
 **Proposed text**
 
-> On every write or same-commit retry require current protected default-branch tip, exact policy and subject, successful CP-0046 proof, complete enforce-eligible `holding` or `improved` evidence, no waiver and a compatible epoch. Tighten area scalars and eligible area or touched-file finding sets. Use element-wise minimum on observed keys and preserve others. CAS compares records tip, floor and generations. Re-read and recompute after loss, with eight retries per CI §4. Exhaustion uses `TN-HEALTH-CAS-STALE`. An unbumped epoch uses `TN-HEALTH-CONFIG-CHANGED`, sibling expansion uses `TN-HEALTH-INCOMPATIBLE`, and ambiguous children use `TN-HEALTH-RECOVERY-CONFLICT`. Preserve the active overlay on refusal. `detail` contains RFC 8785 `{reason, main_commit, records_tip, key}` with nullable `key`.
+> Every write and retry requires the protected default-branch tip, exact policy and subject, valid CP-0046 proof, complete enforce-eligible `holding` or `improved` evidence, no waiver and a compatible epoch. Tighten area scalars and eligible area or touched-file finding sets. Refuse any same-epoch rise in a proposed finding allowance (`TN-HEALTH-INCOMPATIBLE`). Apply equal or lower proposals and preserve omitted keys. CAS compares records tip, floor and epochs. Re-read and recompute on loss, with eight retries per CI §4. Exhaustion uses `TN-HEALTH-CAS-STALE`. Unbumped epochs use `TN-HEALTH-CONFIG-CHANGED`. Refusals keep the overlay. `detail` is RFC 8785 `{reason, main_commit, records_tip, key}` with nullable `key`.
 
 **Placement** · [health.md §6](health.md#6-automatic-baseline-tightening), with proposed diagnostic registration in [contracts §13](contracts.md#13-error-codes)
+
+changes independent case `n01-stale-predecessor`.
 
 **New diagnostics** · `TN-HEALTH-CAS-STALE`. Message `Health baseline update could not advance records tip {records_tip} for {main_commit}.` Fix `Re-run the protected default-branch check against the current records tip and reviewed floor.` Also use `TN-HEALTH-RECOVERY-CONFLICT` from CP-0062 question 3.
 
@@ -217,9 +237,11 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 
 **Proposed text**
 
-> `health-input.json` defines `paired_hunks`. The admitted bundle carries it and both reports. Rebuild and verify hunks and occurrences from the raw reports and ALG-15 for the compared commits. Policy and coverage authority come from the target. A PR-tracked map or independent mutable ref supplies no authority.
+> `health-input.json` defines `paired_hunks`. The admitted bundle carries it and both reports. Rebuild and verify the map from raw reports and ALG-15 for the compared commits. Use target policy and coverage, never a PR-tracked map or mutable ref.
 
 **Placement** · [health.md §7](health.md#7-paired-hunk-finding-ratchet)
+
+changes independent case `n02-wrong-base-evidence` · changes independent case `n03-absent-base-evidence`.
 
 **New diagnostics** · None.
 
@@ -265,7 +287,7 @@ Question wording follows the four `QUESTIONS.md` files in [PR #147](https://gith
 
 **Proposed text**
 
-> A hunk is `{hunk_id, old_path, new_path, old_start, old_end, new_start, new_end, old, new}`. ALG-15 ranges are `[start, start + count)` for positive count and `[start + 1, start + 1)` for zero. Paths are nullable. Sort by old path, new path, old start, new start, old end and new end, comparing UTF-8 bytes with null first. Use zero-based hunk IDs. Occurrences are `{rule_id, fp_key, line, end_line, symbol, snippet_hash}` with inclusive lines and nullable `symbol`. Sort by line, end line, rule, symbol and snippet hash. Assign spans to their first overlapping hunk. For same-area renames hash old locations with the new path and use the maximum of both pathname allowances. Cross-area renames earn no credit. Ignore shift-only lines and deletions with no tested occurrence.
+> A hunk is `{hunk_id, old_path, new_path, old_start, old_end, new_start, new_end, old, new}`. ALG-15 ranges are `[start, start + count)` for positive count and `[start + 1, start + 1)` for zero. Sort by old path, new path, old start, new start, old end and new end. Sort path UTF-8 bytes with null first. IDs are zero-based. Occurrences are `{rule_id, fp_key, line, end_line, symbol, snippet_hash}` with inclusive lines and nullable `symbol`. Sort by line, end line, rule, symbol and snippet hash. Assign spans to their first overlapping hunk. For same-area renames hash old locations with the new path and use the maximum of both pathname allowances. Cross-area renames earn no credit. Ignore shift-only lines and deletions with no tested occurrence.
 
 **Placement** · [health.md §7](health.md#7-paired-hunk-finding-ratchet)
 
