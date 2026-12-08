@@ -5,6 +5,7 @@ import picomatch from "picomatch";
 import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
+import { signReceipt, type ReceiptKey } from "../core/sign.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
 import type { Finding, ProofCard } from "../types/generated.js";
@@ -14,14 +15,29 @@ import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry
 import { SummaryOverflow } from "./card.js";
 import type { Conclusion, ForgeAdapter, PullRequest, WorkflowRun } from "./forge.js";
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
+import { keepEvidence } from "./evidence.js";
 import { keepRecord, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
+import { recordCandidate } from "./attest.js";
 
 export type VerifyEvent =
   | { kind: "workflow_run"; repository: string; run: WorkflowRun; pulls?: number[]; base?: string }
   | { kind: "edited"; repository: string; number: number };
 type UnmergedClose = { kind: "pull_request"; action: "closed"; merged: false; repository: string; number: number };
 export type CardResult = { card: ProofCard; conclusion: Conclusion; wrote: boolean };
-type Evaluation = CardResult & { work: string; run: WorkflowRun | null; rules: ProofCard["rules"]; level: Policy["level"] };
+type Evaluation = CardResult & {
+  work: string;
+  run: WorkflowRun | null;
+  rules: ProofCard["rules"];
+  level: Policy["level"];
+  candidate: {
+    id: string;
+    repository: string;
+    revision: string;
+    target: string;
+    member_work: string[];
+    stale: boolean;
+  } | null;
+};
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
 export type RecordOptions = {
   cwd: string;
@@ -35,6 +51,8 @@ export type RecordOptions = {
   previousBase?: (base: string, cwd: string) => Promise<string>;
   waitForRetry?: () => Promise<unknown>;
   decisionHandoff?: (card: ProofCard) => Promise<GateDecisionHandoff | null>;
+  signingKey?: ReceiptKey;
+  evidence?: RecordsStore;
 };
 
 const emptySubject: Subject = { blessed: false, requirements: [], protected: [], workflow_changed: false, blessings_changed: [] };
@@ -125,6 +143,7 @@ function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, wor
     const shard = `${bundle.run.job}/${bundle.run.index}`;
     if (bundle["x-repository"] !== run.repository || bundle.run.id !== run.id || bundle.run.attempt !== run.attempt ||
         bundle.run.workflow !== workflow || run.workflow !== workflow || bundle.tested.head !== run.head ||
+        bundle.tested.kind === "head" && bundle.tested.commit !== run.head ||
         bundle.tested.base !== base || shards.has(shard)) {
       throw new Error("bundle provenance or shard differs");
     }
@@ -136,6 +155,18 @@ function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, wor
 }
 
 async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Policy["checks"]) {
+  const sealedDirty = bundles.some(({ bundle }) => bundle.checks.some((check) =>
+    check.outcome === "inconclusive" || Reflect.get(check, "x-sealed-dirty") === true));
+  if (sealedDirty) {
+    return {
+      report: mergeMatrix([]),
+      missing: true,
+      malformed: false,
+      checkFailedAfterPass: false,
+      timedOut: false,
+      sealedDirty: true,
+    };
+  }
   const reports: TestReport[] = [];
   let missing = false;
   let malformed = false;
@@ -171,12 +202,20 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
     }
   }
   missing ||= Object.keys(policy.checks ?? {}).some((name) => !seen.has(name));
-  return { report: mergeMatrix(missing || malformed || timedOut ? [] : reports), missing, malformed, checkFailedAfterPass, timedOut };
+  return {
+    report: mergeMatrix(missing || malformed || timedOut ? [] : reports),
+    missing,
+    malformed,
+    checkFailedAfterPass,
+    timedOut,
+    sealedDirty: false,
+  };
 }
 
 type Evidence = Awaited<ReturnType<typeof readEvidence>>;
 const noEvidence = (): Evidence => ({
-  report: mergeMatrix([]), missing: true, malformed: false, checkFailedAfterPass: false, timedOut: false,
+  report: mergeMatrix([]), missing: true, malformed: false, checkFailedAfterPass: false,
+  timedOut: false, sealedDirty: false,
 });
 
 function fields(input: unknown): Record<string, unknown> {
@@ -369,6 +408,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   if (!initial.overflow) await publish(results, initial.text, options);
   let lost = false;
   let decisionDegraded = false;
+  let evidenceDegraded = false;
   for (const result of results) {
     const { card, run } = result;
     if (!run) continue;
@@ -399,8 +439,62 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       card.why.push({ text: "results not kept", class: "host" });
       result.conclusion = degradedConclusion(result);
     }
+    if (result.candidate) {
+      let kept = false;
+      try {
+        kept = await recordCandidate(options.records, {
+          repository: result.candidate.repository,
+          candidate_id: result.candidate.id,
+          candidate_revision: result.candidate.revision,
+          target_revision: result.candidate.target,
+          member_work: result.candidate.member_work,
+          status: result.candidate.stale ? "stale" : result.conclusion === "success" ? "verified" : "failed",
+        }, options.waitForRetry);
+      } catch {
+        kept = false;
+      }
+      if (!kept) {
+        lost = true;
+        card.degraded.push("results not kept");
+        card.why.push({ text: "candidate results not kept", class: "host" });
+        result.conclusion = degradedConclusion(result);
+      }
+    }
+    const signedLevel = result.level === "verify" || result.level === "assure";
+    if (options.signingKey || signedLevel) {
+      let kept = false;
+      if (options.signingKey && options.evidence) {
+        try {
+          const subject = {
+            repository: result.candidate?.repository ?? event.repository,
+            commit: result.candidate?.revision ?? card.tested.commit,
+            target: result.candidate?.target ?? card.tested.base,
+          };
+          const signed = signReceipt({
+            schema_version: 1,
+            id: card.evaluation_id,
+            subject_digest: `sha256:${sha256(jcs(subject))}`,
+            repository: event.repository,
+            work: result.work,
+            evaluation_id: card.evaluation_id,
+            subject,
+            card,
+            conclusion: result.conclusion,
+          }, options.signingKey);
+          kept = await keepEvidence(options.evidence, signed, options.waitForRetry);
+        } catch {
+          kept = false;
+        }
+      }
+      if (!kept) {
+        evidenceDegraded = true;
+        card.degraded.push("unsigned");
+        card.why.push({ text: "unsigned", class: "host" });
+        if (signedLevel) result.conclusion = "failure";
+      }
+    }
   }
-  if (initial.overflow || lost || decisionDegraded) await publish(results, summaries(results, options).text, options);
+  if (initial.overflow || lost || decisionDegraded || evidenceDegraded) await publish(results, summaries(results, options).text, options);
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
 }
 
@@ -499,6 +593,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let deltas: Awaited<ReturnType<VerifyDeps["deltas"]>> = [];
   let declared: Awaited<ReturnType<typeof declaredTags>> = { acceptance: {}, requirement: {} };
   let weakened: Awaited<ReturnType<typeof weakening>> = { found: false, by: [], notes: [], not_checked: [] };
+  let candidateStale = false;
   const notes: string[] = [];
   if (loaded?.warning) host.push(loaded.warning);
   if (!loaded) { unavailable = true; host.push("not checked: target policy or kit unavailable"); }
@@ -539,6 +634,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     let snapshot: Subjects | undefined;
     try {
       snapshot = await (options.checkout ?? checkoutTested)(tested, { cwd, ...(pr ? { number: pr.number } : {}) });
+      candidateStale = snapshot.stale;
       if (snapshot.stale) host.push("merge-candidate-stale");
       const checked = await deps.check({ cwd: snapshot.cwd, ci: true, base: tested.base });
       reportFindings = checked.findings;
@@ -566,6 +662,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     } finally { await snapshot?.close(); }
   }
 
+  if (evidence.sealedDirty) {
+    unavailable = true;
+    host.push("not checked: sealed check changed tracked files (TN-SEALED-DIRTY)");
+  }
   if (!unavailable && evidence.missing) host.push("not checked: test report missing");
   if (!unavailable && evidence.malformed) host.push("not checked: test report malformed");
   if (!unavailable && !evidence.missing && !evidence.malformed && evidence.report.inconclusive) host.push("not checked: 0 test cases discovered");
@@ -611,8 +711,23 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const ruleOutcomes = checkReasons(card, reportFindings, problems, unavailable);
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
-  const conclusion: Conclusion = card.rules.length || card.degraded.length || card.tests.failed ? "neutral" : "success";
-  return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level: loaded?.policy.level ?? "observe" };
+  const level = loaded?.policy.level ?? "observe";
+  const blocked = card.rules.length || card.degraded.length || card.tests.failed;
+  const conclusion: Conclusion = unavailable && (level === "verify" || level === "assure")
+    ? "failure"
+    : blocked ? "neutral" : "success";
+  const candidateId = data[0] ? Reflect.get(data[0].bundle, "x-candidate-id") : undefined;
+  const candidate = tested.kind === "merge-candidate"
+    ? {
+      id: typeof candidateId === "string" ? candidateId : tested.commit,
+      repository: event.repository,
+      revision: tested.commit,
+      target: tested.base,
+      member_work: [work],
+      stale: candidateStale,
+    }
+    : null;
+  return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate };
 }
 
 export type GateDecisionHandoff = {

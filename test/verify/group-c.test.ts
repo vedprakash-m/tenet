@@ -535,6 +535,7 @@ test("[AB-C4] [F-36] [F-42] init uses default branch instead of setup branch and
   const workflowPath = path.join(repo.path, ".github", "workflows", "tenet-tests.yml");
   const generated = await readFile(workflowPath, "utf8");
   assert.match(generated, /push:\s*\{branches:\s*\[main\]\}/);
+  assert.match(generated, /merge_group:\s*\{types:\s*\[checks_requested\]\}/);
   assert.doesNotMatch(generated, /setup\/tenet/);
 
   // Simulate an older generated workflow that pinned setup/tenet, and confirm upgrade rewrites it.
@@ -554,6 +555,7 @@ test("[AB-C4] [F-36] [F-42] init uses default branch instead of setup branch and
   assert.ok(upgraded.changed.some((item) => item.path === ".github/workflows/tenet-tests.yml" && item.action === "replaced"));
   const repaired = await readFile(workflowPath, "utf8");
   assert.match(repaired, /push:\s*\{branches:\s*\[main\]\}/);
+  assert.match(repaired, /merge_group:\s*\{types:\s*\[checks_requested\]\}/);
   assert.doesNotMatch(repaired, /setup\/tenet/);
 
   const { preflight } = await import("../../dist/install/preflight.js");

@@ -23,3 +23,23 @@ export { level } from "./commands/level.js";
 export { rules } from "./commands/rules.js";
 export { ruleMode } from "./policy/modes.js";
 export { gateConclusion, type GateOutcome } from "./verify/record.js";
+export {
+  signReceipt,
+  verifyReceipt,
+  type ReceiptEnvelope,
+  type ReceiptKey,
+  type ReceiptVerification,
+  type SignedReceipt,
+  type SigningAlgorithm,
+} from "./core/sign.js";
+export {
+  personPresentPayload,
+  recordCandidate,
+  verifyPersonPresent,
+  type CandidateInput,
+  type CandidateRecord,
+  type PersonPresence,
+  type PersonPresentInput,
+  type PersonPresentRecord,
+  type PersonPresentResult,
+} from "./verify/attest.js";

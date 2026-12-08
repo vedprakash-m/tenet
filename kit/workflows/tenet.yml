@@ -3,7 +3,7 @@ name: Tenet recorder
 on:
   workflow_run: {workflows: [<test workflow name>, Tenet decision capture], types: [completed]}
   pull_request_target: {types: [edited, ready_for_review, converted_to_draft, closed]}
-permissions: {contents: write, checks: write, pull-requests: read, actions: read}
+permissions: {contents: write, checks: write, pull-requests: read, actions: read, id-token: write, attestations: write}
 concurrency: {group: "tenet-record-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}", cancel-in-progress: false}
 jobs:
   record:
@@ -91,5 +91,11 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
       - name: Record CI proof
         shell: bash
-        env: {TENET_GITHUB_TOKEN: "${{ github.token }}", TENET_DECISION_CAPTURE_PATH: "${{ runner.temp }}/tenet-decision-capture/tenet-decision-event.json"}
+        env: {
+          TENET_GITHUB_TOKEN: "${{ github.token }}",
+          TENET_DECISION_CAPTURE_PATH: "${{ runner.temp }}/tenet-decision-capture/tenet-decision-event.json",
+          TENET_SIGNING_BACKEND: "${{ vars.TENET_SIGNING_BACKEND }}",
+          TENET_SIGNING_KEY: "${{ secrets.TENET_SIGNING_KEY }}",
+          TENET_SIGNING_KEY_ID: "${{ vars.TENET_SIGNING_KEY_ID }}"
+        }
         run: node "$RUNNER_TEMP/tenet-tool/node_modules/@vedprakash-m/tenet/dist/cli.js" verify --record

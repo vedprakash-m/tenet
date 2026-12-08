@@ -11,9 +11,22 @@ test("workflow templates keep the producer read-only, record from the default br
   const recorder = parse(get("tenet"));
   const existing = parse(get("existing-ci-step"));
   assert.deepEqual(producer.permissions, { contents: "read" });
-  assert.deepEqual(recorder.permissions, { contents: "write", checks: "write", "pull-requests": "read", actions: "read" });
+  assert.deepEqual(recorder.permissions, {
+    contents: "write",
+    checks: "write",
+    "pull-requests": "read",
+    actions: "read",
+    "id-token": "write",
+    attestations: "write",
+  });
+  assert.deepEqual(producer.on.merge_group.types, ["checks_requested"]);
   assert.equal(recorder.jobs.record.steps[0].with.ref, `\${{ github.event.repository.default_branch }}`);
   assert.deepEqual(recorder.on.pull_request_target.types, ["edited", "ready_for_review", "converted_to_draft", "closed"]);
+  const seal = producer.jobs.test.steps.find((step: { name?: string }) => step.name === "Run contracted checks");
+  assert.equal(seal.env.TENET_SEALED, "1");
+  const record = recorder.jobs.record.steps.find((step: { name?: string }) => step.name === "Record CI proof");
+  assert.ok(record.env.TENET_SIGNING_KEY);
+  assert.ok(record.env.TENET_SIGNING_BACKEND);
   assert.equal(existing[2].env.TENET_TEST_OUTCOME, `\${{ steps.<id>.outcome }}`);
   assert.match(existing.at(-1).with.name, /strategy\.job-index/);
   for (const steps of [producer.jobs.test.steps, recorder.jobs.record.steps, existing]) {

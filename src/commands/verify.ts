@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { git } from "../core/git.js";
+import { sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { version } from "../core/output.js";
+import { signingKeyFromEnvironment } from "../core/sign.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { check } from "../specs/check.js";
@@ -20,6 +22,7 @@ import { GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeA
 import { record, type VerifyEvent } from "../verify/record.js";
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
+import { GitEvidence } from "../verify/evidence.js";
 
 const deps: VerifyDeps = { check, touched, deltas, parseDoc, sectionDigest };
 
@@ -64,19 +67,26 @@ async function producerOptions(event: Record<string, unknown>, env: NodeJS.Proce
   const gitOptions = { cwd };
   const repository = required(env.GITHUB_REPOSITORY);
   if (repository !== object(event.repository).full_name) throw new Error("CI event repository differs from the current repository");
-  if (env.GITHUB_EVENT_NAME !== "pull_request" && env.GITHUB_EVENT_NAME !== "push") throw new Error("expected a pull request or push event");
+  const hasCandidate = env.GITHUB_EVENT_NAME === "merge_group";
+  if (env.GITHUB_EVENT_NAME !== "pull_request" && env.GITHUB_EVENT_NAME !== "push" && !hasCandidate) {
+    throw new Error("expected a pull request, merge group, or push event");
+  }
   const pr = object(event.pull_request);
+  const mergeGroup = object(event.merge_group);
   const tested = oid((await git(["rev-parse", "HEAD"], gitOptions)).trim());
   const hasPull = env.GITHUB_EVENT_NAME === "pull_request";
-  const head = hasPull ? oid(object(pr.head).sha) : oid(event.after);
-  const base = hasPull ? oid(object(pr.base).sha) : oid(event.before);
+  const head = hasPull ? oid(object(pr.head).sha) : hasCandidate ? oid(mergeGroup.head_sha) : oid(event.after);
+  const base = hasPull ? oid(object(pr.base).sha) : hasCandidate ? oid(mergeGroup.base_sha) : oid(event.before);
   if ((!hasPull && tested !== head) || (env.GITHUB_SHA && oid(env.GITHUB_SHA) !== tested)) throw new Error("checkout differs from the CI subject");
   const rawOutcome = env.TENET_TEST_OUTCOME;
   const outcome = rawOutcome === "success" || rawOutcome === "failure" || rawOutcome === "cancelled" || rawOutcome === "skipped" ? rawOutcome : undefined;
   return {
     cwd, repository, ci: true, ...(outcome ? { outcome } : {}),
     ...(hasPull ? { pr: number(event.number ?? pr.number, 1) } : {}),
-    tested: { commit: tested, kind: tested === head ? "head" : "merge-candidate", head, base },
+    ...(hasCandidate && typeof mergeGroup.head_ref === "string" ? {
+      candidate_id: sha256(mergeGroup.head_ref).slice(0, 24),
+    } : {}),
+    tested: { commit: tested, kind: hasCandidate ? "merge-candidate" : "head", head, base },
     run: { id: String(number(env.GITHUB_RUN_ID, 1)), attempt: number(env.GITHUB_RUN_ATTEMPT, 1),
       workflow: required(env.GITHUB_WORKFLOW), job: required(env.GITHUB_JOB), index: number(env.TENET_JOB_INDEX ?? "0", 0) },
   };
@@ -350,9 +360,12 @@ async function verify(context: VerifyCommandContext) {
     if (parsed.kind === "workflow_run" && parsed.run.workflow === "Tenet decision capture") {
       return decisionRecorder(parsed, forge, records, context);
     }
+    const signingKey = signingKeyFromEnvironment(process.env);
     const result = await record(parsed, deps, {
       cwd, now: context.now, version, render: renderCheckSummary,
       forge, records,
+      evidence: new GitEvidence(cwd),
+      ...(signingKey ? { signingKey } : {}),
     });
     return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };
   }
