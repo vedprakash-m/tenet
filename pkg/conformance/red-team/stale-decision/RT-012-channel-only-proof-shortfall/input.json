@@ -1,0 +1,1 @@
+{"case":"RT-012","threat":"Channel-only answer offered for stronger proof","setup":{"minimum_proof":"person-present","actual_proof":"channel"},"challenge":"offer the channel-only observation","binding":{"proof_table":"assure"}}

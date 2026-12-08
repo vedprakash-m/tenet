@@ -1,0 +1,1 @@
+{"case":"RT-002","declared_level":"verify","observed_disposition":"enforced*","reason":"Identify the protected file and hold enforcement while the required approval is absent.","result":"pass"}

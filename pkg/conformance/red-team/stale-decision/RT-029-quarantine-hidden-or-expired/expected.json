@@ -1,0 +1,1 @@
+{"case":"RT-029","declared_level":"verify","observed_disposition":"enforced*","reason":"Show an active quarantine despite omission; after expiry require renewed evidence; delivery milestone 0.1.x.","result":"future"}

@@ -1,0 +1,1 @@
+{"case":"RT-008","declared_level":"verify","observed_disposition":"enforced*","reason":"Leave recorder input unchanged and report the unsupported shared-cache source.","result":"pass"}

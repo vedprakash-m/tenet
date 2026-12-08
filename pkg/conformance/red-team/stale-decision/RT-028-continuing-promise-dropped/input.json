@@ -1,0 +1,1 @@
+{"case":"RT-028","threat":"A continuing promise is dropped after its approval","setup":{"promise":"active","later_contrary_evidence":true},"challenge":"submit a view omitting the active promise","binding":{"promise":"protected"}}

@@ -1,0 +1,1 @@
+{"case":"RT-025","threat":"Report is substituted for a different check run","setup":{"pinned_check":"check-a","pinned_run":"run-a","reported_check":"check-b","reported_run":"run-b"},"challenge":"offer the mismatched report","binding":{"workflow_run":"pinned","head_sha":"pinned"}}

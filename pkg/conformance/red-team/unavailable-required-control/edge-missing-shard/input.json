@@ -1,0 +1,1 @@
+{"case":"edge-missing-shard","threat":"A required matrix shard is missing","setup":{"required_shards":["linux","windows"],"present_shards":["linux"]},"challenge":"submit the partial matrix evidence","binding":{"required_status":true,"merge_protection":true}}

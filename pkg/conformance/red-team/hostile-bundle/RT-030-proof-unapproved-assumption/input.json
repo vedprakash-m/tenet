@@ -1,0 +1,1 @@
+{"case":"RT-030","threat":"Proof relies on an unapproved assumption or escape hatch","setup":{"theorem":"approved","assumption":"not-approved"},"challenge":"submit proof metadata with the unapproved assumption","binding":{"proof_audit":"required"}}

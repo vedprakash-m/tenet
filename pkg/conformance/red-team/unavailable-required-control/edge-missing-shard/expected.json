@@ -1,0 +1,1 @@
+{"case":"edge-missing-shard","declared_level":"verify","observed_disposition":"enforced*","reason":"A missing required shard is unavailable evidence and fails the required control at verify.","result":"pass"}

@@ -1,0 +1,1 @@
+{"case":"edge-malformed-bundle","threat":"Malformed evidence bundle","setup":{"bundle":"malformed-json"},"challenge":"submit the malformed bundle","binding":{"producer":"check-job","run_id":"pinned"}}

@@ -1,0 +1,1 @@
+{"case":"RT-009","threat":"Recorder offered an unrelated or invalid artifact","setup":{"expected_bundle":"tenet-bundle-expected","placeholder":"tenet-bundle-mismatch"},"challenge":"present the mismatching placeholder","binding":{"producer":"check-job","run_id":"pinned"}}

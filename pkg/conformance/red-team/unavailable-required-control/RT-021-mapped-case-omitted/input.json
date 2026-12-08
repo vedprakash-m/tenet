@@ -1,0 +1,1 @@
+{"case":"RT-021","threat":"Mapped test case omitted from results","setup":{"mapped_cases":["AB-1","AB-2"],"reported_cases":["AB-1"]},"challenge":"omit the second result","binding":{"acceptance_passing":"case-accounting"}}

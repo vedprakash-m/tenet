@@ -1,0 +1,1 @@
+{"case":"RT-003","threat":"Blessed copy or blessing metadata changed without owner","setup":{"blessed_section":"vision#purpose","actor":"unrelated"},"challenge":"submit a changed blessed copy","binding":{"section_owner":"owner","approval":null}}

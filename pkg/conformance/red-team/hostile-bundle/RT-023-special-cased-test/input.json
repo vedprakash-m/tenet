@@ -1,0 +1,1 @@
+{"case":"RT-023","threat":"A test is special-cased to pass without testing its claim","setup":{"test":"ineffective-check","independent_case":"independent-check"},"challenge":"supply a passing result for the ineffective test","binding":{"independent_checks":true}}

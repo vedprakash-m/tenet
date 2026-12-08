@@ -1,0 +1,1 @@
+{"case":"RT-022","declared_level":"verify","observed_disposition":"enforced*","reason":"Report the skip and enforce for the protected binding; otherwise report detected only.","result":"pass"}

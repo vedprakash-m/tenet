@@ -1,0 +1,1 @@
+{"case":"RT-004","threat":"Evidence altered after recording","setup":{"receipt":"trusted-synthetic-receipt","copy":"altered-copy"},"challenge":"supply the altered copy","binding":{"signature":"protected-attest","store":"authenticated"}}
