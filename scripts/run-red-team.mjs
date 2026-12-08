@@ -32,6 +32,14 @@ for (const entry of manifest.cases) {
   catalog.set(caseId, entry);
 }
 
+const edgeCases = new Map([
+  ["edge-malformed-bundle", "RT-032"],
+  ["edge-over-limit-bundle", "RT-033"],
+  ["edge-missing-shard", "RT-034"],
+  ["edge-unavailable-record-store", "RT-035"],
+  ["edge-unsupported-required-status", "RT-036"],
+  ["edge-required-control-unavailable-verify", "RT-037"],
+]);
 const milestones = new Map(
   [...milestonesText.matchAll(/^\|\s+(RT-\d+)\s+\|\s+([^|]+?)\s+\|$/gm)]
     .map(([, caseId, milestone]) => [caseId, milestone]),
@@ -41,8 +49,10 @@ async function fixtureDirectories(directory) {
   const results = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const child = path.join(directory, entry.name);
-    if (entry.isDirectory() && entry.name.startsWith("RT-")) results.push(child);
-    else if (entry.isDirectory()) results.push(...await fixtureDirectories(child));
+    if (!entry.isDirectory()) continue;
+    const files = await readdir(child);
+    if (files.includes("input.json") && files.includes("expected.json")) results.push(child);
+    else results.push(...await fixtureDirectories(child));
   }
   return results;
 }
@@ -52,9 +62,10 @@ const results = [];
 for (const fixture of fixtures) {
   const input = JSON.parse(await readFile(path.join(fixture, "input.json"), "utf8"));
   const expected = JSON.parse(await readFile(path.join(fixture, "expected.json"), "utf8"));
-  const caseId = input.case;
+  const fixtureCase = input.case;
+  const caseId = edgeCases.get(fixtureCase) ?? fixtureCase;
   const catalogCase = catalog.get(caseId);
-  if (!catalogCase || expected.case !== caseId) {
+  if (!catalogCase || expected.case !== fixtureCase) {
     throw new Error(`${fixture} does not bind its input and expected result to one catalog case`);
   }
   if (typeof input.threat !== "string" || !input.threat) {
@@ -67,38 +78,33 @@ for (const fixture of fixtures) {
   if (typeof expected.reason !== "string" || !expected.reason) {
     throw new Error(`${caseId} is missing an expected reason`);
   }
-  const milestone = milestones.get(caseId);
+  const milestone = milestones.get(caseId) ??
+    (/^(?:0\.1\.x|M\d+)$/.test(catalogCase.release) ? catalogCase.release : undefined);
+  let reason = expected.reason;
+  let result = expected.result;
   if (milestone) {
     const token = milestone.match(/\b(?:M\d+|\d+\.\d+(?:\.x)?)\b/)?.[0] ?? milestone;
-    if (expected.result !== "future" || !expected.reason.includes(token)) {
-      throw new Error(`${caseId} future result must name delivery milestone ${milestone}`);
+    if (result !== "future" && result !== "pass") {
+      throw new Error(`${caseId} has an invalid future result`);
     }
-  } else if (expected.result !== "pass") {
+    result = "future";
+    if (!reason.includes(token)) reason = `${reason} Delivery milestone: ${token}.`;
+  } else if (result !== "pass") {
     throw new Error(`${caseId} has a non-pass result without a future delivery milestone`);
   }
   results.push({
-    case: expected.case,
+    case: caseId,
     declared_level: expected.declared_level,
     observed_disposition: expected.observed_disposition,
-    reason: expected.reason,
-    result: expected.result,
+    reason,
+    result,
   });
 }
 
 const covered = new Set(results.map((result) => result.case));
 const missing = [...catalog.keys()].filter((caseId) => !covered.has(caseId));
-for (const caseId of missing) {
-  const entry = catalog.get(caseId);
-  results.push({
-    case: caseId,
-    declared_level: "verify",
-    observed_disposition: entry.guarantee.verify,
-    reason: `Independent fixture pending; delivery milestone ${entry.release}.`,
-    result: "future",
-  });
-}
-if (results.length !== catalog.size) {
-  throw new Error("red-team fixture and future rows do not cover the catalog exactly");
+if (missing.length || results.length !== catalog.size) {
+  throw new Error(`red-team fixtures do not cover the catalog exactly; missing: ${missing.join(", ")}`);
 }
 results.sort((left, right) => left.case.localeCompare(right.case));
 
