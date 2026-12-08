@@ -5,6 +5,8 @@ Use this runbook in one Owner sitting after a second GitHub identity exists and 
 - **Private `tenet-sandbox`**: Ed25519 signing and private-repository replay paths.
 - **Public sandbox**: synthetic content only, branch protection, CI §10 required-status conclusions, CP-0040 Spike B fork replay, and the Sigstore public-signing path.
 
+Use `<owner>/<public-sandbox-name>` as the public-sandbox placeholder until the Owner chooses an actual repository name. Keep the private and public repository names explicit in every evidence record.
+
 This split implements [L-0056 D4](../../../ledger/L-0056-alpha2-owner-decisions.md): the private sandbox stays for Ed25519; the public sandbox owns branch protection, required-status conclusions and Sigstore.
 
 This file gives commands and evidence checks. It does not call a live forge API itself.
@@ -22,6 +24,18 @@ Before mutating either sandbox, confirm:
 - [ ] The public sandbox has Actions, pull-request, fork and workflow-rerun permissions enabled for the replay identities.
 - [ ] The public sandbox Sigstore/GitHub attestation path is configured only after ci §3 grants `id-token` and `attestations` permissions.
 - [ ] No token is copied into this repository or any evidence file.
+
+## Public sandbox setup
+
+The Owner creates or selects a public repository containing synthetic content only.
+
+1. Create the repository as public and do not copy real source or credentials into it.
+2. Enable Actions and fork pull-request workflows.
+3. Add the replay branch or default branch to branch protection.
+4. Add one required status check named `Tenet replay`.
+5. Disable owner and bot bypasses for the replay branch rule.
+6. Grant the second identity permission to open, review and comment on pull requests and to read/rerun Actions.
+7. Configure the Sigstore path only after ci §3 is approved and the protected attester job has `id-token: write` and `attestations: write`.
 
 ## Before the sitting
 
@@ -189,9 +203,24 @@ Perform this after the CP-0019 replay, with the second account and the sandbox r
 1. The second account forks the public sandbox to its personal namespace.
 2. Require the Tenet test and recorder checks in sandbox branch protection.
 3. As the second account, create a fork branch and open a pull request against the sandbox default branch.
-4. Set the required check run to `neutral`. Confirm GitHub reports the required status as not satisfied and merge is blocked.
-5. Change the same pull request's check result to `failure`. Confirm merge remains blocked and the required status is recorded as `failure`, not `neutral`.
-6. Run the check again through the normal retry path. Capture the run ID, conclusion, head SHA, and attempt number.
+4. Read the pull-request head SHA with `gh pr view <pr-number> --repo <owner>/<public-sandbox-name> --json headRefOid --jq .headRefOid`.
+5. Publish a synthetic `Tenet replay` check run with `neutral`, replacing `<head-sha>` with the printed value:
+
+   ```text
+   gh api --method POST repos/<owner>/<public-sandbox-name>/check-runs -f name='Tenet replay' -f head_sha='<head-sha>' -f status='completed' -f conclusion='neutral'
+   ```
+
+   Confirm GitHub reports the required status as not satisfied and merge is blocked.
+
+6. Publish the same named check run with `failure`:
+
+   ```text
+   gh api --method POST repos/<owner>/<public-sandbox-name>/check-runs -f name='Tenet replay' -f head_sha='<head-sha>' -f status='completed' -f conclusion='failure'
+   ```
+
+   Confirm merge remains blocked and the required status is recorded as `failure`, not `neutral`.
+
+7. Rerun or replace the synthetic check once through the normal check-run or workflow retry path. Capture the run ID, conclusion, head SHA, and attempt number.
 
 Evidence:
 
