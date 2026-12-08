@@ -5,6 +5,10 @@ sections:
   1-health-schemas-and-inputs: {state: draft, digest: sha256:5c21e22ec45fef7c582a6d0cb9accb17c6ca6f11a26e113b0b21b441030643ca, flags: []}
   2-health-evaluation-and-tamper-routing-alg-16: {state: draft, digest: sha256:5f205349aa2de50888fa500949291d2dbfb71bad42df59ad5573cc2f510d7b02, flags: []}
   3-touched-scope-and-rename-diff-mapper-alg-15: {state: draft, digest: sha256:e4429ad38a852a1944c049ff2801259ce50828c224f101d5f79d99334fba9a2c, flags: []}
+  4-durability: {state: draft, digest: null, flags: []}
+  5-matrix-and-multi-run-reduction: {state: draft, digest: null, flags: []}
+  6-automatic-baseline-tightening: {state: draft, digest: null, flags: []}
+  7-paired-hunk-finding-ratchet: {state: draft, digest: null, flags: []}
 ---
 # Tenet technical specification: health indicators and ratchet
 
@@ -50,3 +54,68 @@ sections:
 - **Scopes (`no 20-line bypass`):** `min_changed_lines` never skips `enforce` checks (`low_sample: true` advisory badge below `20`). `touched_files` and `area` (`enforce`-eligible) compare baseline-relative multiset counts within `(file_or_renamed_path, area, fp_key)` (`-M50%` credit only within equal `area`s, and count-based `max(0, current_ref[k] - allowed_counts[k])` on `referenced_paths[]`). `touched_lines` (always capped strictly at `advise` in core `CP-0039`) checks findings overlapping `[newStart, newEnd]` added/modified hunks plus `referenced_paths[]`, never triggering on unmodified shifted lines outside `-U0` hunks.
 
 Fixtures: `.gitattributes -diff` + deleted-test red-team case across Windows/macOS/Linux; hostile global gitconfig; `renameLimit` overflow; CRLF parity; cross-area rename.
+
+## 4. Durability
+
+> **Owner approval pending for CP-0060.**
+
+1. **Q1 (proposed).** Cache `.tenet/durability-state.json` as `{schema_version: 1, processed_head, as_of, commits, open_lines, outcomes, gaps}`. `commits[sha]` is `{integrated_at, time_source: "receipt" | "git", work_id, agent_definition, work_type, attribution_revision}` with nullable attribution fields. `open_lines[path][]` is `{line, origin_commit, origin_path, origin_line, integrated_at}`. `outcomes[]` is `{origin_commit, origin_path, origin_line, changed_in, kind: "rewritten" | "reverted"}`. `gaps[]` is `{from_commit, to_commit, path, reason, uncertain_lines}` with nullable path and count. `tenet board --durability [--json]` reports `{as_of, processed_head, complete, cohorts, gaps}`. Cohorts carry `{agent_definition, work_type, eligible_lines, rewritten_lines, reverted_lines, uncertain_lines}`. Count each `(origin_commit, origin_path, origin_line)` once. An unknown count is `null`. Gaps set `complete: false` and preserve the normal view exit.
+
+2. **Q2 (proposed).** An accepted `work.integrated` receipt naming the exact integration commit replaces its fallback Git committer time. Update `commits[sha].integrated_at`, `time_source` and every matching open line's timestamp. Recompute cohort membership and outcome ages using corrected times on both sides. Preserve origin IDs and first-parent order. Record ambiguous receipt bindings as gaps.
+
+3. **Q3 (proposed).** Use CP-0037 revisions bound to the origin commit and work. Explicit supersession works in either attribution direction. Identical retries are idempotent. Unresolved competing heads produce an `attribution-conflict` gap. Count known affected origins as uncertain in the unknown-attribution cohort until an accepted revision resolves all heads.
+
+4. **Q4 (proposed).** A touched text path is oversize when either blob exceeds 20,000 logical lines. A terminal newline adds no line. Record an `oversize-path` gap for the step and path. Count known affected origins once. If any affected origins are unenumerable, use `uncertain_lines: null`, also for missing spans or binary lineage.
+
+5. **Q5 (proposed).** Carry origins across ALG-15 renames, including across areas. Count the first changed or removed origin once. Mark it `reverted` only if the first-parent commit has exactly one `This reverts commit <full-sha>.` line naming the origin and an inverse hunk confirms it. Other changes or removals are `rewritten`.
+
+6. **Q6 (proposed).** For equal head, `as_of` and accepted evidence, full and incremental RFC 8785 `{cohorts, gaps}` bytes match. Sort cohorts by agent then work type, null first, and gaps by first-parent step, path and reason. UTC elapsed-time windows include both endpoints: origins `[as_of - 60d, as_of - 30d]`, outcomes `[origin_time, origin_time + 30d]`. Late evidence changes resolved times at fixed `as_of`. Retain open origins 45 days. Replay from before older affected origins, page history fully, rebuild after a non-ancestor head, and disclose missing spans.
+
+## 5. Matrix and multi-run reduction
+
+> **Owner approval pending for CP-0061.**
+
+1. **Q1 (proposed).** For matrix checks this section extends §1. Require `mode: "matrix-agree" | "matrix-distinct"` and nonempty `shards`. Each shard requires unique ASCII `id` and pinned `job`. Omit `index` only for a single execution. `scope_globs` is required for distinct shards and defaults to indicator scope for agree. `required` defaults true. An optional shard may be absent only if full expected coverage remains. Bundle reports bind `(check, shard_id, slot)`. `slot` defaults to `report`. `checks.<name>.health_reports[]` entries are `{id, format, indicators}`. An indicator consumes one pinned slot.
+
+2. **Q2 (proposed).** Use a finding with `detail` containing RFC 8785 `{check, reason, shard_ids, slot}` with unique sorted IDs. Route `missing-shard` to `TN-REPORT-MISSING`, route `unknown-shard`, `overlapping-selector` and `conflicting-payload` to `TN-HEALTH-INCOMPATIBLE`, and route `swapped-scope` to `TN-HEALTH-PROVENANCE`. Use `TN-REPORT-MALFORMED` for malformed reports and `TN-POLICY-SCHEMA` for an invalid or absent pinned manifest. No result is admitted. Applicable enforcement blocks with `TN-GATE-UNKNOWN`. Advisory reports `unknown`.
+
+3. **Q3 (proposed).** Distinct scalar shards need equal units and additive integer numerator and denominator. Sum exactly and use ALG-16 for zero denominator. Reject non-additive inputs with `TN-HEALTH-INCOMPATIBLE`, reason `non-additive-scalar`. Agree uses canonical normalized equality, except advisory `sampled_runs` concatenates in `(shard, slot, run index, sample index)` order.
+
+4. **Q4 (proposed).** All shards in one slot share its pinned format and tool. Admit all SARIF runs via §1. Apply raw and aggregate limits before taking the union of exact ALG-16 finding locations and counting occurrences. Distinct selectors resolve to disjoint pinned paths or modules. Incomplete expected coverage resolves `unknown`.
+
+5. **Q5 (proposed).** Union modules and directed edges before Tarjan and apply §2 omission checks. For each cyclic SCC choose the fewest-edge directed cycle, including self-loops. Tie-break by ASCII lexicographic order after rotating each open cycle to its smallest sequence. Repeat its first vertex at the end of the witness.
+
+## 6. Automatic baseline tightening
+
+> **Owner approval pending for CP-0062.**
+
+1. **Q1 (proposed).** Reviewed floor: `<target>:.tenet/health-baseline.json`. Active overlay: `refs/tenet/records:health/baseline.json` with `{schema_version: 1, main_commit, floor_sha256, health_basis_digest, snapshot_sha256, entries}` and per-entry `reset_seq`. Require CP-0046 for writes and recovery. Store signed `{schema_version: 1, main_commit, floor_sha256, health_basis_digest, entries, predecessor_sha256}` at `refs/tenet/evidence:<subject-digest>/<snapshot_sha256>.json`. The filename digest hashes the RFC 8785 payload. Resolve predecessors across subjects by digest. Only a reviewed-floor bootstrap has a null predecessor. Only successful records-ref CAS activates an overlay.
+
+2. **Q2 (proposed).** An approved default-branch `change-policy` commit under applicable decision rights advances a reset key's committed `reset_seq` by exactly one and supplies the new floor. Missing legacy epoch means zero. Tool, version, config or scope drift requires a reset. The recorder verifies approval and updates by CAS. Sibling epochs and limits stay intact. Within one epoch scalars tighten in the configured improving direction and each finding allowance can only decrease.
+
+3. **Q3 (proposed).** Recover the unique verified descendant chain from the active snapshot or reviewed bootstrap anchor. Verify links, signer, policy, approvals, floor, ancestry and monotonicity before replay through CAS. Missing predecessor or invalid signature uses `TN-HEALTH-PROVENANCE`. Multiple eligible children use `TN-HEALTH-RECOVERY-CONFLICT` and preserve the overlay pending an approved `change-policy` choosing the anchor and child or supplying a fresh floor.
+
+4. **Q4 (proposed).** Hash RFC 8785 `{limits, expiries}`. Map stable indicator keys to reduced rational scalar limits with positive denominator and decimal-string terms, or positive per-fingerprint allowances. Map stable waiver IDs to UTC expiry instants. Epoch, predecessor, ref, commit, signature, clock and run metadata stay outside the digest and are verified separately where required.
+
+5. **Q5 (proposed).** On every write or same-commit retry require current protected default-branch tip, exact policy and subject, successful CP-0046 proof, complete enforce-eligible `holding` or `improved` evidence, no waiver and a compatible epoch. Tighten area scalars and eligible area or touched-file finding sets. Use element-wise minimum on observed keys and preserve others. CAS compares records tip, floor and generations. Re-read and recompute after loss, with eight retries per CI §4. Exhaustion uses `TN-HEALTH-CAS-STALE`. An unbumped epoch uses `TN-HEALTH-CONFIG-CHANGED`, sibling expansion uses `TN-HEALTH-INCOMPATIBLE`, and ambiguous children use `TN-HEALTH-RECOVERY-CONFLICT`. Preserve the active overlay on refusal. `detail` contains RFC 8785 `{reason, main_commit, records_tip, key}` with nullable `key`.
+
+**Proposed CP-0062 diagnostic registrations, owner approval pending.** Both findings refuse the requested baseline write or recovery, preserve the active overlay and give the attempted operation exit 1. Read-only checks against a previously active overlay are unaffected.
+
+- `TN-HEALTH-RECOVERY-CONFLICT`. Message `Multiple signed health baseline snapshots continue predecessor {predecessor}.` Fix `Record an approved change-policy decision choosing a verified child of {predecessor}, or record a fresh reviewed floor.`
+- `TN-HEALTH-CAS-STALE`. Message `Health baseline update could not advance records tip {records_tip} for {main_commit}.` Fix `Re-run the protected default-branch check against the current records tip and reviewed floor.`
+
+## 7. Paired-hunk finding ratchet
+
+> **Owner approval pending for CP-0065.**
+
+1. **Q1 (proposed).** `health-input.json` defines `paired_hunks`. The admitted bundle carries it and both reports. Rebuild and verify hunks and occurrences from the raw reports and ALG-15 for the compared commits. Policy and coverage authority come from the target. A PR-tracked map or independent mutable ref supplies no authority.
+
+2. **Q2 (proposed).** `paired_hunks` is `{base_commit, tested_commit, target_commit, check, scope_digest, base_report_sha256, tested_report_sha256, hunks}`. `base_commit` is the ALG-15 merge base of target and tested commits. Hash exact raw report bytes and bind each report subject to its commit and the same check. Use the target ALG-16 `touched_lines` scope digest, tool, format, config, expected complete coverage and allowances.
+
+3. **Q3 (proposed).** Old-evidence failures use `TN-HEALTH-PROVENANCE` with `detail` containing RFC 8785 `{check, reason, expected_base, actual_base}`. Reasons are `missing-base-report`, `stale-base-report`, `wrong-base-report`, `base-digest-mismatch`, and `incomplete-base-report`. An absent `actual_base` is null. Applicable paired enforcement is `unknown` and blocks via `TN-GATE-UNKNOWN`. Advisory may display tested findings without paired credit.
+
+4. **Q4 (proposed).** Deduplicate exact ALG-16 locations. Within `(hunk, fp_key)` pair in sorted occurrence order and emit `{hunk_id, old_index, new_index}` with zero-based indexes. Cap each fingerprint's credit across hunks by its target allowance, spending in hunk order. Every unpaired or uncredited in-scope new occurrence contributes one to excess against `max_new`. Old occurrences outside the old hunk earn no credit.
+
+5. **Q5 (proposed).** A hunk is `{hunk_id, old_path, new_path, old_start, old_end, new_start, new_end, old, new}`. ALG-15 ranges are `[start, start + count)` for positive count and `[start + 1, start + 1)` for zero. Paths are nullable. Sort by old path, new path, old start, new start, old end and new end, comparing UTF-8 bytes with null first. Use zero-based hunk IDs. Occurrences are `{rule_id, fp_key, line, end_line, symbol, snippet_hash}` with inclusive lines and nullable `symbol`. Sort by line, end line, rule, symbol and snippet hash. Assign spans to their first overlapping hunk. For same-area renames hash old locations with the new path and use the maximum of both pathname allowances. Cross-area renames earn no credit. Ignore shift-only lines and deletions with no tested occurrence.
+
+6. **Q6 (proposed).** Exception to §§2–3: target-pinned `paired_hunks: true` lifts the `touched_lines` finding cap for one complete authoritative report and single run per side. Matrix or multiple slots use `TN-HEALTH-INCOMPATIBLE`. Required protected supervision or unproved coverage under the core honest limit yields `unknown`, with no gate credit. Unopted indicators stay advisory.
