@@ -34,25 +34,29 @@ Updated 2026-11-23 by the M0 session after round 2 merged (L-0034, L-0035, L-003
 | CP-0040 Spike B | **done** on one account, GitHub Free (L-0030) | deferred by the Owner to before alpha.2: fork pull request from a second account; `neutral` vs `failure` under a required check |
 | CP-0017 Spike A | partly done (L-0030) | deferred by the Owner to before alpha.1: a security-key signature; replies and spot checks run in alpha.1 |
 | CP-0002 licence and schema host | **decided** (L-0031): Apache-2.0 code, CC BY 4.0 text, `$id` on GitHub Pages | publish the schemas to GitHub Pages at the first release (CI §9) |
-| CP-0015 kernel and every contract | **done and merged**; Owner decisions (L-0032); proposals applied | CP-0001 ratification reads Part I, `kernel.md` and the later contracts |
+| CP-0015 kernel and every contract | **done and merged** (L-0032); proposals applied | CP-0001 ratification reads Part I, `kernel.md` and the later contracts |
 | CP-0058 medium-model trial | **done** (E-0002 accepted, L-0037): rounds 4 and 5 byte-identical; checklist item 5 holds | — |
-| CP-0001 ratify | **ready**: every other checklist item holds | the Owner, one sitting |
-| Alpha.0 build, started early at the Owner's direction (L-0034) | **done:** A0-1 and A0-2 (CP-0003–0006, CP-0012, CP-0018). CP-0044 built, its 46 independent cases pass, awaiting commit. Round 3 review: CP-0018 has 5 blockers against the post-trial spec | round 4: fix CP-0018; build A0-4 (CP-0009, CP-0045, CP-0053); answer the A0-4 spec questions; write independent A0-5 cases |
-| Sandbox | `vedprakash-m/tenet-sandbox` (private) exists | used by CP-0051 and later proving |
-| Rounds 1–3 | **merged** into `main` (L-0034, L-0036); pull requests #1–#5 | — |
-| 100-PR backtest cohort | frozen on `r2/backtest-data`, but its agent group is empty: WebChat's 16 agent pull requests merge into feature branches, not `main` | round 4: take agent pull requests merged into any branch; re-freeze; add replay inputs |
-| M0 checklist items 6–8 | **done**: `blocked_by` matches §2; `npm run check:examples` passes; red-team list (31 cases) matches ci.md §7 after its three corrections | — |
+| CP-0001 ratify | **waiting for the Owner**: two proposed resolutions exist | choose either (A) ratify the M0 documents at named versions and digests, or (B) waive the AGENTS.md M0 gate to authorize the M1 track (the open question is recorded in L-0055 Evidence) |
+| Alpha.0 build | **done:** CP-0003–CP-0010 except CP-0007 and CP-0008, CP-0012, CP-0018, CP-0044, CP-0045, CP-0048, CP-0051–CP-0053 shipped in 0.1.0 | — |
+| 0.1.1 | **done:** CP-0066 shipped point fixes | — |
+| 0.1.2 | **done:** CP-0054 and CP-0057 shipped repository-specification fixes and pin changes | — |
+| Alpha.1 build | **done:** CP-0069 and its downstream CP-0049, CP-0007, CP-0050 and CP-0008 shipped in npm 0.2.0 | — |
+| CP-0019 live replay | **open:** local projections pass, live forge replay deferred to 0.2.1 (L-0053) | run one replay sitting after the second account exists |
+| CP-0070, CP-0071 | **done:** round 3 fixes and board escalation fixes shipped in 0.2.0 | — |
+| Sandbox | The private `vedprakash-m/tenet-sandbox` holds Ed25519 replay paths; a second public sandbox holds synthetic branch-protection, CI §10 and Sigstore replay paths (L-0056 D4) | use the private sandbox for Ed25519 and the public sandbox for required-status and Sigstore paths |
+| 100-PR backtest cohort | **done:** the 0.2.0 fixed cohort passed with 1 false block per 100 and a 0.2 active-minute mean (L-0051, L-0052, L-0054) | — |
+| M0 checklist items 6–8 | **done**: `blocked_by` matches §2; `npm run check:examples` passes; red-team list matches ci.md §7 | — |
 
 ## 1. Milestones
 
 | Milestone ID | Release | Packets | Build gate (automatic; publishes the snapshot) | Status |
 |---|---|---|---|---|
 | M0 | — | CP-0001–0003, CP-0015, CP-0017, CP-0040, CP-0041, CP-0056, CP-0058 | The ready-for-pilot checklist holds; the Owner signs `vision.md` v1 and approves the specifications, at named versions and digests | in progress |
-| M1 | 0.1.0-alpha.0 | CP-0004, CP-0005, CP-0006, CP-0009, CP-0010, CP-0012, CP-0018, CP-0044, CP-0045, CP-0048, CP-0051, CP-0052, CP-0053, CP-0054, CP-0057 | First findings in ≤10 minutes on the fixture repositories; the onboarding evaluation (≥90% kept and recalled, none invented, ALG-13) and the scenario suite pass; the fresh-session check passes; the packed artifact installs and runs both UX Part 1 journeys on three platforms; this repository passes its own `tenet check` | not started |
-| M1 | 0.1.0-alpha.1 | CP-0049, CP-0007, CP-0050, CP-0019, CP-0008 | A **backtest** over the fixed 100-PR cohort (L-0051) shows under 2 false blocks per 100, and an average of under 2 active Tenet minutes per pull request, counting zero-work cases; incomplete timing reports incomplete coverage; alpha.0 golden records still read | not started |
+| M1 | 0.1.0-alpha.0 | CP-0004, CP-0005, CP-0006, CP-0009, CP-0010, CP-0012, CP-0018, CP-0044, CP-0045, CP-0048, CP-0051, CP-0052, CP-0053 | First findings in ≤10 minutes on the fixture repositories; the onboarding evaluation (≥90% kept and recalled, none invented, ALG-13) and the scenario suite pass; the fresh-session check passes; the packed artifact installs and runs both UX Part 1 journeys on three platforms; this repository passes its own `tenet check` | done in 0.1.0; CP-0054 and CP-0057 closed in 0.1.2 |
+| M1 | 0.1.0-alpha.1 | CP-0049, CP-0007, CP-0050, CP-0019, CP-0008 | A **backtest** over the fixed 100-PR cohort (L-0051) shows under 2 false blocks per 100, and an average of under 2 active Tenet minutes per pull request, counting zero-work cases; incomplete timing reports incomplete coverage; alpha.0 golden records still read | done in 0.2.0; CP-0019 replay open |
 | M1 | 0.1.0-alpha.2 | CP-0042, CP-0046, CP-0021 | Red-team cases pass at their levels; the sandbox repository runs the signed path end to end, including CI §10's `failure` outcomes | not started |
 | M1 | 0.1.0 | CP-0022, CP-0020, CP-0055, CP-0013, CP-0014, CP-0024 | Quick start passes on three platforms; the reference runner takes a careful change to a pull request in the sandbox repository, stopping only for the approval, with two host adapters (or one plus `command`); both jobs run on a real repository | not started |
-| M1 | 0.1.x | See [plan/0.1.x.md](plan/0.1.x.md) | Each point release: its packets' proving and the red-team suite | not started |
+| M1 | 0.1.x | See [plan/0.1.x.md](plan/0.1.x.md) | Each point release: its packets' proving and the red-team suite | 0.1.1 and 0.1.2 released; 0.2.0 shipped alpha.1 |
 
 **Evidence track** (never blocks building; gates announcement and horizon claims):
 

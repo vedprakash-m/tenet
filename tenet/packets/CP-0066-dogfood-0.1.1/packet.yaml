@@ -9,16 +9,17 @@ serves: [V-P5, V-M8]
 implements: [R-223]
 milestone: M1
 source: "first dogfood of 0.1.0 on a private existing project, 2026-11-25 (findings F-01 to F-58; L-0041)"
-stage: build
-status: in_progress
+stage: close
+status: done
 blocked_by: []
 unblocks: []
 owner_role: null
 claimed_by: coordinator
 appetite: {agent_hours: 14, sessions: 8}
 spent: {agent_hours: 0, sessions: 0, owner_minutes: 10}
-candidate: "0.1.1"
-endpoint: null
+candidate: null
+endpoint: released
 history:
   - {at: 2026-11-26T09:00Z, to: intake, by: Ved, reason: "dogfood of 0.1.0 found 58 findings; scope proposed by the coordinator"}
   - {at: 2026-11-26T09:20Z, from: intake, to: build, by: Ved, reason: "Owner approved the 0.1.1 scope as proposed, with hashes-only anchors (L-0041)"}
+  - {at: 2026-11-26T23:12Z, from: build, to: close, by: Ved, reason: "shipped in npm 0.1.1; evidence: release PR #59 merge 3c0bafd"}
