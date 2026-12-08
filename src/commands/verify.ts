@@ -63,7 +63,7 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   return { kind: "workflow_run", repository, run, pulls };
 }
 
-async function producerOptions(event: Record<string, unknown>, env: NodeJS.ProcessEnv, cwd: string): Promise<RunChecksOptions> {
+export async function producerOptions(event: Record<string, unknown>, env: NodeJS.ProcessEnv, cwd: string): Promise<RunChecksOptions> {
   const gitOptions = { cwd };
   const repository = required(env.GITHUB_REPOSITORY);
   if (repository !== object(event.repository).full_name) throw new Error("CI event repository differs from the current repository");
@@ -77,16 +77,31 @@ async function producerOptions(event: Record<string, unknown>, env: NodeJS.Proce
   const hasPull = env.GITHUB_EVENT_NAME === "pull_request";
   const head = hasPull ? oid(object(pr.head).sha) : hasCandidate ? oid(mergeGroup.head_sha) : oid(event.after);
   const base = hasPull ? oid(object(pr.base).sha) : hasCandidate ? oid(mergeGroup.base_sha) : oid(event.before);
+  const candidateRef = typeof mergeGroup.head_ref === "string" ? mergeGroup.head_ref : undefined;
+  const memberWork = Array.isArray(mergeGroup.member_work)
+    ? mergeGroup.member_work.filter((item): item is string => typeof item === "string")
+    : candidateRef
+      ? [...candidateRef.matchAll(/(?:^|[-/])pr-(\d+)(?=$|[-/])/g)].map((match) => `pr-${match[1]}`)
+      : [];
   if ((!hasPull && tested !== head) || (env.GITHUB_SHA && oid(env.GITHUB_SHA) !== tested)) throw new Error("checkout differs from the CI subject");
   const rawOutcome = env.TENET_TEST_OUTCOME;
   const outcome = rawOutcome === "success" || rawOutcome === "failure" || rawOutcome === "cancelled" || rawOutcome === "skipped" ? rawOutcome : undefined;
   return {
     cwd, repository, ci: true, ...(outcome ? { outcome } : {}),
     ...(hasPull ? { pr: number(event.number ?? pr.number, 1) } : {}),
-    ...(hasCandidate && typeof mergeGroup.head_ref === "string" ? {
-      candidate_id: sha256(mergeGroup.head_ref).slice(0, 24),
+    ...(hasCandidate && candidateRef ? {
+      candidate_id: sha256(candidateRef).slice(0, 24),
+      candidate_ref: candidateRef,
     } : {}),
-    tested: { commit: tested, kind: hasCandidate ? "merge-candidate" : "head", head, base },
+    ...(hasCandidate && memberWork.length ? {
+      member_work: memberWork,
+    } : {}),
+    tested: {
+      commit: tested,
+      kind: hasCandidate || tested !== head ? "merge-candidate" : "head",
+      head,
+      base,
+    },
     run: { id: String(number(env.GITHUB_RUN_ID, 1)), attempt: number(env.GITHUB_RUN_ATTEMPT, 1),
       workflow: required(env.GITHUB_WORKFLOW), job: required(env.GITHUB_JOB), index: number(env.TENET_JOB_INDEX ?? "0", 0) },
   };

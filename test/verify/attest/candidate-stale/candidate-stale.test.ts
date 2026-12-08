@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildVerify } from "../../build.ts";
+import { provenanceFixture } from "../record-fixtures.ts";
 
 buildVerify();
 const { candidateRecordPath, recordCandidate } = await import("../../../../dist/verify/attest.js");
@@ -46,6 +47,10 @@ test("candidate records bind the exact revision and retry immutable writes", asy
     status: "verified",
   });
   await assert.rejects(recordCandidate(store, { ...base, member_work: ["pr-3"] }), /different content/);
+  const retry = memoryStore();
+  await recordCandidate(retry, { ...base, verification: "failed" });
+  await recordCandidate(retry, { ...base, verification: "verified" });
+  assert.equal(JSON.parse(retry.files[candidateRecordPath(base)]).status, "verified");
 });
 
 test("superseded candidates and incomplete observations have no authority", async () => {
@@ -60,4 +65,17 @@ test("superseded candidates and incomplete observations have no authority", asyn
     observations: ["candidate"],
   });
   assert.equal(JSON.parse(incomplete.files[candidateRecordPath(base)]).status, "failed");
+  assert.throws(() => candidateRecordPath({ ...base, candidate_id: ".." }), /invalid candidate ID/);
+});
+
+test("the recorder binds member work and publishes a verified merge-group candidate", async (t) => {
+  const { results, head, calls, records } = await provenanceFixture(t, "merge-group");
+  assert.equal(results[0].conclusion, "success");
+  assert.ok(calls.every((revision) => revision === head));
+  const path = candidateRecordPath({
+    candidate_id: "candidate-1",
+    candidate_revision: head,
+  });
+  assert.equal(JSON.parse(records[path]).status, "verified");
+  assert.deepEqual(JSON.parse(records[path]).member_work, ["pr-7"]);
 });

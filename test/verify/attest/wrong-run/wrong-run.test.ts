@@ -8,3 +8,10 @@ test("a bundle from the wrong run is refused before report evaluation", async (t
   assert.ok(results[0].card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"));
   assert.equal(results[0].card.tests.total, 0);
 });
+
+test("an unavailable signing control fails closed at verify", async (t) => {
+  const { results } = await provenanceFixture(t, "wrong-run", { level: "verify" });
+  assert.equal(results[0].conclusion, "failure");
+  assert.ok(results[0].card.degraded.includes("unsigned"));
+  assert.equal(results[0].card.tests.total, 0);
+});

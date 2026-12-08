@@ -11,6 +11,7 @@ function memoryStore() {
   const files: Record<string, string> = {};
   let version = 0;
   return {
+    files,
     read: async () => ({ tip: String(version), files: { ...files } }),
     write: async (snapshot: { tip: string }, changed: Record<string, string>) => {
       if (snapshot.tip !== String(version)) return false;
@@ -23,7 +24,13 @@ function memoryStore() {
 
 export async function provenanceFixture(
   t: TestContext,
-  mode: "wrong-run" | "partial-shards" | "fork",
+  mode: "wrong-run" | "partial-shards" | "fork" | "sealed" | "merge-group",
+  options: {
+    level?: "observe" | "verify";
+    attempts?: number[];
+    signingKey?: { key_id: string; private_key: import("node:crypto").KeyObject };
+    evidence?: ReturnType<typeof memoryStore>;
+  } = {},
 ) {
   const repo = await tmpRepo(mode);
   t.after(repo.cleanup);
@@ -31,7 +38,7 @@ export async function provenanceFixture(
   repo.git(["add", "."]);
   repo.git(["commit", "-qm", "base"]);
   const base = repo.git(["rev-parse", "HEAD"]).trim();
-  await repo.write("src/example.ts", "export const value = 1;\n");
+  await repo.write("test/behavior.test.ts", 'test("[AB-1] A checked behavior", () => {});\n');
   repo.git(["add", "."]);
   repo.git(["commit", "-qm", "head"]);
   const head = repo.git(["rev-parse", "HEAD"]).trim();
@@ -44,22 +51,28 @@ export async function provenanceFixture(
     repository,
     startedAt: "2026-11-23T10:00:00Z",
   };
-  const report = Buffer.from("<testsuite><testcase name=\"unmapped passing case\"/></testsuite>");
-  const bundle = (wrongRun = false) => decodeBundle(new Map([
+  const report = Buffer.from("<testsuite><testcase name=\"[AB-1] A checked behavior\"/></testsuite>");
+  const bundle = (wrongRun = false, attempt = 1) => decodeBundle(new Map([
     ["bundle.json", Buffer.from(JSON.stringify({
       schema_version: 1,
       "x-repository": repository,
-      run: { id: wrongRun ? "41" : run.id, attempt: 1, workflow: run.workflow, job: "test", index: 0 },
-      tested: { commit: head, kind: "head", head, base },
+      run: { id: wrongRun ? "41" : run.id, attempt, workflow: run.workflow, job: "test", index: 0 },
+      tested: { commit: head, kind: mode === "merge-group" ? "merge-candidate" : "head", head, base },
+      ...(mode === "merge-group" ? {
+        "x-candidate-id": "candidate-1",
+        "x-candidate-ref": "refs/heads/gh-readonly-queue/main/pr-7",
+        "x-member-work": ["pr-7"],
+      } : {}),
       checks: [{
         name: "unit",
         exit_code: 0,
-        outcome: "success",
+        outcome: mode === "sealed" ? "inconclusive" : "success",
         duration_ms: 1,
         report: "report.xml",
         report_sha256: sha256(report),
         inputs: [],
         "x-report-kind": "junit",
+        ...(mode === "sealed" ? { "x-sealed-dirty": true, "x-sealed-error": "TN-SEALED-DIRTY" } : {}),
       }],
     }))],
     ["report.xml", report],
@@ -71,18 +84,22 @@ export async function provenanceFixture(
     body: "## Acceptance\n- [AB-1] A checked behavior\n",
   });
   const policy = {
-    level: "observe",
+    level: options.level ?? "observe",
     specs: { id_prefix: "R" },
     checks: { unit: { run: "fixture", report: "junit" } },
   };
-  const pulls = mode === "fork" ? [pull(1), pull(2)] : [pull(1)];
+  const pulls = mode === "fork" ? [pull(1), pull(2)] : mode === "merge-group" ? [] : [pull(1)];
   const calls: string[] = [];
-  const results = await recordAll(
+  const records = memoryStore();
+  const results = [];
+  for (const attempt of options.attempts ?? [1]) {
+    const attemptedRun = { ...run, attempt };
+    results.push(...await recordAll(
     {
       kind: "workflow_run",
       repository,
-      run,
-      ...(mode === "fork" ? {} : { pulls: [1] }),
+      run: attemptedRun,
+      ...(mode === "fork" || mode === "merge-group" ? {} : { pulls: [1] }),
       base,
     },
     {
@@ -104,14 +121,18 @@ export async function provenanceFixture(
       forge: {
         getPullRequest: async (number: number) => pull(number),
         findPullRequests: async () => pulls,
-        latestRun: async () => run,
+        latestRun: async () => attemptedRun,
         downloadBundles: async () => mode === "partial-shards"
-          ? { total: 2, missing: 1, bundles: [bundle()] }
-          : { total: 1, missing: 0, bundles: [bundle(mode === "wrong-run")] },
+          ? { total: 2, missing: 1, bundles: [bundle(false, attempt)] }
+          : { total: 1, missing: 0, bundles: [bundle(mode === "wrong-run", attempt)] },
         upsertCheckRun: async ({ head: checked }: { head: string }) => { calls.push(checked); },
       },
-      records: memoryStore(),
+      records,
+      ...(options.signingKey ? { signingKey: options.signingKey } : {}),
+      ...(options.evidence ? { evidence: options.evidence } : {}),
+      ...(mode === "merge-group" ? { currentCandidateRevision: async () => head } : {}),
     },
-  );
-  return { results, head, calls };
+    ));
+  }
+  return { results, head, calls, records: records.files };
 }

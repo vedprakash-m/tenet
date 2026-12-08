@@ -50,7 +50,10 @@ function object(value: unknown): Record<string, unknown> {
 function algorithmOf(key: ReceiptKey | KeyLike | undefined): SigningAlgorithm {
   const details = object(key);
   const value = details.algorithm ?? details.backend;
-  if (typeof value === "string" && algorithms.has(value as SigningAlgorithm)) return value as SigningAlgorithm;
+  if (value !== undefined && (typeof value !== "string" || !algorithms.has(value as SigningAlgorithm))) {
+    throw new Error(`Unsupported signing backend: ${String(value)}`);
+  }
+  if (typeof value === "string") return value as SigningAlgorithm;
   return "ed25519";
 }
 
@@ -164,7 +167,7 @@ function decodeSignature(value: unknown): Buffer | null {
 export function verifySignature(
   payload: Uint8Array,
   signature: string | Uint8Array,
-  envelope: Pick<ReceiptEnvelope, "algorithm" | "key_id">,
+  envelope: Pick<ReceiptEnvelope, "algorithm" | "key_id"> & { store_path?: string },
   key: ReceiptKey | KeyLike | undefined,
 ): boolean {
   if (!key) return false;
@@ -175,10 +178,11 @@ export function verifySignature(
     const adapter = object(key);
     const verifier = adapter.verify as ReceiptKey["verify"] | undefined;
     if (verifier) {
+      if (!algorithms.has(envelope.algorithm)) return false;
       return verifier(bytes, decoded, {
         ...envelope,
         signature: typeof signature === "string" ? signature : Buffer.from(signature).toString("base64"),
-        store_path: "",
+        store_path: envelope.store_path ?? "",
       });
     }
     if (envelope.algorithm !== "ed25519") return false;
@@ -186,7 +190,12 @@ export function verifySignature(
     if (!publicKey) return false;
     const details = object(key);
     const explicitKeyId = details.key_id ?? details.keyId;
-    if (typeof explicitKeyId === "string" && explicitKeyId && explicitKeyId !== envelope.key_id) return false;
+    const expectedKeyId = typeof explicitKeyId === "string" && explicitKeyId
+      ? explicitKeyId
+      : envelope.key_id === "person-present"
+        ? envelope.key_id
+        : keyIdOf(key, publicKey);
+    if (expectedKeyId !== envelope.key_id) return false;
     return verify(null, bytes, publicKey, decoded);
   } catch {
     return false;
@@ -203,6 +212,9 @@ export function verifyReceipt(input: {
   const envelope = input?.envelope;
   const backend = envelope && algorithms.has(envelope.algorithm) ? envelope.algorithm : "ed25519";
   const storePath = envelope?.store_path ?? "";
+  if (!envelope || !algorithms.has(envelope.algorithm)) {
+    return { valid: false, evidence_state: "unsigned", backend, store_path: storePath };
+  }
   let expectedPath = "";
   try {
     expectedPath = receiptStorePath(input?.receipt ?? {});
@@ -213,7 +225,6 @@ export function verifyReceipt(input: {
   let valid = false;
   try {
     valid = Boolean(
-      envelope &&
       typeof envelope.key_id === "string" &&
       envelope.key_id &&
       envelope.store_path === expectedPath &&

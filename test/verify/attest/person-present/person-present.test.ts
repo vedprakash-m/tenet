@@ -94,6 +94,39 @@ test("presence consumes a challenge atomically and redelivery is exact", () => {
   });
 });
 
+test("signed bytes cannot transfer to another request or an invalid revocation", () => {
+  const pair = generateKeyPairSync("ed25519");
+  const payload = personPresentPayload(request, "approve", "owner", "bound-1");
+  const signature = sign(null, payload, pair.privateKey);
+  const common = {
+    payload,
+    signature,
+    user_presence: "observed" as const,
+    now: "2029-01-01T00:00:00Z",
+    request,
+    choice: "approve",
+    actor: "owner",
+    challenge: "bound-1",
+  };
+  assert.equal(verifyPersonPresent({
+    ...common,
+    key: { keyId: "owner-key", public_key: pair.publicKey },
+  }).accepted, true);
+  assert.equal(verifyPersonPresent({
+    ...common,
+    key: { key_id: "owner-key", public_key: pair.publicKey },
+    choice: "decline",
+  }).accepted, false);
+  assert.equal(verifyPersonPresent({
+    ...common,
+    key: {
+      key_id: "owner-key",
+      public_key: pair.publicKey,
+      revoked_at: "not-a-date",
+    },
+  }).valid, false);
+});
+
 test("missing touch and expired signatures are not accepted", () => {
   const pair = generateKeyPairSync("ed25519");
   const payload = personPresentPayload(request, "approve", "owner", "none-1");

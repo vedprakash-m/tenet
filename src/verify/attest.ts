@@ -43,7 +43,7 @@ export type PersonPresentInput = {
   challenge?: string;
   payload?: Uint8Array | string | PersonPresentRecord;
   signature: string | Uint8Array;
-  key: ReceiptKey | KeyLike;
+  key?: ReceiptKey | KeyLike;
   public_key?: ReceiptKey | KeyLike;
   now?: Date | string | number | (() => Date | string | number);
   expires_at?: string;
@@ -138,25 +138,61 @@ function signatureText(signature: string | Uint8Array): string {
 }
 
 function presenceOf(input: PersonPresentInput): PersonPresence {
-  const supplied = input.user_presence ?? input.presence ?? record(input.key).user_presence ??
-    record(input.key).presence;
+  const selectedKey = input.public_key ?? input.key;
+  const supplied = input.user_presence ?? input.presence ?? record(selectedKey).user_presence ??
+    record(selectedKey).presence;
   if (supplied === "observed" || supplied === "unavailable" || supplied === "none") return supplied;
-  const key = record(input.key);
+  const key = record(selectedKey);
   const type = typeof key.type === "string" ? key.type
     : input.key instanceof KeyObject ? input.key.asymmetricKeyType : undefined;
   if (type === "sk-ssh-ed25519@openssh.com" || type === "sk") return "none";
   return "unavailable";
 }
 
-function keyAuthority(input: PersonPresentInput, value: PersonPresentRecord, signedAt: number): boolean {
-  const key = record(input.key);
+function keyAuthority(
+  input: PersonPresentInput,
+  value: PersonPresentRecord,
+  signedAt: number,
+  selectedKey: ReceiptKey | KeyLike | undefined,
+): boolean {
+  const key = record(selectedKey);
   const actor = typeof input.actor_id === "string" ? input.actor_id : typeof key.actor_id === "string" ? key.actor_id : undefined;
   if (input.repository && input.repository !== value.repository) return false;
   if (actor && actor !== value.actor_id) return false;
   const allowed = key.allowed_actor_ids;
   if (Array.isArray(allowed) && !allowed.includes(value.actor_id)) return false;
   const revoked = key.revoked_at ?? key.revoked;
-  if ((typeof revoked === "string" || typeof revoked === "number") && signedAt >= Date.parse(String(revoked))) return false;
+  if (revoked !== undefined) {
+    if (typeof revoked !== "string" && typeof revoked !== "number") return false;
+    const revokedAt = Date.parse(String(revoked));
+    if (!Number.isFinite(revokedAt) || signedAt >= revokedAt) return false;
+  }
+  return true;
+}
+
+function expectedScope(input: PersonPresentInput, value: PersonPresentRecord): boolean {
+  const expectedRequest = input.request ?? {};
+  const fields = [
+    ["repository", "repository"],
+    ["work", "work"],
+    ["request_id", "request_id"],
+    ["evaluation_id", "evaluation_id"],
+    ["subject", "subject"],
+    ["policy_revision", "policy_revision"],
+    ["decision_kind", "decision_kind"],
+  ] as const;
+  for (const [inputField, payloadField] of fields) {
+    const expected = expectedRequest[inputField];
+    if (expected !== undefined && expected !== value[payloadField]) return false;
+  }
+  const choice = input.choice === undefined ? undefined : identifier(input.choice, "choice");
+  if (choice !== undefined && choice !== value.choice_id) return false;
+  const actor = input.actor === undefined ? undefined : identifier(input.actor, "actor");
+  if (actor !== undefined && actor !== value.actor_id) return false;
+  if (input.challenge !== undefined && input.challenge !== value.challenge) return false;
+  if (input.expires_at !== undefined && input.expires_at !== value.expires_at) return false;
+  if (input.repository !== undefined && input.repository !== value.repository) return false;
+  if (input.actor_id !== undefined && input.actor_id !== value.actor_id) return false;
   return true;
 }
 
@@ -171,16 +207,20 @@ export function verifyPersonPresent(input: PersonPresentInput): PersonPresentRes
   const now = clock(input);
   const signedAt = input.signed_at ? Date.parse(input.signed_at) : now;
   const key = input.public_key ?? input.key;
-  const validSignature = Number.isFinite(signedAt) && keyAuthority(input, value, signedAt) &&
+  const selected = record(key);
+  const validSignature = Boolean(key) && expectedScope(input, value) &&
+    Number.isFinite(signedAt) && keyAuthority(input, value, signedAt, key) &&
     now < Date.parse(value.expires_at) &&
     verifySignature(bytes, input.signature, {
-      algorithm: record(input.key).algorithm === "sigstore" || record(input.key).algorithm === "oidc"
-        ? record(input.key).algorithm as "sigstore" | "oidc"
-        : record(input.key).backend === "sigstore" || record(input.key).backend === "oidc"
-          ? record(input.key).backend as "sigstore" | "oidc"
+      algorithm: selected.algorithm === "sigstore" || selected.algorithm === "oidc"
+        ? selected.algorithm
+        : selected.backend === "sigstore" || selected.backend === "oidc"
+          ? selected.backend
           : "ed25519",
-      key_id: typeof record(input.key).key_id === "string"
-        ? record(input.key).key_id as string
+      key_id: typeof selected.key_id === "string"
+        ? selected.key_id
+        : typeof selected.keyId === "string"
+          ? selected.keyId
         : "person-present",
     }, key);
   const presence = presenceOf(input);
@@ -272,7 +312,9 @@ function candidateRecord(input: CandidateInput): CandidateRecord {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(input.repository)) {
     throw new Error("invalid candidate repository");
   }
-  if (!/^[A-Za-z0-9_.-]+$/.test(input.candidate_id)) throw new Error("invalid candidate ID");
+  if (!/^[A-Za-z0-9_.-]+$/.test(input.candidate_id) || input.candidate_id === "." || input.candidate_id === "..") {
+    throw new Error("invalid candidate ID");
+  }
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(input.candidate_revision)) throw new Error("invalid candidate revision");
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(input.target_revision)) throw new Error("invalid target revision");
   if (!Array.isArray(input.member_work) || input.member_work.some((work) => typeof work !== "string" || !work)) {
@@ -290,7 +332,9 @@ function candidateRecord(input: CandidateInput): CandidateRecord {
 }
 
 export function candidateRecordPath(candidate: Pick<CandidateRecord, "candidate_id" | "candidate_revision">): string {
-  if (!/^[A-Za-z0-9_.-]+$/.test(candidate.candidate_id)) throw new Error("invalid candidate ID");
+  if (!/^[A-Za-z0-9_.-]+$/.test(candidate.candidate_id) || candidate.candidate_id === "." || candidate.candidate_id === "..") {
+    throw new Error("invalid candidate ID");
+  }
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(candidate.candidate_revision)) throw new Error("invalid candidate revision");
   return `candidates/${candidate.candidate_id}/${candidate.candidate_revision}.json`;
 }
@@ -318,9 +362,23 @@ export async function recordCandidate(
   const content = `${jcs(value)}\n`;
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await store.read([path]);
-    if (snapshot.files[path] !== undefined) {
-      if (snapshot.files[path] !== content) throw new Error("candidate record key already holds different content");
-      return true;
+    const existing = snapshot.files[path];
+    if (existing !== undefined) {
+      if (existing === content) return true;
+      let previous: CandidateRecord;
+      try {
+        previous = JSON.parse(existing) as CandidateRecord;
+      } catch {
+        throw new Error("candidate record key already holds different content");
+      }
+      const { status: previousStatus, ...previousIdentity } = previous;
+      const { status: nextStatus, ...nextIdentity } = value;
+      if (jcs(previousIdentity) !== jcs(nextIdentity)) {
+        throw new Error("candidate record key already holds different content");
+      }
+      const promotion = previousStatus === "failed" && nextStatus === "verified";
+      const superseded = previousStatus !== "stale" && nextStatus === "stale";
+      if (!promotion && !superseded) return true;
     }
     if (await store.write(snapshot, { [path]: content }, `tenet: candidate ${value.candidate_id} ${value.candidate_revision}`)) {
       return true;

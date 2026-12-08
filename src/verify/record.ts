@@ -51,6 +51,7 @@ export type RecordOptions = {
   previousBase?: (base: string, cwd: string) => Promise<string>;
   waitForRetry?: () => Promise<unknown>;
   decisionHandoff?: (card: ProofCard) => Promise<GateDecisionHandoff | null>;
+  currentCandidateRevision?: (ref: string, cwd: string) => Promise<string | null>;
   signingKey?: ReceiptKey;
   evidence?: RecordsStore;
 };
@@ -141,9 +142,10 @@ function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, wor
     const parsed = decodeBundle(files);
     const bundle = parsed.bundle;
     const shard = `${bundle.run.job}/${bundle.run.index}`;
+    const fixedCandidate = typeof Reflect.get(bundle, "x-candidate-id") === "string";
     if (bundle["x-repository"] !== run.repository || bundle.run.id !== run.id || bundle.run.attempt !== run.attempt ||
         bundle.run.workflow !== workflow || run.workflow !== workflow || bundle.tested.head !== run.head ||
-        bundle.tested.kind === "head" && bundle.tested.commit !== run.head ||
+        (bundle.tested.kind === "head" || fixedCandidate) && bundle.tested.commit !== run.head ||
         bundle.tested.base !== base || shards.has(shard)) {
       throw new Error("bundle provenance or shard differs");
     }
@@ -412,6 +414,60 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   for (const result of results) {
     const { card, run } = result;
     if (!run) continue;
+    const signedLevel = result.level === "verify" || result.level === "assure";
+    if (signedLevel) {
+      let kept = false;
+      if (options.signingKey && options.evidence) {
+        try {
+          const subject = {
+            repository: result.candidate?.repository ?? event.repository,
+            commit: result.candidate?.revision ?? card.tested.commit,
+            target: result.candidate?.target ?? card.tested.base,
+          };
+          const signed = signReceipt({
+            schema_version: 1,
+            id: `${card.evaluation_id}-${run.id}-${run.attempt}`,
+            subject_digest: `sha256:${sha256(jcs(subject))}`,
+            repository: event.repository,
+            work: result.work,
+            evaluation_id: card.evaluation_id,
+            subject,
+            card,
+            conclusion: result.conclusion,
+          }, options.signingKey);
+          kept = await keepEvidence(options.evidence, signed, options.waitForRetry);
+        } catch {
+          kept = false;
+        }
+      }
+      if (!kept) {
+        evidenceDegraded = true;
+        card.degraded.push("unsigned");
+        card.why.push({ text: "unsigned", class: "host" });
+        result.conclusion = "failure";
+      }
+    }
+    if (result.candidate) {
+      let kept = false;
+      try {
+        kept = await recordCandidate(options.records, {
+          repository: result.candidate.repository,
+          candidate_id: result.candidate.id,
+          candidate_revision: result.candidate.revision,
+          target_revision: result.candidate.target,
+          member_work: result.candidate.member_work,
+          status: result.candidate.stale ? "stale" : result.conclusion === "success" ? "verified" : "failed",
+        }, options.waitForRetry);
+      } catch {
+        kept = false;
+      }
+      if (!kept) {
+        lost = true;
+        card.degraded.push("results not kept");
+        card.why.push({ text: "candidate results not kept", class: "host" });
+        result.conclusion = degradedConclusion(result);
+      }
+    }
     try {
       result.wrote = await keepRecord(options.records, {
         work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
@@ -438,60 +494,6 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       card.degraded.push("results not kept");
       card.why.push({ text: "results not kept", class: "host" });
       result.conclusion = degradedConclusion(result);
-    }
-    if (result.candidate) {
-      let kept = false;
-      try {
-        kept = await recordCandidate(options.records, {
-          repository: result.candidate.repository,
-          candidate_id: result.candidate.id,
-          candidate_revision: result.candidate.revision,
-          target_revision: result.candidate.target,
-          member_work: result.candidate.member_work,
-          status: result.candidate.stale ? "stale" : result.conclusion === "success" ? "verified" : "failed",
-        }, options.waitForRetry);
-      } catch {
-        kept = false;
-      }
-      if (!kept) {
-        lost = true;
-        card.degraded.push("results not kept");
-        card.why.push({ text: "candidate results not kept", class: "host" });
-        result.conclusion = degradedConclusion(result);
-      }
-    }
-    const signedLevel = result.level === "verify" || result.level === "assure";
-    if (options.signingKey || signedLevel) {
-      let kept = false;
-      if (options.signingKey && options.evidence) {
-        try {
-          const subject = {
-            repository: result.candidate?.repository ?? event.repository,
-            commit: result.candidate?.revision ?? card.tested.commit,
-            target: result.candidate?.target ?? card.tested.base,
-          };
-          const signed = signReceipt({
-            schema_version: 1,
-            id: card.evaluation_id,
-            subject_digest: `sha256:${sha256(jcs(subject))}`,
-            repository: event.repository,
-            work: result.work,
-            evaluation_id: card.evaluation_id,
-            subject,
-            card,
-            conclusion: result.conclusion,
-          }, options.signingKey);
-          kept = await keepEvidence(options.evidence, signed, options.waitForRetry);
-        } catch {
-          kept = false;
-        }
-      }
-      if (!kept) {
-        evidenceDegraded = true;
-        card.degraded.push("unsigned");
-        card.why.push({ text: "unsigned", class: "host" });
-        if (signedLevel) result.conclusion = "failure";
-      }
     }
   }
   if (initial.overflow || lost || decisionDegraded || evidenceDegraded) await publish(results, summaries(results, options).text, options);
@@ -542,7 +544,11 @@ async function publish(results: Evaluation[], summary: string, options: RecordOp
   if (!first) return;
   const conclusion = results.some((result) => result.conclusion === "failure") ? "failure" :
     results.some((result) => result.conclusion === "neutral") ? "neutral" : "success";
-  await options.forge.upsertCheckRun({ head: first.card.tested.head, conclusion, summary });
+  await options.forge.upsertCheckRun({
+    head: first.candidate?.revision ?? first.card.tested.head,
+    conclusion,
+    summary,
+  });
 }
 
 async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: VerifyDeps, options: RecordOptions): Promise<Evaluation> {
@@ -583,7 +589,31 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   }
 
   const tested = data[0]?.bundle.tested ?? { commit: head, kind: "head", head, base: base ?? head } as const;
-  const body = pr?.body ?? "";
+  const candidateId = data[0] ? Reflect.get(data[0].bundle, "x-candidate-id") : undefined;
+  const candidateRef = data[0] ? Reflect.get(data[0].bundle, "x-candidate-ref") : undefined;
+  const candidateMembers = data[0] ? Reflect.get(data[0].bundle, "x-member-work") : undefined;
+  let body = pr?.body ?? "";
+  const memberHeads: string[] = [];
+  if (!pr && typeof candidateId === "string" && Array.isArray(candidateMembers)) {
+    const bodies: string[] = [];
+    for (const member of candidateMembers) {
+      const match = typeof member === "string" ? /^pr-(\d+)$/.exec(member) : null;
+      if (!match?.[1]) {
+        unavailable = true;
+        host.push("not checked: merge candidate member work unavailable");
+        continue;
+      }
+      try {
+        const memberPull = await forge.getPullRequest(Number(match[1]));
+        bodies.push(memberPull.body);
+        memberHeads.push(memberPull.head);
+      } catch {
+        unavailable = true;
+        host.push(`not checked: merge candidate ${member} unavailable`);
+      }
+    }
+    body = bodies.join("\n");
+  }
   const acceptance = parseAcceptance(body);
   const problems = acceptance.problems.map((finding) => `${finding.code}: ${finding.message}`);
   let evidence = noEvidence();
@@ -636,6 +666,23 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       snapshot = await (options.checkout ?? checkoutTested)(tested, { cwd, ...(pr ? { number: pr.number } : {}) });
       candidateStale = snapshot.stale;
       if (snapshot.stale) host.push("merge-candidate-stale");
+      if (typeof candidateId === "string" && typeof candidateRef === "string") {
+        const current = await (options.currentCandidateRevision ?? (async (ref, project) => {
+          if (!/^refs\/[A-Za-z0-9._/-]+$/.test(ref)) throw new Error("invalid candidate ref");
+          const line = (await git(["ls-remote", "origin", ref], { cwd: project })).trim();
+          return line.split(/\s+/)[0] || null;
+        }))(candidateRef, cwd).catch(() => null);
+        candidateStale ||= current !== tested.commit;
+        if (candidateStale) host.push("merge-candidate-stale");
+      }
+      for (const memberHead of memberHeads) {
+        try {
+          await git(["merge-base", "--is-ancestor", commit(memberHead), tested.commit], { cwd: snapshot.cwd });
+        } catch {
+          candidateStale = true;
+          host.push("merge-candidate-stale");
+        }
+      }
       const checked = await deps.check({ cwd: snapshot.cwd, ci: true, base: tested.base });
       reportFindings = checked.findings;
       const specOptions = { cwd: snapshot.cwd, prefix: policy.specs.id_prefix };
@@ -665,6 +712,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (evidence.sealedDirty) {
     unavailable = true;
     host.push("not checked: sealed check changed tracked files (TN-SEALED-DIRTY)");
+  }
+  if (typeof candidateId === "string" &&
+    (!Array.isArray(candidateMembers) || candidateMembers.some((work) => typeof work !== "string" || !work))) {
+    host.push("not checked: merge candidate member work unavailable");
   }
   if (!unavailable && evidence.missing) host.push("not checked: test report missing");
   if (!unavailable && evidence.malformed) host.push("not checked: test report malformed");
@@ -712,18 +763,19 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
   const level = loaded?.policy.level ?? "observe";
-  const blocked = card.rules.length || card.degraded.length || card.tests.failed;
-  const conclusion: Conclusion = unavailable && (level === "verify" || level === "assure")
+  const blocked = card.rules.length || card.degraded.length || card.tests.failed || unavailable;
+  const conclusion: Conclusion = blocked && (level === "verify" || level === "assure")
     ? "failure"
     : blocked ? "neutral" : "success";
-  const candidateId = data[0] ? Reflect.get(data[0].bundle, "x-candidate-id") : undefined;
-  const candidate = tested.kind === "merge-candidate"
+  const candidate = typeof candidateId === "string"
     ? {
-      id: typeof candidateId === "string" ? candidateId : tested.commit,
+      id: candidateId,
       repository: event.repository,
       revision: tested.commit,
       target: tested.base,
-      member_work: [work],
+      member_work: Array.isArray(candidateMembers)
+        ? candidateMembers.filter((item): item is string => typeof item === "string" && !!item)
+        : [],
       stale: candidateStale,
     }
     : null;

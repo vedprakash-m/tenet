@@ -22,6 +22,8 @@ type Production = {
   outcome?: "success" | "failure" | "cancelled" | "skipped";
   elapsed?: () => number;
   candidate_id?: string;
+  candidate_ref?: string;
+  member_work?: string[];
   sealed?: boolean;
 };
 
@@ -172,6 +174,8 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
     schema_version: 1, run: options.run, ...(options.pr === undefined ? {} : { pr: options.pr }),
     tested: options.tested, checks: entries, "x-repository": options.repository,
     ...(options.candidate_id ? { "x-candidate-id": options.candidate_id } : {}),
+    ...(options.candidate_ref ? { "x-candidate-ref": options.candidate_ref } : {}),
+    ...(options.member_work ? { "x-member-work": [...options.member_work] } : {}),
     ...(process.env.ImageOS ? {
       "x-runner-image": `${process.env.ImageOS}${process.env.ImageVersion ? `:${process.env.ImageVersion}` : ""}`,
     } : {}),

@@ -26,5 +26,15 @@ test("tampered receipt bytes and signatures never count as signed evidence", () 
     envelope: { ...signed.envelope, signature: "not a signature" },
     key,
   }).valid, false);
+  assert.equal(verifyReceipt({
+    receipt: signed.receipt,
+    envelope: { ...signed.envelope, key_id: "changed-key" },
+    key: pair.publicKey,
+  }).valid, false);
   assert.equal(verifyReceipt({ ...signed, key: undefined }).valid, false);
+  assert.equal(verifyReceipt({
+    ...signed,
+    envelope: { ...signed.envelope, algorithm: "unknown" as never },
+    key,
+  }).valid, false);
 });

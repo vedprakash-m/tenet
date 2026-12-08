@@ -60,6 +60,61 @@ test("verify is registered with mutually exclusive flags and reads only the CI e
     { GITHUB_REPOSITORY: "fixture/project" }), /repository differs/);
 });
 
+test("producer binds pull-request merge commits and merge-group candidates separately", async (t) => {
+  const { tmpRepo } = await import("../helpers/tmpRepo.ts");
+  const { producerOptions } = await import("../../dist/commands/verify.js");
+  const repo = await tmpRepo("producer-candidates");
+  t.after(repo.cleanup);
+  await repo.write("base.txt", "base\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "base"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("head.txt", "head\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "pull-request head"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("candidate.txt", "candidate\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "merge candidate"]);
+  const candidate = repo.git(["rev-parse", "HEAD"]).trim();
+  const common = {
+    GITHUB_REPOSITORY: "fixture/project",
+    GITHUB_SHA: candidate,
+    GITHUB_RUN_ID: "42",
+    GITHUB_RUN_ATTEMPT: "2",
+    GITHUB_WORKFLOW: "Tenet tests",
+    GITHUB_JOB: "test",
+  };
+  const pull = await producerOptions({
+    repository: { full_name: "fixture/project" },
+    number: 7,
+    pull_request: { head: { sha: head }, base: { sha: base } },
+  }, { ...common, GITHUB_EVENT_NAME: "pull_request" }, repo.path);
+  assert.deepEqual(pull.tested, { commit: candidate, kind: "merge-candidate", head, base });
+  assert.equal(pull.candidate_ref, undefined);
+
+  const group = await producerOptions({
+    repository: { full_name: "fixture/project" },
+    merge_group: {
+      head_sha: candidate,
+      base_sha: base,
+      head_ref: "refs/heads/gh-readonly-queue/main/pr-7",
+      member_work: ["pr-7"],
+    },
+  }, { ...common, GITHUB_EVENT_NAME: "merge_group" }, repo.path);
+  assert.equal(group.tested.kind, "merge-candidate");
+  assert.equal(group.candidate_ref, "refs/heads/gh-readonly-queue/main/pr-7");
+  assert.deepEqual(group.member_work, ["pr-7"]);
+  assert.ok(group.candidate_id);
+});
+
+test("workflow bootstrap reads merge-group target locks from base_sha", () => {
+  const producer = get("tenet-tests");
+  const existing = get("existing-ci-step");
+  assert.match(producer, /event\.merge_group\?\.base_sha/);
+  assert.match(existing, /event\.merge_group\?\.base_sha/);
+});
+
 test("[CP-0019] decision capture is read-only and recorder consumes only its named artifact", () => {
   const capture = parse(get("tenet-decision-capture"));
   const recorder = parse(get("tenet"));

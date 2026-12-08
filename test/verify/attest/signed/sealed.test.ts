@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { tmpRepo } from "../../../helpers/tmpRepo.ts";
 import { buildVerify } from "../../build.ts";
+import { provenanceFixture } from "../record-fixtures.ts";
 
 buildVerify();
 const { runChecks } = await import("../../../../dist/verify/run-checks.js");
@@ -38,4 +39,13 @@ test("a sealed check that mutates tracked files emits TN-SEALED-DIRTY before rep
   assert.equal(Reflect.get(result.bundle.checks[0], "x-sealed-dirty"), true);
   assert.equal(Reflect.get(result.bundle.checks[0], "x-sealed-error"), "TN-SEALED-DIRTY");
   assert.equal(result.bundle.checks[0].report, "none");
+});
+
+test("the recorder refuses sealed-dirty report bytes at verify", async (t) => {
+  const { results } = await provenanceFixture(t, "sealed", { level: "verify" });
+  assert.equal(results[0].conclusion, "failure");
+  assert.equal(results[0].card.tests.total, 0);
+  assert.ok(results[0].card.degraded.includes(
+    "not checked: sealed check changed tracked files (TN-SEALED-DIRTY)",
+  ));
 });

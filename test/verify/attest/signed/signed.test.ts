@@ -79,3 +79,17 @@ test("missing signing material is explicit", () => {
     subject_digest: "sha256:" + "c".repeat(64),
   }, undefined as never), /Signing key is unavailable|Signing key/);
 });
+
+test("raw keys verify against the derived key identifier", () => {
+  const pair = generateKeyPairSync("ed25519");
+  const signed = signReceipt({
+    id: "raw-key",
+    subject_digest: "sha256:" + "f".repeat(64),
+  }, pair.privateKey);
+  assert.equal(verifyReceipt({ ...signed, key: pair.publicKey }).valid, true);
+  assert.equal(verifyReceipt({
+    ...signed,
+    envelope: { ...signed.envelope, key_id: "tampered" },
+    key: pair.publicKey,
+  }).valid, false);
+});
