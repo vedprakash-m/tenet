@@ -3,6 +3,11 @@ import type { CommandSpec } from "./commands.js";
 export type CommandHelp = Pick<CommandSpec, "name" | "description" | "usage" | "options" | "checkEnvironment">;
 
 export const commandHelp = {
+  agent: {
+    name: "agent",
+    description: "Check reference agent cards, permissions, and references",
+    usage: "tenet agent check [card] [--json]",
+  },
   bless: {
     name: "bless",
     description: "Read and bless specification sections in your terminal",
