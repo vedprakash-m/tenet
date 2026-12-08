@@ -23,4 +23,4 @@ history:                      # append-only; changes only through the tenet comm
   - {at: 2026-11-23T09:00Z, to: intake, by: Ved, reason: "split from CP-0008 in plan v0.11 (L-0023), release 0.1.0-alpha.0"}
   - {at: 2026-11-23T09:00Z, from: intake, to: triage, by: Ved}
   - {at: 2026-11-23T09:00Z, to: parked, by: Ved, reason: "revisit when the M0 gate closes"}
-  - {at: 2026-11-25T06:16Z, from: release, to: close, by: Ved, reason: "shipped in 0.1.0; evidence: release merge efbffa4 (PR #35)"}
+  - {at: 2026-11-25T06:16Z, from: triage, to: close, by: Ved, reason: "shipped in 0.1.0; evidence: release merge efbffa4 (PR #35)"}

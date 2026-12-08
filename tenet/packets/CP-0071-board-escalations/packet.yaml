@@ -21,4 +21,4 @@ candidate: null
 endpoint: released
 history:
   - {at: 2026-11-28T23:45Z, to: build, by: Ved, reason: "Owner approved dispatch 2026-11-28"}
-  - {at: 2026-12-03T19:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: PR #99 merge b097101 and release PR #112 merge 09c0d87"}
+  - {at: 2026-12-03T19:16Z, from: build, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: PR #99 merge b097101 and release PR #112 merge 09c0d87"}

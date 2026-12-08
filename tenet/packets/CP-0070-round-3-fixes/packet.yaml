@@ -22,4 +22,4 @@ endpoint: released
 history:
   - {at: 2026-11-28T21:00Z, to: intake, by: Ved, reason: "round 3 check of 0.1.2: 8 of 12 fixed, one new blocker"}
   - {at: 2026-11-28T21:00Z, from: intake, to: build, by: Ved, reason: "Owner asked for track 3 to fix the three open items for 0.2.0"}
-  - {at: 2026-12-03T19:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: PR #95, PR #97, PR #102 and PR #103; release PR #112 merge 09c0d87"}
+  - {at: 2026-12-03T19:16Z, from: build, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: PR #95, PR #96, PR #97, PR #102 and PR #103; release PR #112 merge 09c0d87"}

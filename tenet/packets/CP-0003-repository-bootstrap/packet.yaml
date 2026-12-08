@@ -24,4 +24,4 @@ history:                      # append-only; changes only through the tenet comm
   - {at: 2026-11-22T21:00Z, from: intake, to: triage, by: Ved}
   - {at: 2026-11-22T21:00Z, from: triage, to: shape, by: Ved, lane: quick}
   - {at: 2026-11-22T21:00Z, to: blocked, by: Ved, reason: "needs the Owner's approval to start building (CP-0001)"}
-  - {at: 2026-11-25T06:16Z, from: release, to: close, by: Ved, reason: "shipped in 0.1.0; evidence: release merge efbffa4 (PR #35)"}
+  - {at: 2026-11-25T06:16Z, from: shape, to: close, by: Ved, reason: "shipped in 0.1.0; evidence: release merge efbffa4 (PR #35)"}
