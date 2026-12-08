@@ -1,6 +1,6 @@
 # Tenet documentation
 
-Status: ready for 0.2.0.
+Status: 0.2.0 shipped.
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
 - [Commands](commands.md) - command options and output

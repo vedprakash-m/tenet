@@ -34,7 +34,7 @@ Tagged results passed, but Tenet could not match them to every tagged test for t
 
 ## How do `tenet level` and `tenet rules` work?
 
-The adoption level describes the setup. Rule modes describe what a finding does: `observe` records it, `advise` reports what would have blocked, and `enforce` blocks the applicable rule. Use `tenet level` to inspect or change the project level and `tenet rules` to inspect or change one rule mode. A stricter rule mode needs the policy decision required by the 0.2.0 contract.
+The adoption level describes the setup. Rule modes describe what a finding does: `observe` records it, `advise` reports what would have blocked, and `enforce` blocks the applicable rule. Use `tenet level` to set the project level and `tenet rules` to inspect or change one rule mode. A stricter rule mode needs the approved policy decision required by the 0.2.0 contract.
 
 ## What does `tenet board` show in 0.2.0?
 
@@ -50,7 +50,7 @@ Setup starts in `observe`. The card reports findings and what a rule would have 
 
 ## Where can I see which sections are waiting for me?
 
-Run `tenet board`. It lists sections awaiting blessing, edited sections, changed sources and specification debt. Alpha.1 also adds work, decision, review and friction data; `--since` filters the view, `--fetch` reads allowed external refs and `--open` opens the generated board. These alpha.1 parts depend on the Owner's packet assignment.
+Run `tenet board`. It lists sections awaiting blessing, edited sections, changed sources and specification debt. In 0.2.0 it also adds work, decision, review and friction data; `--since` filters the view, `--fetch` reads allowed external refs and `--open` opens the generated board.
 
 ## What if the package and the lock disagree?
 
