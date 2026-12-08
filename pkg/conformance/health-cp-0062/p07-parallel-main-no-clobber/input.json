@@ -1,0 +1,1 @@
+{"operation":"health-baseline-tighten","main_commit":"bbbb","reset_seq":3,"parallel_attempts":[{"candidate":{"payments":{"K1":2}}},{"candidate":{"payments":{"K1":1}}}],"baseline":{"payments":{"K1":4}}}

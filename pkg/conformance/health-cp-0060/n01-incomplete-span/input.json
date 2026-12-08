@@ -7,9 +7,9 @@
       "agent_definition": null,
       "work_type": null,
       "origin_commit": "dddddddd",
-      "integrated_at": null,
+      "integrated_at": "2026-10-30T12:00:00Z",
       "open_lines": [
-        {"line": 40, "origin_commit": "dddddddd", "integrated_at": null}
+        {"line": 40, "origin_commit": "dddddddd", "integrated_at": "2026-10-30T12:00:00Z"}
       ]
     }
   ],
