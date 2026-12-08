@@ -40,6 +40,8 @@ export async function provenanceFixture(
     candidateKindHead?: boolean;
     omitEventBase?: boolean;
     missingBundles?: boolean;
+    checkedOutPolicyBase?: boolean;
+    candidateId?: string;
   } = {},
 ) {
   const repo = await tmpRepo(mode);
@@ -117,6 +119,8 @@ export async function provenanceFixture(
   const pulls = mode === "fork" ? [pull(1), pull(2)] : mode === "merge-group" ? [] : [pull(1)];
   const calls: string[] = [];
   const published: Array<{ head: string; conclusion: string }> = [];
+  const policyRefs: string[] = [];
+  let memberFetches = 0;
   const records = memoryStore();
   const results = [];
   for (const attempt of options.attempts ?? [1]) {
@@ -128,12 +132,16 @@ export async function provenanceFixture(
       run: attemptedRun,
       ...(mode === "fork" || mode === "merge-group" ? {} : { pulls: [1] }),
       ...(options.omitEventBase ? {} : { base }),
+      ...(options.checkedOutPolicyBase ? { policyBase: head } : {}),
     },
     {
       check: async () => ({ findings: [], summary: { errors: 0, warnings: 0, advises: 0 } }),
       touched: async () => [],
       deltas: async () => [],
-      policy: async () => policy as never,
+      policy: async (ref: string) => {
+        policyRefs.push(ref);
+        return policy as never;
+      },
       verifyLock: async () => {
         if (options.lockFailure) throw new Error("invalid lock");
       },
@@ -149,7 +157,10 @@ export async function provenanceFixture(
       ...(options.lockFailure ? { previousBase: async () => { throw new Error("no parent"); } } : {}),
       waitForRetry: async () => {},
       forge: {
-        getPullRequest: async (number: number) => pull(number),
+        getPullRequest: async (number: number) => {
+          memberFetches += 1;
+          return pull(number);
+        },
         findPullRequests: async () => pulls,
         latestRun: async () => attemptedRun,
         downloadBundles: async () => mode === "partial-shards"
@@ -162,7 +173,12 @@ export async function provenanceFixture(
               missing: 0,
               bundles: [bundle(false, attempt), bundle(false, attempt, 1, "candidate-2")],
             }
-            : { total: 1, missing: 0, bundles: [bundle(mode === "wrong-run", attempt)] },
+            : { total: 1, missing: 0, bundles: [bundle(
+              mode === "wrong-run",
+              attempt,
+              0,
+              options.candidateId ?? "candidate-1",
+            )] },
         upsertCheckRun: async ({ head: checked, conclusion }: { head: string; conclusion: string }) => {
           calls.push(checked);
           published.push({ head: checked, conclusion });
@@ -177,5 +193,5 @@ export async function provenanceFixture(
     },
     ));
   }
-  return { results, head, calls, published, records: records.files };
+  return { results, head, base, calls, published, policyRefs, memberFetches, records: records.files };
 }

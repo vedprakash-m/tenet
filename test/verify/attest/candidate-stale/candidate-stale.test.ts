@@ -133,6 +133,17 @@ test("missing fixed-candidate metadata fails closed", async (t) => {
   assert.ok(results[0].card.degraded.includes("not checked: merge candidate binding unavailable"));
 });
 
+test("invalid candidate IDs fail before member or ref processing", async (t) => {
+  const { results, memberFetches, records } = await provenanceFixture(t, "merge-group", {
+    candidateId: "../escape",
+    level: "verify",
+  });
+  assert.equal(results[0].conclusion, "failure");
+  assert.equal(memberFetches, 0);
+  assert.ok(results[0].card.degraded.includes("not checked: merge candidate binding unavailable"));
+  assert.equal(Object.keys(records).some((path) => path.startsWith("candidates/")), false);
+});
+
 test("matrix shards must carry the same candidate binding", async (t) => {
   const { results } = await provenanceFixture(t, "merge-group", {
     candidateMetadataMismatch: true,

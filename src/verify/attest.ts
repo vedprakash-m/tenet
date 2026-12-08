@@ -332,11 +332,18 @@ function candidateStatus(input: CandidateInput): CandidateRecord["status"] {
   return input.verification === "failed" ? "failed" : "verified";
 }
 
+export function validCandidateId(value: unknown): value is string {
+  return typeof value === "string" &&
+    /^[A-Za-z0-9_.-]+$/.test(value) &&
+    value !== "." &&
+    value !== "..";
+}
+
 function candidateRecord(input: CandidateInput): CandidateRecord {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(input.repository)) {
     throw new Error("invalid candidate repository");
   }
-  if (!/^[A-Za-z0-9_.-]+$/.test(input.candidate_id) || input.candidate_id === "." || input.candidate_id === "..") {
+  if (!validCandidateId(input.candidate_id)) {
     throw new Error("invalid candidate ID");
   }
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(input.candidate_revision)) throw new Error("invalid candidate revision");
@@ -357,7 +364,7 @@ function candidateRecord(input: CandidateInput): CandidateRecord {
 }
 
 export function candidateRecordPath(candidate: Pick<CandidateRecord, "candidate_id" | "candidate_revision">): string {
-  if (!/^[A-Za-z0-9_.-]+$/.test(candidate.candidate_id) || candidate.candidate_id === "." || candidate.candidate_id === "..") {
+  if (!validCandidateId(candidate.candidate_id)) {
     throw new Error("invalid candidate ID");
   }
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(candidate.candidate_revision)) throw new Error("invalid candidate revision");

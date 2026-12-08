@@ -17,7 +17,7 @@ import type { Conclusion, ForgeAdapter, PullRequest, WorkflowRun } from "./forge
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { keepEvidence } from "./evidence.js";
 import { keepRecord, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
-import { recordCandidate } from "./attest.js";
+import { recordCandidate, validCandidateId } from "./attest.js";
 
 export type VerifyEvent =
   | {
@@ -456,7 +456,7 @@ export async function record(event: VerifyEvent, deps: VerifyDeps, options: Reco
 
 export async function recordAll(event: VerifyEvent | UnmergedClose, deps: VerifyDeps, options: RecordOptions): Promise<CardResult[]> {
   if (event.kind === "pull_request") return [];
-  if (event.kind === "workflow_run" && !event.base && !event.pulls?.length) {
+  if (event.kind === "workflow_run" && !event.base && !event.policyBase && !event.pulls?.length) {
     event = {
       ...event,
       policyBase: commit((await git(["rev-parse", "HEAD^{commit}"], { cwd: options.cwd })).trim()),
@@ -644,7 +644,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const head = commit(pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
   let run = event.kind === "workflow_run" ? event.run : null;
   let base = pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
-  const policyBase = event.kind === "workflow_run" ? event.policyBase ?? base : base;
+  const policyBase = base ?? (event.kind === "workflow_run" ? event.policyBase : undefined);
   let policyLevelHint: Policy["level"] | undefined;
   let loaded = policyBase ? await policyFor(commit(policyBase), deps, options).catch((error) => {
     const level: unknown = Reflect.get(error as object, "policyLevel");
@@ -709,7 +709,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const candidateMembers = data[0] ? Reflect.get(data[0].bundle, "x-member-work") : undefined;
   const fixedCandidate = !pr && tested.kind === "merge-candidate";
   const validCandidateBinding = fixedCandidate &&
-    typeof candidateId === "string" && candidateId.length > 0 &&
+    validCandidateId(candidateId) &&
     typeof candidateRef === "string" && /^refs\/[A-Za-z0-9._/-]+$/.test(candidateRef) &&
     Array.isArray(candidateMembers) && candidateMembers.length > 0 &&
     candidateMembers.every((member) =>

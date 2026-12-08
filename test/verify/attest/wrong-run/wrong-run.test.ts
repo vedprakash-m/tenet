@@ -56,3 +56,13 @@ test("a non-PR recorder run resolves verify policy before a partial bundle failu
     JSON.stringify(results[0].card.degraded),
   );
 });
+
+test("pull-request target base wins over the checked-out policy fallback", async (t) => {
+  const { policyRefs, base, head } = await provenanceFixture(t, "fork", {
+    checkedOutPolicyBase: true,
+  });
+  assert.notEqual(base, head);
+  assert.ok(policyRefs.length > 0);
+  assert.equal(policyRefs[0], base);
+  assert.notEqual(policyRefs[0], head);
+});
