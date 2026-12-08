@@ -231,24 +231,26 @@ A loop ends after its last step; the executor then runs the loop for the work's 
 
 | Function | Returns |
 |---|---|
-| `capabilities()` | `{headless, structured_output, usage, cost, path_restriction, network_restriction, cancel}`, each `enforced`, `declared` or `none` |
+| `capabilities()` | `{headless, structured_output, usage, cost, path_restriction, network_restriction, tool_isolation, cancel}`, each `enforced`, `declared` or `none`; `tool_isolation` means only the tools the card grants, MCP servers included, are loaded |
 | `start({attempt, workdir, card, skill, assignment_path, budget_tokens, timeout_minutes})` | `{run_id, process_identity}`; launches the host non-interactively with the card's instructions and skill, pointed at the assignment |
-| `status(run_id)` | `{state: running \| done \| failed \| cancelled, exit_code?, usage?: {input_tokens, output_tokens, cost: {amount, unit, status}}}` |
+| `status(run_id)` | `{state: running \| done \| failed \| cancelled, exit_code?, usage?: {input_tokens, output_tokens, cost: {amount, unit, status: known \| estimated \| unknown}}}` |
 | `cancel(run_id)` | requests cancellation of the recorded process tree and returns whether termination was confirmed |
 | `result(run_id)` | `{outputs, summary}`: summaries and hashes, never transcripts unless opted in (R-107) |
 
 **Adapters in 0.1.0:**
-The `command` adapter runs a configured executable and arguments, substituting `{card}`, `{skill}` and `{assignment}` literally without shell parsing.
+The `command` adapter runs a configured executable and arguments, substituting `{card}`, `{skill}` and `{assignment}` literally without shell parsing. Its `argv`, the default adapter and an optional `budget.usd_per_step` come from the local, uncommitted `.tenet/runner.yaml`.
 - `claude-code` and `copilot-cli`, the two Spike D qualified (L-0030):
   - Claude Code runs `claude -p … --output-format json --permission-mode acceptEdits --allowedTools …` with `--max-budget-usd` when an explicit USD budget is available; its result reports `total_cost_usd` (cost `known`, unit USD).
   - Copilot CLI runs `copilot -p … --allow-tool … --output-format json -s`; its JSON lines end in a `result` event with `exitCode`, files changed and `premiumRequests` (cost `known`, unit `premium-request`). It loads the user's own MCP servers unless told not to, so the adapter turns them off or reports isolation `none`.
   - Neither confines writes to `allowed_paths`, so `path_restriction` is `declared`.
   - Codex and Gemini command-line tools were not installed and remain untested.
 
+**Selection and tested versions.** Each named adapter lists the host versions that passed its proving fixture; `doctor` reports `tested`. `start` refuses an untested version (`TN-ENV-ADAPTER-UNTESTED`) unless `--allow-untested`, which `run.started` records. An explicit `--adapter` never falls back; otherwise use `default_adapter`, then the first installed and tested of `claude-code`, `copilot-cli`, `command`. In 0.1.0 the runner owns worktrees; adapters have no workspace function.
+
 External engines implement the same contract.
 
 **Runner** (`tenet-runner start <work> [--adapter <name>] [--until approval|pull-request|done] [--parallel <n>]`):
-1. On `start` for new work, create a **draft PR** before definition approval (`gh pr create --draft`). If the forge needs an ahead commit, push the initial shaper work first. Push accepted definition edits before requesting approval (bound to definition digest), then read `tenet_next`. If a person acts next, print the request and poll every 30 s, or exit under `--until`.
+1. On `start` for new work, create a **draft PR** before definition approval (`gh pr create --draft`). It commits `tenet new`'s packet with `Tenet-Run` and `Tenet-Task` trailers (no `Tenet-Agent`), pushes it, and then opens the draft; the recorder, not the runner, posts the approval request. Push accepted definition edits before the approval (bound to definition digest), then read `tenet next` (the SDK's `next`, which `tenet_next` also uses). If a person acts next, print the request and poll every 30 s, or exit under `--until`.
 2. **Agent step:**
    - lease the work item (30 min, renewed each poll) with attempt/PID in `.tenet/runner/works/<work>.json`
    - create or reuse worktree `.tenet/runs/<work>/worktree/` on its branch
@@ -259,13 +261,13 @@ External engines implement the same contract.
 5. Wait for the card, then return to step 1.
 6. Stop thresholds or `limits.steps` halt execution and call `tenet escalate`.
 
-Each step records `run.started`/`run.ended` with actor chain (runner → adapter → card), usage, and cost status. **Limits:** single repo, no daemon, up to `--parallel` items (default 1) in isolated worktrees, one active attempt per item (cross-clone ownership advisory, R-037). **Trust:** runner executes, CI supplies evidence, cards treat runner as a host; `tenet-runner doctor` prints adapter capabilities and recommends `bots[]` (T4).
+Each step records `run.started`/`run.ended` (through `tenet record --run`; a quick change keeps them in `.tenet/runs/pr-<n>/events/`) with actor chain (runner → adapter → card), usage, and cost status. **Limits:** single repo, no daemon, up to `--parallel` items (default 1) in isolated worktrees, one active attempt per item (cross-clone ownership advisory, R-037). **Trust:** runner executes, CI supplies evidence, cards treat runner as a host; `tenet-runner doctor` prints adapter capabilities and recommends `bots[]` (T4).
 
 **Spawning.** Adapters use argument arrays without a shell (`MSYS_NO_PATHCONV=1` on Windows so Git Bash passes `/tenet approve` literally).
 
 ### Durable attempts and recovery
 
-Persist work, station, step, attempt key, assignment digest, lease generation, process ID, expected revision, and receipts outside the worktree so they survive replacement. Reserve locally and renew leases; recheck authority and lease generation before accepting results, pushing, or updating a PR (replaced attempts cannot submit).
+Persist work, station, step, attempt key, assignment digest, lease generation, process ID, expected revision, and receipts outside the worktree so they survive replacement. Reserve locally and renew leases; recheck authority and lease generation before accepting results, pushing, or updating a PR (replaced attempts cannot submit). Another runner takes over only after the lease expires and the recorded process is confirmed gone; the takeover is a new attempt and keeps the old worktree.
 
 | Point | Recovery |
 |---|---|
@@ -276,7 +278,7 @@ Persist work, station, step, attempt key, assignment digest, lease generation, p
 | Draft or ready PR | Match repo, head and target or recorded PR ID; reuse unique match; wait if ambiguous. |
 | Human approval | Poll the exact request and persist its receipt; expired or changed requests remain pending. |
 
-`status <work>` reports phase, attempt and recovery action. `stop <work>` cancels the recorded process tree after validating PID (process group on POSIX, tree on Windows), confirms exit before replacement, preserves uncommitted files, and keeps uncertain stops visible. Host logs stay local and never enter run records. `doctor` prints adapter version and measured capabilities.
+`status <work>` reports phase, attempt and recovery action. `stop <work>` cancels the recorded process tree after validating PID (identity is `{pid, started_at}`, read through the platform's own tools; a different start time means the process is gone) (process group on POSIX, tree on Windows), confirms exit before replacement, preserves uncommitted files, and keeps uncertain stops visible. Host logs stay in `.tenet/runs/<work>/logs/` for 14 days and never enter run records; `--keep-transcripts` lets a run record point to a local transcript by path and hash. `doctor` prints adapter version and measured capabilities.
 
 One named qualifying adapter plus `command` satisfies plan §1 (if none qualifies, `command` supports development while the release gate stays open for the Owner). Report unavailable cost or containment.
 
