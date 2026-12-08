@@ -17,10 +17,10 @@ owner_role: null
 claimed_by: coordinator
 appetite: {agent_hours: 12, sessions: 8}
 spent: {agent_hours: 0, sessions: 0, owner_minutes: 5}
-candidate: "0.2.0"
+candidate: null
 endpoint: released
 history:
   - {at: 2026-11-26T22:00Z, to: intake, by: Ved, reason: "second dogfood of 0.1.1 logged 2 blockers and 6 major problems; scope proposed by the coordinator"}
   - {at: 2026-11-26T22:00Z, from: intake, to: triage, by: Ved, reason: "Owner chose to ship these fixes in 0.2.0, not a 0.1.2 (L-0042)"}
   - {at: 2026-11-26T23:00Z, from: triage, to: build, by: Ved, reason: "Owner approved the CP-0068 scope as proposed; AC-B1 stays a spec proposal and AC-D3 an open Owner decision"}
-  - {at: 2026-12-03T11:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: CP-0068 PRs #70–#91 and release PR #112 merge 09c0d87"}
+  - {at: 2026-12-03T19:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: CP-0068 PRs #70–#90 and release PR #112 merge 09c0d87"}

@@ -36,8 +36,8 @@ Updated 2026-11-23 by the M0 session after round 2 merged (L-0034, L-0035, L-003
 | CP-0002 licence and schema host | **decided** (L-0031): Apache-2.0 code, CC BY 4.0 text, `$id` on GitHub Pages | publish the schemas to GitHub Pages at the first release (CI §9) |
 | CP-0015 kernel and every contract | **done and merged** (L-0032); proposals applied | CP-0001 ratification reads Part I, `kernel.md` and the later contracts |
 | CP-0058 medium-model trial | **done** (E-0002 accepted, L-0037): rounds 4 and 5 byte-identical; checklist item 5 holds | — |
-| CP-0001 ratify | **waiting for the Owner**: two proposed resolutions exist | choose either (A) ratify the M0 documents at named versions and digests, or (B) waive the AGENTS.md M0 gate to authorize the M1 track (L-0055 D6) |
-| Alpha.0 build | **done:** CP-0003–CP-0010, CP-0012, CP-0018, CP-0044, CP-0045, CP-0048, CP-0051–CP-0054, CP-0057 and CP-0059 shipped in 0.1.0 | — |
+| CP-0001 ratify | **waiting for the Owner**: two proposed resolutions exist | choose either (A) ratify the M0 documents at named versions and digests, or (B) waive the AGENTS.md M0 gate to authorize the M1 track (the open question is recorded in L-0055 Evidence) |
+| Alpha.0 build | **done:** CP-0003–CP-0010 except CP-0007, CP-0012, CP-0018, CP-0044, CP-0045, CP-0048, CP-0051–CP-0054, CP-0057 and CP-0059 shipped in 0.1.0 | — |
 | 0.1.1 | **done:** CP-0066 shipped point fixes | — |
 | 0.1.2 | **done:** 0.1.2 fixes and pin shipped | — |
 | Alpha.1 build | **done:** CP-0069 and its downstream CP-0049, CP-0007, CP-0050 and CP-0008 shipped in npm 0.2.0 | — |

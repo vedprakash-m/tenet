@@ -17,10 +17,10 @@ owner_role: null
 claimed_by: null
 appetite: {agent_hours: 6, sessions: 6}
 spent: {agent_hours: 0, sessions: 0, owner_minutes: 0}
-candidate: "0.1.0"
+candidate: null
 endpoint: released
 history:                      # append-only; changes only through the tenet command once it exists
   - {at: 2026-11-22T21:00Z, to: intake, by: Ved, reason: "seeded from the M0 plan"}
   - {at: 2026-11-22T21:00Z, from: intake, to: triage, by: Ved}
   - {at: 2026-11-22T21:00Z, to: parked, by: Ved, reason: "revisit when the M0 gate passes"}
-  - {at: 2026-11-24T12:00Z, from: release, to: close, by: Ved, reason: "shipped in 0.1.0; evidence: release PR #35 merge efbffa4"}
+  - {at: 2026-11-25T06:16Z, from: release, to: close, by: Ved, reason: "shipped in 0.1.0; evidence: release merge efbffa4 (PR #35)"}

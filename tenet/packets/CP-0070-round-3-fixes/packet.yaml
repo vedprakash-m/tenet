@@ -17,9 +17,9 @@ owner_role: null
 claimed_by: coordinator
 appetite: {agent_hours: 4, sessions: 3}
 spent: {agent_hours: 0, sessions: 0, owner_minutes: 2}
-candidate: "0.2.0"
+candidate: null
 endpoint: released
 history:
   - {at: 2026-11-28T21:00Z, to: intake, by: Ved, reason: "round 3 check of 0.1.2: 8 of 12 fixed, one new blocker"}
   - {at: 2026-11-28T21:00Z, from: intake, to: build, by: Ved, reason: "Owner asked for track 3 to fix the three open items for 0.2.0"}
-  - {at: 2026-12-03T11:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: PR #102, PR #103 and PR #97 merge 3d4d1aa"}
+  - {at: 2026-12-03T19:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: PR #95, PR #97, PR #102 and PR #103; release PR #112 merge 09c0d87"}

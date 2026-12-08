@@ -17,10 +17,10 @@ owner_role: null
 claimed_by: null
 appetite: {agent_hours: 6, sessions: 4}
 spent: {agent_hours: 0, sessions: 0, owner_minutes: 0}
-candidate: "0.2.0"
+candidate: null
 endpoint: released
 history:                      # append-only; changes only through the tenet command once it exists
   - {at: 2026-11-23T09:00Z, to: intake, by: Ved, reason: "split from CP-0007 in plan v0.11 (L-0023), release 0.1.0-alpha.1"}
   - {at: 2026-11-23T09:00Z, from: intake, to: triage, by: Ved}
   - {at: 2026-11-23T09:00Z, to: parked, by: Ved, reason: "revisit when the M0 gate closes"}
-  - {at: 2026-12-03T11:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: PR #104 merge bbd3226 and release PR #112 merge 09c0d87"}
+  - {at: 2026-12-03T19:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: PR #104 merge bbd3226 and release PR #112 merge 09c0d87"}

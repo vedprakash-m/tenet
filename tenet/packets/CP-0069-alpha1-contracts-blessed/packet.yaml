@@ -17,9 +17,9 @@ owner_role: null
 claimed_by: coordinator
 appetite: {agent_hours: 10, sessions: 6}
 spent: {agent_hours: 0, sessions: 0, owner_minutes: 5}
-candidate: "0.2.0"
+candidate: null
 endpoint: released
 history:
   - {at: 2026-11-28T19:00Z, to: intake, by: Ved, reason: "Owner chose to bless only the sections alpha.1 builders read before CP-0049 (L-0047)"}
   - {at: 2026-11-28T19:00Z, from: intake, to: build, by: Ved, reason: "scope from the CP-0067 reports and OD-1 to OD-12; briefs for tracks 1, 2 and 4"}
-  - {at: 2026-12-03T11:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: CP-0069 PRs #91–#101 and release PR #112 merge 09c0d87"}
+  - {at: 2026-12-03T19:16Z, from: release, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: CP-0069 PRs #91–#94, #98, #101 and release PR #112 merge 09c0d87"}
