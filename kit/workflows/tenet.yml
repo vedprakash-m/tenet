@@ -3,7 +3,7 @@ name: Tenet recorder
 on:
   workflow_run: {workflows: [<test workflow name>, Tenet decision capture], types: [completed]}
   pull_request_target: {types: [edited, ready_for_review, converted_to_draft, closed]}
-permissions: {contents: write, checks: write, pull-requests: read, actions: read, id-token: write, attestations: write}
+permissions: {contents: write, checks: write, pull-requests: read, actions: read}
 concurrency: {group: "tenet-record-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}", cancel-in-progress: false}
 jobs:
   record:

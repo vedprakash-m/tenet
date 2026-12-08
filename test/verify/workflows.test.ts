@@ -16,8 +16,6 @@ test("workflow templates keep the producer read-only, record from the default br
     checks: "write",
     "pull-requests": "read",
     actions: "read",
-    "id-token": "write",
-    attestations: "write",
   });
   assert.deepEqual(producer.on.merge_group.types, ["checks_requested"]);
   assert.equal(recorder.jobs.record.steps[0].with.ref, `\${{ github.event.repository.default_branch }}`);

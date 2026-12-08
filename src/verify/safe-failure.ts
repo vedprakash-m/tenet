@@ -24,6 +24,7 @@ export type RequiredOutcome = {
   accepted_without_verification?: boolean;
   label?: "accepted-without-verification";
   t4_attested?: boolean;
+  stale?: boolean;
   claim_state?: "unsatisfied";
 };
 
@@ -42,6 +43,19 @@ function highLevel(level: PolicyLevel | undefined): boolean {
 }
 
 function normalizedTrust(input: RequiredOutcomeInput, evaluatedAt?: string): TrustObservation | undefined {
+  const evaluationInstant = input.as_of ?? evaluatedAt;
+  const hasEvaluationInstant = typeof evaluationInstant === "string" &&
+    Number.isFinite(Date.parse(evaluationInstant));
+  const normalize = (trust: TrustObservationInput): TrustObservation => {
+    const observedAt = typeof trust.observed_at === "string" ? trust.observed_at : undefined;
+    const result = observeTrust(trust, hasEvaluationInstant ? evaluationInstant : observedAt ?? new Date(0).toISOString());
+    if (hasEvaluationInstant) return result;
+    return {
+      ...result,
+      stale: true,
+      guarantee: result.guarantee === "unavailable" ? "unavailable" : "detected",
+    };
+  };
   const candidate = input.trust ?? input.trust_observation;
   if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
     const trust = candidate as TrustObservationInput;
@@ -53,16 +67,12 @@ function normalizedTrust(input: RequiredOutcomeInput, evaluatedAt?: string): Tru
     ] as const) {
       if (input[key] !== undefined) merged[key] = input[key];
     }
-    const asOf = input.as_of ?? evaluatedAt ?? (
-      typeof trust.observed_at === "string" ? trust.observed_at : new Date(0).toISOString()
-    );
-    return observeTrust(merged, asOf);
+    return normalize(merged);
   }
   if (input.t1 !== undefined || input.t2 !== undefined || input.t3 !== undefined ||
       input.t4 !== undefined || input.merge_requires_status !== undefined ||
       input.pr_opened_by_agent_session_for !== undefined) {
-    return observeTrust(input as TrustObservationInput,
-      input.as_of ?? evaluatedAt ?? new Date(0).toISOString());
+    return normalize(input as TrustObservationInput);
   }
   return undefined;
 }
@@ -162,6 +172,7 @@ export function requiredOutcome(input: RequiredOutcomeInput): RequiredOutcome {
     output.label = "accepted-without-verification";
   }
   if (trust?.t4_attested !== undefined) output.t4_attested = trust.t4_attested;
+  if (trust) output.stale = trust.stale;
   if (expired) output.claim_state = "unsatisfied";
   return output;
 }

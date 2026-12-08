@@ -86,6 +86,7 @@ sections:
 | `TN-PROTECTED` | Change modifies protected path {path}. | Revert edits to {path} or open a change-policy decision request via `tenet decide`. |
 | `TN-RECORD-BUNDLE` | Recorded CI bundle {run_id} failed verification: {reason}. | Re-run the CI verification workflow and check bundle integrity. |
 | `TN-RECORD-TIP` | Records ref tip drifted from {expected} to {actual} during board read. | Re-run `tenet board --fetch` to read a consistent snapshot. |
+| `TN-SEALED-DIRTY` | Sealed test job modified tracked files before completing check {check}. | Remove working-tree writes during CI checks and re-run. |
 | `TN-REPORT-MALFORMED` | Test report {path} is not valid {kind} input. | Fix the {kind} report format, XML entity rules, or size/case limits for {path}. |
 | `TN-REPORT-MISSING` | Test report {path} was not found. | Run tests to generate {path}, or provide an existing report path. |
 | `TN-SCHEMA` | File {path} failed {schema} schema validation at {pointer}. | Update {path} at {pointer} to match the {schema} schema. |
@@ -125,7 +126,6 @@ Use strict `finding.json` for migration and event findings. Migration puts the J
 - `TN-DEC-KEY-REVOKED`: `"Signing key for actor {actor} was revoked at {revoked}."` Fix: `"Sign with an active registered owner key."`
 - `TN-DEC-SELF-VERIFY`: `"Actor {actor} cannot approve their own pull request at level {level}."` Fix: `"Have another owner or reviewer submit the decision."`
 - `TN-DEC-STALE`: `"Reply targets evaluation {actual}, but current evaluation is {expected}."` Fix: `"Review the latest card and reply against {expected}."`
-- `TN-SEALED-DIRTY`: `"Sealed test job modified tracked files before completing check {check}."` Fix: `"Remove working-tree writes during CI checks and re-run."`
 
 ## 4. 0.1.x message templates
 

@@ -231,6 +231,10 @@ export const messageTemplates = {
     "message": "Records ref tip drifted from {expected} to {actual} during board read.",
     "fix": "Re-run `tenet board --fetch` to read a consistent snapshot."
   },
+  "TN-SEALED-DIRTY": {
+    "message": "Sealed test job modified tracked files before completing check {check}.",
+    "fix": "Remove working-tree writes during CI checks and re-run."
+  },
   "TN-REPORT-MALFORMED": {
     "message": "Test report {path} is not valid {kind} input.",
     "fix": "Fix the {kind} report format, XML entity rules, or size/case limits for {path}."

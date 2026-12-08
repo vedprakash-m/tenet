@@ -497,7 +497,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     }
     const signedLevel = result.level === "verify" || result.level === "assure";
     if (signedLevel) {
-      let signed;
+      let signed: ReturnType<typeof signReceipt> | undefined;
       if (options.signingKey) {
         try {
           const subject = {

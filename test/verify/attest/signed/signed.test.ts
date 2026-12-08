@@ -34,7 +34,7 @@ test("Ed25519 receipts are canonical, verified and stored at an immutable eviden
     algorithm: "ed25519",
     key_id: "fixture-key",
     signature: signed.envelope.signature,
-    store_path: `refs/tenet/evidence/${"a".repeat(64)}/evaluation-1.json`,
+    store_path: `refs/tenet/evidence/sha256:${"a".repeat(64)}/evaluation-1.json`,
   });
   assert.deepEqual(verifyReceipt({ ...signed, key }), {
     valid: true,

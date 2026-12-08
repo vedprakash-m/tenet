@@ -107,7 +107,7 @@ export function receiptStorePath(receipt: Record<string, unknown>): string {
   const rawSubject = typeof explicitSubject === "string" && explicitSubject
     ? explicitSubject
     : sha256(jcs(receipt));
-  const subjectDigest = pathSegment(rawSubject.replace(/^sha256:/, ""), "receipt subject digest");
+  const subjectDigest = pathSegment(rawSubject, "receipt subject digest");
   const rawId = receipt.id ?? receipt.receipt_id ?? receipt.evaluation_id ?? receipt.candidate_id;
   const id = pathSegment(typeof rawId === "string" && rawId ? rawId : sha256(jcs(receipt)).slice(0, 16), "receipt ID");
   return `${evidencePrefix}${subjectDigest}/${id}.json`;

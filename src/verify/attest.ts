@@ -9,13 +9,14 @@ import type { RecordsStore } from "./records.js";
 
 export type PersonPresentChoice = string | { id: string };
 export type PersonPresentActor = string | { id: string };
+export type PersonPresentSubject = string | Record<string, unknown>;
 export type PersonPresentRecord = {
   domain: "tenet.decision.person-present.v1";
   repository: string;
   work: string;
   request_id: string;
   evaluation_id: string;
-  subject: string;
+  subject: PersonPresentSubject;
   policy_revision: string;
   decision_kind: string;
   choice_id: string;
@@ -70,6 +71,15 @@ function required(request: Record<string, unknown>, key: string): string {
   return value;
 }
 
+function requiredSubject(request: Record<string, unknown>): PersonPresentSubject {
+  const value = request.subject;
+  if (typeof value === "string" && value) return value;
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  throw new Error("person-present request is missing subject");
+}
+
 function identifier(value: string | { id: string }, key: string): string {
   const result = typeof value === "string" ? value : record(value).id;
   if (typeof result !== "string" || !result) throw new Error(`person-present ${key} is missing`);
@@ -101,7 +111,7 @@ export function personPresentPayload(
     work: required(request, "work"),
     request_id: required(request, "request_id"),
     evaluation_id: required(request, "evaluation_id"),
-    subject: required(request, "subject"),
+    subject: requiredSubject(request),
     policy_revision: required(request, "policy_revision"),
     decision_kind: required(request, "decision_kind"),
     choice_id: identifier(choice, "choice"),
@@ -130,9 +140,12 @@ function parsePayload(input: PersonPresentInput): { bytes: Buffer; value: Person
   if (Object.keys(value).some((key) => !fields.includes(key as typeof fields[number]))) {
     throw new Error("person-present payload has unexpected fields");
   }
-  for (const field of fields) {
+  for (const field of fields.filter((field) => field !== "subject")) {
     if (typeof value[field] !== "string" || !value[field]) throw new Error(`person-present payload is missing ${field}`);
   }
+  if (typeof value.subject !== "string" && (
+    !value.subject || typeof value.subject !== "object" || Array.isArray(value.subject)
+  )) throw new Error("person-present payload is missing subject");
   if (value.domain !== "tenet.decision.person-present.v1") throw new Error("person-present domain differs");
   if (!Number.isFinite(Date.parse(value.expires_at))) throw new Error("person-present expiry is invalid");
   return { bytes, value };
@@ -196,7 +209,11 @@ function expectedScope(input: PersonPresentInput, value: PersonPresentRecord): b
   ] as const;
   for (const [inputField, payloadField] of fields) {
     const expected = expectedRequest[inputField];
-    if (expected !== undefined && expected !== value[payloadField]) return false;
+    if (expected !== undefined && (
+      inputField === "subject"
+        ? jcs(expected) !== jcs(value[payloadField])
+        : expected !== value[payloadField]
+    )) return false;
   }
   const choice = input.choice === undefined ? undefined : identifier(input.choice, "choice");
   if (choice !== undefined && choice !== value.choice_id) return false;

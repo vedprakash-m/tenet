@@ -37,7 +37,7 @@ test("an evidence value expires at its deadline", () => {
   assert.equal(result.conclusion, "failure");
 });
 
-test("a complete verify evaluation preserves enforced-star", () => {
+test("a complete verify evaluation without an evaluation instant is detected", () => {
   const result = requiredOutcome({
     level: "verify",
     trust: {
@@ -48,6 +48,44 @@ test("a complete verify evaluation preserves enforced-star", () => {
       merge_requires_status: true,
       stale: false,
     },
+    situation: "all-clear",
+  });
+  assert.equal(result.conclusion, "success");
+  assert.equal(result.guarantee, "detected");
+  assert.equal(result.stale, true);
+});
+
+test("an as_of evaluation without an observation time is stale and detected", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    trust: {
+      t1: true,
+      t2: true,
+      t3: true,
+      t4: "enforced",
+      merge_requires_status: true,
+      stale: false,
+    },
+    as_of: "2026-11-23T12:00:00Z",
+    situation: "all-clear",
+  });
+  assert.equal(result.conclusion, "success");
+  assert.equal(result.guarantee, "detected");
+  assert.equal(result.stale, true);
+});
+
+test("an as_of evaluation with an observation time preserves enforced-star", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    trust: {
+      t1: true,
+      t2: true,
+      t3: true,
+      t4: "enforced",
+      merge_requires_status: true,
+      observed_at: "2026-11-23T11:00:00Z",
+    },
+    as_of: "2026-11-23T12:00:00Z",
     situation: "all-clear",
   });
   assert.equal(result.conclusion, "success");

@@ -538,13 +538,13 @@ test("[AB-C4] [F-36] [F-42] init uses default branch instead of setup branch and
   const generatedRecorder = await readFile(recorderPath, "utf8");
   assert.match(generated, /push:\s*\{branches:\s*\[main\]\}/);
   assert.match(generated, /merge_group:\s*\{types:\s*\[checks_requested\]\}/);
-  assert.match(generatedRecorder, /id-token: write/);
+  assert.doesNotMatch(generatedRecorder, /id-token: write|attestations: write/);
   assert.match(generatedRecorder, /TENET_SIGNING_KEY/);
   assert.doesNotMatch(generated, /setup\/tenet/);
 
   // Simulate an older generated workflow that pinned setup/tenet, and confirm upgrade rewrites it.
   const staleWorkflow = generated.replace("branches: [main]", "branches: [setup/tenet]");
-  const staleRecorder = generatedRecorder.replace("id-token: write", "id-token: read");
+  const staleRecorder = generatedRecorder.replace("actions: read", "actions: write");
   await repo.write(".github/workflows/tenet-tests.yml", staleWorkflow);
   await repo.write(".github/workflows/tenet.yml", staleRecorder);
   const { createHash } = await import("node:crypto");
@@ -567,7 +567,8 @@ test("[AB-C4] [F-36] [F-42] init uses default branch instead of setup branch and
   const repairedRecorder = await readFile(recorderPath, "utf8");
   assert.match(repaired, /push:\s*\{branches:\s*\[main\]\}/);
   assert.match(repaired, /merge_group:\s*\{types:\s*\[checks_requested\]\}/);
-  assert.match(repairedRecorder, /id-token: write/);
+  assert.doesNotMatch(repairedRecorder, /id-token: write|attestations: write/);
+  assert.match(repairedRecorder, /actions: read/);
   assert.match(repairedRecorder, /TENET_SIGNING_KEY/);
   assert.doesNotMatch(repaired, /setup\/tenet/);
 
