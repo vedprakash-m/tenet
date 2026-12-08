@@ -1,0 +1,14 @@
+{
+  "operation": "health-matrix-reduce",
+  "matrix": {
+    "mode": "matrix-agree",
+    "shards": [
+      {"id": "linux", "job": "health-linux", "scope_globs": ["src/**"]},
+      {"id": "windows", "job": "health-windows", "scope_globs": ["src/**"]}
+    ]
+  },
+  "bundles": [
+    {"check": "check-health", "shard_id": "linux", "kind": "finding_set", "findings": ["K1"]},
+    {"check": "check-health", "shard_id": "windows", "kind": "finding_set", "findings": ["K2"]}
+  ]
+}

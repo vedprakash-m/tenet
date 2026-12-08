@@ -1,0 +1,20 @@
+{
+  "operation": "durability-cohort",
+  "as_of": "2026-12-08T12:00:00Z",
+  "cohorts": [
+    {
+      "work_id": "CP-0060-P02",
+      "agent_definition": "builder",
+      "work_type": "feature",
+      "origin_commit": "bbbbbbbb",
+      "integrated_at": "2026-12-08T12:00:00Z",
+      "open_lines": [
+        {"line": 20, "origin_commit": "bbbbbbbb", "integrated_at": "2026-12-08T12:00:00Z"}
+      ]
+    }
+  ],
+  "rewrites": [
+    {"line": 20, "origin_commit": "bbbbbbbb", "rewritten_at": "2026-12-08T12:00:00Z"}
+  ],
+  "reverts": []
+}

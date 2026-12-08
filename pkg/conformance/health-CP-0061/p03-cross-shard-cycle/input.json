@@ -1,0 +1,14 @@
+{
+  "operation": "health-matrix-reduce",
+  "matrix": {
+    "mode": "matrix-distinct",
+    "shards": [
+      {"id": "a", "job": "health-a", "scope_globs": ["src/a/**"]},
+      {"id": "b", "job": "health-b", "scope_globs": ["src/b/**"]}
+    ]
+  },
+  "bundles": [
+    {"check": "check-health", "shard_id": "a", "kind": "architecture", "modules": ["A"], "edges": [{"from_module": "A", "to_module": "B"}]},
+    {"check": "check-health", "shard_id": "b", "kind": "architecture", "modules": ["B"], "edges": [{"from_module": "B", "to_module": "A"}]}
+  ]
+}
