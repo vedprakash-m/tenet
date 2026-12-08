@@ -1,6 +1,24 @@
 # 0.2.1 sandbox replay runbook
 
-Use this runbook in one Owner sitting after a second GitHub identity exists. It combines the CP-0019 decision replay, CP-0040 Spike B fork check, and CP-0046 real-sandbox signing paths. This file gives commands only. It does not call a forge API.
+Use this runbook in one Owner sitting after a second GitHub identity exists and two sandboxes are available:
+
+- **Private `tenet-sandbox`**: Ed25519 signing and private-repository replay paths.
+- **Public sandbox**: synthetic content only, branch protection, CI §10 required-status conclusions, CP-0040 Spike B fork replay, and the Sigstore public-signing path.
+
+This file gives commands and evidence checks. It does not call a live forge API itself.
+
+## Before you start
+
+Before mutating either sandbox, confirm:
+
+- [ ] A second GitHub identity exists and can be switched through `gh auth switch`.
+- [ ] The second identity can open, review and comment on pull requests in both sandboxes.
+- [ ] `tenet-sandbox` is private and the private Ed25519 signing secret is configured in a protected workflow.
+- [ ] The public sandbox contains synthetic content only.
+- [ ] The public sandbox has branch protection enabled for the replay branch and the Tenet required check.
+- [ ] The public sandbox has Actions, pull-request, fork and workflow-rerun permissions enabled for the replay identities.
+- [ ] The public sandbox Sigstore/GitHub attestation path is configured only after ci §3 grants `id-token` and `attestations` permissions.
+- [ ] No token is copied into this repository or any evidence file.
 
 ## Before the sitting
 
@@ -50,6 +68,8 @@ Pass when both dry runs print `DRY RUN: no gh command` and the test reports 3 pa
 
 ## CP-0019 author phase
 
+**Sandbox:** private `vedprakash-m/tenet-sandbox`.
+
 Switch back to the author account:
 
 ```text
@@ -75,6 +95,8 @@ Evidence written:
 The author phase passes only when it creates all seven scenario pull requests and all required requests appear.
 
 ## CP-0019 approver phase
+
+**Sandbox:** private `vedprakash-m/tenet-sandbox`.
 
 Switch to the approver account:
 
@@ -157,9 +179,11 @@ Stop if a request, trusted token, workflow payload, check conclusion, record, or
 
 ## CP-0040 Spike B fork check
 
+**Sandbox:** new public sandbox containing synthetic content only.
+
 Perform this after the CP-0019 replay, with the second account and the sandbox repository.
 
-1. The second account forks `vedprakash-m/tenet-sandbox` to its personal namespace.
+1. The second account forks the public sandbox to its personal namespace.
 2. Require the Tenet test and recorder checks in sandbox branch protection.
 3. As the second account, create a fork branch and open a pull request against the sandbox default branch.
 4. Set the required check run to `neutral`. Confirm GitHub reports the required status as not satisfied and merge is blocked.
@@ -180,7 +204,7 @@ The pass criterion is that `neutral` is not treated as successful by GitHub and 
 
 ## CP-0046 real-sandbox paths
 
-Run the CP-0046 cases only in `vedprakash-m/tenet-sandbox`, not with fixture-only verification.
+Run the private Ed25519 paths in `vedprakash-m/tenet-sandbox`. Run Sigstore and public-fork signing paths in the public sandbox only after ci §3 grants the required permissions.
 
 Open or update a protected pull request and exercise these paths:
 

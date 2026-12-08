@@ -1,5 +1,7 @@
 # CP-0019 sandbox replay
 
+For L-0056 D4, use [sandbox-replay-runbook.md](sandbox-replay-runbook.md): private `tenet-sandbox` for Ed25519 signing and public-sandbox replay for branch protection, CI §10, the CP-0040 fork and Sigstore.
+
 This runbook executes the CP-0019 Proving replay against an isolated repository named `tenet-sandbox`. It exercises native approval, reply approval, stale edit, ambiguous reply, ready, draft, and close. It never merges, tags, publishes, reads a token, or touches issues or pull requests by existing number.
 
 ## Preconditions
