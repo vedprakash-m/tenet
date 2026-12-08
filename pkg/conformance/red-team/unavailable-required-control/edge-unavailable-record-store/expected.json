@@ -1,0 +1,1 @@
+{"case":"edge-unavailable-record-store","declared_level":"verify","observed_disposition":"enforced*","reason":"CI §10 concludes failure at verify when the required record store is unavailable; it must not conclude neutral.","result":"pass"}
