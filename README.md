@@ -156,7 +156,7 @@ tenet upgrade --offline
 - **0.3.0 · Verify:** signed evidence and a hardened CI verifier.
 - **0.4.0 · Careful lane:** reference agents, independently written tests for risky changes, a minimal runner.
 
-Standard milestone names and npm versions are distinct: standard `0.1.0-alpha.1` ships as npm `0.2.0`; alpha.2 ships as npm `0.3.0`; standard `0.1.0` ships as npm `0.4.0`.
+Standard milestone names and npm versions are distinct: standard `0.1.0-alpha.1` ships as npm `0.2.0`; alpha.2 ships as npm `0.3.0`; standard `0.1.0` ships as npm `0.4.0`; standard `0.1.x` point releases map to npm `0.4.x` and later point releases.
 
 The longer arc runs from one developer and one agent to whole software factories: declared, measured and compared on the same open records. See the [vision][vision] and the [plan][plan].
 
