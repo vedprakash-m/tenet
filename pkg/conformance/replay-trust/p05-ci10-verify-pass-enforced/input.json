@@ -1,13 +1,11 @@
 {
   "op": "requiredOutcome",
   "level": "verify",
-  "evaluation_instant": "2026-11-23T12:00:00Z",
   "trust": {
     "t1": true,
     "t2": true,
     "t3": true,
     "t4": "enforced",
-    "observed_at": "2026-11-23T11:59:59Z",
     "merge_requires_status": true,
     "stale": false
   },

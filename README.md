@@ -91,7 +91,7 @@ flowchart LR
 New in 0.2.0, Protect:
 
 - **Rules you turn on.** Each rule observes, advises or enforces, set with `tenet level` and `tenet rules`. On a fixed backtest of 100 real pull requests, the two rules it covers wrongly blocked one.
-- **Decisions on pull requests.** Capture is proven against recorded events and independent decision cases until 0.2.1; the live forge replay arrives in 0.2.1.
+- **Decisions on pull requests.** Tenet asks for a decision on the pull request and records the answer, whether you approve natively or reply, so it can be replayed later.
 - **Replayable records.** Work, events and decisions are typed records that replay to the same state on any machine.
 - **The full board.** Work, decisions, reviews, runs, friction and 30-day flow, as JSON, Markdown or a self-contained HTML page.
 
@@ -106,7 +106,7 @@ See the [0.2.0 release notes][notes] for details.
 | `tenet bless` | Reads and blesses specification sections in your terminal |
 | `tenet check` | Checks structure, citations and integrity |
 | `tenet board` | Shows work, decisions, reviews, runs, specification debt and flow; `--open` writes and opens an HTML page |
-| `tenet level` · `tenet rules` | Sets the project's policy level and each rule's mode |
+| `tenet level` · `tenet rules` | Reads or changes the project's policy level and each rule's mode |
 | `tenet fix` · `tenet split` | Repairs mechanical specification problems, or moves a section into its own part |
 | `tenet context` · `tenet mcp` | Gives agents the relevant blessed context, directly or over local MCP |
 | `tenet verify` | Runs in CI: collects test evidence and posts the proof card |
@@ -152,7 +152,7 @@ tenet upgrade --offline
 ## Roadmap
 
 - **0.2.0 · Protect (current):** rules you turn on, decisions on pull requests, the full board.
-- **0.2.1:** live decision capture against a second GitHub identity is verified.
+- **0.2.1:** decisions on pull requests proven end to end against a live GitHub repository.
 - **0.3.0 · Verify:** signed evidence and a hardened CI verifier.
 - **0.4.0 · Careful lane:** reference agents, independently written tests for risky changes, a minimal runner.
 
