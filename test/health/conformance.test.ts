@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { mapDiff } from "../../dist/core/diff-mapper.js";
 import { jcs, sha256 } from "../../dist/core/hash.js";
-import { supplementalMessageTemplates } from "../../dist/core/messages.js";
+import { messageTemplates } from "../../dist/core/messages.js";
 import { readHealthReport } from "../../dist/reports/health.js";
 import { weakening } from "../../dist/reports/weakening.js";
 import { enforceHealthScope, evaluateHealth, healthAreaSourceDigest } from "../../dist/verify/health.js";
@@ -277,8 +277,18 @@ test("[R-175] area-source digest includes only ordered patterns and their effect
 
 test("[R-175] health diagnostic templates match the published text", () => {
   const spec = readFileSync("tenet/specs/tech-spec/messages.md", "utf8");
-  for (const [code, { message, fix }] of Object.entries(supplementalMessageTemplates)) {
-    assert.ok(spec.includes('- `' + code + '`: `"' + message + '"` Fix: `"' + fix + '"`'));
+  const codes = [
+    "TN-GATE-SELF-WAIVE",
+    "TN-HEALTH-BASELINE",
+    "TN-HEALTH-CONFIG-CHANGED",
+    "TN-HEALTH-INCOMPATIBLE",
+    "TN-HEALTH-PROVENANCE",
+    "TN-HEALTH-REGRESSED",
+    "TN-WAIVER-EXPIRED",
+  ] as const;
+  for (const code of codes) {
+    const { message, fix } = messageTemplates[code];
+    assert.ok(spec.includes('| `' + code + '` | ' + message + ' | ' + fix + ' |'));
   }
 });
 
