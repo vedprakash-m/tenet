@@ -74,6 +74,42 @@ test("an as_of evaluation without an observation time is stale and detected", ()
   assert.equal(result.stale, true);
 });
 
+test("an invalid stored observation time is stale instead of throwing without an evaluation instant", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    trust: {
+      t1: true,
+      t2: true,
+      t3: true,
+      t4: "enforced",
+      merge_requires_status: true,
+      observed_at: "not-a-date",
+    },
+    situation: "all-clear",
+  });
+  assert.equal(result.guarantee, "detected");
+  assert.equal(result.stale, true);
+});
+
+test("the evaluation_instant compatibility alias does not replace as_of precedence", () => {
+  const result = requiredOutcome({
+    level: "verify",
+    trust: {
+      t1: true,
+      t2: true,
+      t3: true,
+      t4: "enforced",
+      merge_requires_status: true,
+      observed_at: "2026-11-23T11:59:59Z",
+    },
+    as_of: "2026-11-23T12:00:00Z",
+    evaluation_instant: "2026-01-01T00:00:00Z",
+    situation: "all-clear",
+  });
+  assert.equal(result.guarantee, "enforced*");
+  assert.equal(result.stale, false);
+});
+
 test("an as_of evaluation with an observation time preserves enforced-star", () => {
   const result = requiredOutcome({
     level: "verify",

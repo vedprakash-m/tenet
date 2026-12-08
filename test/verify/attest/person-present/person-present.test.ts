@@ -37,6 +37,15 @@ test("person-present payload is the exact canonical wire record", () => {
   assert.equal(payload.toString("utf8"), jcs(expected));
 });
 
+test("person-present subjects must be non-empty strings or objects", () => {
+  assert.throws(() => personPresentPayload(
+    { ...request, subject: "" }, "approve", "owner", "empty-subject",
+  ), /missing subject/);
+  assert.throws(() => personPresentPayload(
+    { ...request, subject: {} }, "approve", "owner", "empty-subject",
+  ), /missing subject/);
+});
+
 test("ordinary keys are valid signatures but presence remains unavailable", () => {
   const pair = generateKeyPairSync("ed25519");
   const payload = personPresentPayload(request, "approve", "owner", "ordinary-1");

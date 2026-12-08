@@ -238,20 +238,27 @@ function parseCandidateAcceptance(bodies: string[]) {
   const parsed = bodies.map((body) => parseAcceptance(body));
   const implemented = [...new Set(parsed.flatMap((entry) =>
     Reflect.get(entry, "implements") as string[]))];
-  const items = parsed.flatMap((entry) => entry.items);
-  const combined = parseAcceptance([
-    "## Acceptance",
-    ...(implemented.length ? [`Implements: ${implemented.join(", ")}`] : []),
-    ...items.map(({ id, text }) => `- [${id}] ${text}`),
-  ].join("\n"));
-  combined.problems.push(...parsed.flatMap((entry) => entry.problems));
+  const items = parsed.flatMap((entry) => entry.items)
+    .sort((left, right) => {
+      const id = left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+      return id || (left.text < right.text ? -1 : left.text > right.text ? 1 : 0);
+    });
+  const problems = parsed.flatMap((entry) => entry.problems);
   for (const entry of parsed) {
     if (entry.items.length === 0) {
       const [missing] = parseAcceptance("## Acceptance\n- Acceptance item needs an ID").problems;
-      if (missing) combined.problems.push(missing);
+      if (missing) problems.push(missing);
     }
   }
-  return combined;
+  return {
+    implements: implemented,
+    items,
+    digest: sha256(jcs({
+      implements: [...implemented].sort(),
+      items: items.map(({ id, text }) => ({ id, text: text.replace(/\s+/g, " ") })),
+    })),
+    problems,
+  };
 }
 
 async function specifications(

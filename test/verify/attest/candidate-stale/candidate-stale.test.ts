@@ -124,6 +124,18 @@ test("multi-member merge acceptance is parsed for every member", async (t) => {
   ]);
 });
 
+test("candidate acceptance keeps PR-local acceptance IDs without cross-PR duplicates", async (t) => {
+  const { results } = await provenanceFixture(t, "merge-group", {
+    memberWork: ["pr-7", "pr-8"],
+    acceptanceBodies: {
+      7: "## Acceptance\n- [AB-1] First member check\n",
+      8: "## Acceptance\n- [AB-1] Second member check\n",
+    },
+  });
+  assert.equal(results[0].card.items.filter(({ id }) => id === "AB-1").length, 2);
+  assert.equal(results[0].card.degraded.some((value) => value.includes("TN-ACC-DUP-ID")), false);
+});
+
 test("missing fixed-candidate metadata fails closed", async (t) => {
   const { results } = await provenanceFixture(t, "merge-group", {
     omitCandidateRef: true,

@@ -160,7 +160,7 @@ async function workingTreePreviewCommit(cwd: string, head: string, now: () => Da
   }
 }
 
-function checkFindings(bundle: BundleData["bundle"], policy: Policy, proposed?: Policy["checks"]): Finding[] {
+export function checkFindings(bundle: BundleData["bundle"], policy: Policy, proposed?: Policy["checks"]): Finding[] {
   const findings: Finding[] = [];
   for (const entry of bundle.checks) {
     const configured = policy.checks?.[entry.name] ?? proposed?.[entry.name];
@@ -168,6 +168,16 @@ function checkFindings(bundle: BundleData["bundle"], policy: Policy, proposed?: 
     if (entry.outcome === "report-missing" || entry.outcome === "report-malformed") {
       const code = entry.outcome === "report-missing" ? "TN-REPORT-MISSING" : "TN-REPORT-MALFORMED";
       findings.push({ code, severity: "warning", rule: null, file, line: null, ...message(code, { path: file, kind: configured?.report ?? "" }) });
+    }
+    if (Reflect.get(entry, "x-sealed-error") === "TN-SEALED-DIRTY") {
+      findings.push({
+        code: "TN-SEALED-DIRTY",
+        severity: "error",
+        rule: null,
+        file,
+        line: null,
+        ...message("TN-SEALED-DIRTY", { check: entry.name }),
+      });
     }
   }
   return findings;

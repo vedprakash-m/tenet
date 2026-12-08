@@ -14,6 +14,7 @@ export type RequiredOutcomeInput = WireObject & {
   override?: unknown;
   as_of?: string;
   evaluated_at?: string;
+  evaluation_instant?: string;
   evidence_valid_until?: string;
 };
 export type RequiredOutcome = {
@@ -43,12 +44,14 @@ function highLevel(level: PolicyLevel | undefined): boolean {
 }
 
 function normalizedTrust(input: RequiredOutcomeInput, evaluatedAt?: string): TrustObservation | undefined {
-  const evaluationInstant = input.as_of ?? evaluatedAt;
+  const evaluationInstant = input.as_of ?? input.evaluation_instant ?? evaluatedAt;
   const hasEvaluationInstant = typeof evaluationInstant === "string" &&
     Number.isFinite(Date.parse(evaluationInstant));
   const normalize = (trust: TrustObservationInput): TrustObservation => {
-    const observedAt = typeof trust.observed_at === "string" ? trust.observed_at : undefined;
-    const result = observeTrust(trust, hasEvaluationInstant ? evaluationInstant : observedAt ?? new Date(0).toISOString());
+    const result = observeTrust(
+      trust,
+      hasEvaluationInstant ? evaluationInstant : new Date(0).toISOString(),
+    );
     if (hasEvaluationInstant) return result;
     return {
       ...result,
@@ -84,7 +87,7 @@ function overrideActive(input: RequiredOutcomeInput, evaluatedAt?: string): bool
   const expiry = typeof waiver.expiry === "string"
     ? Date.parse(waiver.expiry)
     : Number.NaN;
-  const now = Date.parse(input.as_of ?? evaluatedAt ?? "");
+  const now = Date.parse(input.as_of ?? input.evaluation_instant ?? evaluatedAt ?? "");
   return Number.isFinite(expiry) && (!Number.isFinite(now) || now < expiry);
 }
 
@@ -131,9 +134,10 @@ export function requiredOutcome(input: RequiredOutcomeInput): RequiredOutcome {
   const evaluation = object(input.evaluation);
   const level = input.level ?? (typeof evaluation?.level === "string" ? evaluation.level : undefined);
   const high = highLevel(level);
-  const evaluatedAt = input.evaluated_at ?? (typeof evaluation?.evaluated_at === "string"
-    ? evaluation.evaluated_at
-    : undefined);
+  const evaluatedAt = input.as_of ?? input.evaluated_at ?? input.evaluation_instant ??
+    (typeof evaluation?.as_of === "string" ? evaluation.as_of : undefined) ??
+    (typeof evaluation?.evaluated_at === "string" ? evaluation.evaluated_at : undefined) ??
+    (typeof evaluation?.evaluation_instant === "string" ? evaluation.evaluation_instant : undefined);
   const validUntil = input.evidence_valid_until ?? evaluation?.evidence_valid_until;
   const expired = typeof evaluatedAt === "string" &&
     typeof validUntil === "string" &&

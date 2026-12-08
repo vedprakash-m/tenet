@@ -9,6 +9,12 @@ import {
 import { jcs, sha256 } from "./hash.js";
 
 export type SigningAlgorithm = "sigstore" | "ed25519" | "oidc";
+export type SigningCapabilities = {
+  visibility: "public" | "private";
+  sigstore_ok: boolean;
+  ed25519_key: boolean;
+  oidc_ok: boolean;
+};
 export type ReceiptEnvelope = {
   algorithm: SigningAlgorithm;
   key_id: string;
@@ -111,6 +117,13 @@ export function receiptStorePath(receipt: Record<string, unknown>): string {
   const rawId = receipt.id ?? receipt.receipt_id ?? receipt.evaluation_id ?? receipt.candidate_id;
   const id = pathSegment(typeof rawId === "string" && rawId ? rawId : sha256(jcs(receipt)).slice(0, 16), "receipt ID");
   return `${evidencePrefix}${subjectDigest}/${id}.json`;
+}
+
+export function selectSigningBackend(input: SigningCapabilities): SigningAlgorithm | null {
+  if (input.visibility === "public" && input.sigstore_ok) return "sigstore";
+  if (input.ed25519_key) return "ed25519";
+  if (input.oidc_ok) return "oidc";
+  return null;
 }
 
 function envelopeBase(receipt: Record<string, unknown>, key: ReceiptKey | KeyLike): Omit<ReceiptEnvelope, "signature"> {

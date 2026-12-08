@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
+import { rm } from "node:fs/promises";
 import { test } from "node:test";
 import { buildVerify } from "../../build.ts";
+import { tmpRepo } from "../../../helpers/tmpRepo.ts";
 
 buildVerify();
-const { signReceipt, verifyReceipt } = await import("../../../../dist/core/sign.js");
-const { evidenceFiles, keepEvidence } = await import("../../../../dist/verify/evidence.js");
+const { jcs } = await import("../../../../dist/core/hash.js");
+const { signingKeyFromEnvironment, signReceipt, verifyReceipt } =
+  await import("../../../../dist/core/sign.js");
+const { evidenceFiles, GitEvidence, keepEvidence } =
+  await import("../../../../dist/verify/evidence.js");
 
 function memoryStore() {
   const files: Record<string, string> = {};
@@ -108,4 +113,48 @@ test("raw keys verify against the derived key identifier", () => {
     envelope: { ...signed.envelope, key_id: "person-present" },
     key: pair.publicKey,
   }).valid, false);
+});
+
+test("Git evidence uses the real records ref and signing environment boundary", async (t) => {
+  const repo = await tmpRepo("git-evidence");
+  t.after(repo.cleanup);
+  await repo.write("README.md", "fixture\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "base"]);
+  const remote = `${repo.path}-remote.git`;
+  t.after(() => rm(remote, { recursive: true, force: true }));
+  repo.git(["clone", "--bare", repo.path, remote]);
+  repo.git(["remote", "add", "origin", remote]);
+
+  const pair = generateKeyPairSync("ed25519");
+  const key = {
+    key_id: "git-evidence-key",
+    private_key: pair.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+  };
+  const selected = signingKeyFromEnvironment({
+    TENET_SIGNING_BACKEND: "ed25519",
+    TENET_SIGNING_KEY: key.private_key,
+    TENET_SIGNING_KEY_ID: key.key_id,
+  });
+  assert.deepEqual(selected, {
+    algorithm: "ed25519",
+    private_key: key.private_key,
+    key_id: key.key_id,
+  });
+  assert.equal(signingKeyFromEnvironment({
+    TENET_SIGNING_BACKEND: "unknown",
+    TENET_SIGNING_KEY: key.private_key,
+  }), null);
+  assert.equal(signingKeyFromEnvironment({}), null);
+
+  const signed = signReceipt({
+    id: "git-evidence",
+    subject_digest: `sha256:${"e".repeat(64)}`,
+  }, selected);
+  const store = new GitEvidence(repo.path);
+  assert.equal(await keepEvidence(store, signed, async () => {}), true);
+  assert.equal(await keepEvidence(store, signed, async () => {}), true);
+  const path = signed.envelope.store_path.replace("refs/tenet/evidence/", "");
+  const snapshot = await store.read([path]);
+  assert.equal(snapshot.files[path], `${jcs(signed)}\n`);
 });

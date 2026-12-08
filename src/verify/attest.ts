@@ -74,7 +74,8 @@ function required(request: Record<string, unknown>, key: string): string {
 function requiredSubject(request: Record<string, unknown>): PersonPresentSubject {
   const value = request.subject;
   if (typeof value === "string" && value) return value;
-  if (value && typeof value === "object" && !Array.isArray(value)) {
+  if (value && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).length > 0) {
     return value as Record<string, unknown>;
   }
   throw new Error("person-present request is missing subject");
@@ -143,9 +144,10 @@ function parsePayload(input: PersonPresentInput): { bytes: Buffer; value: Person
   for (const field of fields.filter((field) => field !== "subject")) {
     if (typeof value[field] !== "string" || !value[field]) throw new Error(`person-present payload is missing ${field}`);
   }
-  if (typeof value.subject !== "string" && (
-    !value.subject || typeof value.subject !== "object" || Array.isArray(value.subject)
-  )) throw new Error("person-present payload is missing subject");
+  const subjectIsString = typeof value.subject === "string" && value.subject.length > 0;
+  const subjectIsObject = value.subject !== null && typeof value.subject === "object" &&
+    !Array.isArray(value.subject) && Object.keys(value.subject).length > 0;
+  if (!subjectIsString && !subjectIsObject) throw new Error("person-present payload is missing subject");
   if (value.domain !== "tenet.decision.person-present.v1") throw new Error("person-present domain differs");
   if (!Number.isFinite(Date.parse(value.expires_at))) throw new Error("person-present expiry is invalid");
   return { bytes, value };

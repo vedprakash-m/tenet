@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { parse } from "yaml";
 import { buildVerify } from "../../build.ts";
 import { built } from "../../trust/build.ts";
+import { tmpRepo } from "../../../helpers/tmpRepo.ts";
 import { provenanceFixture } from "../record-fixtures.ts";
 
 buildVerify();
 const { sha256, jcs } = await import("../../../../dist/core/hash.js");
-const { signReceipt, verifyReceipt } =
+const { selectSigningBackend, signingKeyFromEnvironment, signReceipt, verifyReceipt } =
   await import("../../../../dist/core/sign.js");
 const {
   candidateRecordPath,
@@ -19,6 +20,8 @@ const {
   verifyPersonPresent,
 } = await import("../../../../dist/verify/attest.js");
 const { keepEvidence } = await import("../../../../dist/verify/evidence.js");
+const { runChecks } = await import("../../../../dist/verify/run-checks.js");
+const { checkFindings } = await import("../../../../dist/commands/verify.js");
 const { requiredOutcome } = await import(built("verify/safe-failure.js"));
 
 type Row = Record<string, unknown>;
@@ -59,6 +62,63 @@ function personRequest(subject: Row["subject"] = "f".repeat(40)) {
     policy_revision: `sha256:${"b".repeat(64)}`,
     decision_kind: "approve",
     expires_at: "2026-11-24T12:00:00Z",
+  };
+}
+
+async function sealedProjection(
+  t: TestContext,
+  input: Row,
+): Promise<{ inconclusive: boolean; result: "pass" | "inconclusive"; error_code?: string }> {
+  const repo = await tmpRepo("signed-conformance-sealed");
+  t.after(repo.cleanup);
+  await repo.write("tracked.txt", "before\n");
+  if (input.report_valid === true) {
+    await repo.write(".tenet/reports/unit.xml", "<testsuite><testcase name=\"unit\"/></testsuite>\n");
+  }
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "sealed baseline"]);
+  const commit = repo.git(["rev-parse", "HEAD"]).trim();
+  const changed = jcs(input.before_subject) !== jcs(input.after_subject);
+  const result = await runChecks({
+    level: "verify",
+    specs: { id_prefix: "R" },
+    checks: {
+      unit: {
+        run: "fixture",
+        report: "junit",
+        report_path: ".tenet/reports/unit.xml",
+        timeout_minutes: 1,
+      },
+    },
+  } as never, {
+    cwd: repo.path,
+    ci: true,
+    sealed: true,
+    repository: "fixture/project",
+    tested: { commit, kind: "head", head: commit, base: commit },
+    run: { id: "1", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+  }, {
+    execute: async () => {
+      if (changed) await writeFile(path.join(repo.path, "tracked.txt"), "after\n");
+      return {
+        exitCode: Number(input.exit_code),
+        stdout: Buffer.alloc(0),
+        timedOut: false,
+      };
+    },
+  } as never);
+  const entry = result.bundle.checks[0];
+  if (!entry) throw new Error("sealed fixture produced no check");
+  const finding = checkFindings(result.bundle, {
+    level: "verify",
+    specs: { id_prefix: "R" },
+    checks: {},
+  } as never).find((item) => item.code === "TN-SEALED-DIRTY");
+  const inconclusive = entry.outcome === "inconclusive";
+  return {
+    inconclusive,
+    result: inconclusive ? "inconclusive" : "pass",
+    ...(finding ? { error_code: finding.code } : {}),
   };
 }
 
@@ -119,21 +179,19 @@ async function runCase(t: TestContext, input: Row): Promise<Row> {
     const scenarios = input.scenarios as Row[];
     if (String(scenarios[0]?.name) === "wrong-workflow-run") {
       const wrong = await provenanceFixture(t, "wrong-run", { level: "verify" });
-      const dirty = await provenanceFixture(t, "sealed", { level: "verify" });
+      const dirty = await sealedProjection(t, scenarios[1] as Row);
+      const wrongResult = wrong.results[0];
       return {
         scenarios: [
           {
             name: scenarios[0].name,
-            accepted: false,
-            error_code: (wrong.results[0]?.card.degraded ?? []).some((value) =>
+            accepted: wrongResult?.conclusion === "success",
+            error_code: (wrongResult?.card.degraded ?? []).some((value) =>
               value.includes("TN-RECORD-BUNDLE")) ? "TN-RECORD-BUNDLE" : "",
           },
           {
             name: scenarios[1]?.name,
-            inconclusive: true,
-            result: "inconclusive",
-            error_code: (dirty.results[0]?.card.degraded ?? []).some((value) =>
-              value.includes("TN-SEALED-DIRTY")) ? "TN-SEALED-DIRTY" : "",
+            ...dirty,
           },
         ],
       };
@@ -191,20 +249,13 @@ async function runCase(t: TestContext, input: Row): Promise<Row> {
     }
     return {
       scenarios: scenarios.map((scenario) => {
-        const adapter = {
-          key_id: `${String(scenario.name)}-key`,
-          algorithm: scenario.name === "public-repo"
-            ? "sigstore" as const
-            : scenario.name === "oidc-fallback"
-              ? "oidc" as const
-              : "ed25519" as const,
-          sign: (payload: Uint8Array) => Buffer.from(`signature:${payload.length}`),
-        };
-        if (adapter.algorithm === "ed25519") {
-          const key = signingKey(adapter.key_id);
-          return { name: scenario.name, backend: signReceipt({ id: scenario.name }, key).envelope.algorithm };
-        }
-        return { name: scenario.name, backend: signReceipt({ id: scenario.name }, adapter).envelope.algorithm };
+        const backend = selectSigningBackend({
+          visibility: String(scenario.visibility) === "public" ? "public" : "private",
+          sigstore_ok: scenario.sigstore_ok === true,
+          ed25519_key: scenario.ed25519_key === true,
+          oidc_ok: scenario.oidc_ok === true,
+        });
+        return { name: scenario.name, backend };
       }),
     };
   }
@@ -244,9 +295,7 @@ async function runCase(t: TestContext, input: Row): Promise<Row> {
     };
   }
   if (name === "sealedCheck") {
-    const inconclusive = jcs(input.before_subject) !== jcs(input.after_subject) ||
-      input.exit_code !== 0 || input.report_valid !== true;
-    return { inconclusive, result: inconclusive ? "inconclusive" : "pass" };
+    return sealedProjection(t, input);
   }
   if (name === "storeAndRetry") {
     const key = signingKey("store-key");
@@ -327,6 +376,24 @@ async function runCase(t: TestContext, input: Row): Promise<Row> {
   }
   throw new Error(`unsupported signed-evidence fixture operation: ${name}`);
 }
+
+test("signing environment accepts only complete supported material", () => {
+  const key = signingKey("environment-key");
+  const pem = key.private_key.export({ format: "pem", type: "pkcs8" }).toString();
+  const selected = signingKeyFromEnvironment({
+    TENET_SIGNING_BACKEND: "ed25519",
+    TENET_SIGNING_KEY: pem,
+    TENET_SIGNING_KEY_ID: "environment-key",
+  });
+  assert.ok(selected);
+  assert.equal(selected?.algorithm, "ed25519");
+  assert.equal(selected?.key_id, "environment-key");
+  assert.equal(signingKeyFromEnvironment({}), null);
+  assert.equal(signingKeyFromEnvironment({
+    TENET_SIGNING_BACKEND: "unknown",
+    TENET_SIGNING_KEY: pem,
+  }), null);
+});
 
 test("signed evidence conformance runs every independent case", async (t) => {
   const names = (await readdir(suite, { withFileTypes: true }))
