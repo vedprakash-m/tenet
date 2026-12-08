@@ -6,11 +6,13 @@ import { sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { validate } from "../core/schema.js";
 import { readReport, type TestCase, type TestReport, type TestStatus } from "../reports/index.js";
+import type { HealthFormat } from "../reports/health.js";
 import type { Policy } from "../policy/index.js";
 import type { Bundle, Finding, ProofCard } from "../types/generated.js";
 
 export const bundleLimit = 50 * 1024 * 1024;
-export type ReportKind = "junit" | "ctrf" | "go-test-json" | "jest-json" | "none";
+export type TestReportKind = "junit" | "ctrf" | "go-test-json" | "jest-json" | "none";
+export type ReportKind = TestReportKind | HealthFormat;
 export type CheckEntry = Bundle["checks"][number] & {
   "x-report-kind"?: ReportKind;
   "x-proposed"?: boolean;
@@ -183,7 +185,7 @@ export function readArtifact(zip: Buffer): BundleData {
   return decodeBundle(files);
 }
 
-export async function parseBundledReport(kind: ReportKind, bytes: Buffer, prefix: string): Promise<TestReport> {
+export async function parseBundledReport(kind: TestReportKind, bytes: Buffer, prefix: string): Promise<TestReport> {
   if (kind === "ctrf" || kind === "jest-json") jsonDepth(JSON.parse(bytes.toString("utf8")));
   if (kind === "go-test-json") {
     for (const line of bytes.toString("utf8").split("\n")) if (line.trim()) jsonDepth(JSON.parse(line));

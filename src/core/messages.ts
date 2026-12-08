@@ -35,6 +35,30 @@ export const messageTemplates = {
     "message": "Interactive terminal required to bless specifications.",
     "fix": "Run `tenet bless` in an interactive terminal session."
   },
+  "TN-GATE-SELF-WAIVE": {
+    "message": "Actor {actor} cannot waive claim {claim} broken by their own change.",
+    "fix": "Have another authorized decision-maker waive {claim} or satisfy the check."
+  },
+  "TN-HEALTH-BASELINE": {
+    "message": "Committed health baseline entry {key} is missing or incompatible.",
+    "fix": "Record the initial entry in .tenet/health-baseline.json via a change-policy commit."
+  },
+  "TN-HEALTH-CONFIG-CHANGED": {
+    "message": "Health report for {check} drifted from pinned tool or scope configuration ({detail}).",
+    "fix": "Update <base> tenet.yaml checks.{check} or restore the pinned analyzer configuration."
+  },
+  "TN-HEALTH-INCOMPATIBLE": {
+    "message": "Indicator {indicator} received conflicting or multiple health reports for {check}.",
+    "fix": "Bind one authoritative single report per checks.<name> run."
+  },
+  "TN-HEALTH-PROVENANCE": {
+    "message": "Health report for {indicator} lacks required metadata or mismatches target architecture modules ({detail}).",
+    "fix": "Emit valid tenet-health-json/sarif provenance matching health.architecture.modules, or run as advisory."
+  },
+  "TN-HEALTH-REGRESSED": {
+    "message": "Health indicator {indicator} regressed beyond tolerance ({detail}).",
+    "fix": "Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waive."
+  },
   "TN-REMOVE-NO-TTY": {
     message: "`tenet remove` needs an interactive terminal to confirm its plan.",
     fix: "Run it in a terminal, or pass `--yes` to accept the plan.",
@@ -294,6 +318,10 @@ export const messageTemplates = {
   "TN-USAGE-REF": {
     "message": "The git ref is invalid.",
     "fix": "Pass a repository ref."
+  },
+  "TN-WAIVER-EXPIRED": {
+    "message": "Waiver {id} expired at {expiry}.",
+    "fix": "Fix the underlying regression or obtain a fresh forge-verified waiver."
   },
   "TN-WEAK-*": {
     "message": "Possible test weakening ({finding}) in {file}: {names}.",

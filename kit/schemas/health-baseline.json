@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/health-baseline.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "entries": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "area": {
+                "type": "string",
+                "minLength": 1
+              },
+              "indicator": {
+                "type": "string",
+                "minLength": 1
+              },
+              "origin": {
+                "const": "observed"
+              },
+              "tool": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tool_version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "config_digest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "scope_digest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "kind": {
+                "const": "scalar"
+              },
+              "value": {
+                "type": "number"
+              },
+              "numerator": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "denominator": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "area",
+              "indicator",
+              "kind",
+              "tool",
+              "tool_version",
+              "config_digest",
+              "scope_digest"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "area": {
+                "type": "string",
+                "minLength": 1
+              },
+              "indicator": {
+                "type": "string",
+                "minLength": 1
+              },
+              "origin": {
+                "const": "observed"
+              },
+              "tool": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tool_version": {
+                "type": "string",
+                "minLength": 1
+              },
+              "config_digest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "scope_digest": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "kind": {
+                "const": "finding_set"
+              },
+              "allowed_counts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              }
+            },
+            "required": [
+              "area",
+              "indicator",
+              "kind",
+              "tool",
+              "tool_version",
+              "config_digest",
+              "scope_digest",
+              "allowed_counts"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "entries"
+  ]
+}

@@ -1,6 +1,7 @@
 /// <reference path="../policy/picomatch.d.ts" />
 import picomatch from "picomatch";
 import { catFileBatch, git } from "../core/git.js";
+import { mapDiff, type FileChange } from "../core/diff-mapper.js";
 import { defaultTestPatterns, scanTestsDetailed, skipPattern, type ScannedDeclaration } from "./scan.js";
 import type { Weakening } from "./types.js";
 
@@ -9,7 +10,6 @@ type DiffLines = {
   removed: Map<string, Set<number>>;
 };
 
-type FileChange = { status: string; before?: string; after?: string };
 type SourceLines = Map<string, string[]>;
 
 export async function weakening(
@@ -22,13 +22,13 @@ export async function weakening(
   const scanOptions = { cwd, test_files: testFiles };
   const matchers = testFiles.map((pattern) => picomatch(portable(pattern), { dot: true, nocase: false }));
   const isTestFile = (filename: string) => matchers.some((matches) => matches(filename));
-  const [before, after, lines, changes, headFiles] = await Promise.all([
-    scanTestsDetailed(base, scanOptions),
+  const { diffBase, changes } = await mapDiff(base, head, cwd);
+  const [before, after, headFiles] = await Promise.all([
+    scanTestsDetailed(diffBase, scanOptions),
     scanTestsDetailed(head, scanOptions),
-    diffLines(base, head, cwd),
-    fileChanges(base, head, cwd),
     listFiles(head, cwd),
   ]);
+  const lines = diffLines(changes);
   const by: Weakening["by"] = [];
   const notes: Weakening["notes"] = [];
 
@@ -54,7 +54,7 @@ export async function weakening(
       .map((declaration) => declaration.name),
   );
   const [beforeSources, afterSources] = await Promise.all([
-    declarationSources(base, before.declarations, cwd),
+    declarationSources(diffBase, before.declarations, cwd),
     declarationSources(head, after.declarations, cwd),
   ]);
   const renamedDeclarations = findRenamedDeclarations(
@@ -261,78 +261,22 @@ function affectedDeclaration(
   return enclosing ?? next;
 }
 
-async function fileChanges(base: string, head: string, cwd: string): Promise<FileChange[]> {
-  const output = await git(["diff", "--name-status", "-z", "-M", `${base}..${head}`], { cwd });
-  const fields = output.split("\0");
-  const result: FileChange[] = [];
-  for (let index = 0; index < fields.length; index += 1) {
-    const status = fields[index] ?? "";
-    if (!status) continue;
-    if (status.startsWith("R")) {
-      const before = fields[index + 1];
-      const after = fields[index + 2];
-      if (before !== undefined && after !== undefined) result.push({ status, before: portable(before), after: portable(after) });
-      index += 2;
-    } else {
-      const filename = fields[index + 1];
-      if (filename !== undefined) {
-        result.push({
-          status,
-          ...(status.startsWith("A") ? {} : { before: portable(filename) }),
-          ...(status.startsWith("D") ? {} : { after: portable(filename) }),
-        });
+function diffLines(changes: FileChange[]): DiffLines {
+  const added: DiffLines["added"] = new Map();
+  const removed: DiffLines["removed"] = new Map();
+  for (const { before, after, hunks } of changes) {
+    const file = after ?? before;
+    if (!file || !hunks.length) continue;
+    const additions = new Map<number, string>();
+    const removals = new Set<number>();
+    for (const hunk of hunks) {
+      if (after) hunk.added.forEach((line, index) => { additions.set(hunk.newStart + index, line); });
+      if (before) {
+        for (let offset = 0; offset < hunk.oldCount; offset += 1) removals.add(hunk.oldStart + offset);
       }
-      index += 1;
     }
-  }
-  return result;
-}
-
-async function diffLines(base: string, head: string, cwd: string): Promise<DiffLines> {
-  const output = await git(["diff", "--unified=0", "--no-color", "-M", "--no-prefix", `${base}..${head}`], { cwd });
-  const added = new Map<string, Map<number, string>>();
-  const removed = new Map<string, Set<number>>();
-  let oldFile: string | undefined;
-  let newFile: string | undefined;
-  let oldLine = 0;
-  let newLine = 0;
-  let oldRemaining = 0;
-  let newRemaining = 0;
-  for (const line of output.replaceAll("\r\n", "\n").split("\n")) {
-    if (line.startsWith("--- ")) {
-      oldFile = line.slice(4) === "/dev/null" ? undefined : portable(line.slice(4));
-      continue;
-    }
-    if (line.startsWith("+++ ")) {
-      newFile = line.slice(4) === "/dev/null" ? undefined : portable(line.slice(4));
-      continue;
-    }
-    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (hunk) {
-      oldLine = Number(hunk[1] ?? 0);
-      oldRemaining = Number(hunk[2] ?? 1);
-      newLine = Number(hunk[3] ?? 0);
-      newRemaining = Number(hunk[4] ?? 1);
-      continue;
-    }
-    if (oldRemaining === 0 && newRemaining === 0) continue;
-    if (line.startsWith("+") && !line.startsWith("+++")) {
-      if (newFile) (added.get(newFile) ?? added.set(newFile, new Map()).get(newFile))?.set(newLine, line.slice(1));
-      newLine += 1;
-      newRemaining -= 1;
-    } else if (line.startsWith("-") && !line.startsWith("---")) {
-      if (oldFile || newFile) (removed.get(newFile ?? oldFile as string) ?? removed.set(
-        newFile ?? oldFile as string,
-        new Set(),
-      ).get(newFile ?? oldFile as string))?.add(oldLine);
-      oldLine += 1;
-      oldRemaining -= 1;
-    } else if (!line.startsWith("\\")) {
-      oldLine += 1;
-      newLine += 1;
-      oldRemaining -= 1;
-      newRemaining -= 1;
-    }
+    if (additions.size) added.set(file, additions);
+    if (removals.size) removed.set(file, removals);
   }
   return { added, removed };
 }

@@ -8,6 +8,7 @@ export interface DecisionRequestInput {
   target: string;
   subject: Subject;
   decision_kind: Decision["kind"];
+  decision_name?: "accept-health-regression";
   question: string;
   choices: readonly { id: string; label: string }[];
   evaluation_id: string;
@@ -28,6 +29,7 @@ export function makeRequest(input: DecisionRequestInput): DecisionRequest {
     target: input.target,
     subject: { kind, digest, ...(base === undefined ? {} : { base }) },
     decision_kind: input.decision_kind,
+    ...(input.decision_name ? { decision_name: input.decision_name } : {}),
     question: input.question,
     choices: input.choices.map(({ id, label }) => ({ id, label })),
     evaluation_id: input.evaluation_id,
@@ -47,7 +49,9 @@ export function renderRequest(request: DecisionRequest): string {
     request.question,
     ...request.choices.map(({ id, label }) => `- ${id}. ${label}`),
     "",
-    `Reply \`/tenet approve @${evaluation}\` or \`/tenet pick <n> @${evaluation}\` (expires ${request.expires_at}).`,
+    request.decision_name === "accept-health-regression"
+      ? `Reply \`/tenet waive ${request.target} @${evaluation} <reason>\` (expires ${request.expires_at}).`
+      : `Reply \`/tenet approve @${evaluation}\` or \`/tenet pick <n> @${evaluation}\` (expires ${request.expires_at}).`,
     "",
   ].join("\n").replace(/\r\n?/gu, "\n");
 }
@@ -78,6 +82,7 @@ export type DecisionReply =
   | { kind: "approve"; evaluation_id?: string }
   | { kind: "pick"; choice_id: string; evaluation_id?: string }
   | { kind: "bless"; doc: string; section: string; evaluation_id?: string }
+  | { kind: "waive"; indicator: string; evaluation_id: string; reason: string }
   | { kind: "not-useful"; finding_id: string; reason: string };
 
 export function parseDecisionReply(body: string): DecisionReply | null {
@@ -86,6 +91,10 @@ export function parseDecisionReply(body: string): DecisionReply | null {
   const notUseful = /^\/tenet[ \t]+not-useful[ \t]+(\S+)[ \t]+(.+)$/u.exec(line);
   if (notUseful?.[1] && notUseful[2]) {
     return { kind: "not-useful", finding_id: notUseful[1], reason: notUseful[2] };
+  }
+  const waiver = /^\/tenet[ \t]+waive[ \t]+(\S+)[ \t]+@(\S+)[ \t]+(.+)$/u.exec(line);
+  if (waiver?.[1] && waiver[2] && waiver[3]) {
+    return { kind: "waive", indicator: waiver[1], evaluation_id: waiver[2], reason: waiver[3] };
   }
   const reply = /^\/tenet[ \t]+(approve|pick[ \t]+([1-9][0-9]*)|bless[ \t]+([^\s#]+)#([^\s#]+))(?:[ \t]+@(\S+))?$/u.exec(line);
   if (!reply) return null;
@@ -192,6 +201,8 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
       presentation.evaluation_id !== request.evaluation_id) return result;
   const reply = review ? { kind: "approve" as const } : parseDecisionReply(event.kind === "issue_comment" ? event.body : "");
   if (!reply) return result;
+  if (reply.kind === "waive" && (request.decision_name !== "accept-health-regression" || reply.indicator !== request.target)) return result;
+  if (request.decision_name === "accept-health-regression" && reply.kind !== "waive" && reply.kind !== "not-useful") return result;
   const requestedEval = "evaluation_id" in reply ? reply.evaluation_id : undefined;
   const proof = presentation.proof;
   const owner = proof.owners.filter((candidate) => request.allowed_actors.includes(candidate.id) &&
@@ -265,10 +276,12 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
       data: { ...pinned, signer: actor } };
   } else if (request.decision_kind === "waive") {
     const waiver = proof.waiver;
-    const reason = (event.kind === "issue_comment" ? event.reason : undefined) ?? waiver?.reason;
+    const reason = (reply.kind === "waive" ? reply.reason : event.kind === "issue_comment" ? event.reason : undefined) ?? waiver?.reason;
     if (!reason?.trim() || !waiver || waiver.scope === undefined || waiver.scope === null ||
         !(Date.parse(waiver.expiry) > time) || (self && high)) return result;
-    result.decision = { ...base, kind: "waive", scope: waiver.scope, expiry: waiver.expiry, reason };
+    result.decision = { ...base, kind: "waive", scope: waiver.scope, expiry: waiver.expiry, reason,
+      ...(request.decision_name ? { name: request.decision_name } : {}) };
+    if (request.decision_name === "accept-health-regression") Object.assign(observation, { forge_actor: event.actor_login });
   } else if (request.decision_kind === "approve") {
     result.decision = { ...base, kind: "approve" };
   }
