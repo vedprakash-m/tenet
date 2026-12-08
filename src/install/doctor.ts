@@ -5,6 +5,7 @@ import { parseDocument } from "yaml";
 import { message } from "../core/messages.js";
 import { errorFinding, exitCodeFor, fail, type Finding } from "../core/output.js";
 import { verifyLock as verifyPackageLock } from "../policy/index.js";
+import { observeTrust } from "../kernel/replay.js";
 import { installedLocalIntegrity, installedPackageVersion, localIntegrityWarning } from "./integrity.js";
 import type {
   DoctorCheck,
@@ -293,6 +294,32 @@ function doctorDependencies(options: DoctorOptions, supplied: DoctorDependencies
   };
 }
 
+async function storedTrustObservation(
+  cwd: string,
+  dependencies: DoctorDependencies,
+  gitAvailable: boolean,
+): Promise<Record<string, unknown> | undefined> {
+  if (!gitAvailable) return undefined;
+  const runner = dependencies.runners?.git ?? dependencies.runTool ?? defaultRunner;
+  let source: string;
+  try {
+    source = await runner("git", ["show", "refs/tenet/records:board/board.json"], { cwd });
+  } catch (error) {
+    if ((error as { code?: string | number }).code === 128) return undefined;
+    throw error;
+  }
+  const board = JSON.parse(source) as unknown;
+  if (!board || typeof board !== "object" || Array.isArray(board)) {
+    throw new TypeError("board/board.json must contain an object");
+  }
+  const trust = (board as Record<string, unknown>).trust_observation;
+  if (trust === undefined || trust === null) return undefined;
+  if (typeof trust !== "object" || Array.isArray(trust)) {
+    throw new TypeError("board/board.json trust_observation must contain an object");
+  }
+  return trust as Record<string, unknown>;
+}
+
 export async function doctorEvaluation(
   options: DoctorOptions = {},
   supplied: DoctorDependencies = {},
@@ -392,10 +419,17 @@ export async function doctorEvaluation(
   ];
 
   const diagnosticExit = exitCodeFor(findings);
+  const trustInput = options.trust ??
+    environment?.trust_observation ??
+    await storedTrustObservation(cwd, dependencies, gitOk);
+  const trust = trustInput
+    ? observeTrust(trustInput, options.asOf ?? new Date().toISOString())
+    : undefined;
   return {
     checks,
     findings,
     notices: localWarning !== null && workflow.ci ? [localWarning] : [],
+    ...(trust ? { trust } : {}),
     exitCode: diagnosticExit === 3 ? 3 : checks.some((check) =>
       !check.ok && (check.name === "lock" || check.name === "workflows")) ? 1 :
       diagnosticExit === 1 ? 1 : 0,
