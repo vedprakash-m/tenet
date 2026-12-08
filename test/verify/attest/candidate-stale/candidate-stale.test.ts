@@ -130,7 +130,7 @@ test("missing fixed-candidate metadata fails closed", async (t) => {
     level: "verify",
   });
   assert.equal(results[0].conclusion, "failure");
-  assert.ok(results[0].card.degraded.includes("not checked: merge candidate member work unavailable"));
+  assert.ok(results[0].card.degraded.includes("not checked: merge candidate binding unavailable"));
 });
 
 test("matrix shards must carry the same candidate binding", async (t) => {

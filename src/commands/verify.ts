@@ -371,7 +371,7 @@ async function verify(context: VerifyCommandContext) {
     if (parsed.kind === "workflow_run" && !parsed.base) {
       parsed = {
         ...parsed,
-        base: oid((await git(["rev-parse", "HEAD^{commit}"], { cwd: context.cwd })).trim()),
+        policyBase: oid((await git(["rev-parse", "HEAD^{commit}"], { cwd: context.cwd })).trim()),
       };
     }
     const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;

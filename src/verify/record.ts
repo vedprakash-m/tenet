@@ -20,7 +20,14 @@ import { keepRecord, retainDecisionPresentation, retainDecisionRequest, type Rec
 import { recordCandidate } from "./attest.js";
 
 export type VerifyEvent =
-  | { kind: "workflow_run"; repository: string; run: WorkflowRun; pulls?: number[]; base?: string }
+  | {
+    kind: "workflow_run";
+    repository: string;
+    run: WorkflowRun;
+    pulls?: number[];
+    base?: string;
+    policyBase?: string;
+  }
   | { kind: "edited"; repository: string; number: number };
 type UnmergedClose = { kind: "pull_request"; action: "closed"; merged: false; repository: string; number: number };
 export type CardResult = { card: ProofCard; conclusion: Conclusion; wrote: boolean };
@@ -452,7 +459,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   if (event.kind === "workflow_run" && !event.base && !event.pulls?.length) {
     event = {
       ...event,
-      base: commit((await git(["rev-parse", "HEAD^{commit}"], { cwd: options.cwd })).trim()),
+      policyBase: commit((await git(["rev-parse", "HEAD^{commit}"], { cwd: options.cwd })).trim()),
     };
   }
   const { forge } = options;
@@ -637,8 +644,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const head = commit(pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
   let run = event.kind === "workflow_run" ? event.run : null;
   let base = pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
+  const policyBase = event.kind === "workflow_run" ? event.policyBase ?? base : base;
   let policyLevelHint: Policy["level"] | undefined;
-  let loaded = base ? await policyFor(commit(base), deps, options).catch((error) => {
+  let loaded = policyBase ? await policyFor(commit(policyBase), deps, options).catch((error) => {
     const level: unknown = Reflect.get(error as object, "policyLevel");
     if (level === "observe" || level === "protect" || level === "verify" || level === "assure") {
       policyLevelHint = level;
@@ -663,7 +671,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       } else {
         base ??= downloaded.bundles[0]?.bundle.tested.base;
         if (!base) throw new Error("bundle has no target revision");
-        loaded ??= await policyFor(commit(base), deps, options).catch((error) => {
+        if (!policyBase && !loaded) loaded = await policyFor(commit(base), deps, options).catch((error) => {
           const level: unknown = Reflect.get(error as object, "policyLevel");
           if (level === "observe" || level === "protect" || level === "verify" || level === "assure") {
             policyLevelHint = level;
@@ -671,6 +679,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           return undefined;
         });
         data = verifiedBundles(downloaded.bundles, run, base, loaded?.policy.ci?.test_workflow ?? "Tenet tests");
+        if (!pr && data.some(({ bundle }) => bundle.tested.commit !== run?.head)) {
+          throw new Error("non-PR tested revision differs from workflow run");
+        }
         const forgedCandidateMetadata = pr && data.some(({ bundle }) =>
           ["x-candidate-id", "x-candidate-ref", "x-member-work"]
             .some((key) => Reflect.get(bundle, key) !== undefined));
@@ -697,10 +708,20 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const candidateRef = data[0] ? Reflect.get(data[0].bundle, "x-candidate-ref") : undefined;
   const candidateMembers = data[0] ? Reflect.get(data[0].bundle, "x-member-work") : undefined;
   const fixedCandidate = !pr && tested.kind === "merge-candidate";
+  const validCandidateBinding = fixedCandidate &&
+    typeof candidateId === "string" && candidateId.length > 0 &&
+    typeof candidateRef === "string" && /^refs\/[A-Za-z0-9._/-]+$/.test(candidateRef) &&
+    Array.isArray(candidateMembers) && candidateMembers.length > 0 &&
+    candidateMembers.every((member) =>
+      typeof member === "string" && /^pr-[1-9]\d*$/.test(member));
+  if (fixedCandidate && !validCandidateBinding) {
+    unavailable = true;
+    host.push("not checked: merge candidate binding unavailable");
+  }
   let body = pr?.body ?? "";
   let memberBodies: string[] | undefined;
   const memberHeads: string[] = [];
-  if (fixedCandidate && Array.isArray(candidateMembers)) {
+  if (validCandidateBinding && Array.isArray(candidateMembers)) {
     const bodies: string[] = [];
     for (const member of candidateMembers) {
       const match = typeof member === "string" ? /^pr-(\d+)$/.exec(member) : null;
@@ -773,7 +794,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       snapshot = await (options.checkout ?? checkoutTested)(tested, { cwd, ...(pr ? { number: pr.number } : {}) });
       candidateStale = snapshot.stale;
       if (snapshot.stale) host.push("merge-candidate-stale");
-      if (fixedCandidate && typeof candidateRef === "string") {
+      if (validCandidateBinding && typeof candidateRef === "string") {
         const current = await (options.currentCandidateRevision ?? (async (ref, project) => {
           if (!/^refs\/[A-Za-z0-9._/-]+$/.test(ref)) throw new Error("invalid candidate ref");
           const line = (await git(["ls-remote", "origin", ref], { cwd: project })).trim();
@@ -824,12 +845,6 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (evidence.sealedDirty) {
     unavailable = true;
     host.push("not checked: sealed check changed tracked files (TN-SEALED-DIRTY)");
-  }
-  if (fixedCandidate && (typeof candidateId !== "string" || typeof candidateRef !== "string" ||
-    !Array.isArray(candidateMembers) || candidateMembers.length === 0 ||
-    candidateMembers.some((work) => typeof work !== "string" || !work))) {
-    unavailable = true;
-    host.push("not checked: merge candidate member work unavailable");
   }
   if (!unavailable && evidence.missing) host.push("not checked: test report missing");
   if (!unavailable && evidence.malformed) host.push("not checked: test report malformed");
@@ -882,7 +897,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const conclusion: Conclusion = blocked && (level === "verify" || level === "assure")
     ? "failure"
     : blocked ? "neutral" : "success";
-  const candidate = fixedCandidate && typeof candidateId === "string" &&
+  const candidate = validCandidateBinding && typeof candidateId === "string" &&
     typeof candidateRef === "string" && Array.isArray(candidateMembers) && candidateMembers.length > 0
     ? {
       id: candidateId,
