@@ -5,6 +5,8 @@ Use this runbook in one Owner sitting after a second GitHub identity exists and 
 - **Private `tenet-sandbox`**: Ed25519 signing and private-repository replay paths.
 - **Public sandbox**: synthetic content only, branch protection, CI §10 required-status conclusions, CP-0040 Spike B fork replay, and the Sigstore public-signing path.
 
+This split implements [L-0056 D4](../../../ledger/L-0056-alpha2-owner-decisions.md): the private sandbox stays for Ed25519; the public sandbox owns branch protection, required-status conclusions and Sigstore.
+
 This file gives commands and evidence checks. It does not call a live forge API itself.
 
 ## Before you start
@@ -16,6 +18,7 @@ Before mutating either sandbox, confirm:
 - [ ] `tenet-sandbox` is private and the private Ed25519 signing secret is configured in a protected workflow.
 - [ ] The public sandbox contains synthetic content only.
 - [ ] The public sandbox has branch protection enabled for the replay branch and the Tenet required check.
+- [ ] The public sandbox branch rule prevents merge without the named Tenet required check and has no owner or bot bypass.
 - [ ] The public sandbox has Actions, pull-request, fork and workflow-rerun permissions enabled for the replay identities.
 - [ ] The public sandbox Sigstore/GitHub attestation path is configured only after ci §3 grants `id-token` and `attestations` permissions.
 - [ ] No token is copied into this repository or any evidence file.
