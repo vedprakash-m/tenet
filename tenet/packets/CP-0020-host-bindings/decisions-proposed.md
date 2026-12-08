@@ -1,6 +1,6 @@
 # CP-0020 proposed decisions
 
-These answer the 11 questions in [preflight.md](preflight.md). Each item gives the rule I recommend, the exact text and where it goes, one or two alternatives, and the recommendation. The Owner approves or changes them item by item. Nothing here takes effect until the Owner approves it.
+These answer the 11 questions in [preflight.md](preflight.md), plus one found later (D12). Each item gives the rule I recommend, the exact text and where it goes, one or two alternatives, and the recommendation. The Owner approves or changes them item by item. Nothing here takes effect until the Owner approves it.
 
 Drafted by the independent reviewer (Sonnet). The reviewer will later review CP-0020's build against the text the Owner approves, not against this draft.
 
@@ -23,6 +23,7 @@ Answer each item with *approve*, *approve with change: …*, *take alternative A
 | D9 | Decisions and escalation | `escalate` asks; `decide` and `resolve` answer only where local proof is enough | plan, C §13 (protected) |
 | D10 | Leases and resume | Take ID is the generation; `resume` never launches or pushes | plan, AG §5 |
 | D11 | Host rendering | One managed block; hosts come from the install manifest | plan |
+| D12 | Criteria input | Add a `criteria` input and output; the judge reads the work's instance | AG §5 |
 
 ---
 
@@ -355,3 +356,22 @@ steps:
 - B. Render for every known host whether installed or not. That writes files for tools the project does not use.
 
 **Recommendation.** The proposed rule.
+
+## D12. Criteria input (found after the preflight)
+
+**Question.** CP-0022 (#144, a01bd0a) ships `kit/criteria/careful-build.json` as a template. The shaper writes a criteria record for each work, and the judge reads it. AG §5's step inputs and outputs (`intake`, `context`, `definition`, `assignment`, `result`, `card`, `findings`, `tests`) have no name for it, and the worked build loop's `inspect` step does not pass it. The judge would have nothing to read.
+
+**Proposed rule.** Add `criteria` to AG §5's inputs and outputs. The `define` loop's `shape` step outputs `[definition, criteria]`. The `build` and `verify` loops' judge steps take `criteria` as an input. The criteria record lives at `packets/<alias>-<slug>/criteria.json`, as in this repository's CP-0022 instance. Its input `source` is that path, and its `hash` is SHA-256 of the file. `assign` refuses `TN-WORK-STALE` when the record's `work` is not the assigned work.
+
+**Exact text.** In AG §5:
+- Inputs: add `criteria`.
+- Outputs: add `criteria`.
+- Define loop: `shape` gets `outputs: [definition, criteria]`.
+- Build loop: `inspect` gets `inputs: [result, card, criteria]`.
+- Verify loop (D8): `inspect` gets `inputs: [result, card, definition, criteria]`.
+
+**Alternatives.**
+- A. Fold the criteria into `definition`. That needs no new name, but the judge then has to parse the definition for a JSON record that has its own schema.
+- B. Have the judge read `kit/criteria/` directly. Then it reads the template, not the instance bound to the work.
+
+**Recommendation.** The proposed rule. If the Owner approves it, the C §14 loop schema needs no change, because input names are pack data.

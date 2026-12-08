@@ -153,8 +153,8 @@ A loop is data in `kit/loops/<name>.yaml` (`kit/schemas/loop.json` validates str
 Routes map `records` and `advises` to `advance`. For `blocks`, take the first enforcing ALG-07 row, then claim ID order in row 8. ALG-07 still sets the overall verdict and display lead. Decisions map to `human-gate`; other refusals to `refuse`. Missing inputs or receipts wait without another attempt. Explicit human steps need their own decision. Repeating beyond the round or step cap escalates before host invocation.
 
 **Inputs and outputs:**
-- Inputs: `intake`, `context`, `definition`, `assignment`, `result`, `card`, `findings`, `tests`
-- Outputs: `definition`, `tests`, `result`, `findings`
+- Inputs: `intake`, `context`, `definition`, `assignment`, `result`, `card`, `findings`, `tests`, `criteria` (`packets/<alias>-<slug>/criteria.json`, instantiated by the shaper; CP-0020 D12)
+- Outputs: `definition`, `tests`, `result`, `findings`, `criteria`
 
 **Targets:** a step `id`, `fix:<step id>`, `done` (the station's exit claims are evaluated and the work moves) or `stop` (`tenet escalate` writes the report). `fix:<id>` adds one to `rounds`, reruns that creating agent step with the findings (and, from a human gate, the person's comment), and continues from the step after it.
 
@@ -172,7 +172,7 @@ kind: station
 applies: {station: define, lanes: [careful, deep]}
 limits: {rounds: 5}
 steps:
-  - {id: shape, kind: agent, card: shaper, inputs: [intake, context], outputs: [definition]}
+  - {id: shape, kind: agent, card: shaper, inputs: [intake, context], outputs: [definition, criteria]}
   - {id: review, kind: agent, card: spec-reviewer, inputs: [definition, context], outputs: [findings], tools: read-only}
   - {id: next, kind: route, on: {refuse: {if: "rounds < limits.rounds", goto: "fix:shape", else: approve}, advance: approve, human-gate: approve}}
   - {id: approve, kind: human_gate, decision: approve-definition, options: [{option: stop, goto: stop}, {option: revise, goto: "fix:shape"}, {option: approve, goto: tests}]}
@@ -189,7 +189,7 @@ limits: {rounds: 5}
 steps:
   - {id: work, kind: agent, card: builder, inputs: [assignment, context, tests], outputs: [result]}
   - {id: checks, kind: script, run: verify --local --work {work}}   # writes a local advisory card for the judge
-  - {id: inspect, kind: agent, card: judge, inputs: [result, card], outputs: [findings], tools: read-only, lanes: [careful, deep]}
+  - {id: inspect, kind: agent, card: judge, inputs: [result, card, criteria], outputs: [findings], tools: read-only, lanes: [careful, deep]}
   - {id: next, kind: route, on: {advance: done, human-gate: decide, refuse: {if: "rounds < limits.rounds", goto: "fix:work", else: decide}}}
   - {id: decide, kind: human_gate, decision: accept-findings, options: [{option: stop, goto: stop}, {option: revise, goto: "fix:work"}, {option: accept-with-findings, goto: done}]}
 ```
@@ -200,7 +200,7 @@ kind: station
 applies: {station: verify, lanes: [quick, careful, deep]}
 limits: {rounds: 5}
 steps:
-  - {id: inspect, kind: agent, card: judge, inputs: [result, card, definition], outputs: [findings], tools: read-only, lanes: [careful, deep]}
+  - {id: inspect, kind: agent, card: judge, inputs: [result, card, definition, criteria], outputs: [findings], tools: read-only, lanes: [careful, deep]}
   - {id: next, kind: route, on: {advance: done, human-gate: decide, refuse: back}}
   - {id: back, kind: script, run: move --to build --reason verify-refused}
   - {id: decide, kind: human_gate, decision: accept-findings, options: [{option: stop, goto: stop}, {option: revise, goto: back}, {option: accept-with-findings, goto: done}]}
