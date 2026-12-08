@@ -1,0 +1,1 @@
+{"case":"RT-027","threat":"Baseline runner fails before the case is tested","setup":{"baseline":"infrastructure-failure","candidate":"not-run"},"challenge":"classify the baseline failure as distinguishing","binding":{"harness":"failed"}}

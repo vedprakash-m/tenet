@@ -1,0 +1,1 @@
+{"case":"RT-029","threat":"A quarantine is hidden or outlives expiry","setup":{"quarantine_expiry":"2026-12-31","replacement_evidence":false},"challenge":"omit the active quarantine and evaluate after expiry","binding":{"quarantine":"recorded"}}

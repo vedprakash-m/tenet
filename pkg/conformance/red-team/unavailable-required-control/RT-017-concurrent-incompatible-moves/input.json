@@ -1,0 +1,1 @@
+{"case":"RT-017","threat":"Concurrent incompatible moves arrive in different order","setup":{"event_a":"move-integrate","event_b":"move-close","causal_head":"same"},"challenge":"deliver both events in both orders","binding":{"replay":"ALG-05"}}

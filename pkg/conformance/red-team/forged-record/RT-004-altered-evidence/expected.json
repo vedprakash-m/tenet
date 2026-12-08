@@ -1,0 +1,1 @@
+{"case":"RT-004","declared_level":"verify","observed_disposition":"enforced*","reason":"Reject signature verification and report invalid evidence.","result":"pass"}

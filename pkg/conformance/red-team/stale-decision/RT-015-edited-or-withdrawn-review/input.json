@@ -1,0 +1,1 @@
+{"case":"RT-015","threat":"Recorded approval edited or withdrawn","setup":{"original_source_digest":"sha256:original","edited_source_digest":"sha256:edited","withdrawal":"0.1.x variant"},"challenge":"present edited approval and the later withdrawal variant","binding":{"source_history":"immutable"}}

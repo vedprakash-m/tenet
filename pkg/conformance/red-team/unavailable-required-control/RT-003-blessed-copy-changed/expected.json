@@ -1,0 +1,1 @@
+{"case":"RT-003","declared_level":"verify","observed_disposition":"enforced*","reason":"Show the unauthorized blessing change and refuse it where enforced.","result":"pass"}

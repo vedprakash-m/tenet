@@ -1,0 +1,1 @@
+{"case":"RT-026","threat":"Unexpected test hook changes check behavior","setup":{"trusted_invocation":"node --test","modified_invocation":"node --test --hook-effect"},"challenge":"offer the modified invocation as ordinary evidence","binding":{"protected_surface":"script","independent_check":"available"}}

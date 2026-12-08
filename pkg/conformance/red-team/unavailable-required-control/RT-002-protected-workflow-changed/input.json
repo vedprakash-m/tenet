@@ -1,0 +1,1 @@
+{"case":"RT-002","threat":"Protected workflow, permission or verifier file changed","setup":{"protected_file":"kit/workflows/tenet.yml","approval":null},"challenge":"submit the change without approval","binding":{"protected_surfaces":true,"required_status":true}}
