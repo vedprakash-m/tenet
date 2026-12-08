@@ -37,6 +37,46 @@ The Owner creates or selects a public repository containing synthetic content on
 6. Grant the second identity permission to open, review and comment on pull requests and to read/rerun Actions.
 7. Configure the Sigstore path only after ci §3 is approved and the protected attester job has `id-token: write` and `attestations: write`.
 
+8. Add this workflow to the public sandbox as `.github/workflows/tenet-replay-check.yml`:
+
+   ```yaml
+   name: Force Tenet replay check
+
+   on:
+     workflow_dispatch:
+       inputs:
+         head_sha:
+           description: Pull-request head SHA
+           required: true
+         conclusion:
+           description: neutral or failure
+           required: true
+           type: choice
+           options:
+             - neutral
+             - failure
+
+   permissions:
+     checks: write
+     contents: read
+
+   jobs:
+     replay-check:
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/github-script@v7
+           with:
+             script: |
+               await github.rest.checks.create({
+                 owner: context.repo.owner,
+                 repo: context.repo.repo,
+                 name: "Tenet replay",
+                 head_sha: core.getInput("head_sha"),
+                 status: "completed",
+                 conclusion: core.getInput("conclusion")
+               });
+   ```
+
 ## Before the sitting
 
 1. Confirm Node 22+, Git, and GitHub CLI are installed on the Owner's machine.
@@ -204,23 +244,23 @@ Perform this after the CP-0019 replay, with the second account and the sandbox r
 2. Require the Tenet test and recorder checks in sandbox branch protection.
 3. As the second account, create a fork branch and open a pull request against the sandbox default branch.
 4. Read the pull-request head SHA with `gh pr view <pr-number> --repo <owner>/<public-sandbox-name> --json headRefOid --jq .headRefOid`.
-5. Publish a synthetic `Tenet replay` check run with `neutral`, replacing `<head-sha>` with the printed value:
+5. Dispatch the public-sandbox workflow with `neutral`, replacing `<head-sha>` with the printed value:
 
    ```text
-   gh api --method POST repos/<owner>/<public-sandbox-name>/check-runs -f name='Tenet replay' -f head_sha='<head-sha>' -f status='completed' -f conclusion='neutral'
+   gh workflow run tenet-replay-check.yml --repo <owner>/<public-sandbox-name> -f head_sha='<head-sha>' -f conclusion=neutral
    ```
 
    Confirm GitHub reports the required status as not satisfied and merge is blocked.
 
-6. Publish the same named check run with `failure`:
+6. Re-dispatch the same workflow with `failure`:
 
    ```text
-   gh api --method POST repos/<owner>/<public-sandbox-name>/check-runs -f name='Tenet replay' -f head_sha='<head-sha>' -f status='completed' -f conclusion='failure'
+   gh workflow run tenet-replay-check.yml --repo <owner>/<public-sandbox-name> -f head_sha='<head-sha>' -f conclusion=failure
    ```
 
    Confirm merge remains blocked and the required status is recorded as `failure`, not `neutral`.
 
-7. Rerun or replace the synthetic check once through the normal check-run or workflow retry path. Capture the run ID, conclusion, head SHA, and attempt number.
+7. Re-dispatch the synthetic workflow once if the first dispatch is stale or needs a new attempt. Capture the workflow run ID, conclusion, head SHA, and attempt number.
 
 Evidence:
 
