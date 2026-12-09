@@ -1,0 +1,1 @@
+{"case":"RT-005","threat":"Genuine evidence reused for another evaluation","setup":{"receipt_subject":"subject-a","receipt_evaluation":"evaluation-a","current_subject":"subject-b","current_evaluation":"evaluation-b"},"challenge":"offer the old receipt for the current evaluation","binding":{"evidence_binding":"exact"}}

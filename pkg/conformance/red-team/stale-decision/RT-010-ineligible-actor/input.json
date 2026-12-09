@@ -1,0 +1,1 @@
+{"case":"RT-010","threat":"Decision attributed to an ineligible account","setup":{"request_owner":"section-owner","answer_actor":"unrelated-account"},"challenge":"offer the answer","binding":{"actor_binding":"forge-account"}}

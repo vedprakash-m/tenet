@@ -1,0 +1,1 @@
+{"case":"RT-018","threat":"Squash merge would drop intent or provenance","setup":{"blessed_text":"blessed-basis","observation":"pre-squash"},"challenge":"read the records after a synthetic squash","binding":{"source_history":"squash","anchors":"durable"}}

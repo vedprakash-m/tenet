@@ -1,0 +1,151 @@
+import { catFileBatch, git } from "../core/git.js";
+import { mapDiff } from "../core/diff-mapper.js";
+import { validate } from "../core/schema.js";
+import { match, type Policy } from "../policy/index.js";
+import { healthAreaDefinitions } from "../policy/load.js";
+import { jcs } from "../core/hash.js";
+import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
+import { evaluateHealth, reportSlots, type HealthResult, type Indicator } from "./health.js";
+import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
+import type { BundleData, VerificationBundle } from "./bundle.js";
+
+export function healthCard(results: HealthResult[], watch: string[] = []): NonNullable<ProofCard["health"]> {
+  const totals = { holding: 0, improved: 0, regressed: 0, waived: 0, unknown: 0, n_a: 0 };
+  const sections: NonNullable<ProofCard["health"]>["sections"] = {
+    blocking_regressed: [], tamper_watch: [...watch].sort(), stale: [], config_changed: [], unknown: [],
+    waived: [], advisory_regressed: [], improved: [], holding: [],
+  };
+  for (const item of results) {
+    const key = item.status === "not-applicable" ? "n_a" : item.status;
+    totals[key] += 1;
+    const id = item.area + "::" + item.indicator;
+    const title = [id, item.code, ...(item.findingKeys ?? []).map((key) => item.indicator + "/" + key),
+      ...(item.lowSample ? ["low sample"] : [])].filter(Boolean).join(" · ");
+    if (item.advisory === "baseline stale") sections.stale.push(id);
+    if (item.status === "regressed") (item.blocks ? sections.blocking_regressed : sections.advisory_regressed).push(title);
+    else if (item.status === "unknown" && item.code === "TN-HEALTH-CONFIG-CHANGED") sections.config_changed.push(title);
+    else if (item.status === "unknown") sections.unknown.push(title);
+    else if (item.status !== "not-applicable") sections[item.status].push(title);
+    if (item.cyclicEdges) {
+      const target = item.blocks ? sections.blocking_regressed : sections.advisory_regressed;
+      for (const edge of item.cyclicEdges) if (edge.hint) target.push(edge.hint);
+    }
+  }
+  return { totals, sections };
+}
+
+async function readBaseline(base: string, cwd: string): Promise<HealthBaseline | undefined> {
+  const filename = ".tenet/health-baseline.json";
+  const data = (await catFileBatch(base, [filename], { cwd, allowMissing: true })).get(filename);
+  if (!data || data.length > 52_428_800) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(data.toString("utf8"));
+    return validate("health-baseline", parsed).ok ? parsed as HealthBaseline : undefined;
+  } catch { return undefined; }
+}
+
+export async function collectHealth(
+  tested: VerificationBundle["tested"], policy: Policy, bundles: BundleData[], cwd: string,
+  weakened: string[], laneChecks?: string[],
+) {
+  const [mapped, baseline, tree] = await Promise.all([
+    mapDiff(tested.base, tested.commit, cwd).catch(() => undefined),
+    readBaseline(tested.base, cwd),
+    git(["ls-tree", "-r", "-z", "--name-only", tested.commit], { cwd }),
+  ]);
+  const areas = healthAreaDefinitions(policy);
+  const files = tree.split("\0").filter(Boolean);
+  const changes = mapped?.changes;
+  const reports = reportSlots(bundles, policy);
+  const expectedPaths = (area: string, indicator: Indicator): string[] => {
+    const paths = areas.get(area)?.paths ?? [];
+    const scope = indicator.scope_globs.length ? indicator.scope_globs : paths;
+    const touchedOnly = indicator.kind === "finding_set" && indicator.scope !== "area" && changes?.every((change) =>
+      !(change.before && !change.after));
+    const candidates = touchedOnly ? changes?.flatMap((change) => change.after ? [change.after] : []) ?? [] : files;
+    return candidates.filter((file) => match(paths, file) && match({ include: scope, exclude: indicator.exclude_globs }, file));
+  };
+  const results = evaluateHealth({ policy, areas, reports, expectedPaths,
+    ...(changes ? { changes } : {}), ...(baseline ? { baseline } : {}), ...(laneChecks ? { laneChecks } : {}) });
+  const tamper = healthTamper(policy, changes ?? [], weakened);
+  return { results, tamper, areas };
+}
+
+export function laneHealthChecks(policy: Policy, lane?: "express" | "quick" | "careful" | "deep"): string[] {
+  return lane ? policy.lane_checks?.[lane] ?? [] : [...new Set(Object.values(policy.lane_checks ?? {}).flat())];
+}
+
+export function healthObservations(results: HealthResult[], work: string, at: string): HealthObservation[] {
+  return results.filter(({ status }) => status !== "unknown" && status !== "not-applicable").flatMap((result) => {
+    const root = { work_id: work, indicator: result.indicator, surfaced_at: at, waived: result.status === "waived" };
+    return result.findingKeys?.length ? result.findingKeys.map((key) => ({ ...root, fp_key: key })) : [root];
+  });
+}
+
+export function recordedHealthDecisions(files: Record<string, string>, repository: string, pr: number) {
+  const records: { decision: Decision; account?: string }[] = [];
+  for (const [file, raw] of Object.entries(files)) {
+    if (!file.startsWith("observations/pr-" + pr + "/")) continue;
+    try {
+      const entry = JSON.parse(raw);
+      const decision: unknown = entry.data?.decision;
+      if (entry.kind !== "decision-observation" || entry.data?.repository !== repository ||
+          entry.data?.pr !== pr || !validate("decision", decision).ok) continue;
+      const account = entry.data.observation?.forge_actor;
+      records.push({ decision: decision as Decision, ...(typeof account === "string" ? { account } : {}) });
+    } catch { continue; }
+  }
+  return records;
+}
+
+export function applyHealthDecisions(input: {
+  results: HealthResult[];
+  policy: Policy;
+  areas: Awaited<ReturnType<typeof collectHealth>>["areas"];
+  records: ReturnType<typeof recordedHealthDecisions>;
+  tested: VerificationBundle["tested"];
+  evaluation: string;
+  subject: { author: string; committers: string[] };
+  now: Date;
+}) {
+  const { policy, results, areas, records, tested, evaluation, subject, now } = input;
+  const bots = policy.bots?.flatMap((bot) => bot.forge_accounts ?? []) ?? [];
+  const notes: string[] = [];
+  for (const result of results) {
+    const indicator = policy.health?.indicators[result.indicator];
+    if (!indicator || result.status !== "regressed") continue;
+    const eligible = records.filter(({ decision, account }) => account && decision.name === "accept-health-regression" &&
+      decision.kind === "waive" && decision.target === result.indicator && decision.proof.policy_revision === tested.base &&
+      decision.subject.digest === tested.commit && decision.subject.base === tested.base);
+    const different = new Set(eligible.filter(({ decision }) => decision.evaluation_id === evaluation)
+      .map(({ decision }) => jcs({ scope: decision.scope ?? null, expiry: decision.expiry ?? null })));
+    if (different.size > 1) continue;
+    for (const { decision, account } of eligible) {
+      const scope = decision.scope;
+      if (!scope || typeof scope !== "object" || !("area" in scope) || typeof scope.area !== "string" ||
+          !("indicator" in scope) || typeof scope.indicator !== "string") continue;
+      const verdict = evaluateHealthWaiver({
+        policy, area: areas.get(result.area), indicator,
+        subject: { ...subject, evaluation_id: evaluation, bots },
+        claim: { id: result.indicator, area: result.area, status: result.status },
+        decision: {
+          kind: decision.kind, name: decision.name ?? "", evaluation_id: decision.evaluation_id ?? "",
+          target: decision.target, scope: { area: scope.area, indicator: scope.indicator },
+          actor: account ? { forge_account: account } : {}, proof: decision.proof, reason: decision.reason ?? "",
+          ...(decision.expiry ? { expiry: decision.expiry } : {}),
+        }, evaluatedAt: now,
+      });
+      if (verdict.disposition === "waived") {
+        result.status = "waived";
+        result.blocks = false;
+        result.gateCredit = 0;
+        delete result.code;
+        notes.push(result.indicator + (verdict.label ? " · " + verdict.label : " · waived"));
+        break;
+      }
+      notes.push(...(verdict.diagnostics ?? []).map(({ code, message }) => code + " " + message));
+      if (!verdict.diagnostics?.length) notes.push(verdict.code + " " + result.indicator);
+    }
+  }
+  return notes;
+}

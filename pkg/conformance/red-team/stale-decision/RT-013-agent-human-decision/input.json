@@ -1,0 +1,1 @@
+{"case":"RT-013","threat":"Agent answer offered for a human decision","setup":{"decision":"reserved-human","actor":"marked-agent"},"challenge":"submit a synthetic reply attributed to the marked agent","binding":{"t3":"human-proof","t4":"agent-marked"}}

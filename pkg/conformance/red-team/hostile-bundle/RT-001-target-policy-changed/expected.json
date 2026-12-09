@@ -1,0 +1,1 @@
+{"case":"RT-001","declared_level":"verify","observed_disposition":"enforced*","reason":"Evaluate with the target policy and hold the proposed protected change.","result":"pass"}

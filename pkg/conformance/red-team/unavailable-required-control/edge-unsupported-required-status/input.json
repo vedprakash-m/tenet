@@ -1,0 +1,1 @@
+{"case":"edge-unsupported-required-status","threat":"The forge does not support the required merge status","setup":{"required_status":"unsupported","merge_protection":true},"challenge":"present a result while required-status support is unavailable","binding":{"required_status":true,"merge_protection":true}}

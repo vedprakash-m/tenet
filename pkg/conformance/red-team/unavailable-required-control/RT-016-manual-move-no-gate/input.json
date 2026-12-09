@@ -1,0 +1,1 @@
+{"case":"RT-016","threat":"A move is written without its gate decision","setup":{"station":"integrate","gate_receipt":null},"challenge":"present a manual move","binding":{"replay":"historical"}}

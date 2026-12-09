@@ -9,8 +9,8 @@ serves: [V-P9]
 implements: []
 milestone: M0
 source: "specs/plan.md"
-stage: shape
-status: blocked
+stage: close
+status: done
 blocked_by: [CP-0001, CP-0002]
 unblocks: [CP-0004, CP-0005]
 owner_role: null
@@ -18,9 +18,10 @@ claimed_by: null
 appetite: {agent_hours: 2, sessions: 2}
 spent: {agent_hours: 0, sessions: 0, owner_minutes: 0}
 candidate: null
-endpoint: null
+endpoint: released
 history:                      # append-only; changes only through the tenet command once it exists
   - {at: 2026-11-22T21:00Z, to: intake, by: Ved, reason: "seeded from the M0 plan"}
   - {at: 2026-11-22T21:00Z, from: intake, to: triage, by: Ved}
   - {at: 2026-11-22T21:00Z, from: triage, to: shape, by: Ved, lane: quick}
   - {at: 2026-11-22T21:00Z, to: blocked, by: Ved, reason: "needs the Owner's approval to start building (CP-0001)"}
+  - {at: 2026-11-25T06:16Z, from: shape, to: close, by: Ved, reason: "shipped in 0.1.0; evidence: release merge efbffa4 (PR #35)"}

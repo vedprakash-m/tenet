@@ -1,0 +1,1 @@
+{"case":"edge-over-limit-bundle","declared_level":"verify","observed_disposition":"enforced*","reason":"Over-limit evidence is refused; partial results receive no passing credit.","result":"pass"}

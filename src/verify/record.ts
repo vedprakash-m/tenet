@@ -8,11 +8,16 @@ import { jcs, sha256 } from "../core/hash.js";
 import { signReceipt, type ReceiptKey } from "../core/sign.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
+import { isHealthFormat, readHealthReport } from "../reports/health.js";
 import type { Finding, ProofCard } from "../types/generated.js";
 import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
-import { SummaryOverflow } from "./card.js";
+import { renderCard, SummaryOverflow } from "./card.js";
+import { applyHealthDecisions, collectHealth, healthCard, healthObservations, laneHealthChecks, recordedHealthDecisions } from "./health-record.js";
+import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
+import { enforceHealthScope, resolveHealthOwners } from "./health.js";
+import { ruleMode } from "../policy/modes.js";
 import type { Conclusion, ForgeAdapter, PullRequest, WorkflowRun } from "./forge.js";
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { keepEvidence } from "./evidence.js";
@@ -44,6 +49,9 @@ type Evaluation = CardResult & {
     member_work: string[];
     stale: boolean;
   } | null;
+  healthRequests?: GateDecisionHandoff[];
+  healthObservations?: HealthObservation[];
+  healthDecisionKey?: string;
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
 export type RecordOptions = {
@@ -195,6 +203,15 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
           check["x-report-kind"] !== undefined && check["x-report-kind"] !== format) {
         throw new Error("check is not in target policy or the proposed settings");
       }
+      if (isHealthFormat(format)) {
+        const bytes = files.get(check.report);
+        if (bytes) {
+          // Admission failures stay with the health indicator so optional reports remain advisory.
+          try { count += readHealthReport(format, bytes).rawItems; } catch { /* evaluated by the ratchet */ }
+          if (count > 20_000) throw new Error("bundle exceeds 20,000 report items");
+        }
+        continue;
+      }
       if (check.outcome === "timeout") timedOut = true;
       if (format === "none") continue;
       const contents = files.get(check.report);
@@ -213,7 +230,8 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
       }
     }
   }
-  missing ||= Object.keys(policy.checks ?? {}).some((name) => !seen.has(name));
+  missing ||= Object.entries(policy.checks ?? {}).some(([name, check]) =>
+    !isHealthFormat(check.report) && !seen.has(name));
   return {
     report: mergeMatrix(missing || malformed || timedOut ? [] : reports),
     missing,
@@ -474,6 +492,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     ? await Promise.all([...new Set(event.pulls)].map((number) => forge.getPullRequest(number)))
     : await forge.findPullRequests(event.run.head);
   const candidates: Array<PullRequest | undefined> = event.kind === "edited" ? prs : prs.filter((pr) => pr.head === event.run.head);
+  candidates.sort((a, b) => (a?.number ?? 0) - (b?.number ?? 0));
   if (candidates.length === 0 && event.kind === "workflow_run" && !prs.length) candidates.push(undefined);
   const results: Evaluation[] = [];
   for (const pr of candidates) results.push(await evaluate(event, pr, deps, options));
@@ -487,7 +506,27 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     if (!run) continue;
     let evidenceKept = true;
     let candidateKept = true;
-    if (options.decisionHandoff && result.work.startsWith("pr-")) {
+    try {
+      result.wrote = await keepRecord(options.records, {
+        work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
+        at: options.now().toISOString(), card, rules: result.rules,
+        ...(card.overflow_ref ? { fullCard: renderCard(card) } : {}),
+        ...(result.healthObservations ? { healthObservations: result.healthObservations } : {}),
+        ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
+      }, options.waitForRetry);
+    } catch { result.wrote = false; }
+    if (result.wrote) {
+      for (const handoff of result.healthRequests ?? []) {
+        const presented = await presentGateDecision({ ...handoff, store: options.records,
+          ...(options.waitForRetry ? { wait: options.waitForRetry } : {}) }).catch(() => null);
+        if (!presented && !result.card.degraded.includes("decision needed")) {
+          decisionDegraded = true;
+          result.card.degraded.push("decision needed");
+          result.card.why.push({ text: "decision needed", class: "host" });
+        }
+      }
+    }
+    if (result.wrote && options.decisionHandoff && result.work.startsWith("pr-")) {
       const handoff = await options.decisionHandoff(card);
       if (handoff?.gate.next.action === "request-decision") {
         const valid = handoff.request?.repository === event.repository && handoff.request.work === result.work &&
@@ -578,6 +617,9 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       result.wrote = await keepRecord(options.records, {
         work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
         at: options.now().toISOString(), card, rules: result.rules,
+        ...(card.overflow_ref ? { fullCard: renderCard(card) } : {}),
+        ...(result.healthObservations ? { healthObservations: result.healthObservations } : {}),
+        ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
       }, options.waitForRetry);
     } catch { result.wrote = false; }
     if (!result.wrote) {
@@ -600,35 +642,46 @@ const overflowNotice = "check summary exceeded 60,000 characters; full proof car
 const overflowPointer = "\n… (truncated at 60,000 characters · full proof card in refs/tenet/records)";
 const lostPointer = "\n… (truncated at 60,000 characters · full proof card could not be kept)";
 
-function degradedConclusion(result: Evaluation): Conclusion {
+export function sharedSummaryLayout(works: string[], limit = summaryLimit) {
+  const headings = works.map((work) => works.length > 1 ? `Pull request #${work.slice(3)}\n` : "");
+  const overhead = headings.reduce((total, heading) => total + heading.length, 0) + Math.max(0, works.length - 1);
+  return { headings, overhead, budget: Math.max(0, Math.floor((limit - overhead) / Math.max(1, works.length))) };
+}
+
+function degradedConclusion(result: Pick<Evaluation, "conclusion" | "level">): Conclusion {
   return result.conclusion === "failure" || result.level === "verify" || result.level === "assure" ? "failure" : "neutral";
 }
 
+export function renderRecordSummary(result: Pick<Evaluation, "card" | "run" | "work" | "wrote" | "level" | "conclusion">,
+  render: RecordOptions["render"], budget: number) {
+  try {
+    return { text: render(result.card, budget), overflow: false };
+  } catch (error) {
+    if (!(error instanceof SummaryOverflow)) throw error;
+    const alreadyFlagged = result.card.degraded.includes(overflowNotice);
+    const recordsLost = result.card.degraded.includes("results not kept") || !result.run;
+    if (!alreadyFlagged && !recordsLost) {
+      if (result.card.health && result.run) result.card.overflow_ref =
+        `proof/${result.work}/${result.card.evaluation_id}/${result.run.id}-${result.run.attempt}-card.md`;
+      result.card.degraded.push(overflowNotice);
+      result.card.why.push({ text: overflowNotice, class: "host" });
+    }
+    if (!result.card.health) result.conclusion = degradedConclusion(result);
+    const pointer = recordsLost && !result.wrote ? lostPointer : overflowPointer;
+    const room = Math.max(0, budget - pointer.length);
+    const partial = error.essential.slice(0, room).replace(/[\uD800-\uDBFF]$/, "");
+    return { text: partial + pointer.slice(0, budget), overflow: true };
+  }
+}
+
 function summaries(results: Evaluation[], options: RecordOptions): { text: string; overflow: boolean } {
-  const headings = results.map((result) => results.length > 1 ? `Pull request #${result.work.slice(3)}\n` : "");
-  const overhead = headings.reduce((total, heading) => total + heading.length, 0) + results.length - 1;
-  const budget = Math.max(0, Math.floor((summaryLimit - overhead) / results.length));
+  const { headings, budget } = sharedSummaryLayout(results.map(({ work }) => work));
   let overflow = false;
   const text = results.map((result, index) => {
     const heading = headings[index] ?? "";
-    try {
-      return heading + options.render(result.card, budget);
-    } catch (error) {
-      if (!(error instanceof SummaryOverflow)) throw error;
-      overflow = true;
-      const kept = result.wrote;
-      const alreadyFlagged = result.card.degraded.includes(overflowNotice);
-      const recordsLost = result.card.degraded.includes("results not kept") || !result.run;
-      if (!alreadyFlagged && !recordsLost) {
-        result.card.degraded.push(overflowNotice);
-        result.card.why.push({ text: overflowNotice, class: "host" });
-      }
-      result.conclusion = degradedConclusion(result);
-      const pointer = recordsLost && !kept ? lostPointer : overflowPointer;
-      const room = Math.max(0, budget - pointer.length);
-      const partial = error.essential.slice(0, room).replace(/[\uD800-\uDBFF]$/, "");
-      return heading + partial + pointer.slice(0, budget);
-    }
+    const part = renderRecordSummary(result, options.render, budget);
+    overflow ||= part.overflow;
+    return heading + part.text;
   }).join("\n");
   if (text.length > summaryLimit) throw new RangeError("required proof details exceed the check summary limit");
   return { text, overflow };
@@ -759,6 +812,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let declared: Awaited<ReturnType<typeof declaredTags>> = { acceptance: {}, requirement: {} };
   let weakened: Awaited<ReturnType<typeof weakening>> = { found: false, by: [], notes: [], not_checked: [] };
   let candidateStale = false;
+  let health: Awaited<ReturnType<typeof collectHealth>> | undefined;
+  const healthPolicyProblems: string[] = [];
+  let approvedHealthPolicy = false;
+  let healthDecisionKey: string | undefined;
   const notes: string[] = [];
   if (loaded?.warning) host.push(loaded.warning);
   if (!loaded) { unavailable = true; host.push("not checked: target policy or kit unavailable"); }
@@ -766,6 +823,16 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     const { policy } = loaded;
     const read = deps.policy ?? ((ref, project) => loadPolicy({ ref, cwd: project }));
     const headPolicy = await read(tested.commit, cwd).catch(() => undefined);
+    for (const [name, indicator] of Object.entries(headPolicy?.health?.indicators ?? {})) {
+      const inherited = policy.health?.indicators[name];
+      if (!inherited) {
+        if (policy.level === "verify" || policy.level === "assure") healthPolicyProblems.push(`TN-POLICY-RULE-DECISION ${name}`);
+        else notes.push(`${name} · new health indicator starts in observe mode`);
+        continue;
+      }
+      try { enforceHealthScope(inherited, indicator); }
+      catch (error) { healthPolicyProblems.push(`${(error as { code: string }).code} ${name}`); }
+    }
     const degradedChanged: string[] = [];
     const infoChanged: string[] = [];
     for (const [name, baseCheck] of Object.entries(policy.checks ?? {})) {
@@ -846,6 +913,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           : specifications(tested.base, tested.commit, policy, snapshot.cwd, deps)),
         ...surfaces,
       };
+      if (policy.health) {
+        health = await collectHealth(tested, policy, data, snapshot.cwd, weakened.by.map(({ file }) => file), laneHealthChecks(policy));
+        subject.protected = [...new Set([...subject.protected, ...health.tamper.protectedPaths])].sort();
+      }
     } finally { await snapshot?.close(); }
   }
 
@@ -864,6 +935,64 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const implemented = subject.requirements.filter((item) =>
     (Reflect.get(acceptance, "implements") as string[]).includes(item.id))
     .map(({ id, blessed_digest }) => ({ id, blessed_digest })).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const evaluation = evaluationId({
+    repository: event.repository, work, tested_commit: tested.commit, base: tested.base,
+    acceptance_digest: acceptance.digest, implemented, policy_blob: policyBlob, tenet_version: options.version,
+  });
+  const healthRequests: GateDecisionHandoff[] = [];
+  const now = options.now();
+  if (health && loaded) {
+    const { policy } = loaded;
+    const decisions = pr?.number && options.records.readDecisions
+      ? await options.records.readDecisions(pr.number).catch(() => undefined) : undefined;
+    const decisionsForChange = pr && decisions ? recordedHealthDecisions(decisions.files, event.repository, pr.number) : [];
+    approvedHealthPolicy = decisionsForChange.some(({ decision }) => decision.kind === "approve" && decision.name === "change-policy" &&
+      decision.evaluation_id === evaluation && decision.proof.policy_revision === tested.base && decision.subject.digest === tested.commit &&
+      (decision.proof.strength === "person-present" || policy.level !== "assure" && decision.proof.strength === "forge-verified"));
+    if (pr?.author && decisions && forge.pullRequestCommitters) {
+      const committers = await forge.pullRequestCommitters(pr.number).catch(() => undefined);
+      if (committers) {
+        const healthNotes = applyHealthDecisions({ results: health.results, policy, areas: health.areas,
+        records: decisionsForChange, tested, evaluation,
+        subject: { author: pr.author, committers }, now });
+        if (healthNotes.length || approvedHealthPolicy) healthDecisionKey = sha256(jcs({ healthNotes, approvedHealthPolicy }));
+        notes.push(...healthNotes);
+      }
+    }
+    const observed = options.records.readHealthObservations
+      ? await options.records.readHealthObservations(Array.from({ length: 31 }, (_, offset) =>
+        new Date(now.getTime() - offset * 86_400_000).toISOString().slice(0, 7))).catch(() => []) : [];
+    for (const result of health.results) {
+      const indicator = policy.health?.indicators[result.indicator];
+      if (!indicator) continue;
+      const ownerIds = resolveHealthOwners(policy, health.areas.get(result.area), indicator);
+      if (observed.length) {
+        const counters = healthCounters(observed.filter((item) => item.indicator === result.indicator), ownerIds, now);
+        if (counters.demotionFlag) notes.push(`${result.indicator} exceeded its health finding budget · ${counters.owners.join(", ")}`);
+      }
+      if (result.status !== "regressed" || result.mode === "observe" || !pr?.author || !forge.postDecisionRequest || !ownerIds.length) continue;
+      const pending = Object.entries(decisions?.files ?? {}).some(([filename, bytes]) => {
+        if (!filename.startsWith("decisions/requests/")) return false;
+        const request = JSON.parse(bytes) as { repository?: string; work?: string; evaluation_id?: string; target?: string; expires_at?: string; decision_name?: string };
+        return request.decision_name === "accept-health-regression" && request.repository === event.repository && request.work === work &&
+          request.evaluation_id === evaluation && request.target === result.indicator && Date.parse(request.expires_at ?? "") > now.getTime();
+      });
+      if (pending) continue;
+      const expiry = defaultHealthWaiverExpiry(now, policy.health?.waiver_max_days);
+      const publishDecision = forge.postDecisionRequest.bind(forge, pr.number);
+      healthRequests.push({
+        gate: { next: { action: "request-decision" } }, commit: pr.head, publish: publishDecision,
+        request: { repository: event.repository, work, target: result.indicator,
+          subject: { kind: "change", digest: tested.commit, base: tested.base }, decision_kind: "waive",
+          decision_name: "accept-health-regression", question: `Accept the ${result.indicator} regression for this evaluation?`,
+          choices: [], evaluation_id: evaluation, policy_revision: tested.base, allowed_actors: ownerIds, expires_at: expiry },
+        proof: { owners: (policy.owners ?? []).filter(({ id }) => ownerIds.includes(id))
+          .map(({ id, forge_accounts }) => ({ id, forge_accounts: forge_accounts ?? [] })), level: policy.level,
+          pr_author: pr.author, minimum_strength: "forge-verified", waiver: { scope: { area: result.area, indicator: result.indicator }, expiry },
+          finding_ids: result.findingKeys?.map((key) => result.indicator + "/" + key) ?? [] },
+      });
+    }
+  }
   const reports = evidence.report;
   const requirements = touched.flatMap(({ id, why }) => {
     const info = subject.requirements.find((item) => item.id === id);
@@ -881,10 +1010,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const failed = reports.cases.filter((item) => item.status === "fail" || item.status === "error");
   const card: ProofCard = {
     schema_version: 1,
-    evaluation_id: evaluationId({
-      repository: event.repository, work, tested_commit: tested.commit, base: tested.base,
-      acceptance_digest: acceptance.digest, implemented, policy_blob: policyBlob, tenet_version: options.version,
-    }),
+    evaluation_id: evaluation,
     tested, acceptance_digest: acceptance.digest, requirements, items,
     tests: {
       report: evidence.malformed ? "malformed" : evidence.missing ? "missing" : "ok",
@@ -892,16 +1018,43 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       failed: failed.length, skipped: reports.cases.filter((item) => item.status === "skip").length, failing: failed.map((item) => item.full_name),
     },
     weakening: { found: weakened.found, by: weakened.by, not_checked: weakened.not_checked },
+    ...(health ? { health: healthCard(health.results, health.tamper.watch), tamper: health.tamper.watch } : {}),
     workflow_changed: subject.workflow_changed, protected: subject.protected, blessings_changed: subject.blessings_changed,
     deltas: deltas.map(({ doc, added, modified, removed }) => ({ doc, added: added.length, modified: modified.length, removed: removed.length })),
     rules: [], badge: subject.blessed ? "advisory" : "intent-not-yet-blessed", why: [], degraded: [...problems, ...host],
   };
   const ruleOutcomes = checkReasons(card, reportFindings, problems, unavailable);
+  const unresolvedHealthPolicy = healthPolicyProblems.filter((problem) => !approvedHealthPolicy || !problem.startsWith("TN-POLICY-RULE-DECISION"));
+  if (health && loaded) {
+    const { policy } = loaded;
+    const exceptions = health.results.filter((item) => item.blocks || item.status === "regressed" && item.mode === "advise");
+    const reason = [...unresolvedHealthPolicy, ...exceptions.map((item) => `${item.code ?? "TN-GATE-UNKNOWN"} ${item.area}::${item.indicator}`)].join(" · ");
+    ruleOutcomes.push({ rule: "health-ratchet", mode: unresolvedHealthPolicy.length ? "enforce" : ruleMode(policy, "health-ratchet"), would_block: !!reason, reason });
+    for (const name of health.tamper.rules) {
+      const outcome = ruleOutcomes.find(({ rule }) => rule === name);
+      if (!outcome) continue;
+      outcome.mode = ruleMode(policy, name);
+      if (name === "protected-surfaces" && approvedHealthPolicy) outcome.would_block = false;
+      if (name === "tests-not-weakened" && health.tamper.suppressionPaths.length) {
+        outcome.would_block = true;
+        outcome.reason = [outcome.reason, `Pinned check suppression in ${health.tamper.suppressionPaths.join(", ")}`].filter(Boolean).join(" · ");
+      }
+    }
+  }
+  if (!health && unresolvedHealthPolicy.length) {
+    ruleOutcomes.push({ rule: "health-ratchet", mode: "enforce", would_block: true, reason: unresolvedHealthPolicy.join(" · ") });
+  }
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
   const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
   const blocked = card.rules.length || card.degraded.length || card.tests.failed || unavailable;
-  const conclusion: Conclusion = blocked && (level === "verify" || level === "assure")
+  const healthBlocked = unresolvedHealthPolicy.length > 0 ||
+    health?.results.some(({ blocks }) => blocks) === true ||
+    health !== undefined && ruleOutcomes.some((outcome) =>
+      health.tamper.rules.includes(outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
+  const conclusion: Conclusion = healthBlocked
+    ? "failure"
+    : blocked && (level === "verify" || level === "assure")
     ? "failure"
     : blocked ? "neutral" : "success";
   const candidate = validCandidateBinding && typeof candidateId === "string" &&
@@ -917,7 +1070,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       stale: candidateStale,
     }
     : null;
-  return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate };
+  return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
+    ...(healthDecisionKey ? { healthDecisionKey } : {}),
+    ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}) };
 }
 
 export type GateDecisionHandoff = {

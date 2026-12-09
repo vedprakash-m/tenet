@@ -9,8 +9,8 @@ serves: [V-V1, V-B2]
 implements: [R-090, R-101, R-102, R-108, R-123, R-177, R-203]
 milestone: M1
 source: "specs/plan.md"
-stage: triage
-status: parked
+stage: build
+status: active
 blocked_by: [CP-0050]
 unblocks: [CP-0042]
 owner_role: null
@@ -23,3 +23,5 @@ history:                      # append-only; changes only through the tenet comm
   - {at: 2026-11-22T23:00Z, to: intake, by: Ved, reason: "seeded from the revised plan (L-0007)"}
   - {at: 2026-11-22T23:00Z, from: intake, to: triage, by: Ved}
   - {at: 2026-11-22T23:00Z, to: parked, by: Ved, reason: "revisit when the M0 gate passes"}
+  - {at: 2026-11-30T03:54Z, from: triage, to: build, by: Ved, reason: "alpha.1 implementation shipped in 0.2.0; evidence: PR #108 merge fbb187c"}
+  - {at: 2026-12-03T00:56Z, from: build, to: active, by: Ved, reason: "projection tests met in 0.2.0; live replay remains open for 0.2.1 (L-0053)"}

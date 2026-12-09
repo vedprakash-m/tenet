@@ -1,0 +1,1 @@
+{"case":"RT-011","threat":"Decision replayed against a replaced evaluation","setup":{"earlier_evaluation":"evaluation-a","replacement_evaluation":"evaluation-b","answer":"approve"},"challenge":"present the earlier answer for the replacement","binding":{"evaluation_id":"pinned"}}

@@ -1,0 +1,1 @@
+{"case":"edge-required-control-unavailable-verify","declared_level":"verify","observed_disposition":"enforced*","reason":"CI §10 concludes failure, never neutral, when a required control is unavailable at verify.","result":"pass"}

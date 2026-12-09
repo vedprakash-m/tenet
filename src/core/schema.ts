@@ -16,6 +16,8 @@ const schemaNames = [
   "event",
   "evidence",
   "finding",
+  "health-baseline",
+  "health-input",
   "interview",
   "inventory",
   "lock",
@@ -150,7 +152,9 @@ function schemaType(schema: JsonSchema, root: JsonSchema, schemas: ReadonlyMap<s
       return `  ${propertyName(name)}${optional}: ${schemaType(property, root, schemas)};`;
     });
     if (schema.additionalProperties && typeof schema.additionalProperties !== "boolean") {
-      properties.push(`  [key: string]: ${schemaType(schema.additionalProperties, root, schemas)};`);
+      const valueType = schemaType(schema.additionalProperties, root, schemas);
+      if (properties.length === 0) return `Record<string, ${valueType}>`;
+      properties.push(`  [key: string]: ${valueType};`);
     } else {
       const indexedType = Object.entries(schema.patternProperties ?? {}).find(([pattern]) => !pattern.startsWith("^x-"))?.[1];
       if (indexedType) properties.push(`  [key: string]: ${schemaType(indexedType, root, schemas)};`);

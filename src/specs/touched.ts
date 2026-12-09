@@ -6,19 +6,12 @@ import {
   citationParts,
   docSection,
 } from "./anchors.js";
+import { mapDiff, type FileChange, type Hunk } from "./diff-mapper.js";
 import { itemLine, parseDoc, type ParsedDoc, type Requirement, type SpecSection } from "./parse.js";
 
 type Reason = "implements" | "cited-code-changed" | "text-changed" | "same-area";
 export type Touched = { id: string; why: Reason };
-type Hunk = {
-  oldPath: string | null;
-  newPath: string | null;
-  oldStart: number;
-  oldCount: number;
-  newStart: number;
-  newCount: number;
-};
-type FileChange = { status: string; before?: string; after?: string };
+type LocatedHunk = Hunk & { oldPath?: string; newPath?: string };
 type LocatedRequirement = {
   id: string;
   path: string;
@@ -84,99 +77,6 @@ async function snapshots(
   return { files, docs };
 }
 
-async function fileChanges(base: string, head: string, cwd: string): Promise<FileChange[]> {
-  const fields = (await git(["diff", "--name-status", "-z", "-M", `${base}..${head}`], { cwd })).split("\0");
-  const result: FileChange[] = [];
-  for (let index = 0; index < fields.length; index += 1) {
-    const status = fields[index] ?? "";
-    if (!status) continue;
-    if (status.startsWith("R")) {
-      const before = fields[index + 1];
-      const after = fields[index + 2];
-      if (before && after) result.push({ status, before: portable(before), after: portable(after) });
-      index += 2;
-    } else {
-      const filename = fields[index + 1];
-      if (!filename) continue;
-      result.push({
-        status,
-        ...(status.startsWith("A") ? { after: portable(filename) } : { before: portable(filename) }),
-        ...(status.startsWith("A") ? {} : status.startsWith("D") ? {} : { after: portable(filename) }),
-      });
-      index += 1;
-    }
-  }
-  return result;
-}
-
-async function diffHunks(base: string, head: string, cwd: string): Promise<Hunk[]> {
-  const output = await git(
-    ["-c", "core.quotepath=false", "diff", "--unified=0", "--no-color", "-M", "--no-prefix", `${base}..${head}`],
-    { cwd },
-  );
-  const hunks: Hunk[] = [];
-  let oldPath: string | null = null;
-  let newPath: string | null = null;
-  for (const line of output.replaceAll("\r\n", "\n").split("\n")) {
-    if (line.startsWith("--- ")) {
-      oldPath = patchPath(line.slice(4));
-      continue;
-    }
-    if (line.startsWith("+++ ")) {
-      newPath = patchPath(line.slice(4));
-      continue;
-    }
-    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (hunk) hunks.push({
-      oldPath,
-      newPath,
-      oldStart: Number.parseInt(hunk[1] ?? "0", 10),
-      oldCount: Number.parseInt(hunk[2] ?? "1", 10),
-      newStart: Number.parseInt(hunk[3] ?? "0", 10),
-      newCount: Number.parseInt(hunk[4] ?? "1", 10),
-    });
-  }
-  return hunks;
-}
-
-function patchPath(value: string): string | null {
-  let text = value;
-  if (text === "/dev/null") return null;
-  if (text.startsWith("\"")) {
-    let output = "";
-    for (let index = 1; index < text.length; index += 1) {
-      const character = text[index] ?? "";
-      if (character === "\"") {
-        text = output;
-        break;
-      }
-      if (character !== "\\") {
-        output += character;
-        continue;
-      }
-      index += 1;
-      const escaped = text[index] ?? "";
-      if (/[0-7]/.test(escaped)) {
-        let octal = escaped;
-        while (octal.length < 3 && /[0-7]/.test(text[index + 1] ?? "")) {
-          index += 1;
-          octal += text[index] ?? "";
-        }
-        output += String.fromCodePoint(Number.parseInt(octal, 8));
-      } else {
-        const replacements: Record<string, string> = {
-          a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v",
-        };
-        output += replacements[escaped] ?? escaped;
-      }
-    }
-  } else {
-    const separator = text.indexOf("\t");
-    if (separator >= 0) text = text.slice(0, separator);
-  }
-  return portable(text);
-}
-
 function requirements(docs: Map<string, ParsedDoc>, blessedOnly: boolean): LocatedRequirement[] {
   const result: LocatedRequirement[] = [];
   for (const [path, doc] of docs) {
@@ -221,7 +121,7 @@ function citedCodeChanged(
   baseFiles: Map<string, string>,
   headFiles: Map<string, string>,
   changes: FileChange[],
-  hunks: Hunk[],
+  hunks: LocatedHunk[],
 ): boolean {
   for (const cite of item.requirement.cites) {
     const parsed = citationParts(cite);
@@ -262,7 +162,7 @@ function citedCodeChanged(
 function textChanged(
   base: LocatedRequirement | undefined,
   head: LocatedRequirement | undefined,
-  hunks: Hunk[],
+  hunks: LocatedHunk[],
 ): boolean {
   if (!base) {
     if (head?.section.state !== "blessed") return false;
@@ -366,12 +266,16 @@ export async function touched(
       prefix = "R";
     }
   }
-  const [baseState, headState, changes, hunks] = await Promise.all([
-    snapshots(base, cwd, prefix),
+  const { diffBase, changes } = await mapDiff(base, head, cwd);
+  const [baseState, headState] = await Promise.all([
+    snapshots(diffBase, cwd, prefix),
     snapshots(head, cwd, prefix),
-    fileChanges(base, head, cwd),
-    diffHunks(base, head, cwd),
   ]);
+  const hunks: LocatedHunk[] = changes.flatMap(({ before, after, hunks }) => hunks.map((hunk) => ({
+    ...hunk,
+    ...(before ? { oldPath: before } : {}),
+    ...(after ? { newPath: after } : {}),
+  })));
   const baseById = byId(requirements(baseState.docs, true));
   const headById = byId(requirements(headState.docs, true));
   const allIds = [...new Set([...baseById.keys(), ...headById.keys()])];

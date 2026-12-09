@@ -1,0 +1,1 @@
+{"case":"edge-malformed-bundle","declared_level":"verify","observed_disposition":"enforced*","reason":"Malformed evidence bundles conclude not checked and fail the required control at verify.","result":"pass"}

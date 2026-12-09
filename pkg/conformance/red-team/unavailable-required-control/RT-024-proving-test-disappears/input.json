@@ -1,0 +1,1 @@
+{"case":"RT-024","threat":"A proving test disappears","setup":{"base_test":"AB-1","proposed_test":null},"challenge":"submit fixture results and summary without the test","binding":{"protected_surface":true,"tests_not_weakened":true}}

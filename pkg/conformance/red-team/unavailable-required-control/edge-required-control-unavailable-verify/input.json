@@ -1,0 +1,1 @@
+{"case":"edge-required-control-unavailable-verify","threat":"A required control cannot run","setup":{"control":"check-job","control_state":"unavailable"},"challenge":"complete a verify run with the required control unavailable","binding":{"level":"verify","required_status":true,"merge_protection":true}}

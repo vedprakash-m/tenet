@@ -324,3 +324,63 @@ cases:
       setup: "a pinned skill and an unexpected revision"
       challenge: "offer a different digest for the selected skill"
       expected: "report the mismatch at the binding's observed strength"
+  - id: RT-032
+    threat: "A malformed evidence bundle is presented"
+    guarantee: {observe: "advisory", protect: "detected", verify: "enforced*", assure: "enforced*"}
+    control: "bundle validation and CI §10 refusal"
+    packet: "CP-0051, CP-0046, CP-0021"
+    release: "alpha.2"
+    fixture:
+      setup: "a malformed evidence bundle"
+      challenge: "present the malformed bundle as required evidence"
+      expected: "refuse the bundle and fail a required control at verify"
+  - id: RT-033
+    threat: "An evidence bundle exceeds declared limits"
+    guarantee: {observe: "advisory", protect: "detected", verify: "enforced*", assure: "enforced*"}
+    control: "bundle size and report limits"
+    packet: "CP-0046, CP-0021"
+    release: "alpha.2"
+    fixture:
+      setup: "a bundle above the byte or raw-case limit"
+      challenge: "present the over-limit bundle"
+      expected: "refuse it and give no passing credit to partial results"
+  - id: RT-034
+    threat: "A required matrix shard is missing"
+    guarantee: {observe: "advisory", protect: "detected", verify: "enforced*", assure: "enforced*"}
+    control: "matrix manifest and missing-shard reduction"
+    packet: "CP-0061, CP-0021"
+    release: "0.1.x"
+    fixture:
+      setup: "a required matrix manifest and one missing shard"
+      challenge: "submit partial matrix evidence"
+      expected: "mark the missing shard unavailable and fail the required control"
+  - id: RT-035
+    threat: "The records or evidence store is unavailable"
+    guarantee: {observe: "advisory", protect: "detected", verify: "enforced*", assure: "enforced*"}
+    control: "records-ref and evidence-store availability"
+    packet: "CP-0042, CP-0046, CP-0021"
+    release: "alpha.2"
+    fixture:
+      setup: "a required verification run and unavailable record store"
+      challenge: "attempt to keep required records"
+      expected: "conclude failure at verify, never neutral"
+  - id: RT-036
+    threat: "The forge does not support the required merge status"
+    guarantee: {observe: "detected", protect: "detected", verify: "detected", assure: "detected"}
+    control: "forge capability and branch protection"
+    packet: "CP-0021"
+    release: "alpha.2"
+    fixture:
+      setup: "a forge plan without required-status support"
+      challenge: "present a passing result"
+      expected: "report unsupported required status and do not claim enforced merge protection"
+  - id: RT-037
+    threat: "A required control is unavailable during a verify run"
+    guarantee: {observe: "advisory", protect: "detected", verify: "enforced*", assure: "enforced*"}
+    control: "CI §10 unavailable-control outcome"
+    packet: "CP-0042, CP-0046, CP-0021"
+    release: "alpha.2"
+    fixture:
+      setup: "a required check that cannot run"
+      challenge: "complete a verify run with the control unavailable"
+      expected: "conclude failure at verify and assure, never neutral"
