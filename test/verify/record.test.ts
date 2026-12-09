@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { fakeGitHub } from "../helpers/fakeGitHub.ts";
@@ -21,6 +22,7 @@ const repository = "fixture/checkout";
 const at = "2026-11-23T10:00:00Z";
 const body = "## Acceptance\nImplements: C-1\n- [AB-1] retry once\n";
 const policy = { level: "observe", specs: { id_prefix: "C" }, checks: { unit: { report: "junit" } } };
+const signingPair = generateKeyPairSync("ed25519");
 
 function bundle(head: string, base: string, state = "pass", xml?: string) {
   const report = Buffer.from(xml ?? (state === "malformed" ? "broken" :
@@ -290,6 +292,11 @@ async function recordFixture(t: import("node:test").TestContext, options: {
     now: () => new Date(at), version: packageVersion, render: renderCheckSummary,
     checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
     policyBlob: async () => base, waitForRetry: async () => {},
+    signingKey: { key_id: "fixture-key", private_key: signingPair.privateKey },
+    evidence: {
+      read: async () => ({ tip: null, files: {} }),
+      write: async () => true,
+    },
     forge: {
       getPullRequest: async () => pull, findPullRequests: async () => [pull], latestRun: async () => run,
       downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, base, "pass", options.xml)] }),
