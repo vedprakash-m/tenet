@@ -167,7 +167,7 @@ function exact(value: number): Rational {
   return power >= 0 ? [integer * 10n ** BigInt(power), 1n] : [integer, 10n ** BigInt(-power)];
 }
 
-function rational(value: Scalar): Rational | undefined {
+export function rational(value: Scalar): Rational | undefined {
   if (value.numerator !== undefined || value.denominator !== undefined) {
     return value.numerator !== undefined && value.denominator !== undefined && value.denominator > 0
       ? [BigInt(value.numerator), BigInt(value.denominator)] : undefined;
