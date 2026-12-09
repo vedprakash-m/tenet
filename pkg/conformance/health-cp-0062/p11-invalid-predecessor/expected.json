@@ -1,1 +1,1 @@
-{"status":"refused","reason":"predecessor invalid"}
+{"status":"unknown","reason":"invalid predecessor result is undecided","depends_on":"CP-0062 Q7"}

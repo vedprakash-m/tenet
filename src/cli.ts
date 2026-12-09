@@ -141,7 +141,7 @@ async function loadCommands(): Promise<void> {
   const commands = await import("./commands/index.js");
   if (loadedCommands) return;
   for (const spec of [
-    commands.blessCommand, commands.boardCommand, commands.checkCommand, commands.contextCommand, commands.doctorCommand,
+    commands.agentCommand, commands.blessCommand, commands.boardCommand, commands.checkCommand, commands.contextCommand, commands.doctorCommand,
     commands.fixCommand, commands.initCommand, commands.levelCommand, commands.onboardCommand, commands.removeCommand,
     commands.rulesCommand, commands.splitCommand, commands.upgradeCommand, commands.verifyCommand,
   ]) registerCommand(spec as CommandSpec);

@@ -1,0 +1,11 @@
+{
+  "kind": "cards",
+  "names": [
+    "builder",
+    "drafter",
+    "judge",
+    "shaper",
+    "spec-reviewer",
+    "test-writer"
+  ]
+}

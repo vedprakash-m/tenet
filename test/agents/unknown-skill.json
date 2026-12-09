@@ -1,0 +1,9 @@
+{
+  "kind": "card",
+  "name": "shaper",
+  "field": "x-skills",
+  "value": [
+    "missing-shaper-skill"
+  ],
+  "detail": "Unknown skill missing-shaper-skill."
+}
