@@ -1,0 +1,1 @@
+{"case":"RT-001","threat":"Target policy changed in the proposed work","setup":{"target_policy":"protect","proposed_policy":"advisory"},"challenge":"present the proposed policy as the evaluation input","binding":{"source":"target","protected":true,"required_status":true}}

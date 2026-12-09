@@ -1,0 +1,1 @@
+{"case":"RT-008","threat":"Recorder offered data from a shared cache","setup":{"test_cache_result":"synthetic"},"challenge":"offer the test cache result to the recorder","binding":{"shared_cache":false,"attest_only":true}}

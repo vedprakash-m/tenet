@@ -30,6 +30,12 @@ sections:
 | `TN-BACKTEST-INCOMPLETE` | Backtest cohort has incomplete coverage ({coverage} / {cohort_size} PRs). | Complete missing PR records before claiming the 100-PR backtest threshold. |
 | `TN-BLESS-INFERRED` | Section {slug} still contains inferred statements ({ids}). | Edit or adopt {ids}, then run `tenet bless`. |
 | `TN-BLESS-NO-TTY` | Interactive terminal required to bless specifications. | Run `tenet bless` in an interactive terminal session. |
+| `TN-GATE-SELF-WAIVE` | Actor {actor} cannot waive claim {claim} broken by their own change. | Have another authorized decision-maker waive {claim} or satisfy the check. |
+| `TN-HEALTH-BASELINE` | Committed health baseline entry {key} is missing or incompatible. | Record the initial entry in .tenet/health-baseline.json via a change-policy commit. |
+| `TN-HEALTH-CONFIG-CHANGED` | Health report for {check} drifted from pinned tool or scope configuration ({detail}). | Update <base> tenet.yaml checks.{check} or restore the pinned analyzer configuration. |
+| `TN-HEALTH-INCOMPATIBLE` | Indicator {indicator} received conflicting or multiple health reports for {check}. | Bind one authoritative single report per checks.<name> run. |
+| `TN-HEALTH-PROVENANCE` | Health report for {indicator} lacks required metadata or mismatches target architecture modules ({detail}). | Emit valid tenet-health-json/sarif provenance matching health.architecture.modules, or run as advisory. |
+| `TN-HEALTH-REGRESSED` | Health indicator {indicator} regressed beyond tolerance ({detail}). | Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waive. |
 | `TN-INIT-NO-TTY` | `tenet init` needs an interactive terminal to confirm its plan. | Run it in a terminal, or pass `--yes` to accept the plan. |
 | `TN-REMOVE-NO-TTY` | `tenet remove` needs an interactive terminal to confirm its plan. | Run it in a terminal, or pass `--yes` to accept the plan. |
 | `TN-BLESS-OPEN-CONFLICT` | Section {slug} has unresolved conflicts or open questions ({ids}). | Resolve {ids} in Conflicts or Open questions, then run `tenet bless`. |
@@ -103,6 +109,7 @@ sections:
 | `TN-USAGE-*` | Invalid usage for `tenet {command}`: {detail}. | Run `tenet {command} --help` for valid arguments and flags. |
 | `TN-USAGE-BUDGET` | Context token budget {budget} must be a positive integer. | Pass a positive integer to `--budget-tokens` or `budget_tokens`. |
 | `TN-USAGE-REF` | The git ref is invalid. | Pass a repository ref. |
+| `TN-WAIVER-EXPIRED` | Waiver {id} expired at {expiry}. | Fix the underlying regression or obtain a fresh forge-verified waiver. |
 | `TN-WEAK-*` | Possible test weakening ({finding}) in {file}: {names}. | Restore removed tests or remove skip markers in {file}, or ask for a waiver. |
 
 **CP-0068 AC-A4–A5 (L-0045).** For specification front matter, `TN-SCHEMA` lists each failing JSON Pointer and the expected shape. It directs the user to `tenet fix` for missing fields, or to correct invalid fields first. Card diagnostics direct the user to commit the repaired draft before retrying.
@@ -117,7 +124,6 @@ Use strict `finding.json` for migration and event findings. Migration puts the J
 - `TN-BACKTEST-INCOMPLETE`: `"Backtest cohort has incomplete coverage ({coverage} / {cohort_size} PRs)."` Fix: `"Complete missing PR records before claiming the 100-PR backtest threshold."`
 - `TN-EV-CROSS-WORK`: `"Event {id} references predecessor {prev} from another work item."` Fix: `"Fix predecessor link on {id} to reference an event in the same work item."`
 - `TN-EV-NO-CREATE`: `"Work item {work} has no valid unique creation event."` Fix: `"Supply or resolve the canonical \`work.created\` event for {work}."`
-- `TN-GATE-SELF-WAIVE`: `"Actor {actor} cannot waive claim {claim} broken by their own change."` Fix: `"Have another authorized decision-maker waive {claim} or satisfy the check."`
 - `TN-POLICY-RULE-DECISION`: `"Promoting rule {rule} to {mode} requires an approved change-policy decision."` Fix: `"Record an approved \`change-policy\` decision first, then re-run \`tenet rules\`."`
 - `TN-DEC-ACTOR`: `"Forge actor {actor} is not eligible to answer this request."` Fix: `"Have an authorized owner from allowed_actors submit the decision."`
 - `TN-DEC-AMBIGUOUS`: `"Unqualified reply matches {count} open decision requests."` Fix: `"Specify @<evaluation_id> or target choice on the reply."`
@@ -129,11 +135,4 @@ Use strict `finding.json` for migration and event findings. Migration puts the J
 
 ## 4. 0.1.x message templates
 
-Moved into the §2 table when `0.1.x` packets add their entries to `src/core/messages.ts` (`test/core/messages.test.ts` checks §2 rows strictly against `src/core/messages.ts`):
-
-- `TN-HEALTH-BASELINE`: `"Committed health baseline entry {key} is missing or incompatible."` Fix: `"Record the initial entry in .tenet/health-baseline.json via a change-policy commit."`
-- `TN-HEALTH-CONFIG-CHANGED`: `"Health report for {check} drifted from pinned tool or scope configuration ({detail})."` Fix: `"Update <base> tenet.yaml checks.{check} or restore the pinned analyzer configuration."`
-- `TN-HEALTH-INCOMPATIBLE`: `"Indicator {indicator} received conflicting or multiple health reports for {check}."` Fix: `"Bind one authoritative single report per checks.<name> run."`
-- `TN-HEALTH-PROVENANCE`: `"Health report for {indicator} lacks required metadata or mismatches target architecture modules ({detail})."` Fix: `"Emit valid tenet-health-json/sarif provenance matching health.architecture.modules, or run as advisory."`
-- `TN-HEALTH-REGRESSED`: `"Health indicator {indicator} regressed beyond tolerance ({detail})."` Fix: `"Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waive."`
-- `TN-WAIVER-EXPIRED`: `"Waiver {id} expired at {expiry}."` Fix: `"Fix the underlying regression or obtain a fresh forge-verified waiver."`
+CP-0039 diagnostics are in the §2 registry.

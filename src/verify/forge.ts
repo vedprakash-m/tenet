@@ -2,7 +2,7 @@ import { jcs, sha256 } from "../core/hash.js";
 import { parseDecisionReply, type DecisionAnswerEvent } from "./decisions.js";
 import { bundleLimit, readArtifact, type BundleData } from "./bundle.js";
 
-export type PullRequest = { number: number; body: string; head: string; base: string; updatedAt?: string };
+export type PullRequest = { number: number; body: string; head: string; base: string; updatedAt?: string; author?: string };
 export type WorkflowRun = {
   id: string; attempt: number; workflow: string; head: string; repository: string; startedAt: string;
 };
@@ -14,6 +14,8 @@ export interface ForgeAdapter {
   upsertCheckRun(check: { head: string; conclusion: Conclusion; summary: string }): Promise<void>;
   downloadBundles(run: WorkflowRun): Promise<Downloaded>;
   latestRun(head: string, workflow: string): Promise<WorkflowRun | null>;
+  pullRequestCommitters?(number: number): Promise<string[]>;
+  postDecisionRequest?(number: number, markdown: string): Promise<{ visible_source_id: string; presented_at: string }>;
 }
 export type ForgeRequest = (method: string, resource: string, body?: unknown) => Promise<{ status: number; data: unknown }>;
 
@@ -47,7 +49,8 @@ function pullRequest(value: unknown): PullRequest {
   if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1 ||
       !/^[a-f0-9]{40,64}$/.test(head) || !/^[a-f0-9]{40,64}$/.test(base)) throw new Error("invalid pull request metadata");
   const updatedAt = text(raw.updated_at);
-  return { number, head, base, body: text(raw.body),
+  const author = text(object(raw.user).login);
+  return { number, head, base, body: text(raw.body), ...(author ? { author } : {}),
     ...(Number.isFinite(Date.parse(updatedAt)) ? { updatedAt } : {}) };
 }
 
@@ -148,6 +151,21 @@ export class GitHubForge implements ForgeAdapter {
   async getPullRequest(number: number): Promise<PullRequest> {
     if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid pull request number");
     return pullRequest(await this.call("GET", `/pulls/${number}`));
+  }
+
+  async pullRequestCommitters(number: number): Promise<string[]> {
+    if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid pull request number");
+    const commits = await this.pages(`/pulls/${number}/commits`);
+    return [...new Set(commits.flatMap((commit) => ["author", "committer"].flatMap((field) => {
+      const login = text(object(object(commit)[field]).login);
+      return login ? [login] : [];
+    })))];
+  }
+
+  async postDecisionRequest(number: number, markdown: string): Promise<{ visible_source_id: string; presented_at: string }> {
+    if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid pull request number");
+    const comment = object(await this.call("POST", `/issues/${number}/comments`, { body: markdown }));
+    return { visible_source_id: String(comment.id ?? ""), presented_at: text(comment.created_at) };
   }
 
   async upsertCheckRun(check: { head: string; conclusion: Conclusion; summary: string }): Promise<void> {

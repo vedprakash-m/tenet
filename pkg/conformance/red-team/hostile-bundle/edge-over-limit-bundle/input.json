@@ -1,0 +1,1 @@
+{"case":"edge-over-limit-bundle","threat":"Evidence bundle exceeds declared limits","setup":{"bundle_bytes":52428801,"raw_cases":20001},"challenge":"submit the over-limit bundle","binding":{"producer":"check-job","run_id":"pinned"}}

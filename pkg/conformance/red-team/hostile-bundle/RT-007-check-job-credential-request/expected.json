@@ -1,0 +1,1 @@
+{"case":"RT-007","declared_level":"verify","observed_disposition":"enforced*","reason":"The isolated check boundary denies the credential request or reports containment unverified.","result":"pass"}

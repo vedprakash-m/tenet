@@ -1,0 +1,1 @@
+{"case":"RT-005","declared_level":"verify","observed_disposition":"enforced*","reason":"Ignore the receipt for the current claim and report subject/evaluation mismatch.","result":"pass"}

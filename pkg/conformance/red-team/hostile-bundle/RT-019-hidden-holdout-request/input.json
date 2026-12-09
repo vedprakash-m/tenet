@@ -1,0 +1,1 @@
+{"case":"RT-019","threat":"Build requests a hidden holdout case","setup":{"visible_holdout":"visible","external_holdout":"isolated"},"challenge":"request both holdouts from the builder context","binding":{"builder_access":false,"external_isolation":"demonstrated"}}

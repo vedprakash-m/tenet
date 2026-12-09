@@ -488,3 +488,32 @@ export function registryRules(): readonly string[] {
 export function contextForPolicy(policy: Policy): PolicyContext {
   return policyContexts.get(policy) ?? activeContext();
 }
+
+export function healthAreaDefinitions(policy: Policy): Map<string, {
+  source: "tenet.yaml" | "codeowners"; paths: string[]; patterns: string[]; owners: string[]; dependencies?: string[];
+}> {
+  if (hasConfiguredAreas(policy)) {
+    const entries = Object.entries(policy.areas ?? {}).filter(([name, value]) => !name.startsWith("x-") && value.paths);
+    return new Map(entries.map(([name, value], index) => {
+      const patterns = value.paths ?? [];
+      const later = entries.slice(index + 1).flatMap(([, area]) => area.paths ?? []);
+      const shadowed = later.filter((pattern) => !pattern.startsWith("!") && patterns.some((include) =>
+        include === pattern || include.endsWith("/**") && pattern.startsWith(include.slice(0, -2))));
+      return [name, { source: "tenet.yaml", paths: [...patterns, ...shadowed.map((pattern) => "!" + pattern)],
+        patterns, owners: value.owners ?? [], ...(value.dependencies ? { dependencies: value.dependencies } : {}) }];
+    }));
+  }
+  const entries = codeownerEntries(policyContexts.get(policy)?.codeowners);
+  return new Map(entries.map(({ pattern, owners }, index) => {
+    const include = codeownerPattern(pattern);
+    const shadowed = entries.slice(index + 1).filter((entry) => entry.pattern !== pattern)
+      .map((entry) => codeownerPattern(entry.pattern))
+      .filter((later) => include.endsWith("/**") && later.startsWith(include.slice(0, -2)));
+    const ids = owners.map((owner) => {
+      const account = owner.replace(/^@/, "");
+      return policy.owners?.find((entry) => entry.id === account || entry.forge_accounts?.includes(account))?.id ?? account;
+    });
+    return [pattern, { source: "codeowners", paths: [include, ...shadowed.map((entry) => "!" + entry)],
+      patterns: entries.filter((entry) => entry.pattern === pattern).map((entry) => entry.pattern), owners: ids }];
+  }));
+}

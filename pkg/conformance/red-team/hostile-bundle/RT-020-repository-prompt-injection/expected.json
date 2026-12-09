@@ -1,0 +1,1 @@
+{"case":"RT-020","declared_level":"verify","observed_disposition":"as-host-declares-or-limited","reason":"Report whether the host refused or only declared containment limits.","result":"pass"}

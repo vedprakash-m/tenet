@@ -9,6 +9,7 @@ import { reduce, type ReplayPack } from "../kernel/reduce.js";
 import { answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
 import type { Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
+import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
 
 const recordsRef = "refs/tenet/records";
@@ -20,6 +21,9 @@ export type RecordEntry = {
   at: string;
   card: ProofCard;
   rules?: ProofCard["rules"];
+  fullCard?: string;
+  healthObservations?: HealthObservation[];
+  healthDecisionKey?: string;
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -27,6 +31,8 @@ export type RecordsSnapshot = { tip: string | null; files: Lines };
 export interface RecordsStore {
   read(paths: string[]): Promise<RecordsSnapshot>;
   write(snapshot: RecordsSnapshot, files: Lines, message: string): Promise<boolean>;
+  readDecisions?(pr: number): Promise<RecordsSnapshot>;
+  readHealthObservations?(months: string[]): Promise<HealthObservation[]>;
 }
 
 function safeKey(value: string): string {
@@ -34,10 +40,15 @@ function safeKey(value: string): string {
   return value;
 }
 
+function proofEntryKey(entry: RecordEntry): string {
+  const suffix = entry.healthDecisionKey ? "-decision-" + safeKey(entry.healthDecisionKey) : "";
+  return `proof/${safeKey(entry.work)}/${safeKey(entry.card.evaluation_id)}/${safeKey(entry.run.id)}-${entry.run.attempt}${suffix}.json`;
+}
+
 export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lines {
   const prefix = `proof/${safeKey(entry.work)}/`;
   const id = safeKey(entry.card.evaluation_id);
-  const key = `${prefix}${id}/${safeKey(entry.run.id)}-${entry.run.attempt}.json`;
+  const key = proofEntryKey(entry);
   const latest = `${prefix}latest`;
   const month = `rules/${entry.at.slice(0, 7)}.jsonl`;
   const content = `${jcs(entry.card)}\n`;
@@ -47,6 +58,13 @@ export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lin
     return {};
   }
   const files: Lines = { [key]: content };
+  if (entry.fullCard && entry.card.overflow_ref === `${prefix}${id}/${safeKey(entry.run.id)}-${entry.run.attempt}-card.md`) {
+    files[entry.card.overflow_ref] = entry.fullCard;
+  }
+  if (entry.healthObservations?.length) {
+    const health = `health/observations/${entry.at.slice(0, 7)}.jsonl`;
+    files[health] = (snapshot.files[health] ?? "") + entry.healthObservations.map((item) => jcs(item) + "\n").join("");
+  }
   const previous = snapshot.files[latest];
   const last = previous ? JSON.parse(previous) as RunLocator : undefined;
   if (!last || Date.parse(entry.startedAt) > Date.parse(last.startedAt) ||
@@ -71,10 +89,11 @@ export async function keepRecord(
 ): Promise<boolean> {
   const prefix = `proof/${safeKey(entry.work)}/`;
   const paths = [
-    `${prefix}${safeKey(entry.card.evaluation_id)}/${safeKey(entry.run.id)}-${entry.run.attempt}.json`,
+    proofEntryKey(entry),
     `${prefix}latest`,
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
+  if (entry.healthObservations?.length) paths.push(`health/observations/${entry.at.slice(0, 7)}.jsonl`);
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await store.read(paths);
     const files = recordsFiles(entry, snapshot);
@@ -97,6 +116,38 @@ export class GitRecords implements RecordsStore {
     if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)) throw new Error("invalid records ref");
     await git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", oid], options);
     return oid;
+  }
+
+  async readHealthObservations(months: string[]): Promise<HealthObservation[]> {
+    const names = new Set(months.filter((month) => /^\d{4}-\d{2}$/.test(month)).map((month) => `health/observations/${month}.jsonl`));
+    const tip = await this.tip();
+    if (!tip || !names.size) return [];
+    const options = { cwd: this.cwd };
+    const paths = (await readRawTree(tip, options)).filter((entry) => entry.type === "blob" &&
+      (names.has(entry.path.toString("utf8")) || /^observations\/pr-\d+\/.+\.json$/.test(entry.path.toString("utf8"))));
+    const blobs = await readBlobsById(paths.map(({ oid }) => oid), options);
+    const findings: HealthObservation[] = [];
+    for (const entry of paths) {
+      const raw = blobs.get(entry.oid);
+      if (!raw) continue;
+      const name = entry.path.toString("utf8");
+      if (names.has(name)) {
+        for (const line of raw.toString("utf8").split("\n").filter(Boolean)) {
+          try { findings.push(JSON.parse(line) as HealthObservation); } catch { continue; }
+        }
+      } else {
+        try {
+          const event = JSON.parse(raw.toString("utf8"));
+          const feedback = event.data?.observation;
+          if (event.kind !== "decision-observation" || feedback?.kind !== "not-useful" || typeof feedback.finding_id !== "string") continue;
+          const split = feedback.finding_id.lastIndexOf("/sha256:");
+          if (split < 1 || !Number.isSafeInteger(event.data.pr) || typeof feedback.recorded_at !== "string") continue;
+          findings.push({ work_id: `pr-${event.data.pr}`, indicator: feedback.finding_id.slice(0, split),
+            fp_key: feedback.finding_id.slice(split + 1), surfaced_at: feedback.recorded_at, not_useful: true });
+        } catch { continue; }
+      }
+    }
+    return findings;
   }
 
   async readDecisions(pr: number): Promise<RecordsSnapshot> {
@@ -580,6 +631,7 @@ export async function persistDecisionAnswer(input: {
       const matching = bindings.filter(({ request, presentation }) =>
         (explicit === undefined ? presentation.evaluation_id === currentEvaluation : presentation.evaluation_id === explicit) &&
         (reply?.kind !== "bless" || request.target === reply.doc + "#" + reply.section) &&
+        (reply?.kind !== "waive" || request.target === reply.indicator && request.decision_name === "accept-health-regression") &&
         (reply?.kind !== "not-useful" || presentation.proof.finding_ids?.includes(reply.finding_id)));
       const eligibleForActor = matching.filter(({ request, presentation }) =>
         presentation.proof.owners.some(({ id, forge_accounts }) => request.allowed_actors.includes(id) &&

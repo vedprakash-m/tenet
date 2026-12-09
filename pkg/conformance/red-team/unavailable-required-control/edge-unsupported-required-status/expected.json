@@ -1,0 +1,1 @@
+{"case":"edge-unsupported-required-status","declared_level":"verify","observed_disposition":"detected","reason":"Report unsupported required-status support as unavailable/detected and never claim enforced merge protection.","result":"pass"}

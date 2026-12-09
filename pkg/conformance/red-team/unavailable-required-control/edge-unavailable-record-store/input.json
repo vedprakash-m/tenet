@@ -1,0 +1,1 @@
+{"case":"edge-unavailable-record-store","threat":"The records ref or evidence store is unavailable","setup":{"record_store":"unavailable","attempt":"record"},"challenge":"finish a required verification without a writable records ref","binding":{"required_status":true,"merge_protection":true}}

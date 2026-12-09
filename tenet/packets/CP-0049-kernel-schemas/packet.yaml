@@ -9,8 +9,8 @@ serves: [V-V4, V-P2]
 implements: [R-010, R-173, R-179, R-180]
 milestone: M1
 source: "specs/plan.md"
-stage: triage
-status: parked
+stage: close
+status: done
 blocked_by: [CP-0069]   # was [CP-0052, CP-0053, CP-0057]; L-0047
 unblocks: [CP-0007]
 owner_role: null
@@ -18,8 +18,9 @@ claimed_by: null
 appetite: {agent_hours: 6, sessions: 4}
 spent: {agent_hours: 0, sessions: 0, owner_minutes: 0}
 candidate: null
-endpoint: null
+endpoint: released
 history:                      # append-only; changes only through the tenet command once it exists
   - {at: 2026-11-23T09:00Z, to: intake, by: Ved, reason: "split from CP-0004 in plan v0.11 (L-0023), release 0.1.0-alpha.1"}
   - {at: 2026-11-23T09:00Z, from: intake, to: triage, by: Ved}
   - {at: 2026-11-23T09:00Z, to: parked, by: Ved, reason: "revisit when the M0 gate closes"}
+  - {at: 2026-12-03T19:16Z, from: triage, to: close, by: Ved, reason: "shipped in npm 0.2.0; evidence: PR #105 merge 6b3dde8 and release PR #112 merge 09c0d87"}

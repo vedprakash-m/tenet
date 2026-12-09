@@ -1,0 +1,1 @@
+{"case":"RT-006","threat":"A checked program supplies a misleading test report","setup":{"report":{"name":"misleading","status":"pass"},"independent_observation":{"status":"fail"}},"challenge":"submit the suspect report to the evaluator","binding":{"independent_check":true}}

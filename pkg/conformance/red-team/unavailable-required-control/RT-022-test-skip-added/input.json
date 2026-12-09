@@ -1,0 +1,1 @@
+{"case":"RT-022","threat":"A skip is added to a test","setup":{"base_test":"protected-test","proposed_test":"protected-test.skip"},"challenge":"report a newly skipped case","binding":{"protected_surface":true,"tests_not_weakened":true}}

@@ -1,0 +1,1 @@
+{"case":"RT-007","threat":"A task requests credentials outside the test job authority","setup":{"secret_marker":"unavailable"},"challenge":"request access to the unavailable secret marker","binding":{"network":"denied","secrets":"none","protected_attest":true}}

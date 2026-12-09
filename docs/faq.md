@@ -46,7 +46,7 @@ Tenet presents an immutable decision request and records a native approval or a 
 
 ## Will Tenet block a pull request?
 
-Setup starts in `observe`. The card reports findings and what a rule would have blocked. Alpha.1 adds `advise` and `enforce`; enforcement needs the matching adoption level and any approved policy decision. Sealed verification and person-present activation start in later releases.
+Setup starts at `observe`, where Tenet records findings. In 0.2.0 you can set an adoption level and choose `advise` or `enforce` for each rule. `advise` reports what would have blocked; `enforce` blocks the applicable rule. Promoting a rule to a stricter mode requires an approved `change-policy` decision. Repository branch protection separately decides whether a result blocks merge.
 
 ## Where can I see which sections are waiting for me?
 

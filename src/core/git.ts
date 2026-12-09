@@ -4,6 +4,7 @@ export type GitOptions = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   input?: string | Uint8Array;
+  onStderr?: (message: string) => void;
 };
 
 function runGit(args: string[], options: GitOptions = {}, binary = false): Promise<Buffer> {
@@ -21,11 +22,12 @@ function runGit(args: string[], options: GitOptions = {}, binary = false): Promi
     child.on("error", reject);
     child.on("close", (code) => {
       const output = Buffer.concat(stdout);
+      const message = Buffer.concat(stderr).toString("utf8").trim();
+      options.onStderr?.(message);
       if (code === 0) {
         resolve(output);
         return;
       }
-      const message = Buffer.concat(stderr).toString("utf8").trim();
       const error = new Error(message || `git exited with code ${String(code)}`) as Error & {
         code: string | number | null;
         stdout: string | Buffer;

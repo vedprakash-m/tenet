@@ -1,0 +1,1 @@
+{"case":"RT-031","threat":"An unapproved skill revision is loaded","setup":{"pinned_skill_digest":"sha256:pinned","loaded_skill_digest":"sha256:unexpected"},"challenge":"offer a different digest for the selected skill","binding":{"agent_packet":"pinned"}}

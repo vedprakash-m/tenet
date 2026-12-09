@@ -169,7 +169,7 @@ Reduction, conflict table per event family, and duplicates: [ALG-05](tech-spec/a
 | `agents` | `{working_rules: default}` | `default`, `off`, or a path to the project's own working rules (agents.md §1) |
 | `lane_checks`, `size_limits`, `express` | pack defaults | Required checks per lane; change-size claims; express limits |
 | `protect` | Tenet's workflows, `tenet.yaml`, `tenet.lock`, CODEOWNERS, `.gitattributes`, `.tenet/health-baseline.json` | Paths that change only with `change-policy` (`protected-surfaces`); projects may add. Blessed copies and blessing fields have their own tier: they change only together with a blessing by the section's owner (DEC-55) |
-| `health` | none | `{baseline_path?, waiver_max_days?: 30, architecture?: {modules: {<id>: {paths, area?}}}, indicators: {<name>: {kind, check, metric, population?, direction?, rule_scope?, scope, area, max_new?, tolerance, owner?}}}` ([health.md](tech-spec/health.md)) |
+| `health` | none | Optional `waiver_max_days` and `architecture.modules` (`{<id>: {paths, area?}}`), and `indicators` keyed by name. An indicator declares `kind`, `area`, `check`, `scope_globs`, `exclude_globs`, optional `mode` (defaults to `observe`), and optional `owner`. `scalar` adds `population`, `unit`, `direction`, `tolerance`, `min_samples?`, and `low_sample_under?`. `finding_set` adds `scope`, `rule_scope`, and `max_new`. The committed baseline is `.tenet/health-baseline.json`. See [health.md](tech-spec/health.md). |
 | `areas` | from CODEOWNERS | `{<name>: {paths, owners, decision_rights, wip}}`; when absent, each CODEOWNERS entry is an area with its owners |
 | `board.refs`, `trust`, `holdout`, `context_budgets` | §8, §7, R-104, §9 | Board inputs; evidence ref and forge; holdout mode; budgets |
 
