@@ -16,6 +16,7 @@ const json = (filename: string) => JSON.parse(readFileSync(filename, "utf8"));
 const conflicts: Record<string, string> = {
   "n02-wrong-base-evidence": "case expects status refused; #153 CP-0065 §3 says unknown via TN-HEALTH-PROVENANCE",
   "n03-absent-base-evidence": "case expects status refused; #153 CP-0065 §3 says unknown via TN-HEALTH-PROVENANCE",
+  "p06-absent-matrix-supervision": "case now marks the result as depending on CP-0065 Q6, which only the unapproved #153 §6 answers; status and reason match",
   "p09-stale-report-digest": "case gives no tested report bytes or expected digest, so it cannot be told apart from p04",
 };
 
