@@ -20,8 +20,9 @@ const json = (filename: string) => JSON.parse(readFileSync(filename, "utf8"));
 // reproduce. They still run, and are reported as TODO until the Owner decides; the #153 behavior is pinned below.
 const conflicts: Record<string, string> = {
   "n04-signed-orphan-recovery": "case expects unknown; #153 CP-0062 §3 refuses snapshots with no verified predecessor (TN-HEALTH-PROVENANCE)",
-  "p05-semantic-basis-digest": "case expects the literal placeholder digest sha256:semantic; the digest is computed from limits and expiries",
-  "p10-ineligible-same-commit-retry": "case reason names a same-commit retry; #153 §5 applies the same gate to every write and keeps one reason",
+  "p05-semantic-basis-digest": "case expects unknown pending CP-0062 Q7; #153 CP-0062 §4 defines the digest over limits and expiries",
+  "p10-ineligible-same-commit-retry": "case expects unknown pending CP-0062 Q6; #153 CP-0062 §5 keeps the baseline (holding) for any ineligible write",
+  "p11-invalid-predecessor": "case expects unknown pending CP-0062 Q7; #153 does not answer it, and the build refuses a malformed predecessor (TN-HEALTH-PROVENANCE)",
 };
 
 type Limits = Record<string, number> | { kind: "finding_set"; allowed_counts: Record<string, number> } | { kind: "scalar"; value: number };
