@@ -152,8 +152,8 @@ tenet upgrade --offline
 ## Roadmap
 
 - **0.2.0 · Protect (current):** rules you turn on, decisions on pull requests, the full board.
-- **0.2.1:** live decision capture against a second GitHub identity is verified.
-- **0.3.0 · Verify (draft):** signed evidence and a hardened CI verifier; pending required real-sandbox evidence.
+- **0.3.0 · Verify (draft):** signed evidence and a hardened CI verifier; release waits for the private signed-path sandbox and three-platform Proving.
+- **0.3.1:** live decision replay, a second-identity fork, branch protection with `neutral` and `failure`, public Sigstore, and merge-queue observations are verified.
 - **0.4.0 · Careful lane:** reference agents, independently written tests for risky changes, a minimal runner.
 
 Standard milestone names and npm versions are distinct: standard `0.1.0-alpha.1` ships as npm `0.2.0`; alpha.2 ships as npm `0.3.0`; standard `0.1.0` ships as npm `0.4.0`; standard `0.1.x` point releases map to npm `0.4.x` and later point releases.
