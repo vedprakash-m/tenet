@@ -27,6 +27,11 @@ Interpretations the cases needed (no conflict, but not stated anywhere):
 - `p06-absent-matrix-supervision`: `matrix_supervision: false` is read as "protected supervision is required and not proved", which #153 §6 sends to `unknown`. The evaluator itself never requires supervision before CP-0064, so a single complete report per side earns credit.
 - The target opt-in `paired_hunks: true` (#153 §6) is added to the `finding_set` indicator in `kit/schemas/tenet-yaml.json`. The build contract's *Owns* names only `health-input.json` and the bundle schema.
 
+## Update after #147 landed on main (2026-12-09)
+
+- `p06-absent-matrix-supervision` now expects `depends_on: CP-0065 Q6` alongside the same status and reason. Only the unapproved #153 §6 answers Q6, so `p06` runs as `todo` with the case unchanged.
+- `p09-stale-report-digest` now expects `depends_on: CP-0065 Q7`. It was already `todo` (item 2 above).
+
 ## Resolution
 
 1. Stop: keep the three cases as `todo` and the PR unmerged on these points until decided.
