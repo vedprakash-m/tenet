@@ -450,21 +450,9 @@ export function reduceDurability(
   for (const gap of state.gaps) {
     if (gap.reason !== "oversize-path") continue;
     const covered = new Set<string>();
-    const currentOriginPaths = new Set(
-      (gap.path ? state.open_lines[gap.path] ?? [] : []).map(
-        (line) => line.origin_path,
-      ),
-    );
-    const changedAtStep = state.outcomes.filter(
-      (outcome) => outcome.changed_in === gap.to_commit,
-    );
     for (const outcome of state.outcomes) {
       if (outcome.changed_in !== gap.to_commit) continue;
-      if (
-        gap.path !== null &&
-        outcome.origin_path !== gap.path &&
-        !currentOriginPaths.has(outcome.origin_path)
-      ) continue;
+      if (gap.path !== outcome.origin_path) continue;
       const key = originKey(outcome);
       covered.add(key);
       const originAt = Date.parse(
@@ -484,39 +472,10 @@ export function reduceDurability(
       ) continue;
       uncertainOrigins.add(key);
     }
-    if (
-      covered.size === 0 &&
-      changedAtStep.length === 1 &&
-      gap.path !== null &&
-      currentOriginPaths.size === 0
-    ) {
-      const only = changedAtStep[0];
-      if (only) {
-        const key = originKey(only);
-        covered.add(key);
-        const originAt = Date.parse(
-          state.commits[only.origin_commit]?.integrated_at ?? "",
-        );
-        const changedAt = Date.parse(
-          state.commits[only.changed_in]?.integrated_at ?? "",
-        );
-        if (
-          Number.isFinite(originAt) &&
-          Number.isFinite(changedAt) &&
-          changedAt >= originAt &&
-          changedAt <=
-            originAt +
-              DURABILITY_PROVISIONAL.outcomeWindowDays *
-                DURABILITY_PROVISIONAL.dayMilliseconds
-        ) {
-          uncertainOrigins.add(key);
-        }
-      }
-    }
     for (const [key, origin] of origins) {
       if (
         origin.origin_commit !== gap.to_commit ||
-        (gap.path !== null && origin.origin_path !== gap.path)
+        origin.origin_path !== gap.path
       ) continue;
       covered.add(key);
       uncertainOrigins.add(key);

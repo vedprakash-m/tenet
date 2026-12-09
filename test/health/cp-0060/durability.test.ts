@@ -433,7 +433,7 @@ test("[R-178] oversize lineage is counted once across later rewrites", () => {
 		{
 			from_commit: "aaaa",
 			to_commit: "bbbb",
-			path: "new-name.txt",
+			path: "old-name.txt",
 			reason: "oversize-path",
 			uncertain_lines: 1,
 		},
@@ -887,6 +887,34 @@ test("[R-178] oversize path emits a gap at 20,001 logical lines", async () => {
 			),
 			20_001,
 		);
+		writeFileSync(
+			path.join(subject.cwd, "large.txt"),
+			`${content}after\n`,
+		);
+		subject.git(["add", "large.txt"]);
+		const appended = subject.commit("append", "2026-10-25T12:00:00Z");
+		const appendedState = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head: appended,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.deepEqual(
+			appendedState.gaps
+				.map(({ uncertain_lines }) => uncertain_lines)
+				.sort((left, right) => (left ?? -1) - (right ?? -1)),
+			[1, 20_001],
+		);
+		assert.equal(
+			uncertain(
+				reduceDurability(
+					appendedState,
+					[],
+					[],
+					"2026-12-08T12:00:00Z",
+				).cohorts,
+			),
+			20_002,
+		);
 	} finally {
 		subject.close();
 	}
@@ -1029,6 +1057,29 @@ test("[R-178] integration receipts use Event time and preserve malformed binding
 			),
 			true,
 		);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] local external diff configuration cannot replace ALG-15", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(path.join(subject.cwd, "file.txt"), "one\n");
+		subject.git(["add", "file.txt"]);
+		subject.commit("root", "2026-10-20T12:00:00Z");
+		writeFileSync(path.join(subject.cwd, "file.txt"), "two\n");
+		subject.git(["add", "file.txt"]);
+		const head = subject.commit("rewrite", "2026-10-25T12:00:00Z");
+		subject.git(["config", "diff.external", "durability-driver-must-not-run"]);
+		const state = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.equal(state.processed_head, head);
+		assert.equal(state.outcomes.length, 1);
+		assert.equal(state.gaps.length, 0);
 	} finally {
 		subject.close();
 	}

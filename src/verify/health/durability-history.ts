@@ -58,6 +58,8 @@ const GIT_ENV: NodeJS.ProcessEnv = {
   GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
   GIT_ATTR_NOSYSTEM: "1",
   GIT_CONFIG_COUNT: "0",
+  GIT_CONFIG_PARAMETERS: undefined,
+  GIT_EXTERNAL_DIFF: undefined,
   LC_ALL: "C",
 };
 
@@ -259,11 +261,16 @@ function attachPatch(patch: string, changes: DiffChange[]): void {
   if (changeIndex + 1 !== changes.length) throw new Error("invalid git patch metadata");
 }
 
+type CommitChanges = {
+  changes: DiffChange[];
+  renameLimit: boolean;
+};
+
 async function readCommitChanges(
   commit: string,
   parent: string | null,
   cwd: string,
-): Promise<DiffChange[]> {
+): Promise<CommitChanges> {
   const refs = parent ? [parent, commit] : [commit];
   const common = [
     "-c",
@@ -283,14 +290,22 @@ async function readCommitChanges(
     "-c",
     "diff.indentHeuristic=true",
   ];
+  let renameLimit = false;
+  const options = {
+    cwd,
+    env: GIT_ENV,
+    onStderr: (message: string) => {
+      if (/rename detection was skipped/.test(message)) renameLimit = true;
+    },
+  };
   const rawCommand = parent
-    ? [...common, "diff", "--raw", "-z", "--no-abbrev", "-M50%", ...refs, "--"]
-    : [...common, "diff-tree", "--root", "--no-commit-id", "--raw", "-z", "--no-abbrev", "-r", "-M50%", commit];
+    ? [...common, "diff", "--no-ext-diff", "--no-textconv", "--submodule=short", "--raw", "-z", "--no-abbrev", "-M50%", ...refs, "--"]
+    : [...common, "diff-tree", "--root", "--no-commit-id", "--no-ext-diff", "--no-textconv", "--submodule=short", "--raw", "-z", "--no-abbrev", "-r", "-M50%", commit];
   const patchCommand = parent
-    ? [...common, "diff", "--patch", "--unified=0", "--no-color", "--text", "-M50%", ...refs, "--"]
-    : [...common, "diff-tree", "--root", "--no-commit-id", "--patch", "--unified=0", "--no-color", "--text", "-r", "-M50%", commit];
-  const raw = await git(rawCommand, { cwd, env: GIT_ENV });
-  if (!raw) return [];
+    ? [...common, "diff", "--no-ext-diff", "--no-textconv", "--submodule=short", "--patch", "--unified=0", "--no-color", "--text", "-M50%", ...refs, "--"]
+    : [...common, "diff-tree", "--root", "--no-commit-id", "--no-ext-diff", "--no-textconv", "--submodule=short", "--patch", "--unified=0", "--no-color", "--text", "-r", "-M50%", commit];
+  const raw = await git(rawCommand, options);
+  if (!raw) return { changes: [], renameLimit };
   const changes = rawChanges(raw);
   const blobs = await readBlobsById(
     changes.flatMap((change) => [
@@ -310,10 +325,10 @@ async function readCommitChanges(
       oldBlob?.includes(0) === true ||
       newBlob?.includes(0) === true;
   }
-  if (changes.every((change) => change.binary)) return changes;
-  const patch = await git(patchCommand, { cwd, env: GIT_ENV });
+  if (changes.every((change) => change.binary)) return { changes, renameLimit };
+  const patch = await git(patchCommand, options);
   if (patch) attachPatch(patch, changes);
-  return changes;
+  return { changes, renameLimit };
 }
 
 async function historyPage(head: string, skip: number, cwd: string): Promise<HistoryPage> {
@@ -424,17 +439,14 @@ function shiftedLines(
 function addOutcome(
   state: DurabilityState,
   outcome: DurabilityOutcome,
+  outcomeKeys: Set<string>,
 ): void {
-  const identities = new Set(
-    state.outcomes.map(
-      (item) =>
-        `${item.origin_commit}\0${item.origin_path}\0${String(item.origin_line)}`,
-    ),
-  );
   const key = `${outcome.origin_commit}\0${outcome.origin_path}\0${String(
     outcome.origin_line,
   )}`;
-  if (!identities.has(key)) state.outcomes.push(outcome);
+  if (outcomeKeys.has(key)) return;
+  outcomeKeys.add(key);
+  state.outcomes.push(outcome);
 }
 
 async function applyCommit(
@@ -443,6 +455,7 @@ async function applyCommit(
   parent: string | null,
   cwd: string,
   changeCache: Map<string, DiffChange[]>,
+  outcomeKeys: Set<string>,
   metadata: CommitMetadata,
   hasChanges: boolean,
 ): Promise<void> {
@@ -458,8 +471,12 @@ async function applyCommit(
     changeCache.set(commit, []);
     return;
   }
-  const changes = await readCommitChanges(commit, parent, cwd);
+  const read = await readCommitChanges(commit, parent, cwd);
+  const changes = read.changes;
   changeCache.set(commit, changes);
+  if (read.renameLimit) {
+    state.gaps.push(gap(parent ?? "", commit, null, "rename-limit", null));
+  }
   const target = revertTarget(metadata.message);
   if (target && !changeCache.has(target)) {
     const pinnedTarget = await pinCommit(target, {
@@ -475,7 +492,7 @@ async function applyCommit(
       ).trim();
       changeCache.set(
         pinnedTarget,
-        await readCommitChanges(pinnedTarget, targetParent || null, cwd),
+        (await readCommitChanges(pinnedTarget, targetParent || null, cwd)).changes,
       );
     }
   }
@@ -534,18 +551,51 @@ async function applyCommit(
         origin_line: origin.origin_line,
         changed_in: commit,
         kind,
-      });
+      }, outcomeKeys);
     }
 
     if (oversized) {
-      const known = new Set(shifted.removed.map(originKey)).size;
-      const touched =
-        known > 0
-          ? known
-          : Math.max(change.beforeLines ?? 0, change.afterLines ?? 0);
-      state.gaps.push(
-        gap(parent ?? "", commit, stepPath, "oversize-path", touched),
+      const removedByPath = new Map<string, Set<string>>();
+      for (const origin of shifted.removed) {
+        const identities = removedByPath.get(origin.origin_path) ?? new Set();
+        identities.add(originKey(origin));
+        removedByPath.set(origin.origin_path, identities);
+      }
+      for (const [originPath, identities] of removedByPath) {
+        state.gaps.push(
+          gap(parent ?? "", commit, originPath, "oversize-path", identities.size),
+        );
+      }
+      const added = change.hunks.reduce(
+        (count, hunk) => count + hunk.newCount,
+        0,
       );
+      if (added > 0 && newPath) {
+        state.gaps.push(
+          gap(parent ?? "", commit, newPath, "oversize-path", added),
+        );
+      }
+      const removed = change.hunks.reduce(
+        (count, hunk) => count + hunk.oldCount,
+        0,
+      );
+      const knownRemoved = shifted.removed.length;
+      if (removed > knownRemoved) {
+        state.gaps.push(
+          gap(
+            parent ?? "",
+            commit,
+            oldPath ?? stepPath,
+            "oversize-path",
+            null,
+          ),
+        );
+      }
+      if (added === 0 && removed === 0) {
+        state.gaps.push(
+          gap(parent ?? "", commit, stepPath, "oversize-path", 0),
+        );
+      }
     }
     if (newPath) {
       const deduped = new Map(next.map((line) => [originKey(line), line]));
@@ -602,6 +652,12 @@ export async function readDurabilityHistory(
     ? commits.indexOf(processedHead) + 1
     : 0;
   const changeCache = new Map<string, DiffChange[]>();
+  const outcomeKeys = new Set(
+    state.outcomes.map(
+      (item) =>
+        `${item.origin_commit}\0${item.origin_path}\0${String(item.origin_line)}`,
+    ),
+  );
   const parentOf = new Map<string, string | null>();
   for (let position = 0; position < commits.length; position += 1) {
     const commit = commits[position];
@@ -617,6 +673,7 @@ export async function readDurabilityHistory(
       parentOf.get(commit) ?? null,
       options.cwd,
       changeCache,
+      outcomeKeys,
       commitMetadata,
       changedCommits.has(commit),
     );
