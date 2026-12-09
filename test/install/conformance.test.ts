@@ -1172,8 +1172,8 @@ test("n04 confined planning rejects an outside symlink before any write", async 
   const setup = await makeCase("n04-init-symlink-outside");
   t.after(() => dispose(setup));
   const before = await tree(setup.repo.path);
-  await assert.rejects(init(setup.options),
-    await expectedError("n04-init-symlink-outside", "01-init"));
+  const expected = await expectedError("n04-init-symlink-outside", "01-init");
+  await assert.rejects(init(setup.options), expected);
   assert.deepEqual(await tree(setup.repo.path), before);
   assert.equal(
     await readFile(path.join(setup.sandbox, "github-sibling", "workflows", "sentinel.yml"), "utf8"),
@@ -1223,8 +1223,8 @@ test("n05 refuses an unmanaged created workflow without leaving a pending plan",
   const setup = await makeCase("n05-conflicting-created-workflow");
   t.after(() => dispose(setup));
   const before = await tree(setup.repo.path);
-  await assert.rejects(init(setup.options),
-    await expectedError("n05-conflicting-created-workflow", "01-init"));
+  const expected = await expectedError("n05-conflicting-created-workflow", "01-init");
+  await assert.rejects(init(setup.options), expected);
   assert.deepEqual(await tree(setup.repo.path), before);
 });
 
@@ -1232,8 +1232,8 @@ test("n03 remove rejects a recorded parent path before every write", async (t) =
   const setup = await makeCase("n03-remove-recorded-parent-path");
   t.after(() => dispose(setup));
   const before = await tree(setup.repo.path);
-  await assert.rejects(remove(setup.options),
-    await expectedError("n03-remove-recorded-parent-path", "01-remove"));
+  const expected = await expectedError("n03-remove-recorded-parent-path", "01-remove");
+  await assert.rejects(remove(setup.options), expected);
   assert.deepEqual(await tree(setup.repo.path), before);
   assert.equal(await readFile(path.join(setup.sandbox, "outside-sentinel.txt"), "utf8"),
     "Keep this fixture sentinel.\n");
@@ -1297,7 +1297,8 @@ test("n01 and n02 expose structured preflight findings without writes", async ()
   ] as const) {
     const setup = await makeCase(caseName);
     if (caseName === "n02-not-a-git-repository") {
-      await assert.rejects(init(setup.options), await expectedError(caseName, "01-init"));
+      const expected = await expectedError(caseName, "01-init");
+      await assert.rejects(init(setup.options), expected);
     } else {
       await assert.rejects(init(setup.options), (error: unknown) => findingCode(error) === code);
     }
