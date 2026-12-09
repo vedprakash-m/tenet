@@ -3,9 +3,10 @@ import { match } from "../policy/index.js";
 import { modeRank, ruleMode, type RuleMode } from "../policy/modes.js";
 import {
   HealthInputError, isHealthFormat, readHealthReport,
-  type FindingsEntry, type HealthEntry, type HealthFinding, type HealthFormat, type Scalar,
+  type FindingsEntry, type HealthEntry, type HealthFinding, type HealthFormat, type HealthReport, type Scalar,
 } from "../reports/health.js";
 import type { HealthBaseline, TenetYaml } from "../types/generated.js";
+import { indicatorSlot, PRIMARY_SLOT, reduceHealthReports, type ShardReport } from "./health-matrix.js";
 
 type Health = NonNullable<TenetYaml["health"]>;
 export type Indicator = Health["indicators"][string];
@@ -21,6 +22,10 @@ export type ReportSlot = {
   bytes?: Uint8Array;
   inputs?: unknown[];
   configDigest?: string;
+  /** CP-0061: the matrix shard and report slot the bundle entry claims, and the selector its job ran. */
+  shardId?: string;
+  slot?: string;
+  selector?: string[];
 };
 export type ChangedPath = {
   status: string;
@@ -94,6 +99,12 @@ export function enforceHealthScope(parent: Indicator, child: Pick<Indicator, "sc
       child.scope_globs?.length === 0 && parent.scope_globs.length) {
     throw new HealthInputError("TN-POLICY-LOOSEN", "A child health indicator cannot hide inherited scope");
   }
+}
+
+/** The pinned format of the report slot an indicator consumes (CP-0061; the primary report without `health_reports[]`). */
+function slotFormat(check: Check | undefined, indicator: string): string | undefined {
+  const slot = check ? indicatorSlot(check, indicator) : PRIMARY_SLOT;
+  return slot === PRIMARY_SLOT ? check?.report : check?.health_reports?.find(({ id }) => id === slot)?.format;
 }
 
 function mode(policy: HealthPolicy, indicator: Indicator, format: string | undefined): RuleMode {
@@ -340,9 +351,39 @@ function checkSlot(check: Check, slots: ReportSlot[]): ReportSlot & { bytes: Uin
   return { ...slot, bytes: slot.bytes };
 }
 
+/**
+ * CP-0061: admit and reduce the shard reports of a matrix check, or of a check whose bundles claim shards, to the one
+ * report the indicator's slot carries. Returns undefined for a plain check so the CP-0039 single-report rule applies.
+ */
+function matrixReport(name: string, check: Check, indicator: string | undefined, slots: ReportSlot[],
+  expectedPaths: string[] | undefined): { format: HealthFormat; report: HealthReport } | undefined {
+  if (!check.matrix && slots.every(({ shardId, slot }) => shardId === undefined && slot === undefined)) return undefined;
+  const reports: ShardReport[] = [];
+  for (const item of slots) {
+    if (!item.bytes) throw new HealthInputError("TN-REPORT-MISSING", "health report missing");
+    if (item.exitCode !== 0) throw new HealthInputError("TN-GATE-UNKNOWN", "health check failed");
+    const pinnedFormat = (item.slot ?? PRIMARY_SLOT) === PRIMARY_SLOT ? check.report
+      : check.health_reports?.find(({ id }) => id === item.slot)?.format;
+    if (pinnedFormat !== undefined && item.format !== pinnedFormat || item.inputs && jcs(item.inputs) !== jcs(check.inputs ?? []) ||
+        item.configDigest && item.configDigest !== check.tool?.config_digest) {
+      throw new HealthInputError("TN-HEALTH-CONFIG-CHANGED", "report differs from the pinned check");
+    }
+    reports.push({ sha256: sha256(item.bytes), report: readHealthReport(item.format, item.bytes),
+      ...(item.shardId !== undefined ? { shard_id: item.shardId } : {}), ...(item.slot !== undefined ? { slot: item.slot } : {}),
+      ...(item.selector ? { scope_globs: item.selector } : {}) });
+  }
+  const reduced = reduceHealthReports({ ...check, name }, expectedPaths ? { expectedPaths } : {}, reports);
+  if (!reduced) return undefined;
+  if (reduced.status === "refused") throw new HealthInputError(reduced.code, reduced.reason);
+  const slot = indicator === undefined ? Object.keys(reduced.slots)[0] : indicatorSlot(check, indicator);
+  const report = slot === undefined ? undefined : reduced.slots[slot];
+  if (!report) throw new HealthInputError("TN-REPORT-MISSING", "health report missing");
+  return { format: report.format, report };
+}
+
 function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): HealthResult {
   const check = facts.policy.checks?.[indicator.check];
-  const effectiveMode = mode(facts.policy, indicator, check?.report);
+  const effectiveMode = mode(facts.policy, indicator, slotFormat(check, name));
   const area = facts.areas.get(indicator.area);
   const applies = area && facts.changes ? applicability(area, indicator, facts.changes) : undefined;
   const laneRequired = facts.laneChecks?.includes(indicator.check) === true;
@@ -362,10 +403,18 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
   try {
     if (!check || !area || applies === undefined) return fail("TN-GATE-UNKNOWN", mandatory || effectiveMode === "enforce");
     const baseline = facts.baseline?.entries[indicator.area + "::" + name];
-    const isRaw = check.report === "lcov" || check.report === "cobertura";
+    const format = slotFormat(check, name);
+    const isRaw = format === "lcov" || format === "cobertura";
     if (applies && !baseline && !isRaw) return fail("TN-HEALTH-BASELINE");
-    const slot = checkSlot(check, facts.reports.filter((candidate) => candidate.check === indicator.check));
-    const report = readHealthReport(slot.format, slot.bytes);
+    const slots = facts.reports.filter((candidate) => candidate.check === indicator.check);
+    const reduced = matrixReport(indicator.check, check, name, slots, facts.expectedPaths?.(indicator.area, indicator));
+    let report: HealthReport;
+    if (reduced) {
+      report = reduced.report;
+    } else {
+      const slot = checkSlot(check, slots);
+      report = readHealthReport(slot.format, slot.bytes);
+    }
     if (applies === false) return { ...result, status: "not-applicable" };
     if (!resolveHealthOwners(facts.policy, area, indicator).length) return fail("TN-GATE-UNKNOWN");
     if (!check.tool) return fail("TN-HEALTH-PROVENANCE");
@@ -419,8 +468,11 @@ export function evaluateHealth(facts: HealthFacts): HealthResult[] {
     const check = facts.policy.checks?.[name];
     if (used.has(name) || !check || !isHealthFormat(check.report)) continue;
     try {
-      const slot = checkSlot(check, facts.reports.filter((candidate) => candidate.check === name));
-      readHealthReport(slot.format, slot.bytes);
+      const slots = facts.reports.filter((candidate) => candidate.check === name);
+      if (!matrixReport(name, check, undefined, slots, undefined)) {
+        const slot = checkSlot(check, slots);
+        readHealthReport(slot.format, slot.bytes);
+      }
     } catch (error) {
       if (!(error instanceof HealthInputError)) throw error;
       results.push({ indicator: name, area: "checks", mode: "enforce", mandatory: true, blocks: true,
@@ -445,14 +497,19 @@ export function requiredHealthChecks(policy: HealthPolicy, areas: HealthFacts["a
 
 export function reportSlots(bundles: readonly {
   bundle: { checks: readonly { name: string; exit_code: number | null; inputs: unknown[]; report: string;
-      config_digest?: string; "x-proposed"?: boolean }[] };
+      config_digest?: string; "x-proposed"?: boolean; shard_id?: string; slot?: string; scope_globs?: string[] }[] };
   files: Map<string, Buffer>;
 }[], policy: HealthPolicy): ReportSlot[] {
   return bundles.flatMap(({ bundle, files }) => bundle.checks.flatMap((check) => {
-    const format = policy.checks?.[check.name]?.report;
+    const pinned = policy.checks?.[check.name];
+    // A secondary slot carries its own pinned format (CP-0061); an unpinned slot keeps the primary format for refusal.
+    const format = check.slot !== undefined && check.slot !== PRIMARY_SLOT
+      ? pinned?.health_reports?.find(({ id }) => id === check.slot)?.format ?? pinned?.report : pinned?.report;
     if (check["x-proposed"] || !format || !isHealthFormat(format)) return [];
     const bytes = files.get(check.report);
     return [{ check: check.name, format, exitCode: check.exit_code, inputs: check.inputs,
-      ...(check.config_digest ? { configDigest: check.config_digest } : {}), ...(bytes ? { bytes } : {}) }];
+      ...(check.config_digest ? { configDigest: check.config_digest } : {}), ...(bytes ? { bytes } : {}),
+      ...(check.shard_id !== undefined ? { shardId: check.shard_id } : {}), ...(check.slot !== undefined ? { slot: check.slot } : {}),
+      ...(check.scope_globs ? { selector: check.scope_globs } : {}) }];
   }));
 }
