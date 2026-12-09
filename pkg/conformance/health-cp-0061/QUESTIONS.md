@@ -5,7 +5,7 @@
 3. How are non-additive scalar kinds handled in `matrix-distinct`: refuse them, use a declared reducer, or mark them unknown?
 4. When one shard reports SARIF and another reports a native health report, can they compose, or must every shard use the same format?
 5. What is the canonical cycle witness when one cross-shard SCC has multiple shortest cycles?
-6. Does incremental reduction expose a separate public entry point and result shape, or must it reuse the full-reduction view? This is unresolved by p07.
+6. Does incremental reduction expose a separate public entry point and result shape, or must it reuse the full-reduction view?
 7. Is shard arrival order part of the public result, or does the public view expose only sorted canonical findings? This is unresolved by p08.
 8. How are repeated `sampled_runs` samples concatenated and deduplicated?
 9. How are secondary `health_reports[]` slots ordered and matched across shards?
