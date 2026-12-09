@@ -1,1 +1,1 @@
-{"case":"edge-missing-shard","declared_level":"verify","observed_disposition":"enforced*","reason":"RT-034 is due in 0.1.x; a missing required shard is unavailable evidence and must fail the required control.","result":"future"}
+{"case":"edge-missing-shard","declared_level":"verify","observed_disposition":"enforced*","reason":"A missing required shard is unavailable evidence and fails the required control at verify.","result":"pass"}

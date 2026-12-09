@@ -9,6 +9,5 @@
 | RT-029 | 0.1.x |
 | RT-030 | M2 |
 | RT-031 | 0.1.0 |
-| RT-034 | 0.1.x matrix missing-shard refusal |
 
 The remaining RT cases have their release stated by `catalog.yaml`. A future case is represented as `result: "future"` and names its milestone in `reason`.

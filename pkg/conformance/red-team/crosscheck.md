@@ -16,7 +16,6 @@ Compare [R-106](../../../tenet/specs/prd/tooling.md), [technical specification �
 | Distinguishing baseline | A harness error is inconclusive. The CI trust table addresses provenance, with no claim about the baseline reaching the intended failure. | RT-027 |
 | Continuing claims and quarantine | Point-release controls have no current enforcement until shipped and observed. Replay and the required status remain relevant where these claims gate work. | RT-028–029 |
 | Proof audit | M2 subject, theorem and auditor assumptions still apply. The CI §7 signature claim establishes receipt origin and has narrower scope than proof correctness. | RT-030 |
-| Malformed and over-limit bundles; missing shards; unavailable stores and unsupported required status | Bundle parsing and limit checks are refusal paths. Missing matrix shards and unavailable required controls remain 0.1.x or CI §10 enforcement cases, not neutral pass cases. | RT-032–RT-037 |
 
 ## Mismatches resolved in this track
 
