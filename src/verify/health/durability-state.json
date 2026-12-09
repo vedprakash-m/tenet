@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/durability-state.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "processed_head": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{40,64}$"
+    },
+    "as_of": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "commits": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[0-9a-f]{40,64}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/commit"
+      }
+    },
+    "open_lines": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/open-line"
+        }
+      }
+    },
+    "outcomes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/outcome"
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/gap"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "processed_head",
+    "as_of",
+    "commits",
+    "open_lines",
+    "outcomes",
+    "gaps"
+  ],
+  "$defs": {
+    "commit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "integrated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "time_source": {
+          "enum": ["receipt", "git"]
+        },
+        "work_id": {
+          "type": ["string", "null"]
+        },
+        "agent_definition": {
+          "type": ["string", "null"]
+        },
+        "work_type": {
+          "type": ["string", "null"]
+        },
+        "attribution_revision": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": [
+        "integrated_at",
+        "time_source",
+        "work_id",
+        "agent_definition",
+        "work_type",
+        "attribution_revision"
+      ]
+    },
+    "open-line": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "origin_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4,64}$"
+        },
+        "origin_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "integrated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "line",
+        "origin_commit",
+        "origin_path",
+        "origin_line",
+        "integrated_at"
+      ]
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "origin_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4,64}$"
+        },
+        "origin_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "changed_in": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4,64}$"
+        },
+        "kind": {
+          "enum": ["rewritten", "reverted"]
+        }
+      },
+      "required": [
+        "origin_commit",
+        "origin_path",
+        "origin_line",
+        "changed_in",
+        "kind"
+      ]
+    },
+    "gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{0,64}$"
+        },
+        "to_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{0,64}$"
+        },
+        "path": {
+          "type": ["string", "null"]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uncertain_lines": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        }
+      },
+      "required": [
+        "from_commit",
+        "to_commit",
+        "path",
+        "reason",
+        "uncertain_lines"
+      ]
+    }
+  }
+}

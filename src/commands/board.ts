@@ -8,6 +8,18 @@ import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import { loadPolicy } from "../policy/index.js";
 import type { Board } from "../types/generated.js";
+import {
+	loadDurabilityState,
+	readDurabilityEvidence,
+	readDurabilityHistory,
+	resolveDurabilityHead,
+	writeDurabilityState,
+} from "../verify/health/durability-history.js";
+import {
+	durabilityView,
+	reduceDurability,
+	renderDurability,
+} from "../verify/health/durability.js";
 import type {
 	BoardEventSnapshot,
 	BoardSnapshot,
@@ -449,14 +461,43 @@ export async function publishBoard(
 	return ["now.md", "now.html"];
 }
 
+async function durabilityBoard(context: CommandContext) {
+	const asOf = context.now().toISOString();
+	const head = await resolveDurabilityHead(context.cwd);
+	const previous = await loadDurabilityState(context.cwd, asOf);
+	const state = await readDurabilityHistory({
+		cwd: context.cwd,
+		head,
+		asOf,
+		...(previous.processed_head ? { state: previous } : {}),
+	});
+	const evidence = await readDurabilityEvidence(context.cwd);
+	const reduction = reduceDurability(
+		state,
+		evidence.integrations,
+		evidence.attribution,
+		asOf,
+	);
+	await writeDurabilityState(context.cwd, reduction.state);
+	const value = durabilityView(reduction);
+	if (context.json) return { result: value };
+	if (!context.quiet) context.stdout.write(renderDurability(value));
+	return { value: null };
+}
+
 export const boardCommand = {
 	...commandHelp.board,
-	usage: "tenet board [--all] [--since <ref>] [--fetch] [--open]",
+	usage:
+		"tenet board [--all] [--since <ref>] [--fetch] [--open] [--durability] [--json]",
 	options: [
 		...(commandHelp.board.options ?? []),
 		{ flags: "--since <ref>", description: "Show records changed since a ref" },
 		{ flags: "--fetch", description: "Fetch the records ref before reading" },
 		{ flags: "--open", description: "Publish now.md and now.html, then open it" },
+		{
+			flags: "--durability",
+			description: "Show the provisional 30-day durability view",
+		},
 	],
 	network: (options: CommandContext["options"]) => options["--fetch"] === true,
 	async run(context: CommandContext) {
@@ -466,6 +507,19 @@ export const boardCommand = {
 				detail: "unexpected positional arguments",
 			});
 			throw fail("TN-USAGE-BOARD", words.message, words.fix);
+		}
+		if (context.options["--durability"] === true) {
+			const incompatible = ["--all", "--since", "--fetch", "--open"].filter(
+				(flag) => context.options[flag] !== undefined,
+			);
+			if (incompatible.length > 0) {
+				const words = message("TN-USAGE-BOARD", {
+					command: "board",
+					detail: `--durability cannot be combined with ${incompatible.join(", ")}`,
+				});
+				throw fail("TN-USAGE-BOARD", words.message, words.fix);
+			}
+			return durabilityBoard(context);
 		}
 		const since = text(context.options["--since"]);
 		const resolvedSince = since ? await sinceCommit(since, context.cwd) : undefined;

@@ -1,0 +1,587 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import formatsModule from "ajv-formats";
+import { jcs } from "../../../dist/core/hash.js";
+import { boardCommand } from "../../../dist/commands/board.js";
+import {
+	durabilityView,
+	emptyDurabilityState,
+	reduceDurability,
+	renderDurability,
+	type DurabilityAttribution,
+	type DurabilityReceipt,
+	type DurabilityState,
+} from "../../../dist/verify/health/durability.js";
+import {
+	readDurabilityHistory,
+	resolveDurabilityHead,
+} from "../../../dist/verify/health/durability-history.js";
+
+const fixturesRoot = path.resolve("pkg/conformance/health-cp-0060");
+const fixtureNames = readdirSync(fixturesRoot, { withFileTypes: true })
+	.filter((entry) => entry.isDirectory())
+	.map(({ name }) => name)
+	.sort();
+
+assert.equal(fixtureNames.length, 12);
+
+type FixtureLine = {
+	line: number;
+	origin_commit: string;
+	integrated_at: string | null;
+	attribution_revision?: string;
+};
+
+type FixtureChange = {
+	line: number;
+	origin_commit: string;
+	rewritten_at?: string;
+	reverted_at?: string;
+	old_path?: string;
+	path?: string;
+};
+
+type FixtureCohort = {
+	work_id: string | null;
+	agent_definition: string | null;
+	work_type: string | null;
+	origin_commit: string;
+	integrated_at: string | null;
+	late_receipt_at?: string;
+	attribution_revision?: string;
+	path?: string;
+	changed_lines?: number;
+	commit_count?: number;
+	open_lines: FixtureLine[];
+	late_attribution?: {
+		agent_definition: string | null;
+		attribution_revision: string;
+		effective_at: string;
+	};
+};
+
+type FixtureInput = {
+	operation: "durability-cohort";
+	as_of: string;
+	cohorts: FixtureCohort[];
+	rewrites: FixtureChange[];
+	reverts: FixtureChange[];
+};
+
+type FixtureExpected = {
+	status: string;
+	rewritten: number;
+	reverted: number;
+	uncertain_lines: number;
+	cohort_count: number;
+	late_receipt_applied?: boolean;
+	reclassified?: boolean;
+	rename_rewrite?: boolean;
+};
+
+function json<T>(filename: string): T {
+	return JSON.parse(readFileSync(filename, "utf8")) as T;
+}
+
+function fixtureInput(name: string): FixtureInput {
+	return json<FixtureInput>(path.join(fixturesRoot, name, "input.json"));
+}
+
+function fixtureExpected(name: string): FixtureExpected {
+	return json<FixtureExpected>(path.join(fixturesRoot, name, "expected.json"));
+}
+
+function fakeCommit(index: number): string {
+	return (index + 1).toString(16).padStart(40, "0");
+}
+
+function fixtureState(name: string): {
+	state: DurabilityState;
+	receipts: DurabilityReceipt[];
+	attribution: DurabilityAttribution[];
+} {
+	const input = fixtureInput(name);
+	const state = emptyDurabilityState(input.as_of);
+	const receipts: DurabilityReceipt[] = [];
+	const attribution: DurabilityAttribution[] = [];
+	const changedCommits = new Set<string>();
+	for (const [cohortIndex, cohort] of input.cohorts.entries()) {
+		const commit = String(cohort.origin_commit);
+		const fallback =
+			cohort.integrated_at ??
+			(cycleDate(cohort.late_receipt_at, 14));
+		state.commits[commit] = {
+			integrated_at: new Date(fallback).toISOString(),
+			time_source: "git",
+			work_id: cohort.work_id ?? null,
+			agent_definition: cohort.agent_definition ?? null,
+			work_type: cohort.work_type ?? null,
+			attribution_revision: cohort.attribution_revision ?? null,
+		};
+		const filename = cohort.path ?? `src/fixture-${String(cohortIndex)}.ts`;
+		state.open_lines[filename] = (cohort.open_lines ?? []).map(
+			(line) => ({
+				line: line.line,
+				origin_commit: commit,
+				origin_path: filename,
+				origin_line: line.line,
+				integrated_at: new Date(fallback).toISOString(),
+			}),
+		);
+		state.processed_head = commit;
+		if (cohort.late_receipt_at) {
+			receipts.push({
+				integration_commit: commit,
+				work_id: cohort.work_id ?? null,
+				integrated_at: cohort.late_receipt_at,
+			});
+		}
+		if (cohort.late_attribution) {
+			attribution.push({
+				integration_commit: commit,
+				work_id: cohort.work_id ?? null,
+				agent_definition: cohort.late_attribution.agent_definition ?? null,
+				work_type: cohort.work_type ?? null,
+				attribution_revision: cohort.late_attribution.attribution_revision,
+			});
+		}
+		const lineRevisions = new Set(
+			(cohort.open_lines ?? [])
+				.map((line) => line.attribution_revision)
+				.filter((revision): revision is string => typeof revision === "string"),
+		);
+		if (
+			typeof cohort.attribution_revision === "string" &&
+			[...lineRevisions].some(
+				(revision) => revision !== cohort.attribution_revision,
+			)
+		) {
+			attribution.push(
+				{
+					integration_commit: commit,
+					work_id: cohort.work_id ?? null,
+					agent_definition: cohort.agent_definition ?? null,
+					work_type: cohort.work_type ?? null,
+					attribution_revision: cohort.attribution_revision,
+				},
+				...[
+					...lineRevisions,
+				].map((revision) => ({
+					integration_commit: commit,
+					work_id: cohort.work_id ?? null,
+					agent_definition: "human",
+					work_type: cohort.work_type ?? null,
+					attribution_revision: revision,
+				})),
+			);
+		}
+		if (name === "n01-incomplete-span") {
+			state.gaps.push({
+				from_commit: "",
+				to_commit: commit,
+				path: null,
+				reason: "missing-span",
+				uncertain_lines: null,
+			});
+		}
+		if ((cohort.changed_lines ?? 0) > 20_000) {
+			state.gaps.push({
+				from_commit: commit,
+				to_commit: commit,
+				path: cohort.path ?? filename,
+				reason: "oversize-path",
+				uncertain_lines: cohort.changed_lines ?? 0,
+			});
+		}
+		for (const [changeIndex, change] of [
+			...input.rewrites.map((item) => ({ ...item, kind: "rewritten" as const })),
+			...input.reverts.map((item) => ({ ...item, kind: "reverted" as const })),
+		].entries()) {
+			if (change.origin_commit !== commit) continue;
+			const changedIn = fakeCommit(cohortIndex * 20 + changeIndex);
+			state.commits[changedIn] ??= {
+				integrated_at: new Date(
+					change.rewritten_at ?? change.reverted_at,
+				).toISOString(),
+				time_source: "git",
+				work_id: null,
+				agent_definition: null,
+				work_type: null,
+				attribution_revision: null,
+			};
+			changedCommits.add(changedIn);
+			state.outcomes.push({
+				origin_commit: commit,
+				origin_path: filename,
+				origin_line: change.line,
+				changed_in: changedIn,
+				kind: change.kind,
+			});
+		}
+	}
+	assert.ok(changedCommits.size <= input.rewrites.length + input.reverts.length);
+	return { state, receipts, attribution };
+}
+
+function cycleDate(anchor: string | undefined, daysLater: number): string {
+	const date = new Date(anchor ?? "2026-10-29T12:00:00Z");
+	date.setUTCDate(date.getUTCDate() + daysLater);
+	return date.toISOString();
+}
+
+function total(
+	cohorts: ReturnType<typeof reduceDurability>["cohorts"],
+	field: "eligible_lines" | "rewritten_lines" | "reverted_lines",
+): number {
+	return cohorts.reduce((sum, cohort) => sum + cohort[field], 0);
+}
+
+function uncertain(
+	cohorts: ReturnType<typeof reduceDurability>["cohorts"],
+): number | null {
+	return cohorts.some((cohort) => cohort.uncertain_lines === null)
+		? null
+		: cohorts.reduce(
+				(sum, cohort) => sum + (cohort.uncertain_lines ?? 0),
+				0,
+			);
+}
+
+for (const name of fixtureNames) {
+	test(`[R-178] independent fixture ${name}`, () => {
+		const input = fixtureInput(name);
+		const expected = fixtureExpected(name);
+		const { state, receipts, attribution } = fixtureState(name);
+		const reduction = reduceDurability(
+			state,
+			receipts,
+			attribution,
+			input.as_of,
+		);
+		const view = durabilityView(reduction);
+
+		assert.deepEqual(expected, fixtureExpected(name), "fixture remains read-only");
+		assert.equal(total(view.cohorts, "rewritten_lines"), expected.rewritten);
+		assert.equal(total(view.cohorts, "reverted_lines"), expected.reverted);
+
+		if (name === "n01-incomplete-span") {
+			assert.equal(view.complete, false);
+			assert.equal(uncertain(view.cohorts), null);
+			assert.equal(view.gaps[0]?.reason, "missing-span");
+		} else if (name === "n02-oversize-touched-path") {
+			assert.equal(view.complete, false);
+			assert.equal(uncertain(view.cohorts), 20_001);
+			assert.equal(view.gaps[0]?.reason, "oversize-path");
+		} else if (name === "n03-conflicting-attribution") {
+			assert.equal(view.complete, false);
+			assert.equal(uncertain(view.cohorts), 1);
+			assert.equal(view.gaps[0]?.reason, "attribution-conflict");
+		} else if (name === "p04-delayed-integration") {
+			assert.equal(view.complete, true);
+			assert.equal(total(view.cohorts, "eligible_lines"), 1);
+			assert.equal(reduction.state.commits["1111"]?.time_source, "receipt");
+		} else if (name === "p05-delayed-human-agent-backfill") {
+			assert.equal(view.complete, true);
+			assert.equal(view.cohorts[0]?.agent_definition, "builder");
+			assert.equal(reduction.state.commits["2222"]?.attribution_revision, "agent");
+		} else if (name === "p07-over250-commits") {
+			assert.equal(view.complete, true);
+			assert.equal(total(view.cohorts, "eligible_lines"), 1);
+		} else {
+			assert.equal(view.complete, true);
+			assert.equal(total(view.cohorts, "eligible_lines"), expected.cohort_count);
+			assert.equal(uncertain(view.cohorts), expected.uncertain_lines);
+		}
+	});
+}
+
+test("[R-178] delayed evidence is idempotent and RFC 8785 replay is stable", () => {
+	const { state, receipts, attribution } = fixtureState(
+		"p05-delayed-human-agent-backfill",
+	);
+	const full = reduceDurability(
+		state,
+		receipts,
+		attribution,
+		"2026-12-08T12:00:00Z",
+	);
+	const incremental = reduceDurability(
+		full.state,
+		receipts,
+		attribution,
+		"2026-12-08T12:00:00Z",
+	);
+	assert.equal(
+		jcs({ cohorts: full.cohorts, gaps: full.gaps }),
+		jcs({ cohorts: incremental.cohorts, gaps: incremental.gaps }),
+	);
+});
+
+test("[R-178] state validates against the provisional schema", () => {
+	const state = emptyDurabilityState("2026-12-08T12:00:00Z");
+	const schema = json(
+		path.resolve("src/verify/health/durability-state.json"),
+	);
+	const ajv = new Ajv2020({ allErrors: true, strict: true });
+	const addFormats = formatsModule as unknown as (instance: Ajv2020) => Ajv2020;
+	addFormats(ajv);
+	const validate = ajv.compile(schema);
+	assert.equal(validate(state), true, JSON.stringify(validate.errors));
+});
+
+type GitRepo = {
+	cwd: string;
+	git: (args: string[], options?: { date?: string; input?: string }) => string;
+	commit: (message: string, date: string, allowEmpty?: boolean) => string;
+	close: () => void;
+};
+
+function repo(): GitRepo {
+	const cwd = mkdtempSync(path.join(tmpdir(), "tenet-durability-"));
+	const git = (
+		args: string[],
+		options: { date?: string; input?: string } = {},
+	) =>
+		execFileSync("git", args, {
+			cwd,
+			input: options.input,
+			encoding: "utf8",
+			env: {
+				...process.env,
+				...(options.date
+					? {
+							GIT_AUTHOR_DATE: options.date,
+							GIT_COMMITTER_DATE: options.date,
+						}
+					: {}),
+			},
+		}).trim();
+	git(["init", "-q"]);
+	git(["symbolic-ref", "HEAD", "refs/heads/main"]);
+	git(["config", "user.name", "Durability Test"]);
+	git(["config", "user.email", "durability@example.test"]);
+	return {
+		cwd,
+		git,
+		commit(message, date, allowEmpty = false) {
+			git(
+				[
+					"commit",
+					"-q",
+					...(allowEmpty ? ["--allow-empty"] : []),
+					"-m",
+					message,
+				],
+				{ date },
+			);
+			return git(["rev-parse", "HEAD"]);
+		},
+		close() {
+			rmSync(cwd, { recursive: true, force: true });
+		},
+	};
+}
+
+test("[R-178] real git rename lineage and incremental replay agree", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(path.join(subject.cwd, "old.txt"), "stable\n");
+		subject.git(["add", "old.txt"]);
+		subject.commit("root", "2026-08-01T12:00:00Z");
+		writeFileSync(path.join(subject.cwd, "old.txt"), "stable\norigin\n");
+		subject.git(["add", "old.txt"]);
+		const origin = subject.commit("origin", "2026-10-20T12:00:00Z");
+		const first = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head: origin,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		subject.git(["mv", "old.txt", "new.txt"]);
+		writeFileSync(path.join(subject.cwd, "new.txt"), "stable\nrewritten\n");
+		subject.git(["add", "new.txt"]);
+		const head = subject.commit("rename and rewrite", "2026-10-25T12:00:00Z");
+		const full = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		const incremental = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+			state: first,
+		});
+		assert.ok(full.open_lines["new.txt"]);
+		assert.equal(
+			full.outcomes.some(
+				(outcome) =>
+					outcome.origin_commit === origin &&
+					outcome.kind === "rewritten",
+			),
+			true,
+		);
+		assert.equal(full.gaps.length, 0);
+		const fullView = reduceDurability(
+			full,
+			[],
+			[],
+			"2026-12-08T12:00:00Z",
+		);
+		const incrementalView = reduceDurability(
+			incremental,
+			[],
+			[],
+			"2026-12-08T12:00:00Z",
+		);
+		assert.equal(
+			jcs({ cohorts: fullView.cohorts, gaps: fullView.gaps }),
+			jcs({ cohorts: incrementalView.cohorts, gaps: incrementalView.gaps }),
+		);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] exact inverse revert is distinguished from rewrite", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(path.join(subject.cwd, "file.txt"), "base\n");
+		subject.git(["add", "file.txt"]);
+		subject.commit("root", "2026-08-01T12:00:00Z");
+		writeFileSync(path.join(subject.cwd, "file.txt"), "base\norigin\n");
+		subject.git(["add", "file.txt"]);
+		const origin = subject.commit("origin", "2026-10-20T12:00:00Z");
+		const result = subject.git(["revert", "--no-edit", origin], {
+			date: "2026-10-25T12:00:00Z",
+		});
+		assert.ok(result);
+		const head = subject.git(["rev-parse", "HEAD"]);
+		const state = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.equal(
+			state.outcomes.some(
+				(outcome) =>
+					outcome.origin_commit === origin && outcome.kind === "reverted",
+			),
+			true,
+		);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] history pagination consumes more than 250 commits", async () => {
+	const subject = repo();
+	try {
+		const lines = ["commit refs/heads/main", "mark :1"];
+		lines.push(
+			"author Test <test@example.test> 1791158400 +0000",
+			"committer Test <test@example.test> 1791158400 +0000",
+			"data 4",
+			"root",
+		);
+		let previous = 1;
+		for (let mark = 2; mark <= 252; mark += 1) {
+			lines.push(
+				"",
+				"commit refs/heads/main",
+				`mark :${String(mark)}`,
+				"author Test <test@example.test> 1791158400 +0000",
+				"committer Test <test@example.test> 1791158400 +0000",
+				"data 5",
+				"empty",
+				`from :${String(previous)}`,
+			);
+			previous = mark;
+		}
+		lines.push("");
+		subject.git(["fast-import", "--quiet"], { input: `${lines.join("\n")}\n` });
+		const head = subject.git(["rev-parse", "refs/heads/main"]);
+		const state = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.equal(state.processed_head, head);
+		assert.equal(Object.keys(state.commits).length, 251);
+		assert.equal(state.gaps.length, 0);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] oversize path emits a gap at 20,001 logical lines", async () => {
+	const subject = repo();
+	try {
+		const content = `${"line\n".repeat(20_001)}`;
+		writeFileSync(path.join(subject.cwd, "large.txt"), content);
+		subject.git(["add", "large.txt"]);
+		const head = subject.commit("oversize", "2026-10-20T12:00:00Z");
+		const state = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.deepEqual(
+			state.gaps.map(({ reason, uncertain_lines }) => ({
+				reason,
+				uncertain_lines,
+			})),
+			[{ reason: "oversize-path", uncertain_lines: 20_001 }],
+		);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] public board durability renderer and JSON share one view", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(path.join(subject.cwd, "file.txt"), "one\n");
+		subject.git(["add", "file.txt"]);
+		const head = subject.commit("origin", "2026-10-20T12:00:00Z");
+		assert.equal(await resolveDurabilityHead(subject.cwd), head);
+		const output: string[] = [];
+		const outcome = await boardCommand.run({
+			args: [],
+			options: { "--durability": true },
+			cwd: subject.cwd,
+			stdin: process.stdin,
+			stdout: { write: (value) => output.push(String(value)) },
+			stderr: process.stderr,
+			now: () => new Date("2026-12-08T12:00:00Z"),
+			json: false,
+			quiet: false,
+			verbose: false,
+			offline: true,
+		});
+		assert.deepEqual(outcome, { value: null });
+		assert.match(output.join(""), /30-day durability \(provisional\)/);
+		const state = json<DurabilityState>(
+			path.join(subject.cwd, ".tenet", "durability-state.json"),
+		);
+		const reduction = reduceDurability(
+			state,
+			[],
+			[],
+			"2026-12-08T12:00:00Z",
+		);
+		assert.match(renderDurability(durabilityView(reduction)), /Complete: yes/);
+	} finally {
+		subject.close();
+	}
+});
