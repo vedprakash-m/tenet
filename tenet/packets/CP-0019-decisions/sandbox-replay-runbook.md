@@ -242,7 +242,7 @@ Stop if a request, trusted token, workflow payload, check conclusion, record, or
 Perform this after the CP-0019 replay, with the second account and the sandbox repository.
 
 1. The second account forks the public sandbox to its personal namespace.
-2. Require the Tenet test and recorder checks in sandbox branch protection.
+2. Require only the `Tenet replay` check driven by the workflow in sandbox branch protection.
 3. As the second account, create a fork branch and open a pull request against the sandbox default branch.
 4. Read the pull-request head SHA with `gh pr view <pr-number> --repo <owner>/<public-sandbox-name> --json headRefOid --jq .headRefOid`.
 5. Dispatch the public-sandbox workflow with `neutral`, replacing `<head-sha>` with the printed value:
