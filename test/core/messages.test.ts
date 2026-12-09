@@ -32,12 +32,9 @@ function usedCodes(directory: URL): Set<string> {
   return result;
 }
 
-test("all source diagnostics resolve except the exact pre-existing unregistered codes", () => {
-  // These codes predate the catalog and have no published template on this branch.
-  // Exact comparison rejects any new missing code and any stale exception.
-  const pendingRegistration: string[] = [];
+test("all source diagnostics resolve", () => {
   const codes = usedCodes(src);
-  assert.deepEqual([...codes].filter((code) => messageTemplate(code) === undefined).sort(), pendingRegistration);
+  assert.deepEqual([...codes].filter((code) => messageTemplate(code) === undefined).sort(), []);
 });
 
 test("message uses specific rows before wildcard defaults and substitutes literal values", () => {
