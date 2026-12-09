@@ -1,0 +1,1 @@
+{"operation":"health-baseline-tighten","main_commit":"eeee","reset_seq":3,"predecessor_sha256":"sha256:base","basis_digest":"sha256:basis","policy_ineligible":true,"baseline":{"payments":{"K1":3}},"candidate":{"payments":{"K1":2}}}

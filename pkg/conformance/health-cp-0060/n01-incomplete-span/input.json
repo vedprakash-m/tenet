@@ -1,0 +1,18 @@
+{
+  "operation": "durability-cohort",
+  "as_of": "2026-12-08T12:00:00Z",
+  "cohorts": [
+    {
+      "work_id": null,
+      "agent_definition": null,
+      "work_type": null,
+      "origin_commit": "dddddddd",
+      "integrated_at": "2026-10-30T12:00:00Z",
+      "open_lines": [
+        {"line": 40, "origin_commit": "dddddddd", "integrated_at": "2026-10-30T12:00:00Z"}
+      ]
+    }
+  ],
+  "rewrites": [],
+  "reverts": []
+}

@@ -6,6 +6,7 @@ This draft includes replay and trust, signed evidence with exact candidate bindi
 
 - CP-0042's replay and trust checks cover safe failure when required evidence or controls are unavailable.
 - CP-0046 binds signed evidence to the exact evaluation and candidate, rejects tampered or partial observations, and covers its 15 independent signed-evidence cases.
+- CP-0022 ships four reference agent cards, two independent-definition skills, the careful-build criteria and `tenet agent check`; host execution and qualification beyond activation remain out of scope.
 - The red-team draft suite has 37 rows: 29 declarations and 8 future cases with milestones.
 - `test:red-team` validates fixture/catalog declarations and case status; it does not yet claim observed runtime outcomes.
 

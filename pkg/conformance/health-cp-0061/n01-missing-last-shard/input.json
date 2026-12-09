@@ -1,0 +1,13 @@
+{
+  "operation": "health-matrix-reduce",
+  "matrix": {
+    "mode": "matrix-agree",
+    "shards": [
+      {"id": "a", "job": "health-a", "scope_globs": ["src/**"]},
+      {"id": "b", "job": "health-b", "scope_globs": ["src/**"]}
+    ]
+  },
+  "bundles": [
+    {"check": "check-health", "shard_id": "a", "kind": "finding_set", "findings": ["K1"]}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "operation": "health-baseline-tighten",
+  "main_commit": "2222222222222222222222222222222222222222",
+  "reset_seq": 3,
+  "predecessor_sha256": "sha256:cccccccc",
+  "basis_digest": "sha256:dddddddd",
+  "attempt": 2,
+  "baseline": {"payments": {"K1": 3}},
+  "candidate": {"payments": {"K1": 2}},
+  "prior_attempt": {"main_commit": "2222222222222222222222222222222222222222", "reset_seq": 3, "candidate": {"payments": {"K1": 2}}}
+}

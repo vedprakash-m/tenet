@@ -1,0 +1,14 @@
+{
+  "operation": "health-paired-hunk",
+  "policy": {"max_new": 0, "scope": "touched_lines", "mode": "enforce"},
+  "base_commit": "cccccccc",
+  "tested_commit": "dddddddd",
+  "allowed_count": 1,
+  "old_occurrences": [
+    {"fp_key": "K", "file": "src/a.ts", "line": 21, "hunk": "old"},
+    {"fp_key": "K", "file": "src/a.ts", "line": 100, "hunk": "unchanged"}
+  ],
+  "new_occurrences": [
+    {"fp_key": "K", "file": "src/a.ts", "line": 21, "hunk": "new"}
+  ]
+}

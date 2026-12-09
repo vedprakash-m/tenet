@@ -1,0 +1,1 @@
+{"operation":"health-baseline-tighten","main_commit":"dddd","reset_seq":3,"baseline":{"A":{"K1":4,"K2":2},"B":{"K1":1}},"candidate":{"A":{"K1":3,"K2":1},"B":{"K1":1}}}

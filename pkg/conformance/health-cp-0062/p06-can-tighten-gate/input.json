@@ -1,0 +1,1 @@
+{"operation":"health-baseline-tighten","main_commit":"aaaa","reset_seq":3,"active_checks":true,"store_signed":true,"policy_resolved":true,"run_complete":true,"candidate":{"payments":{"K1":2}},"baseline":{"payments":{"K1":3}}}

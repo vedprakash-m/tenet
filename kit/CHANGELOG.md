@@ -9,11 +9,13 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 - **CP-0021 · Adversarial conformance suite draft:** adds the red-team declaration runner, script and CI job with explicit future-case milestones. Runtime observation remains pending the independent fixture/execution decision. Requirements: R-063, R-106.
 - **CP-0042 · Replay, trust and safe failure:** adds historical replay, trust observation and safe failure when required controls are unavailable. Requirements: R-026, R-035, R-110, R-217.
 - **CP-0046 · Signed evidence and candidate checks:** adds receipt signing, sealed-runner checks and exact merge-candidate binding. Requirement: R-100.
+- **CP-0022 · Reference agent cards:** adds the shaper, test-writer, builder and judge cards, independent-definition skills, careful-build criteria and `tenet agent check`. Requirements: R-012, R-013, R-015.
 
 ### Changed
 
 - The 0.3.0 release is a draft while real sandbox observations for required status, branch protection, forks, sealed runners, hardware presence and signing backends remain pending.
 - CP-0046 is in the release base; L-0058 D1 still requires the private signed path and the final three-platform Proving checks before the release tarball is cut.
+- CP-0022 is in the release base; its seven reference-agent kit files and activation checks are included while host execution and qualification remain out of scope.
 - Per L-0058 D2, the CP-0019 live decision replay, second-identity fork, real branch protection, public Sigstore and merge-queue observations move to 0.3.1.
 
 ### Migrations

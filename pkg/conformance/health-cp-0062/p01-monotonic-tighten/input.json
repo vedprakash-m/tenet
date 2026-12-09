@@ -1,0 +1,15 @@
+{
+  "operation": "health-baseline-tighten",
+  "main_commit": "1111111111111111111111111111111111111111",
+  "reset_seq": 3,
+  "predecessor_sha256": "sha256:aaaaaaaa",
+  "basis_digest": "sha256:bbbbbbbb",
+  "baseline": {
+    "payments": {"kind": "finding_set", "allowed_counts": {"K1": 4, "K2": 2}},
+    "coverage": {"kind": "scalar", "value": 81}
+  },
+  "candidate": {
+    "payments": {"kind": "finding_set", "allowed_counts": {"K1": 3, "K2": 2}},
+    "coverage": {"kind": "scalar", "value": 83}
+  }
+}

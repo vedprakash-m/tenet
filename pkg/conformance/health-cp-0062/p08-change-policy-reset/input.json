@@ -1,0 +1,1 @@
+{"operation":"health-baseline-tighten","main_commit":"cccc","reset_seq":4,"change_policy":{"authorized":true,"baseline":{"payments":{"K1":6}}},"candidate":{"payments":{"K1":5}},"baseline":{"payments":{"K1":3}}}
