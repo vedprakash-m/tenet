@@ -2,6 +2,21 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.3.0
+
+### Added
+
+- **CP-0021 · Adversarial conformance suite draft:** adds the red-team declaration runner, script and CI job with explicit future-case milestones. Runtime observation remains pending the independent fixture/execution decision. Requirements: R-063, R-106.
+
+### Changed
+
+- The 0.3.0 release is a draft while real sandbox observations for required status, branch protection, forks, sealed runners, hardware presence and signing backends remain pending.
+- CP-0042 and CP-0046 are pending packet PR settlement. Their behavior is not claimed as shipped until those PRs are in the release base and the final release tarball is verified.
+
+### Migrations
+
+- None.
+
 ## 0.2.0
 
 ### Added
