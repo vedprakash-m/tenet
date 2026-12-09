@@ -16,6 +16,7 @@ import {
   type ContextInput,
 } from "../context/index.js";
 import { check } from "../specs/check.js";
+import { gitRead, projectWorkNext, quickAlias, workSelector } from "../views/next.js";
 
 export type McpIo = {
   cwd?: string;
@@ -113,7 +114,7 @@ const tools: Tool[] = [
       additionalProperties: false,
       properties: { work: { type: "string" } },
     },
-    outputSchema: definition("next"),
+    outputSchema: { oneOf: [definition("next"), jsonSchema("next.json")] },
   },
   {
     name: "tenet_propose",
@@ -249,14 +250,18 @@ async function statusTool(cwd: string, args: JsonObject): Promise<JsonObject> {
   return result;
 }
 
-async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
-  if (args.work !== undefined) {
-    if (typeof args.work !== "string" || args.work.length === 0) throw new Error("work must be a string");
-    await packet(cwd, args.work);
-  }
+async function nextTool(cwd: string, args: JsonObject, now: () => Date): Promise<JsonObject> {
+  const work = args.work;
+  if (work !== undefined && (typeof work !== "string" || work.length === 0)) throw new Error("work must be a string");
   for (const key of Object.keys(args)) {
     if (key !== "work") throw new Error(`unknown next argument: ${key}`);
   }
+  const selected = await workSelector(cwd, work as string | undefined);
+  if (selected && await gitRead(cwd, ["rev-parse", "--verify", "HEAD"])) {
+    const projection = await projectWorkNext(cwd, selected, now().toISOString());
+    if (projection && (projection.work.station !== null || quickAlias.test(selected))) return projection;
+  }
+  if (typeof work === "string") await packet(cwd, work);
   const { specs } = await specificationStates(cwd);
   const nextActions = specs
     .filter((spec) => spec.state === "draft" || spec.state === "deferred")
@@ -366,7 +371,7 @@ async function callTool(
     return { text: textForResult(name, result), result };
   }
   if (name === "tenet_next") {
-    const result = await nextTool(cwd, args);
+    const result = await nextTool(cwd, args, now);
     return { text: textForResult(name, result), result };
   }
   if (name === "tenet_propose") {

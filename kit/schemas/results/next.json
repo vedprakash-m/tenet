@@ -1,0 +1,158 @@
+{
+  "title": "Work next result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "records_revision",
+    "work",
+    "next_actions"
+  ],
+  "properties": {
+    "records_revision": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "work": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alias",
+        "id",
+        "station",
+        "status",
+        "lane",
+        "endpoint"
+      ],
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "station": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lane": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endpoint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "next_actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "who",
+          "action",
+          "command"
+        ],
+        "properties": {
+          "who": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "options",
+              "evaluation",
+              "expires"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "options": {
+                "type": "array"
+              },
+              "evaluation": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "expires": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "card": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "evaluation",
+              "tested_revision",
+              "run",
+              "attempt",
+              "conclusion",
+              "locator"
+            ],
+            "properties": {
+              "evaluation": {
+                "type": "string"
+              },
+              "tested_revision": {
+                "type": "string"
+              },
+              "run": {
+                "type": "string"
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "conclusion": {
+                "type": "string"
+              },
+              "locator": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -8,7 +8,12 @@ import type { Finding, Loop } from "../types/generated.js";
 type Step = Loop["steps"][number];
 type Target = Extract<Step, { kind: "route" }>["on"]["advance"];
 
-function graphPointers(loop: Loop): Set<string> {
+// Depends on unapproved #151 D8. Verify may consume the published Build card.
+function localAdvisoryProducer(step: Step): boolean {
+  return step.kind === "script" && /^(?:tenet\s+)?verify\s+--local\s+--work\s+\{work\}$/.test(step.run.trim());
+}
+
+function graphPointers(loop: Loop, upstreamBuildCard = false): Set<string> {
   const problems = new Set<string>();
   const seen = new Map<string, Step>();
   const ids = new Set(loop.steps.map(({ id }) => id));
@@ -60,8 +65,9 @@ function graphPointers(loop: Loop): Set<string> {
         earlier.kind === "agent" && earlier.outputs.includes("tests"))) {
         problems.add(at + "/inputs");
       }
-      if (step.inputs.includes("card") && !previous.some((earlier) =>
-        earlier.kind === "script" && /^(?:tenet\s+)?verify(?:\s|$)/.test(earlier.run) && earlier.run.split(/\s+/).includes("--run-checks"))) {
+      const localCard = previous.some((earlier) => localAdvisoryProducer(earlier) ||
+        earlier.kind === "script" && /^(?:tenet\s+)?verify(?:\s|$)/.test(earlier.run) && earlier.run.split(/\s+/).includes("--run-checks"));
+      if (step.inputs.includes("card") && !localCard && !(loop.applies.station === "verify" && upstreamBuildCard)) {
         problems.add(at + "/inputs");
       }
     }
@@ -70,6 +76,20 @@ function graphPointers(loop: Loop): Set<string> {
   }
 
   return problems;
+}
+
+async function providesBuildCard(dir: string, files: string[]): Promise<boolean> {
+  const name = files.find((file) => /^build\.ya?ml$/.test(file));
+  if (!name) return false;
+  const document = parseDocument(await readFile(path.join(dir, name), "utf8"), { uniqueKeys: true });
+  if (document.errors.length) return false;
+  let raw: unknown;
+  try { raw = document.toJS({ maxAliasCount: 100 }); }
+  catch { return false; }
+  if (!validate("loop", raw).ok) return false;
+  const build = raw as Loop;
+  return build.kind === "station" && build.applies.station === "build" &&
+    graphPointers(build).size === 0 && build.steps.some(localAdvisoryProducer);
 }
 
 async function cardAllowsWrites(cwd: string, card: string, cache: Map<string, boolean>): Promise<boolean> {
@@ -114,6 +134,7 @@ export async function packLoopFindings(cwd: string): Promise<Finding[]> {
 
   const findings: Finding[] = [];
   const cards = new Map<string, boolean>();
+  const upstreamBuildCard = await providesBuildCard(dir, names);
   for (const name of names) {
     const file = "kit/loops/" + name;
     const document = parseDocument(await readFile(path.join(dir, name), "utf8"), { uniqueKeys: true });
@@ -130,7 +151,7 @@ export async function packLoopFindings(cwd: string): Promise<Finding[]> {
     const pointers = new Set(invalidYaml ? [""] : result.errors.map((error) => error.pointer));
     if (result.ok) {
       const loop = value as Loop;
-      for (const pointer of graphPointers(loop)) pointers.add(pointer);
+      for (const pointer of graphPointers(loop, upstreamBuildCard)) pointers.add(pointer);
       for (const [index, step] of loop.steps.entries()) {
         if (step.kind === "agent" && step.tools === "read-only" && await cardAllowsWrites(cwd, step.card, cards)) {
           pointers.add("/steps/" + index + "/tools");

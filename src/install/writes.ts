@@ -1,5 +1,6 @@
 import { lstat, readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
+import { renderAgentsBlock, templateBody } from "../bindings/agents-md.js";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { parseDocument, stringify } from "yaml";
@@ -166,43 +167,8 @@ function taggingLine(runner: RunnerFact | null): string {
   }
 }
 
-function documentsLine(): string {
-  return [
-    "tenet/intent.md (L1) for one-file projects",
-    "tenet/vision.md (L0)",
-    "tenet/specs/prd.md (L1)",
-    "tenet/specs/tech-spec.md (L2)",
-    "tenet/specs/ux-spec.md (L2)",
-    "tenet/specs/plan.md (L2)",
-  ].join(", ");
-}
-
-function templateBody(source: string, bindings: Record<string, string>): string {
-  let output = source;
-  for (const [name, value] of Object.entries(bindings)) {
-    output = output.replaceAll(`{${name}}`, value);
-  }
-  const marker = "<!-- tenet:end -->";
-  const end = output.indexOf(marker);
-  return `${end >= 0 ? output.slice(0, end + marker.length) : output.trimEnd()}\n`;
-}
-
-async function agentsBlock(
-  kitPath: string,
-  version: string,
-  runner: RunnerFact | null,
-): Promise<string> {
-  const template = await readFile(path.join(kitPath, "templates", "agents-block.md"), "utf8");
-  const workingRules = (await readFile(path.join(kitPath, "practices", "default.md"), "utf8")).trimEnd();
-  return templateBody(template, {
-    version,
-    "documents with their levels": documentsLine(),
-    prefix: "R",
-    "tagging line for the detected runner": taggingLine(runner),
-    "L0–L2 documents": "the L0–L2 documents listed above",
-    records: "tenet",
-    "working rules": workingRules,
-  });
+export function agentsBlock(kitPath: string, version: string, runner: RunnerFact | null): Promise<string> {
+  return renderAgentsBlock(kitPath, version, taggingLine(runner));
 }
 
 async function pullRequestTemplate(kitPath: string, version: string): Promise<string> {
@@ -218,7 +184,7 @@ async function pullRequestBlock(kitPath: string, version: string): Promise<strin
   return start >= 0 && end >= 0 ? `${source.slice(start, end + "<!-- tenet:end -->".length)}\n` : templateBody(source, {});
 }
 
-function hostPointerBlock(version: string): string {
+export function hostPointerBlock(version: string): string {
   return `${blockMarker("markdown", version)}
 Read and follow [AGENTS.md](AGENTS.md).
 <!-- tenet:end -->
@@ -551,13 +517,13 @@ function indentBlock(source: string, indentation: string): string {
   return `${source.trimEnd().split(/\r?\n/).map((line) => `${indentation}${line}`).join("\n")}\n`;
 }
 
-function mcpValue(version: string, packageName: string, local: boolean): Record<string, unknown> {
+export function mcpValue(version: string, packageName: string, local: boolean): Record<string, unknown> {
   const executable = ["-y", `${packageName}@${version}`, "mcp"];
   if (local) return { command: "cmd", args: ["/c", "npx", ...executable] };
   return { command: "npx", args: executable };
 }
 
-async function managedManifest(cwd: string): Promise<InstallManifest | null> {
+export async function managedManifest(cwd: string): Promise<InstallManifest | null> {
   const filename = await confine(".tenet/manifest.json", cwd).catch((error) => {
     if ((error as { code?: string }).code === "TN-PATH-ESCAPE") pathError(".tenet/manifest.json");
     throw error;

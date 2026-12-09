@@ -1,0 +1,10 @@
+# Depends on unapproved #151 D8 and D12.
+loop: verify
+kind: station
+applies: {station: verify, lanes: [quick, careful, deep]}
+limits: {rounds: 5}
+steps:
+  - {id: inspect, kind: agent, card: judge, inputs: [result, card, definition, criteria], outputs: [findings], tools: read-only, lanes: [careful, deep]}
+  - {id: next, kind: route, on: {advance: done, human-gate: decide, refuse: back}}
+  - {id: decide, kind: human_gate, decision: accept-findings, options: [{option: stop, goto: stop}, {option: revise, goto: back}, {option: accept-with-findings, goto: done}]}
+  - {id: back, kind: script, run: "move --to build --reason verify-refused"}

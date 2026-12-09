@@ -26,7 +26,9 @@ export function activeLeases(events: readonly Event[], asOf: string): Lease[] {
   const leases = new Map<string, Lease>();
   for (const event of observed) {
     if (event.type !== "lease.taken" || released.get(event.work)?.has(event.id)) continue;
-    const { paths, expires_at, strength } = event.data ?? {};
+    const { paths, expires, expires_at: legacyExpiry, strength } = event.data ?? {};
+    if (expires !== undefined && legacyExpiry !== undefined && expires !== legacyExpiry) continue;
+    const expires_at = expires ?? legacyExpiry;
     if (typeof expires_at !== "string" || !(Date.parse(expires_at) > time)) continue;
     if (paths !== undefined && (!Array.isArray(paths) || !paths.every((item) => typeof item === "string"))) continue;
     leases.set(event.id, {
