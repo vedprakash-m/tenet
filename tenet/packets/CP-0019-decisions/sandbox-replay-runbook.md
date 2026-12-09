@@ -37,7 +37,7 @@ The Owner creates or selects a public repository containing synthetic content on
 6. Grant the second identity permission to open, review and comment on pull requests and to read/rerun Actions.
 7. Configure the Sigstore path only after ci §3 is approved and the protected attester job has `id-token: write` and `attestations: write`.
 
-8. Commit this workflow to the public sandbox's default branch as `.github/workflows/tenet-replay-check.yml`:
+8. Commit this workflow to the public sandbox's default branch as `.github/workflows/tenet-replay-check.yml`. Confirm it is visible in the Actions tab before dispatching it.
 
    ```yaml
    name: Force Tenet replay check
