@@ -1,1 +1,1 @@
-{"status":"pass","kind":"finding_set","value":["K1","K2"],"arrival_order_invariant":true}
+{"status":"pass","kind":"finding_set","value":["K1","K2"],"arrival_order_invariant":true,"depends_on":"CP-0061 Q7"}

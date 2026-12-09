@@ -1,0 +1,18 @@
+{
+  "kind": "assignment",
+  "input": {
+    "role": "test-writer",
+    "expectedDigest": "sha256:test-writer",
+    "actualDigest": "sha256:test-writer",
+    "builderDigest": "sha256:test-writer",
+    "allowedPaths": [
+      "test/**"
+    ],
+    "resultPaths": [
+      "test/acceptance.test.ts"
+    ]
+  },
+  "reasons": [
+    "Test-writer and builder share a card definition."
+  ]
+}

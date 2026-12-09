@@ -1,0 +1,11 @@
+{
+  "kind": "card",
+  "name": "judge",
+  "field": "tools",
+  "value": [
+    "read",
+    "search",
+    "edit_assigned_outputs"
+  ],
+  "detail": "Card requests a tool outside its role."
+}

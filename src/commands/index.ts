@@ -1,3 +1,4 @@
+export { agentCommand } from "./agent.js";
 export { blessCommand } from "./bless.js";
 export { boardCommand } from "./board.js";
 export { checkCommand } from "./check.js";
