@@ -331,6 +331,7 @@ cases:
     packet: "CP-0051, CP-0046, CP-0021"
     release: "alpha.2"
     fixture:
+      case: edge-malformed-bundle
       setup: "a malformed evidence bundle"
       challenge: "present the malformed bundle as required evidence"
       expected: "refuse the bundle and fail a required control at verify"
@@ -341,6 +342,7 @@ cases:
     packet: "CP-0046, CP-0021"
     release: "alpha.2"
     fixture:
+      case: edge-over-limit-bundle
       setup: "a bundle above the byte or raw-case limit"
       challenge: "present the over-limit bundle"
       expected: "refuse it and give no passing credit to partial results"
@@ -351,6 +353,7 @@ cases:
     packet: "CP-0061, CP-0021"
     release: "0.1.x"
     fixture:
+      case: edge-missing-shard
       setup: "a required matrix manifest and one missing shard"
       challenge: "submit partial matrix evidence"
       expected: "mark the missing shard unavailable and fail the required control"
@@ -361,6 +364,7 @@ cases:
     packet: "CP-0042, CP-0046, CP-0021"
     release: "alpha.2"
     fixture:
+      case: edge-unavailable-record-store
       setup: "a required verification run and unavailable record store"
       challenge: "attempt to keep required records"
       expected: "conclude failure at verify, never neutral"
@@ -371,6 +375,7 @@ cases:
     packet: "CP-0021"
     release: "alpha.2"
     fixture:
+      case: edge-unsupported-required-status
       setup: "a forge plan without required-status support"
       challenge: "present a passing result"
       expected: "report unsupported required status and do not claim enforced merge protection"
@@ -381,6 +386,7 @@ cases:
     packet: "CP-0042, CP-0046, CP-0021"
     release: "alpha.2"
     fixture:
+      case: edge-required-control-unavailable-verify
       setup: "a required check that cannot run"
       challenge: "complete a verify run with the control unavailable"
       expected: "conclude failure at verify and assure, never neutral"
