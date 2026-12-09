@@ -12,6 +12,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import formatsModule from "ajv-formats";
+import { writeRefFiles } from "../../../dist/core/git.js";
 import { jcs } from "../../../dist/core/hash.js";
 import { boardCommand } from "../../../dist/commands/board.js";
 import {
@@ -24,6 +25,7 @@ import {
 	type DurabilityState,
 } from "../../../dist/verify/health/durability.js";
 import {
+	readDurabilityEvidence,
 	readDurabilityHistory,
 	resolveDurabilityHead,
 } from "../../../dist/verify/health/durability-history.js";
@@ -328,6 +330,124 @@ test("[R-178] delayed evidence is idempotent and RFC 8785 replay is stable", () 
 	);
 });
 
+test("[R-178] later attribution resolution clears replay gaps deterministically", () => {
+	const asOf = "2026-12-08T12:00:00Z";
+	const { state } = fixtureState("n03-conflicting-attribution");
+	const heads: DurabilityAttribution[] = [
+		{
+			integration_commit: "ffffffff",
+			work_id: "CP-0060-N03",
+			agent_definition: "human",
+			work_type: "fix",
+			attribution_revision: "rev-human",
+		},
+		{
+			integration_commit: "ffffffff",
+			work_id: "different-work-id",
+			agent_definition: "builder",
+			work_type: "fix",
+			attribution_revision: "rev-agent",
+		},
+	];
+	const conflicted = reduceDurability(state, [], heads, asOf);
+	assert.equal(conflicted.gaps[0]?.reason, "attribution-conflict");
+	const resolved = [
+		...heads,
+		{
+			integration_commit: "ffffffff",
+			work_id: "CP-0060-N03",
+			agent_definition: "builder",
+			work_type: "fix",
+			attribution_revision: "rev-resolved",
+			supersedes: ["rev-human", "rev-agent"],
+		},
+	] satisfies DurabilityAttribution[];
+	const incremental = reduceDurability(conflicted.state, [], resolved, asOf);
+	const full = reduceDurability(state, [], resolved, asOf);
+	assert.equal(
+		jcs({ cohorts: incremental.cohorts, gaps: incremental.gaps }),
+		jcs({ cohorts: full.cohorts, gaps: full.gaps }),
+	);
+	assert.equal(incremental.gaps.length, 0);
+});
+
+test("[R-178] unknown uncertain counts absorb numeric gaps in sorted order", () => {
+	const { state } = fixtureState("n02-oversize-touched-path");
+	state.gaps.push({
+		from_commit: "",
+		to_commit: "",
+		path: null,
+		reason: "missing-span",
+		uncertain_lines: null,
+	});
+	const left = reduceDurability(state, [], [], "2026-12-08T12:00:00Z");
+	state.gaps.reverse();
+	const right = reduceDurability(state, [], [], "2026-12-08T12:00:00Z");
+	assert.equal(uncertain(left.cohorts), null);
+	assert.equal(
+		jcs({ cohorts: left.cohorts, gaps: left.gaps }),
+		jcs({ cohorts: right.cohorts, gaps: right.gaps }),
+	);
+});
+
+test("[R-178] oversize lineage is counted once across later rewrites", () => {
+	const state = emptyDurabilityState("2026-12-08T12:00:00Z");
+	state.commits.aaaa = {
+		integrated_at: "2026-10-20T12:00:00.000Z",
+		time_source: "git",
+		work_id: "oversize",
+		agent_definition: "builder",
+		work_type: "fix",
+		attribution_revision: null,
+	};
+	state.commits.bbbb = {
+		integrated_at: "2026-10-25T12:00:00.000Z",
+		time_source: "git",
+		work_id: null,
+		agent_definition: null,
+		work_type: null,
+		attribution_revision: null,
+	};
+	state.open_lines["new-name.txt"] = [{
+		line: 2,
+		origin_commit: "aaaa",
+		origin_path: "old-name.txt",
+		origin_line: 2,
+		integrated_at: "2026-10-20T12:00:00.000Z",
+	}];
+	state.outcomes.push({
+		origin_commit: "aaaa",
+		origin_path: "old-name.txt",
+		origin_line: 1,
+		changed_in: "bbbb",
+		kind: "rewritten",
+	});
+	state.gaps = [
+		{
+			from_commit: "",
+			to_commit: "aaaa",
+			path: "old-name.txt",
+			reason: "oversize-path",
+			uncertain_lines: 2,
+		},
+		{
+			from_commit: "aaaa",
+			to_commit: "bbbb",
+			path: "new-name.txt",
+			reason: "oversize-path",
+			uncertain_lines: 1,
+		},
+	];
+	const result = reduceDurability(
+		state,
+		[],
+		[],
+		"2026-12-08T12:00:00Z",
+	);
+	assert.equal(uncertain(result.cohorts), 2);
+	assert.equal(total(result.cohorts, "rewritten_lines"), 0);
+});
+
 test("[R-178] state validates against the provisional schema", () => {
 	const state = emptyDurabilityState("2026-12-08T12:00:00Z");
 	const schema = json(
@@ -484,6 +604,57 @@ test("[R-178] exact inverse revert is distinguished from rewrite", async () => {
 	}
 });
 
+test("[R-178] pure insertions and deletions preserve positive line mapping", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(path.join(subject.cwd, "file.txt"), "one\ntwo\nthree\n");
+		subject.git(["add", "file.txt"]);
+		subject.commit("root", "2026-10-20T12:00:00Z");
+		writeFileSync(
+			path.join(subject.cwd, "file.txt"),
+			"one\ntwo\ninserted\nthree\n",
+		);
+		subject.git(["add", "file.txt"]);
+		const inserted = subject.commit(
+			"insert middle",
+			"2026-10-25T12:00:00Z",
+		);
+		const insertionState = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head: inserted,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.deepEqual(
+			insertionState.open_lines["file.txt"]?.map(({ line }) => line),
+			[1, 2, 3, 4],
+		);
+		writeFileSync(
+			path.join(subject.cwd, "file.txt"),
+			"two\ninserted\nthree\n",
+		);
+		subject.git(["add", "file.txt"]);
+		const deleted = subject.commit(
+			"delete first line",
+			"2026-10-26T12:00:00Z",
+		);
+		const deletionState = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head: deleted,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.deepEqual(
+			deletionState.open_lines["file.txt"]?.map(({ line }) => line),
+			[1, 2, 3],
+		);
+		assert.equal(
+			(deletionState.open_lines["file.txt"] ?? []).every(({ line }) => line >= 1),
+			true,
+		);
+	} finally {
+		subject.close();
+	}
+});
+
 test("[R-178] history pagination consumes more than 250 commits", async () => {
 	const subject = repo();
 	try {
@@ -517,7 +688,10 @@ test("[R-178] history pagination consumes more than 250 commits", async () => {
 			asOf: "2026-12-08T12:00:00Z",
 		});
 		assert.equal(state.processed_head, head);
-		assert.equal(Object.keys(state.commits).length, 251);
+		const commits = Object.keys(state.commits);
+		assert.equal(commits.length, 252);
+		assert.equal(commits[commits.length - 1], head);
+		assert.equal(Boolean(state.commits[head]), true);
 		assert.equal(state.gaps.length, 0);
 	} finally {
 		subject.close();
@@ -542,6 +716,159 @@ test("[R-178] oversize path emits a gap at 20,001 logical lines", async () => {
 				uncertain_lines,
 			})),
 			[{ reason: "oversize-path", uncertain_lines: 20_001 }],
+		);
+		assert.equal(
+			uncertain(
+				reduceDurability(
+					state,
+					[],
+					[],
+					"2026-12-08T12:00:00Z",
+				).cohorts,
+			),
+			20_001,
+		);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] gitlinks and unavailable revert targets remain explicit gaps", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(path.join(subject.cwd, "file.txt"), "base\norigin\n");
+		subject.git(["add", "file.txt"]);
+		subject.commit("root", "2026-10-20T12:00:00Z");
+		const target = subject.git(["rev-parse", "HEAD"]);
+		subject.git(["update-index", "--add", "--cacheinfo", `160000,${target},module`]);
+		const gitlink = subject.commit("add submodule", "2026-10-21T12:00:00Z");
+		writeFileSync(path.join(subject.cwd, "file.txt"), "base\n");
+		subject.git(["add", "file.txt"]);
+		const head = subject.commit(
+			`remove origin\n\nThis reverts commit ${"f".repeat(40)}.`,
+			"2026-10-22T12:00:00Z",
+		);
+		const state = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.equal(state.commits[gitlink]?.time_source, "git");
+		assert.equal(
+			state.gaps.some(
+				(gap) =>
+					gap.to_commit === gitlink &&
+					gap.reason === "binary-lineage" &&
+					gap.path === "module",
+			),
+			true,
+		);
+		assert.equal(
+			state.outcomes.some(
+				(outcome) =>
+					outcome.origin_commit === target &&
+					outcome.changed_in === head &&
+					outcome.kind === "rewritten",
+			),
+			true,
+		);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] a non-first-parent processed head forces a disclosed rebuild", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(path.join(subject.cwd, "file.txt"), "base\n");
+		subject.git(["add", "file.txt"]);
+		const base = subject.commit("root", "2026-10-20T12:00:00Z");
+		subject.git(["switch", "-q", "-c", "side"]);
+		writeFileSync(path.join(subject.cwd, "side.txt"), "side\n");
+		subject.git(["add", "side.txt"]);
+		const side = subject.commit("side", "2026-10-21T12:00:00Z");
+		subject.git(["switch", "-q", "main"]);
+		writeFileSync(path.join(subject.cwd, "main.txt"), "main\n");
+		subject.git(["add", "main.txt"]);
+		subject.commit("main", "2026-10-22T12:00:00Z");
+		subject.git(["merge", "--no-ff", "-q", "-m", "merge side", "side"], {
+			date: "2026-10-23T12:00:00Z",
+		});
+		const head = subject.git(["rev-parse", "HEAD"]);
+		const supplied = emptyDurabilityState("2026-12-08T12:00:00Z");
+		supplied.processed_head = side;
+		supplied.commits[side] = {
+			integrated_at: "2026-10-21T12:00:00.000Z",
+			time_source: "git",
+			work_id: null,
+			agent_definition: null,
+			work_type: null,
+			attribution_revision: null,
+		};
+		supplied.commits[base] = {
+			integrated_at: "2026-10-20T12:00:00.000Z",
+			time_source: "git",
+			work_id: null,
+			agent_definition: null,
+			work_type: null,
+			attribution_revision: null,
+		};
+		const state = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+			state: supplied,
+		});
+		assert.equal(state.processed_head, head);
+		assert.equal(
+			state.gaps.some(
+				(gap) => gap.reason === "non-ancestor-history-rebuild",
+			),
+			true,
+		);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] integration receipts use Event time and preserve malformed bindings", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(path.join(subject.cwd, "file.txt"), "base\n");
+		subject.git(["add", "file.txt"]);
+		subject.commit("root", "2026-10-20T12:00:00Z");
+		await writeRefFiles(
+			"refs/tenet/records",
+			{
+				"works/W/events/integrated.json": JSON.stringify({
+					type: "work.integrated",
+					work: "W",
+					time: "2026-11-01T12:00:00Z",
+				}),
+			},
+			"record integration evidence",
+			{ cwd: subject.cwd },
+		);
+		const evidence = await readDurabilityEvidence(subject.cwd);
+		assert.equal(evidence.integrations.length, 1);
+		assert.equal(evidence.integrations[0]?.integrated_at, "2026-11-01T12:00:00Z");
+		const head = subject.git(["rev-parse", "HEAD"]);
+		const state = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		const result = reduceDurability(
+			state,
+			evidence.integrations,
+			evidence.attribution,
+			"2026-12-08T12:00:00Z",
+		);
+		assert.equal(
+			result.gaps.some(
+				(gap) => gap.reason === "ambiguous-integration-binding",
+			),
+			true,
 		);
 	} finally {
 		subject.close();

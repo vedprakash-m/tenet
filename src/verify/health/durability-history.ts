@@ -26,6 +26,8 @@ type DiffChange = {
   status: string;
   before: string | null;
   after: string | null;
+  oldMode: string;
+  newMode: string;
   oldId: string | null;
   newId: string | null;
   beforeLines: number | null;
@@ -208,6 +210,8 @@ function rawChanges(raw: string): DiffChange[] {
       status,
       before,
       after: after ?? null,
+      oldMode: match[1] ?? "",
+      newMode: match[2] ?? "",
       oldId: /^0+$/.test(match[3] ?? "") ? null : (match[3] ?? null),
       newId: /^0+$/.test(match[4] ?? "") ? null : (match[4] ?? null),
       beforeLines: null,
@@ -222,12 +226,19 @@ function rawChanges(raw: string): DiffChange[] {
 function attachPatch(patch: string, changes: DiffChange[]): void {
   let changeIndex = -1;
   let hunk: DiffHunk | null = null;
+  let deletedTypeChange = false;
   for (const line of patch.split("\n")) {
     if (line.startsWith("diff --git ")) {
-      changeIndex += 1;
+      if (!deletedTypeChange) changeIndex += 1;
+      deletedTypeChange = false;
       hunk = null;
       continue;
     }
+    const change = changes[changeIndex];
+    if (change?.status === "T" && line.startsWith("deleted file mode ")) {
+      deletedTypeChange = true;
+    }
+    if (change?.binary) continue;
     const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
     if (match) {
       hunk = {
@@ -282,9 +293,10 @@ async function readCommitChanges(
   if (!raw) return [];
   const changes = rawChanges(raw);
   const blobs = await readBlobsById(
-    changes.flatMap((change) => [change.oldId, change.newId]).filter(
-      (id): id is string => id !== null,
-    ),
+    changes.flatMap((change) => [
+      change.oldMode === "160000" ? null : change.oldId,
+      change.newMode === "160000" ? null : change.newId,
+    ]).filter((id): id is string => id !== null),
     { cwd, env: GIT_ENV },
   );
   for (const change of changes) {
@@ -292,7 +304,11 @@ async function readCommitChanges(
     const newBlob = change.newId ? blobs.get(change.newId) : undefined;
     change.beforeLines = oldBlob ? logicalLines(oldBlob) : null;
     change.afterLines = newBlob ? logicalLines(newBlob) : null;
-    change.binary = oldBlob?.includes(0) === true || newBlob?.includes(0) === true;
+    change.binary =
+      change.oldMode === "160000" ||
+      change.newMode === "160000" ||
+      oldBlob?.includes(0) === true ||
+      newBlob?.includes(0) === true;
   }
   if (changes.every((change) => change.binary)) return changes;
   const patch = await git(patchCommand, { cwd, env: GIT_ENV });
@@ -305,7 +321,6 @@ async function historyPage(head: string, skip: number, cwd: string): Promise<His
     [
       "rev-list",
       "--first-parent",
-      "--reverse",
       `--skip=${String(skip)}`,
       `--max-count=${String(DURABILITY_PROVISIONAL.historyPageSize + 1)}`,
       head,
@@ -324,7 +339,7 @@ async function allFirstParentCommits(head: string, cwd: string): Promise<string[
   for (let skip = 0; ; skip += DURABILITY_PROVISIONAL.historyPageSize) {
     const page = await historyPage(head, skip, cwd);
     commits.push(...page.commits);
-    if (page.complete) return commits;
+    if (page.complete) return commits.reverse();
   }
 }
 
@@ -383,19 +398,21 @@ function shiftedLines(
   let oldCursor = 1;
   let newCursor = 1;
   for (const hunk of hunks) {
-    const unchangedCount = hunk.oldStart - oldCursor;
+    const oldBegin = hunk.oldCount === 0 ? hunk.oldStart + 1 : hunk.oldStart;
+    const newBegin = hunk.newCount === 0 ? hunk.newStart + 1 : hunk.newStart;
+    const unchangedCount = oldBegin - oldCursor;
     for (let offset = 0; offset < unchangedCount; offset += 1) {
       const origin = byLine.get(oldCursor + offset);
       if (origin) next.push({ ...origin, line: newCursor + offset });
     }
-    for (let line = hunk.oldStart; line < hunk.oldStart + hunk.oldCount; line += 1) {
+    for (let line = oldBegin; line < oldBegin + hunk.oldCount; line += 1) {
       const origin = byLine.get(line);
       if (!origin) continue;
       removed.push(origin);
       hunksByOrigin.set(originKey(origin), hunk);
     }
-    oldCursor = hunk.oldStart + hunk.oldCount;
-    newCursor = hunk.newStart + hunk.newCount;
+    oldCursor = oldBegin + hunk.oldCount;
+    newCursor = newBegin + hunk.newCount;
   }
   for (let line = oldCursor; line <= oldLineCount; line += 1) {
     const origin = byLine.get(line);
@@ -445,16 +462,22 @@ async function applyCommit(
   changeCache.set(commit, changes);
   const target = revertTarget(metadata.message);
   if (target && !changeCache.has(target)) {
-    const targetParent = (
-      await git(["rev-parse", "--verify", `${target}^1`], {
-        cwd,
-        env: GIT_ENV,
-      }).catch(() => "")
-    ).trim();
-    changeCache.set(
-      target,
-      await readCommitChanges(target, targetParent || null, cwd),
-    );
+    const pinnedTarget = await pinCommit(target, {
+      cwd,
+      env: GIT_ENV,
+    }).catch(() => null);
+    if (pinnedTarget) {
+      const targetParent = (
+        await git(["rev-parse", "--verify", `${pinnedTarget}^1`], {
+          cwd,
+          env: GIT_ENV,
+        }).catch(() => "")
+      ).trim();
+      changeCache.set(
+        pinnedTarget,
+        await readCommitChanges(pinnedTarget, targetParent || null, cwd),
+      );
+    }
   }
 
   for (const change of changes) {
@@ -545,7 +568,14 @@ export async function readDurabilityHistory(
 ): Promise<DurabilityState> {
   const head = await pinCommit(options.head, { cwd: options.cwd, env: GIT_ENV });
   const supplied = options.state;
-  const incremental = supplied ? await canIncrement(supplied, head, options.cwd) : false;
+  const commits = await allFirstParentCommits(head, options.cwd);
+  const suppliedHead = supplied?.processed_head;
+  const incremental = Boolean(
+    supplied &&
+      suppliedHead &&
+      commits.includes(suppliedHead) &&
+      await canIncrement(supplied, head, options.cwd),
+  );
   const state: DurabilityState = supplied && incremental
     ? JSON.parse(JSON.stringify(supplied)) as DurabilityState
     : emptyDurabilityState(options.asOf);
@@ -560,7 +590,6 @@ export async function readDurabilityHistory(
       ),
     );
   }
-  const commits = await allFirstParentCommits(head, options.cwd);
   const metadata = await readCommitMetadata(head, options.cwd);
   const changedCommits = await readChangedCommits(head, options.cwd);
   const processedHead = supplied?.processed_head;
@@ -586,6 +615,20 @@ export async function readDurabilityHistory(
       commitMetadata,
       changedCommits.has(commit),
     );
+  }
+  if (
+    (await git(["rev-parse", "--is-shallow-repository"], {
+      cwd: options.cwd,
+      env: GIT_ENV,
+    })).trim() === "true"
+  ) {
+    state.gaps.push(gap(
+      commits[0] ?? "",
+      head,
+      null,
+      "missing-span",
+      null,
+    ));
   }
   state.processed_head = head;
   state.as_of = new Date(options.asOf).toISOString();
@@ -668,11 +711,20 @@ function evidenceFromRecord(value: unknown): DurabilityEvidence {
   const kind = text(value.type) ?? text(value.kind) ?? text(payload.type);
   const integrationCommit =
     text(payload.integration_commit) ?? text(value.integration_commit) ?? text(payload.commit);
-  const at = text(payload.recorded_at) ?? text(payload.integrated_at) ?? text(value.recorded_at);
+  const at =
+    text(payload.recorded_at) ??
+    text(payload.integrated_at) ??
+    text(value.integrated_at) ??
+    text(value.recorded_at) ??
+    text(value.time);
   const workId = text(payload.work_id) ?? text(value.work_id) ?? text(value.work);
   const integrations: DurabilityReceipt[] =
-    kind === "work.integrated" && integrationCommit && at
-      ? [{ integration_commit: integrationCommit, work_id: workId ?? null, integrated_at: at }]
+    kind === "work.integrated"
+      ? [{
+        ...(integrationCommit ? { integration_commit: integrationCommit } : {}),
+        work_id: workId ?? null,
+        ...(at ? { integrated_at: at } : {}),
+      }]
       : [];
   const revision =
     text(payload.attribution_revision) ?? text(value.attribution_revision);

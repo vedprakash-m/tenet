@@ -132,11 +132,16 @@ export function sortDurabilityGaps(gaps: readonly DurabilityGap[]): DurabilityGa
   const unique = new Map(gaps.map((gap) => [gapKey(gap), { ...gap }]));
   return [...unique.values()].sort(
     (left, right) =>
-      left.from_commit.localeCompare(right.from_commit) ||
-      left.to_commit.localeCompare(right.to_commit) ||
+      compareText(left.from_commit, right.from_commit) ||
+      compareText(left.to_commit, right.to_commit) ||
       compareNullable(left.path, right.path) ||
-      left.reason.localeCompare(right.reason),
+      compareText(left.reason, right.reason),
   );
+}
+
+function compareText(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
 }
 
 function cloneState(state: DurabilityState): DurabilityState {
@@ -364,6 +369,26 @@ function incrementOrigin(
   cohortMap.set(key, cohort);
 }
 
+function addUncertain(
+  state: DurabilityState,
+  cohortMap: Map<string, DurabilityCohort>,
+  originCommit: string,
+  count: number,
+): void {
+  const category = originCohort(state, originCommit);
+  const key = cohortKey(category);
+  const cohort = cohortMap.get(key) ?? cohortAccumulator(category);
+  if (cohort.uncertain_lines !== null) cohort.uncertain_lines += count;
+  cohortMap.set(key, cohort);
+}
+
+const recomputableEvidenceGapReasons = new Set([
+  "ambiguous-integration-binding",
+  "invalid-integration-receipt",
+  "ambiguous-attribution-binding",
+  "attribution-conflict",
+]);
+
 function renderNumber(value: number | null): string {
   return value === null ? "unknown" : String(value);
 }
@@ -377,16 +402,25 @@ export function reduceDurability(
   const state = cloneState(original);
   const asOf = timestamp(asOfInput, "asOf");
   state.as_of = asOf;
+  state.gaps = state.gaps.filter(
+    (gap) => !recomputableEvidenceGapReasons.has(gap.reason),
+  );
   for (const receipt of integrations) applyReceipt(state, receipt);
 
   const groups = new Map<string, DurabilityAttribution[]>();
   for (const record of attribution) {
-    const binding = `${record.integration_commit ?? record.commit ?? ""}\0${record.work_id ?? ""}`;
-    const group = groups.get(binding) ?? [];
-    group.push(record);
-    groups.set(binding, group);
+    const resolved = resolveCommit(state, record);
+    if (!resolved.commit || resolved.ambiguous) {
+      applyAttributionGroup(state, [record]);
+      continue;
+    }
+    const canonical = { ...record, integration_commit: resolved.commit };
+    const group = groups.get(resolved.commit) ?? [];
+    group.push(canonical);
+    groups.set(resolved.commit, group);
   }
   for (const records of groups.values()) applyAttributionGroup(state, records);
+  state.gaps = sortDurabilityGaps(state.gaps);
 
   const start = Date.parse(asOf) -
     DURABILITY_PROVISIONAL.cohortStartDays * DURABILITY_PROVISIONAL.dayMilliseconds;
@@ -411,6 +445,57 @@ export function reduceDurability(
     incrementOrigin(state, cohortMap, origin.origin_commit, "eligible_lines");
   }
 
+  const uncertainOrigins = new Set<string>();
+  const coveredOversize = new Map<DurabilityGap, Set<string>>();
+  for (const gap of state.gaps) {
+    if (gap.reason !== "oversize-path") continue;
+    const covered = new Set<string>();
+    const currentOriginPaths = new Set(
+      (gap.path ? state.open_lines[gap.path] ?? [] : []).map(
+        (line) => line.origin_path,
+      ),
+    );
+    const changedAtStep = state.outcomes.filter(
+      (outcome) => outcome.changed_in === gap.to_commit,
+    );
+    for (const outcome of state.outcomes) {
+      if (outcome.changed_in !== gap.to_commit) continue;
+      if (
+        gap.path !== null &&
+        outcome.origin_path !== gap.path &&
+        !currentOriginPaths.has(outcome.origin_path) &&
+        currentOriginPaths.size > 0
+      ) continue;
+      const key = originKey(outcome);
+      covered.add(key);
+      uncertainOrigins.add(key);
+    }
+    if (
+      covered.size === 0 &&
+      changedAtStep.length === 1 &&
+      gap.path !== null &&
+      currentOriginPaths.size === 0
+    ) {
+      const only = changedAtStep[0];
+      if (only) {
+        const key = originKey(only);
+        covered.add(key);
+        uncertainOrigins.add(key);
+      }
+    }
+    for (const [key, origin] of origins) {
+      if (origin.origin_commit !== gap.to_commit) continue;
+      covered.add(key);
+      uncertainOrigins.add(key);
+    }
+    coveredOversize.set(gap, covered);
+  }
+  for (const key of eligibleOrigins) {
+    if (!uncertainOrigins.has(key)) continue;
+    const origin = origins.get(key);
+    if (origin) addUncertain(state, cohortMap, origin.origin_commit, 1);
+  }
+
   for (const outcome of state.outcomes) {
     if (!eligibleOrigins.has(originKey(outcome))) continue;
     const originAt = Date.parse(state.commits[outcome.origin_commit]?.integrated_at ?? "");
@@ -424,20 +509,7 @@ export function reduceDurability(
       !Number.isFinite(changedAt) ||
       !Number.isFinite(originAt)
     ) continue;
-    const uncertainAt = state.gaps.some(
-      (gap) =>
-        gap.reason === "oversize-path" &&
-        gap.to_commit === outcome.changed_in &&
-        (gap.path === outcome.origin_path || gap.path === null),
-    );
-    if (uncertainAt) {
-      const category = originCohort(state, outcome.origin_commit);
-      const key = cohortKey(category);
-      const cohort = cohortMap.get(key) ?? cohortAccumulator(category);
-      cohort.uncertain_lines = (cohort.uncertain_lines ?? 0) + 1;
-      cohortMap.set(key, cohort);
-      continue;
-    }
+    if (uncertainOrigins.has(originKey(outcome))) continue;
     incrementOrigin(
       state,
       cohortMap,
@@ -447,17 +519,15 @@ export function reduceDurability(
   }
 
   for (const gap of state.gaps) {
-    if (
-      gap.reason === "oversize-path" &&
-      state.outcomes.some(
-        (outcome) =>
-          outcome.changed_in === gap.to_commit &&
-          (outcome.origin_path === gap.path || gap.path === null),
-      )
-    ) {
-      continue;
+    let remaining = gap.uncertain_lines;
+    if (gap.reason === "oversize-path" && remaining !== null) {
+      remaining = Math.max(
+        0,
+        remaining - (coveredOversize.get(gap)?.size ?? 0),
+      );
+      if (remaining === 0) continue;
     }
-    if (gap.uncertain_lines === null) {
+    if (remaining === null) {
       const category = { agent_definition: null, work_type: null };
       const key = cohortKey(category);
       const cohort = cohortMap.get(key) ?? cohortAccumulator(category);
@@ -473,8 +543,9 @@ export function reduceDurability(
     const category = originCohort(state, gap.to_commit);
     const key = cohortKey(category);
     const cohort = cohortMap.get(key) ?? cohortAccumulator(category);
-    cohort.uncertain_lines =
-      (cohort.uncertain_lines ?? 0) + gap.uncertain_lines;
+    if (cohort.uncertain_lines !== null) {
+      cohort.uncertain_lines += remaining;
+    }
     cohortMap.set(key, cohort);
   }
 
