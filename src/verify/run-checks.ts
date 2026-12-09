@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdir, readFile, lstat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { confine } from "../core/fs.js";
+import { git } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
 import type { Policy } from "../policy/index.js";
 import { isHealthFormat, readHealthReport } from "../reports/health.js";
@@ -21,12 +22,26 @@ type Production = {
   ci?: boolean;
   outcome?: "success" | "failure" | "cancelled" | "skipped";
   elapsed?: () => number;
+  candidate_id?: string;
+  candidate_ref?: string;
+  member_work?: string[];
+  sealed?: boolean;
 };
 
 const extensions: Record<ReportKind, string> = {
   junit: "xml", ctrf: "json", "go-test-json": "json", "jest-json": "json", none: "txt",
   "tenet-health-json": "json", sarif: "sarif", lcov: "lcov", cobertura: "xml",
 };
+
+export async function sealedSubject(cwd: string): Promise<{ digest: string; dirty: boolean }> {
+  const tree = (await git(["rev-parse", "HEAD^{tree}"], { cwd })).trim();
+  const status = await git(["status", "--porcelain=v1", "-z", "--untracked-files=no"], { cwd });
+  const patch = await git(["diff", "--binary", "--no-ext-diff", "HEAD", "--"], { cwd });
+  return {
+    digest: sha256(Buffer.from(`${tree}\0${status}\0${patch}`, "utf8")),
+    dirty: status.length > 0,
+  };
+}
 
 export function executeCommand(
   command: string,
@@ -93,6 +108,10 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
     let outcome: string = options.outcome ?? "success";
     let exit: number | null = options.outcome === "success" ? 0 : options.outcome === "failure" ? 1 : null;
     let stdout: Buffer | undefined;
+    const sealed = options.sealed === true || process.env.TENET_SEALED === "1";
+    const subjectBefore = execute && sealed ? await sealedSubject(options.cwd) : undefined;
+    let subjectAfter = subjectBefore;
+    let sealedDirty = subjectBefore?.dirty ?? false;
     if (execute) {
       const commands = [...(check.setup ?? []), check.run];
       const deadline = start + (check.timeout_minutes ?? 30) * 60_000;
@@ -103,12 +122,21 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
         exit = result.exitCode;
         outcome = result.timedOut ? "timeout" : exit === 0 ? "success" : "failure";
         if (index === commands.length - 1) stdout = result.stdout;
+        if (subjectBefore) {
+          subjectAfter = await sealedSubject(options.cwd);
+          if (sealedDirty || subjectAfter.digest !== subjectBefore.digest || subjectAfter.dirty) {
+            sealedDirty = true;
+            outcome = "inconclusive";
+            exit = 1;
+            break;
+          }
+        }
         if (outcome !== "success") break;
       }
     }
     let report: Buffer | undefined;
     let healthMetadata: Pick<CheckEntry, "config_digest" | "complete" | "missing_metadata"> = {};
-    if (kind !== "none") {
+    if (!sealedDirty && kind !== "none") {
       if (execute && check.report_from === "stdout" && stdout) {
         await mkdir(path.dirname(reportPath), { recursive: true });
         await writeFile(await confine(path.relative(options.cwd, reportPath), options.cwd), stdout);
@@ -147,12 +175,24 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
       name, exit_code: exit, outcome, duration_ms: execute ? Math.max(0, Math.round(clock() - start)) : null,
       report: entryPath, report_sha256: sha256(report ?? Buffer.alloc(0)), inputs: check.inputs ?? [],
       ...healthMetadata,
-      "x-report-kind": kind, ...(proposed ? { "x-proposed": true } : {}),
+      "x-report-kind": kind,
+      ...(proposed ? { "x-proposed": true } : {}),
+      ...(subjectBefore && subjectAfter ? {
+        "x-subject-before": subjectBefore.digest,
+        "x-subject-after": subjectAfter.digest,
+      } : {}),
+      ...(sealedDirty ? { "x-sealed-dirty": true, "x-sealed-error": "TN-SEALED-DIRTY" } : {}),
     });
   }
   return writeBundle(directory, {
     schema_version: 1, run: options.run, ...(options.pr === undefined ? {} : { pr: options.pr }),
     tested: options.tested, checks: entries, "x-repository": options.repository,
+    ...(options.candidate_id ? { "x-candidate-id": options.candidate_id } : {}),
+    ...(options.candidate_ref ? { "x-candidate-ref": options.candidate_ref } : {}),
+    ...(options.member_work ? { "x-member-work": [...options.member_work] } : {}),
+    ...(process.env.ImageOS ? {
+      "x-runner-image": `${process.env.ImageOS}${process.env.ImageVersion ? `:${process.env.ImageVersion}` : ""}`,
+    } : {}),
   }, files);
 }
 
