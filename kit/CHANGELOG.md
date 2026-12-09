@@ -7,6 +7,8 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 ### Added
 
 - **CP-0021 · Adversarial conformance suite draft:** adds the red-team declaration runner, script and CI job with explicit future-case milestones. Runtime observation remains pending the independent fixture/execution decision. Requirements: R-063, R-106.
+- **CP-0042 · Replay, trust and safe failure (pending packet settlement):** targets historical replay, trust observation and safe failure when required controls are unavailable. Requirements: R-026, R-035, R-110, R-217.
+- **CP-0046 · Signed evidence and candidate checks (pending packet settlement):** targets receipt signing, sealed-runner checks and exact merge-candidate binding. Requirement: R-100.
 
 ### Changed
 
