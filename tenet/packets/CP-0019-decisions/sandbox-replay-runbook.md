@@ -1,4 +1,4 @@
-# 0.2.1 sandbox replay runbook
+# 0.3.1 sandbox replay runbook
 
 Use this runbook in one Owner sitting after a second GitHub identity exists and two sandboxes are available:
 

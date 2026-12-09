@@ -11,7 +11,7 @@ sections:
 ---
 # Tenet plan
 
-> L2 · Version 0.14 · Draft · [PRD §6](prd.md#6-milestones-and-releases) · Packets in `tenet/packets/` · Budget: 6,000 tokens · Previous version: `archive/specs/plan.md@0.13.md` · Release parts: [alpha.0](plan/alpha.0.md) and [alpha.0b](plan/alpha.0b.md), [alpha.1](plan/alpha.1.md), [alpha.2](plan/alpha.2.md), [0.1.0](plan/0.1.0.md), [0.1.x](plan/0.1.x.md)
+> L2 · Version 0.14 · Draft · [PRD §6](prd.md#6-milestones-and-releases) · Packets in `tenet/packets/` · Budget: 6,000 tokens · Previous version: `archive/specs/plan.md@0.13.md` · Release parts: [alpha.0](plan/alpha.0.md) and [alpha.0b](plan/alpha.0b.md), [alpha.1](plan/alpha.1.md), [alpha.2](plan/alpha.2.md), [0.1.0](plan/0.1.0.md), [0.1.x](plan/0.1.x.md), [npm 0.3.1](plan/0.3.1.md)
 
 **Context card.** Two tracks (DEC-57): the **build track** runs without calendar waits (M0 spikes on day 1, frozen kernel and contracts tried on a medium model, then wave-by-wave builds gated by automatic checks); the **evidence track** (interviews, maintainers, dogfooding, pilots) runs alongside and gates only announcements and horizon claims. Releases publish as snapshots when their build gate is green, all on one CI shape (test job + recorder, DEC-48):
 - **alpha.0, intent and proof:** npm install; onboarding drafts specs grounded in code that you bless; agent context; advisory proof cards opening with touched blessed requirements; a spec board. Nothing blocks.
@@ -31,7 +31,7 @@ Updated 2026-11-23 by the M0 session after round 2 merged (L-0034, L-0035, L-003
 | Fast-track plan (v0.14, L-0029) | done | — |
 | CP-0041 Spike C | **done** (L-0030) | — |
 | CP-0056 Spike D | **done**: adapters `claude-code`, `copilot-cli`, `command` | — |
-| CP-0040 Spike B | **done** on one account, GitHub Free (L-0030) | deferred by the Owner to before alpha.2: fork pull request from a second account; `neutral` vs `failure` under a required check |
+| CP-0040 Spike B | **done** on one account, GitHub Free (L-0030) | deferred by the Owner to npm 0.3.1 (L-0058 D2): fork pull request from a second account; `neutral` vs `failure` under a required check |
 | CP-0017 Spike A | partly done (L-0030) | deferred by the Owner to before alpha.1: a security-key signature; replies and spot checks run in alpha.1 |
 | CP-0002 licence and schema host | **decided** (L-0031): Apache-2.0 code, CC BY 4.0 text, `$id` on GitHub Pages | publish the schemas to GitHub Pages at the first release (CI §9) |
 | CP-0015 kernel and every contract | **done and merged** (L-0032); proposals applied | CP-0001 ratification reads Part I, `kernel.md` and the later contracts |
@@ -41,7 +41,7 @@ Updated 2026-11-23 by the M0 session after round 2 merged (L-0034, L-0035, L-003
 | 0.1.1 | **done:** CP-0066 shipped point fixes | — |
 | 0.1.2 | **done:** CP-0054 and CP-0057 shipped repository-specification fixes and pin changes | — |
 | Alpha.1 build | **done:** CP-0069 and its downstream CP-0049, CP-0007, CP-0050 and CP-0008 shipped in npm 0.2.0 | — |
-| CP-0019 live replay | **open:** local projections pass, live forge replay deferred to 0.2.1 (L-0053) | run one replay sitting after the second account exists |
+| CP-0019 live replay | **open:** local projections pass, live forge replay deferred to npm 0.3.1 (L-0053, L-0058 D2) | run one replay sitting after the second account exists |
 | CP-0070, CP-0071 | **done:** round 3 fixes and board escalation fixes shipped in 0.2.0 | — |
 | Sandbox | The private `vedprakash-m/tenet-sandbox` holds Ed25519 replay paths; a second public sandbox holds synthetic branch-protection, CI §10 and Sigstore replay paths (L-0056 D4) | use the private sandbox for Ed25519 and the public sandbox for required-status and Sigstore paths |
 | 100-PR backtest cohort | **done:** the 0.2.0 fixed cohort passed with 1 false block per 100 and a 0.2 active-minute mean (L-0051, L-0052, L-0054) | — |
