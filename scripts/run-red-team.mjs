@@ -32,14 +32,10 @@ for (const entry of manifest.cases) {
   catalog.set(caseId, entry);
 }
 
-const edgeCases = new Map([
-  ["edge-malformed-bundle", "RT-032"],
-  ["edge-over-limit-bundle", "RT-033"],
-  ["edge-missing-shard", "RT-034"],
-  ["edge-unavailable-record-store", "RT-035"],
-  ["edge-unsupported-required-status", "RT-036"],
-  ["edge-required-control-unavailable-verify", "RT-037"],
-]);
+const fixtureCases = new Map(
+  [...catalog].flatMap(([caseId, entry]) =>
+    typeof entry.fixture?.case === "string" ? [[entry.fixture.case, caseId]] : []),
+);
 const milestones = new Map(
   [...milestonesText.matchAll(/^\|\s+(RT-\d+)\s+\|\s+([^|]+?)\s+\|$/gm)]
     .map(([, caseId, milestone]) => [caseId, milestone]),
@@ -57,15 +53,38 @@ async function fixtureDirectories(directory) {
   return results;
 }
 
+function significantWords(value) {
+  return new Set(String(value).toLowerCase().split(/[^a-z0-9]+/)
+    .filter((word) => word && !["a", "an", "and", "the", "is", "or", "to", "as"].includes(word)));
+}
+
+function inferCatalogCase(input) {
+  const direct = fixtureCases.get(input.case);
+  if (direct) return direct;
+  if (catalog.has(input.case)) return input.case;
+  const inputWords = significantWords(input.threat);
+  const matches = [...catalog].map(([caseId, entry]) => {
+    const catalogWords = significantWords(entry.threat);
+    return {
+      caseId,
+      score: [...inputWords].filter((word) => catalogWords.has(word)).length,
+    };
+  }).sort((left, right) => right.score - left.score);
+  const best = matches[0];
+  if (!best || best.score < 2 || matches[1]?.score === best.score) {
+    throw new Error(`fixture ${input.case} does not identify one catalog case`);
+  }
+  return best.caseId;
+}
+
 const fixtures = await fixtureDirectories(root);
 const results = [];
 for (const fixture of fixtures) {
   const input = JSON.parse(await readFile(path.join(fixture, "input.json"), "utf8"));
   const expected = JSON.parse(await readFile(path.join(fixture, "expected.json"), "utf8"));
-  const fixtureCase = input.case;
-  const caseId = edgeCases.get(fixtureCase) ?? fixtureCase;
+  const caseId = inferCatalogCase(input);
   const catalogCase = catalog.get(caseId);
-  if (!catalogCase || expected.case !== fixtureCase) {
+  if (!catalogCase || expected.case !== input.case) {
     throw new Error(`${fixture} does not bind its input and expected result to one catalog case`);
   }
   if (typeof input.threat !== "string" || !input.threat) {
@@ -80,16 +99,17 @@ for (const fixture of fixtures) {
   }
   const milestone = milestones.get(caseId) ??
     (/^(?:0\.1\.x|M\d+)$/.test(catalogCase.release) ? catalogCase.release : undefined);
-  let reason = expected.reason;
-  let result = expected.result;
+  const reason = expected.reason;
+  let result;
   if (milestone) {
     const token = milestone.match(/\b(?:M\d+|\d+\.\d+(?:\.x)?)\b/)?.[0] ?? milestone;
-    if (result !== "future" && result !== "pass") {
-      throw new Error(`${caseId} has an invalid future result`);
+    if (expected.result !== "future" || !reason.includes(token)) {
+      throw new Error(`${caseId} future result must name delivery milestone ${milestone}`);
     }
     result = "future";
-    if (!reason.includes(token)) reason = `${reason} Delivery milestone: ${token}.`;
-  } else if (result !== "pass") {
+  } else if (expected.result === "pass") {
+    result = "declared";
+  } else {
     throw new Error(`${caseId} has a non-pass result without a future delivery milestone`);
   }
   results.push({
@@ -113,7 +133,7 @@ process.stdout.write(`${JSON.stringify({
     schema_version: manifest.schema_version,
     source: "pkg/conformance/red-team/catalog.yaml",
     case_count: results.length,
-    pass: results.filter((result) => result.result === "pass").length,
+    declared: results.filter((result) => result.result === "declared").length,
     future: results.filter((result) => result.result === "future").length,
   },
   results,
