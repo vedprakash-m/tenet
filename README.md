@@ -91,7 +91,7 @@ flowchart LR
 New in 0.2.0, Protect:
 
 - **Rules you turn on.** Each rule observes, advises or enforces, set with `tenet level` and `tenet rules`. On a fixed backtest of 100 real pull requests, the two rules it covers wrongly blocked one.
-- **Decisions on pull requests.** Capture is proven against recorded events and independent decision cases until 0.2.1; the live forge replay arrives in 0.2.1.
+- **Decisions on pull requests.** Capture is proven against recorded events and independent decision cases until 0.3.1; the live forge replay arrives in 0.3.1.
 - **Replayable records.** Work, events and decisions are typed records that replay to the same state on any machine.
 - **The full board.** Work, decisions, reviews, runs, friction and 30-day flow, as JSON, Markdown or a self-contained HTML page.
 
