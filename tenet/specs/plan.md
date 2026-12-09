@@ -52,11 +52,11 @@ Updated 2026-11-23 by the M0 session after round 2 merged (L-0034, L-0035, L-003
 | Milestone ID | Release | Packets | Build gate (automatic; publishes the snapshot) | Status |
 |---|---|---|---|---|
 | M0 | — | CP-0001–0003, CP-0015, CP-0017, CP-0040, CP-0041, CP-0056, CP-0058 | The ready-for-pilot checklist holds; the Owner signs `vision.md` v1 and approves the specifications, at named versions and digests | in progress |
-| M1 | 0.1.0-alpha.0 | CP-0004, CP-0005, CP-0006, CP-0009, CP-0010, CP-0012, CP-0018, CP-0044, CP-0045, CP-0048, CP-0051, CP-0052, CP-0053 | First findings in ≤10 minutes on the fixture repositories; the onboarding evaluation (≥90% kept and recalled, none invented, ALG-13) and the scenario suite pass; the fresh-session check passes; the packed artifact installs and runs both UX Part 1 journeys on three platforms; this repository passes its own `tenet check` | done in 0.1.0; CP-0054 and CP-0057 closed in 0.1.2 |
-| M1 | 0.1.0-alpha.1 | CP-0049, CP-0007, CP-0050, CP-0019, CP-0008 | A **backtest** over the fixed 100-PR cohort (L-0051) shows under 2 false blocks per 100, and an average of under 2 active Tenet minutes per pull request, counting zero-work cases; incomplete timing reports incomplete coverage; alpha.0 golden records still read | done in 0.2.0; CP-0019 replay open |
-| M1 | 0.1.0-alpha.2 | CP-0042, CP-0046, CP-0021 | Red-team cases pass at their levels; the sandbox repository runs the signed path end to end, including CI §10's `failure` outcomes | not started |
-| M1 | 0.1.0 | CP-0022, CP-0020, CP-0055, CP-0013, CP-0014, CP-0024 | Quick start passes on three platforms; the reference runner takes a careful change to a pull request in the sandbox repository, stopping only for the approval, with two host adapters (or one plus `command`); both jobs run on a real repository | not started |
-| M1 | 0.1.x | See [plan/0.1.x.md](plan/0.1.x.md) | Each point release: its packets' proving and the red-team suite | 0.1.1 and 0.1.2 released; 0.2.0 shipped alpha.1 |
+| M1 | 0.1.0-alpha.0 · npm 0.1.0 | CP-0004, CP-0005, CP-0006, CP-0009, CP-0010, CP-0012, CP-0018, CP-0044, CP-0045, CP-0048, CP-0051, CP-0052, CP-0053 | First findings in ≤10 minutes on the fixture repositories; the onboarding evaluation (≥90% kept and recalled, none invented, ALG-13) and the scenario suite pass; the fresh-session check passes; the packed artifact installs and runs both UX Part 1 journeys on three platforms; this repository passes its own `tenet check` | done in 0.1.0; CP-0054 and CP-0057 closed in 0.1.2 |
+| M1 | 0.1.0-alpha.1 · npm 0.2.0 | CP-0049, CP-0007, CP-0050, CP-0019, CP-0008 | A **backtest** over the fixed 100-PR cohort (L-0051) shows under 2 false blocks per 100, and an average of under 2 active Tenet minutes per pull request, counting zero-work cases; incomplete timing reports incomplete coverage; alpha.0 golden records still read | done in 0.2.0; CP-0019 replay open |
+| M1 | 0.1.0-alpha.2 · npm 0.3.0 | CP-0042, CP-0046, CP-0021 | Red-team cases pass at their levels; the sandbox repository runs the signed path end to end, including CI §10's `failure` outcomes | not started |
+| M1 | 0.1.0 · npm 0.4.0 | CP-0022, CP-0020, CP-0055, CP-0013, CP-0014, CP-0024 | Quick start passes on three platforms; the reference runner takes a careful change to a pull request in the sandbox repository, stopping only for the approval, with two host adapters (or one plus `command`); both jobs run on a real repository | not started |
+| M1 | 0.1.x · npm 0.4.x and later point releases | See [plan/0.1.x.md](plan/0.1.x.md) | Each point release: its packets' proving and the red-team suite | 0.1.1 and 0.1.2 released; 0.2.0 shipped alpha.1 |
 
 **Evidence track** (never blocks building; gates announcement and horizon claims):
 
@@ -216,8 +216,8 @@ A missing product decision goes back to its owner, never to the builder. Each la
 
 | Milestone | Entry conditions |
 |---|---|
-| M2 (0.2.0) | V-H1 met against its thresholds; the standard pack's stations and the release and operate phases specified; H2's population of transitions and its reconciliation with forge, CI and deployment histories defined before the baseline is taken; one data or infrastructure pilot |
-| M3 (0.3.0) | Two engines chosen (OQ-07); engine adapter contract frozen; leases exclusive on one engine |
-| M4 (1.0.0) | Two independent implementations agree on every kernel fixture; upgrade migrations specified with H3's denominator (failed and abandoned upgrades counted); the open proposal process drafted |
-| M5 (1.x) | Qualification suites for core and reviewer roles; staged release of agents specified; H4's comparison set (task class, model, harness, tools, attempts, cost status) defined before its baseline |
-| After 1.0 | V-H5 tracked: implementations from outside the steward, at one conformance level, and subscribing projects |
+| M2 (standard 0.2 · npm 0.5.0) | V-H1 met against its thresholds; the standard pack's stations and the release and operate phases specified; H2's population of transitions and its reconciliation with forge, CI and deployment histories defined before the baseline is taken; one data or infrastructure pilot |
+| M3 (standard 0.3 · npm 0.6.0) | Two engines chosen (OQ-07); engine adapter contract frozen; leases exclusive on one engine |
+| M4 (standard 1.0 · npm 1.0.0) | Two independent implementations agree on every kernel fixture; upgrade migrations specified with H3's denominator (failed and abandoned upgrades counted); the open proposal process drafted |
+| M5 (standard 1.x · npm 1.x+) | Qualification suites for core and reviewer roles; staged release of agents specified; H4's comparison set (task class, model, harness, tools, attempts, cost status) defined before its baseline |
+| After 1.0 (standard beyond 1.0 · npm beyond 1.0.0) | V-H5 tracked: implementations from outside the steward, at one conformance level, and subscribing projects |
