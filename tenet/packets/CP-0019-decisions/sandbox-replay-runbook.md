@@ -37,7 +37,7 @@ The Owner creates or selects a public repository containing synthetic content on
 6. Grant the second identity permission to open, review and comment on pull requests and to read/rerun Actions.
 7. Configure the Sigstore path only after ci §3 is approved and the protected attester job has `id-token: write` and `attestations: write`.
 
-8. Add this workflow to the public sandbox as `.github/workflows/tenet-replay-check.yml`:
+8. Commit this workflow to the public sandbox's default branch as `.github/workflows/tenet-replay-check.yml`:
 
    ```yaml
    name: Force Tenet replay check
@@ -64,17 +64,18 @@ The Owner creates or selects a public repository containing synthetic content on
      replay-check:
        runs-on: ubuntu-latest
        steps:
-         - uses: actions/github-script@v7
-           with:
-             script: |
-               await github.rest.checks.create({
-                 owner: context.repo.owner,
-                 repo: context.repo.repo,
-                 name: "Tenet replay",
-                 head_sha: core.getInput("head_sha"),
-                 status: "completed",
-                 conclusion: core.getInput("conclusion")
-               });
+         - name: Create the forced Tenet replay check
+           shell: bash
+           env:
+             GH_TOKEN: ${{ github.token }}
+             HEAD_SHA: ${{ inputs.head_sha }}
+             CONCLUSION: ${{ inputs.conclusion }}
+           run: |
+             gh api --method POST "repos/${GITHUB_REPOSITORY}/check-runs" \
+               -f name='Tenet replay' \
+               -f head_sha="$HEAD_SHA" \
+               -f status='completed' \
+               -f conclusion="$CONCLUSION"
    ```
 
 ## Before the sitting
@@ -250,7 +251,7 @@ Perform this after the CP-0019 replay, with the second account and the sandbox r
    gh workflow run tenet-replay-check.yml --repo <owner>/<public-sandbox-name> -f head_sha='<head-sha>' -f conclusion=neutral
    ```
 
-   Confirm GitHub reports the required status as not satisfied and merge is blocked.
+   Confirm GitHub reports the required status as satisfied and merge is **not** blocked. GitHub counts a `neutral` conclusion as satisfying a required check (DEC-53). This is the observation, not the verify-level Tenet conclusion.
 
 6. Re-dispatch the same workflow with `failure`:
 
@@ -260,7 +261,7 @@ Perform this after the CP-0019 replay, with the second account and the sandbox r
 
    Confirm merge remains blocked and the required status is recorded as `failure`, not `neutral`.
 
-7. Re-dispatch the synthetic workflow once if the first dispatch is stale or needs a new attempt. Capture the workflow run ID, conclusion, head SHA, and attempt number.
+7. Re-dispatch the synthetic workflow once if a new dispatch is needed, or use `gh run rerun <run-id>` to retry the same run. Capture the workflow run ID, conclusion, head SHA, and attempt number.
 
 Evidence:
 
@@ -272,7 +273,7 @@ Evidence:
 - retry run metadata;
 - records showing the required status stayed blocked.
 
-The pass criterion is that `neutral` is not treated as successful by GitHub and `failure` is enforced at `verify`. Both cases must remain merge-blocked.
+The pass criterion is that GitHub treats `neutral` as satisfying the required check so the pull request is mergeable, while `failure` leaves it merge-blocked. Tenet's verify-level conclusion for an unavailable or failed required control is `failure`, never `neutral` (ci §10).
 
 ## CP-0046 real-sandbox paths
 
