@@ -463,11 +463,25 @@ export function reduceDurability(
       if (
         gap.path !== null &&
         outcome.origin_path !== gap.path &&
-        !currentOriginPaths.has(outcome.origin_path) &&
-        currentOriginPaths.size > 0
+        !currentOriginPaths.has(outcome.origin_path)
       ) continue;
       const key = originKey(outcome);
       covered.add(key);
+      const originAt = Date.parse(
+        state.commits[outcome.origin_commit]?.integrated_at ?? "",
+      );
+      const changedAt = Date.parse(
+        state.commits[outcome.changed_in]?.integrated_at ?? "",
+      );
+      if (
+        !Number.isFinite(originAt) ||
+        !Number.isFinite(changedAt) ||
+        changedAt < originAt ||
+        changedAt >
+          originAt +
+            DURABILITY_PROVISIONAL.outcomeWindowDays *
+              DURABILITY_PROVISIONAL.dayMilliseconds
+      ) continue;
       uncertainOrigins.add(key);
     }
     if (
@@ -480,11 +494,30 @@ export function reduceDurability(
       if (only) {
         const key = originKey(only);
         covered.add(key);
-        uncertainOrigins.add(key);
+        const originAt = Date.parse(
+          state.commits[only.origin_commit]?.integrated_at ?? "",
+        );
+        const changedAt = Date.parse(
+          state.commits[only.changed_in]?.integrated_at ?? "",
+        );
+        if (
+          Number.isFinite(originAt) &&
+          Number.isFinite(changedAt) &&
+          changedAt >= originAt &&
+          changedAt <=
+            originAt +
+              DURABILITY_PROVISIONAL.outcomeWindowDays *
+                DURABILITY_PROVISIONAL.dayMilliseconds
+        ) {
+          uncertainOrigins.add(key);
+        }
       }
     }
     for (const [key, origin] of origins) {
-      if (origin.origin_commit !== gap.to_commit) continue;
+      if (
+        origin.origin_commit !== gap.to_commit ||
+        (gap.path !== null && origin.origin_path !== gap.path)
+      ) continue;
       covered.add(key);
       uncertainOrigins.add(key);
     }

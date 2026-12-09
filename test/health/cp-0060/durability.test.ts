@@ -448,6 +448,106 @@ test("[R-178] oversize lineage is counted once across later rewrites", () => {
 	assert.equal(total(result.cohorts, "rewritten_lines"), 0);
 });
 
+test("[R-178] oversize uncertainty stays path-scoped and window-bounded", () => {
+	const base = emptyDurabilityState("2026-12-08T12:00:00Z");
+	base.commits.aaaa = {
+		integrated_at: "2026-10-20T12:00:00.000Z",
+		time_source: "git",
+		work_id: "mixed",
+		agent_definition: "builder",
+		work_type: "fix",
+		attribution_revision: null,
+	};
+	base.commits.bbbb = {
+		integrated_at: "2026-10-25T12:00:00.000Z",
+		time_source: "git",
+		work_id: null,
+		agent_definition: null,
+		work_type: null,
+		attribution_revision: null,
+	};
+	base.open_lines["big.txt"] = [{
+		line: 1,
+		origin_commit: "aaaa",
+		origin_path: "big.txt",
+		origin_line: 1,
+		integrated_at: "2026-10-20T12:00:00.000Z",
+	}];
+	base.open_lines["small.ts"] = [];
+	base.outcomes.push({
+		origin_commit: "aaaa",
+		origin_path: "small.ts",
+		origin_line: 1,
+		changed_in: "bbbb",
+		kind: "rewritten",
+	});
+	base.gaps.push({
+		from_commit: "",
+		to_commit: "aaaa",
+		path: "big.txt",
+		reason: "oversize-path",
+		uncertain_lines: 1,
+	});
+	const mixed = reduceDurability(
+		base,
+		[],
+		[],
+		"2026-12-08T12:00:00Z",
+	);
+	assert.equal(total(mixed.cohorts, "rewritten_lines"), 1);
+	assert.equal(uncertain(mixed.cohorts), 1);
+
+	const deleted = JSON.parse(JSON.stringify(base)) as DurabilityState;
+	delete deleted.open_lines["big.txt"];
+	deleted.gaps = [{
+		from_commit: "aaaa",
+		to_commit: "bbbb",
+		path: "big.txt",
+		reason: "oversize-path",
+		uncertain_lines: 1,
+	}];
+	deleted.outcomes.push({
+		origin_commit: "aaaa",
+		origin_path: "big.txt",
+		origin_line: 1,
+		changed_in: "bbbb",
+		kind: "rewritten",
+	});
+	const deletedView = reduceDurability(
+		deleted,
+		[],
+		[],
+		"2026-12-08T12:00:00Z",
+	);
+	assert.equal(total(deletedView.cohorts, "rewritten_lines"), 1);
+	assert.equal(uncertain(deletedView.cohorts), 1);
+
+	const late = JSON.parse(JSON.stringify(base)) as DurabilityState;
+	late.commits.bbbb!.integrated_at = "2026-12-01T12:00:00.000Z";
+	late.open_lines["big.txt"] = [];
+	late.outcomes = [{
+		origin_commit: "aaaa",
+		origin_path: "big.txt",
+		origin_line: 1,
+		changed_in: "bbbb",
+		kind: "rewritten",
+	}];
+	late.gaps = [{
+		from_commit: "aaaa",
+		to_commit: "bbbb",
+		path: "big.txt",
+		reason: "oversize-path",
+		uncertain_lines: 1,
+	}];
+	const lateView = reduceDurability(
+		late,
+		[],
+		[],
+		"2026-12-08T12:00:00Z",
+	);
+	assert.equal(uncertain(lateView.cohorts), 0);
+});
+
 test("[R-178] state validates against the provisional schema", () => {
 	const state = emptyDurabilityState("2026-12-08T12:00:00Z");
 	const schema = json(
@@ -649,6 +749,65 @@ test("[R-178] pure insertions and deletions preserve positive line mapping", asy
 		assert.equal(
 			(deletionState.open_lines["file.txt"] ?? []).every(({ line }) => line >= 1),
 			true,
+		);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] overlapping renames preserve each pre-commit origin", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(path.join(subject.cwd, "a.txt"), "A\n");
+		writeFileSync(path.join(subject.cwd, "b.txt"), "B\n");
+		subject.git(["add", "a.txt", "b.txt"]);
+		subject.commit("two origins", "2026-10-20T12:00:00Z");
+		writeFileSync(path.join(subject.cwd, "a.txt"), "B\n");
+		writeFileSync(path.join(subject.cwd, "b.txt"), "A\n");
+		subject.git(["add", "a.txt", "b.txt"]);
+		const head = subject.commit("swap paths", "2026-10-25T12:00:00Z");
+		const state = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		const origins = [state.open_lines["a.txt"], state.open_lines["b.txt"]]
+			.map((lines) => lines?.[0]?.origin_path);
+		assert.deepEqual(origins.sort(), ["a.txt", "b.txt"]);
+	} finally {
+		subject.close();
+	}
+});
+
+test("[R-178] type changes do not resurrect removed lines", async () => {
+	const subject = repo();
+	try {
+		writeFileSync(
+			path.join(subject.cwd, "file.txt"),
+			"one\ntwo\nthree\n",
+		);
+		subject.git(["add", "file.txt"]);
+		subject.commit("regular file", "2026-10-20T12:00:00Z");
+		const blob = subject.git(["hash-object", "-w", "--stdin"], {
+			input: "target\n",
+		});
+		subject.git([
+			"update-index",
+			"--add",
+			"--cacheinfo",
+			`120000,${blob},file.txt`,
+		]);
+		const head = subject.commit("file becomes symlink", "2026-10-25T12:00:00Z");
+		const state = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.equal(state.open_lines["file.txt"]?.length, 1);
+		assert.equal(state.open_lines["file.txt"]?.[0]?.origin_commit, head);
+		assert.equal(
+			state.outcomes.filter((outcome) => outcome.changed_in === head).length,
+			3,
 		);
 	} finally {
 		subject.close();

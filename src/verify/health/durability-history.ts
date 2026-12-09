@@ -411,8 +411,8 @@ function shiftedLines(
       removed.push(origin);
       hunksByOrigin.set(originKey(origin), hunk);
     }
-    oldCursor = oldBegin + hunk.oldCount;
-    newCursor = newBegin + hunk.newCount;
+    oldCursor = Math.max(oldCursor, oldBegin + hunk.oldCount);
+    newCursor = Math.max(newCursor, newBegin + hunk.newCount);
   }
   for (let line = oldCursor; line <= oldLineCount; line += 1) {
     const origin = byLine.get(line);
@@ -480,12 +480,16 @@ async function applyCommit(
     }
   }
 
+  const previousOpen = new Map(Object.entries(state.open_lines));
+  const stagedOpen = new Map<string, DurabilityOpenLine[]>();
+  for (const change of changes) {
+    if (change.before) delete state.open_lines[change.before];
+  }
   for (const change of changes) {
     const oldPath = change.before;
     const newPath = change.after;
     const stepPath = newPath ?? oldPath;
-    const oldLines = oldPath ? (state.open_lines[oldPath] ?? []) : [];
-    if (oldPath) delete state.open_lines[oldPath];
+    const oldLines = oldPath ? (previousOpen.get(oldPath) ?? []) : [];
     const beforeCount = change.beforeLines ?? Math.max(0, ...oldLines.map(({ line }) => line));
     const oversized =
       (change.beforeLines !== null &&
@@ -494,7 +498,7 @@ async function applyCommit(
         change.afterLines > DURABILITY_PROVISIONAL.maxLogicalLines);
 
     if (change.binary) {
-      if (newPath) state.open_lines[newPath] = oldLines;
+      if (newPath) stagedOpen.set(newPath, oldLines);
       state.gaps.push(
         gap(parent ?? "", commit, stepPath, "binary-lineage", null),
       );
@@ -545,11 +549,12 @@ async function applyCommit(
     }
     if (newPath) {
       const deduped = new Map(next.map((line) => [originKey(line), line]));
-      state.open_lines[newPath] = [...deduped.values()].sort(
+      stagedOpen.set(newPath, [...deduped.values()].sort(
         (left, right) => left.line - right.line,
-      );
+      ));
     }
   }
+  for (const [filename, lines] of stagedOpen) state.open_lines[filename] = lines;
   state.gaps = sortDurabilityGaps(state.gaps);
 }
 
