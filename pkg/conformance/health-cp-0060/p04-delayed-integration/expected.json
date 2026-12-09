@@ -1,1 +1,1 @@
-{"status":"holding","rewritten":0,"reverted":0,"uncertain_lines":1,"cohort_count":0,"late_receipt_applied":true}
+{"status":"unknown","rewritten":0,"reverted":0,"uncertain_lines":1,"cohort_count":0,"depends_on":"CP-0060 Q7"}

@@ -1,0 +1,7 @@
+{
+  "kind": "card",
+  "name": "builder",
+  "field": "role",
+  "value": "judge",
+  "detail": "Card name, role, or kind differs from its assignment."
+}
