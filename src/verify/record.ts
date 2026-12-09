@@ -230,8 +230,7 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
       }
     }
   }
-  missing ||= Object.entries(policy.checks ?? {}).some(([name, check]) =>
-    !isHealthFormat(check.report) && !seen.has(name));
+  missing ||= Object.entries(policy.checks ?? {}).some(([name, check]) => !isHealthFormat(check.report) && !seen.has(name));
   return {
     report: mergeMatrix(missing || malformed || timedOut ? [] : reports),
     missing,
@@ -506,27 +505,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     if (!run) continue;
     let evidenceKept = true;
     let candidateKept = true;
-    try {
-      result.wrote = await keepRecord(options.records, {
-        work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
-        at: options.now().toISOString(), card, rules: result.rules,
-        ...(card.overflow_ref ? { fullCard: renderCard(card) } : {}),
-        ...(result.healthObservations ? { healthObservations: result.healthObservations } : {}),
-        ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
-      }, options.waitForRetry);
-    } catch { result.wrote = false; }
-    if (result.wrote) {
-      for (const handoff of result.healthRequests ?? []) {
-        const presented = await presentGateDecision({ ...handoff, store: options.records,
-          ...(options.waitForRetry ? { wait: options.waitForRetry } : {}) }).catch(() => null);
-        if (!presented && !result.card.degraded.includes("decision needed")) {
-          decisionDegraded = true;
-          result.card.degraded.push("decision needed");
-          result.card.why.push({ text: "decision needed", class: "host" });
-        }
-      }
-    }
-    if (result.wrote && options.decisionHandoff && result.work.startsWith("pr-")) {
+    if (options.decisionHandoff && result.work.startsWith("pr-")) {
       const handoff = await options.decisionHandoff(card);
       if (handoff?.gate.next.action === "request-decision") {
         const valid = handoff.request?.repository === event.repository && handoff.request.work === result.work &&
@@ -622,6 +601,17 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
       }, options.waitForRetry);
     } catch { result.wrote = false; }
+    if (result.wrote) {
+      for (const handoff of result.healthRequests ?? []) {
+        const presented = await presentGateDecision({ ...handoff, store: options.records,
+          ...(options.waitForRetry ? { wait: options.waitForRetry } : {}) }).catch(() => null);
+        if (!presented && !result.card.degraded.includes("decision needed")) {
+          decisionDegraded = true;
+          result.card.degraded.push("decision needed");
+          result.card.why.push({ text: "decision needed", class: "host" });
+        }
+      }
+    }
     if (!result.wrote) {
       lost = true;
       card.degraded.push("results not kept");
@@ -1047,14 +1037,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
   const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
+  const tamperBlocks = health && ruleOutcomes.some((outcome) => health.tamper.rules.includes(outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
+  const healthFails = unresolvedHealthPolicy.length || health?.results.some(({ blocks }) => blocks) || tamperBlocks;
   const blocked = card.rules.length || card.degraded.length || card.tests.failed || unavailable;
-  const healthBlocked = unresolvedHealthPolicy.length > 0 ||
-    health?.results.some(({ blocks }) => blocks) === true ||
-    health !== undefined && ruleOutcomes.some((outcome) =>
-      health.tamper.rules.includes(outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
-  const conclusion: Conclusion = healthBlocked
-    ? "failure"
-    : blocked && (level === "verify" || level === "assure")
+  const conclusion: Conclusion = healthFails || (blocked && (level === "verify" || level === "assure"))
     ? "failure"
     : blocked ? "neutral" : "success";
   const candidate = validCandidateBinding && typeof candidateId === "string" &&
