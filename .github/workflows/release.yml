@@ -81,12 +81,20 @@ jobs:
           test "v$version" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} does not match package version $version"; exit 1; }
           sha256sum -c SHA256SUMS
       - name: Publish the tested tarball to npm
+        # A prerelease version (one with a "-" suffix, such as 0.3.0-rc.1) goes to the
+        # "next" dist-tag (onboarding §4), so `npm install` keeps resolving the last stable release.
         working-directory: ${{ runner.temp }}/tenet-package
-        run: npm publish ./*.tgz --provenance --access public --tag latest
+        run: |
+          dist_tag=latest
+          case "${GITHUB_REF_NAME}" in *-*) dist_tag=next ;; esac
+          npm publish ./*.tgz --provenance --access public --tag "$dist_tag"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Create the GitHub release with the same tarball
         working-directory: ${{ runner.temp }}/tenet-package
-        run: gh release create "${GITHUB_REF_NAME}" ./*.tgz SHA256SUMS --repo "${GITHUB_REPOSITORY}" --title "Tenet ${GITHUB_REF_NAME}" --generate-notes
+        run: |
+          prerelease=()
+          case "${GITHUB_REF_NAME}" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "${GITHUB_REF_NAME}" ./*.tgz SHA256SUMS --repo "${GITHUB_REPOSITORY}" --title "Tenet ${GITHUB_REF_NAME}" --generate-notes "${prerelease[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
