@@ -31,6 +31,11 @@ Interpretations the cases needed (no conflict, but not stated anywhere):
 - The cycle witness is the existing `cycleWitness` from CP-0039. #153 §5 proposes a different canonical rule (shortest cycle, then smallest rotation). For `p03` both give `A → B → A`. The existing evaluator is left unchanged, as health §2 still describes it.
 - #153 §2 says a refused shard set gives "Applicable enforcement blocks with `TN-GATE-UNKNOWN`". The build keeps the routed code (`TN-REPORT-MISSING`, `TN-HEALTH-INCOMPATIBLE`, `TN-HEALTH-PROVENANCE`, `TN-POLICY-SCHEMA`) on the `unknown` result, as CP-0039 does for single reports, and blocks when the indicator is mandatory.
 
+## Update after #147 landed on main (2026-12-09)
+
+- #147 removed `p07-incremental-equals-full` before landing, so 14 cases remain and the case-count assertion now expects 14.
+- `p08-shard-order-invariance` now expects `depends_on: CP-0061 Q7` alongside the same reduced value. The build's result is order-invariant (item 3 above), but Q7 is unanswered, so `p08` runs as `todo` with the case unchanged.
+
 ## Resolution
 
 1. Stop: keep the two cases as `todo` and the PR unmerged on these points until decided.

@@ -11,13 +11,15 @@ import { indicatorSlot, pinnedSlots, reduceHealthReports } from "../../../dist/v
 // produced; this adapter turns every bundle into the admitted, parsed report the evaluator hands the reducer.
 const root = path.resolve("pkg/conformance/health-cp-0061");
 const names = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => name);
-assert.equal(names.length, 15);
+// #147 removed p07-incremental-equals-full before landing on main.
+assert.equal(names.length, 14);
 const json = (filename: string) => JSON.parse(readFileSync(filename, "utf8"));
 
 // Cases whose expected result contradicts the unapproved #153 answers or that the report formats cannot express.
 // They still run, and are reported as TODO until the Owner decides; the #153 behavior for each is pinned below.
 const conflicts: Record<string, string> = {
   "n07-nonadditive-scalar": "case expects unknown pending an Owner decision; #153 CP-0061 §3 refuses with TN-HEALTH-INCOMPATIBLE",
+  "p08-shard-order-invariance": "case now marks the result as depending on CP-0061 Q7 (arrival order), which #153 does not answer; the reduced value matches",
   "p04-sampled-runs-samples": "health reports carry no samples, and #153 CP-0061 §§3–4 treat equal matrix-distinct selectors as overlapping",
 };
 
