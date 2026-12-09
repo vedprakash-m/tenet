@@ -1,6 +1,6 @@
 # Tenet documentation
 
-Status: 0.3.0 shipped.
+Status: signed evidence and the two-job verifier are planned for 0.3.0.
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
 - [Commands](commands.md) - command options and output

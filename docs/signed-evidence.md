@@ -1,6 +1,6 @@
 # Signed evidence
 
-Tenet 0.3.0 ships signed evidence for verifier results. The attest job writes a signature with the protected identity for the workflow run, and the evidence stays separate from the test job that ran the checks.
+Tenet 0.3.0 plans signed evidence for verifier results. The attest job writes a signature with a protected identity for the workflow run, and the evidence stays separate from the test job that ran the checks.
 
 ## What a receipt represents
 
@@ -15,15 +15,17 @@ A receipt describes the verified subject and the evidence produced for it. It ca
 
 The receipt is content signed: changing the tested report or candidate changes the subject or evidence that verification must match.
 
-## Signing backends
+## Signing configuration
 
-The backend depends on repository hosting and protection:
+The installed recorder reads `TENET_SIGNING_BACKEND`, `TENET_SIGNING_KEY`, and optional `TENET_SIGNING_KEY_ID`:
 
-- Public repositories can use public signing and a transparency log, such as Sigstore or GitHub attestations.
-- Private repositories can use a protected-workflow Ed25519 secret and the public half published in `tenet.yaml`.
-- If neither protected backend succeeds, Tenet can use a verified forge OIDC token as a fallback.
+- `TENET_SIGNING_BACKEND` is a repository variable and defaults to `ed25519`.
+- `TENET_SIGNING_KEY` is a protected-workflow secret containing an Ed25519 private key PEM.
+- `TENET_SIGNING_KEY_ID` is an optional repository variable.
 
-Write access to the evidence store alone does not make an unsigned record trusted. The stored evidence is tied to the protected attest identity and its signing path.
+The signing helper and adapter hooks exist, but the shipped `verify --record` path uses the environment-supplied Ed25519 key. The shipped workflow has no Sigstore/GitHub attestations integration or OIDC token request, and it does not select a fallback automatically. Public signing, GitHub attestations and forge OIDC are design options in CI §5, not automatic shipped fallbacks.
+
+Write access to the evidence store alone does not make an unsigned record trusted. Missing or unusable signing material is reported as `unsigned` with `failure`; it produces no signed receipt.
 
 ## The evidence store
 
