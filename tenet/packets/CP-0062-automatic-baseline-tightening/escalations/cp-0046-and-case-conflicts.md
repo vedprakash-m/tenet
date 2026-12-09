@@ -39,6 +39,16 @@ Interpretations the cases needed (no conflict, but not stated anywhere):
 - A change-policy reset (`p03`, `p08`) is a reviewed floor at the new epoch. When the case gives no older epoch, the active overlay is one epoch older.
 - A changed floor does not discard the overlay: each key's epoch decides whether the floor replaces that key, and siblings stay as they are.
 
+## Update after #147 landed on main (2026-12-09)
+
+- **The cases changed after the snapshot.** #147's commit `f2f11ec` changed the expected results:
+  - `p05-semantic-basis-digest` now expects `unknown` (`depends_on: CP-0062 Q7`).
+  - `p10-ineligible-same-commit-retry` now expects `unknown` (`depends_on: CP-0062 Q6`).
+  - `p11-invalid-predecessor` now expects `unknown` (`depends_on: CP-0062 Q7`).
+- `p11` is a new conflict. The build refuses a malformed predecessor with `TN-HEALTH-PROVENANCE`, a choice #153 does not cover.
+- All three now run as `todo`, with the case unchanged.
+- **CP-0046 is on main.** Item 1 above is superseded: the writer is built on its record flow (`keepHealthBaseline`, called after `keepRecord` in `src/verify/record.ts`).
+
 ## Resolution
 
 1. Stop: keep CP-0062 unmerged on these points until decided.
