@@ -135,8 +135,16 @@ export function sortDurabilityGaps(gaps: readonly DurabilityGap[]): DurabilityGa
       compareText(left.from_commit, right.from_commit) ||
       compareText(left.to_commit, right.to_commit) ||
       compareNullable(left.path, right.path) ||
-      compareText(left.reason, right.reason),
+      compareText(left.reason, right.reason) ||
+      compareNullableCount(left.uncertain_lines, right.uncertain_lines),
   );
+}
+
+function compareNullableCount(left: number | null, right: number | null): number {
+  if (left === right) return 0;
+  if (left === null) return -1;
+  if (right === null) return 1;
+  return left - right;
 }
 
 function compareText(left: string, right: string): number {
@@ -517,6 +525,16 @@ export function reduceDurability(
         0,
         remaining - (coveredOversize.get(gap)?.size ?? 0),
       );
+      if (remaining === 0) continue;
+    }
+    if (gap.reason === "attribution-conflict" && remaining !== null) {
+      const alreadyUncertain = [...eligibleOrigins].filter((key) => {
+        const origin = origins.get(key);
+        return (
+          uncertainOrigins.has(key) && origin?.origin_commit === gap.to_commit
+        );
+      }).length;
+      remaining = Math.max(0, remaining - alreadyUncertain);
       if (remaining === 0) continue;
     }
     if (remaining === null) {

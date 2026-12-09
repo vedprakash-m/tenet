@@ -548,6 +548,52 @@ test("[R-178] oversize uncertainty stays path-scoped and window-bounded", () => 
 	assert.equal(uncertain(lateView.cohorts), 0);
 });
 
+test("[R-178] overlapping gap causes count each origin once", () => {
+	const { state } = fixtureState("n02-oversize-touched-path");
+	const commit = state.commits["eeeeeeee"];
+	assert.ok(commit);
+	state.open_lines["src/oversize.ts"] = [
+		{
+			line: 1,
+			origin_commit: "eeeeeeee",
+			origin_path: "src/oversize.ts",
+			origin_line: 1,
+			integrated_at: commit.integrated_at,
+		},
+		{
+			line: 2,
+			origin_commit: "eeeeeeee",
+			origin_path: "src/oversize.ts",
+			origin_line: 2,
+			integrated_at: commit.integrated_at,
+		},
+	];
+	state.gaps[0]!.uncertain_lines = 2;
+	const result = reduceDurability(
+		state,
+		[],
+		[
+			{
+				integration_commit: "eeeeeeee",
+				work_id: "first",
+				agent_definition: "human",
+				work_type: "feature",
+				attribution_revision: "human",
+			},
+			{
+				integration_commit: "eeeeeeee",
+				work_id: "second",
+				agent_definition: "builder",
+				work_type: "feature",
+				attribution_revision: "agent",
+			},
+		],
+		"2026-12-08T12:00:00Z",
+	);
+	assert.equal(total(result.cohorts, "eligible_lines"), 2);
+	assert.equal(uncertain(result.cohorts), 2);
+});
+
 test("[R-178] state validates against the provisional schema", () => {
 	const state = emptyDurabilityState("2026-12-08T12:00:00Z");
 	const schema = json(
@@ -915,6 +961,23 @@ test("[R-178] oversize path emits a gap at 20,001 logical lines", async () => {
 			),
 			20_002,
 		);
+		writeFileSync(
+			path.join(subject.cwd, "large.txt"),
+			`${content.replace("line\n", "changed\n")}after\n`,
+		);
+		subject.git(["add", "large.txt"]);
+		const replaced = subject.commit("replace one", "2026-10-26T12:00:00Z");
+		const replacedState = await readDurabilityHistory({
+			cwd: subject.cwd,
+			head: replaced,
+			asOf: "2026-12-08T12:00:00Z",
+		});
+		assert.equal(
+			replacedState.gaps.find(
+				(gap) => gap.to_commit === replaced,
+			)?.uncertain_lines,
+			1,
+		);
 	} finally {
 		subject.close();
 	}
@@ -1065,21 +1128,35 @@ test("[R-178] integration receipts use Event time and preserve malformed binding
 test("[R-178] local external diff configuration cannot replace ALG-15", async () => {
 	const subject = repo();
 	try {
-		writeFileSync(path.join(subject.cwd, "file.txt"), "one\n");
+		const previousDiffOpts = process.env.GIT_DIFF_OPTS;
+		process.env.GIT_DIFF_OPTS = "-u3";
+		writeFileSync(
+			path.join(subject.cwd, "file.txt"),
+			"one\ntwo\nthree\nfour\n",
+		);
 		subject.git(["add", "file.txt"]);
 		subject.commit("root", "2026-10-20T12:00:00Z");
-		writeFileSync(path.join(subject.cwd, "file.txt"), "two\n");
+		writeFileSync(
+			path.join(subject.cwd, "file.txt"),
+			"ONE\ntwo\nTHREE\nfour\n",
+		);
 		subject.git(["add", "file.txt"]);
 		const head = subject.commit("rewrite", "2026-10-25T12:00:00Z");
 		subject.git(["config", "diff.external", "durability-driver-must-not-run"]);
-		const state = await readDurabilityHistory({
-			cwd: subject.cwd,
-			head,
-			asOf: "2026-12-08T12:00:00Z",
-		});
-		assert.equal(state.processed_head, head);
-		assert.equal(state.outcomes.length, 1);
-		assert.equal(state.gaps.length, 0);
+		subject.git(["config", "diff.interHunkContext", "5"]);
+		try {
+			const state = await readDurabilityHistory({
+				cwd: subject.cwd,
+				head,
+				asOf: "2026-12-08T12:00:00Z",
+			});
+			assert.equal(state.processed_head, head);
+			assert.equal(state.outcomes.length, 2);
+			assert.equal(state.gaps.length, 0);
+		} finally {
+			if (previousDiffOpts === undefined) delete process.env.GIT_DIFF_OPTS;
+			else process.env.GIT_DIFF_OPTS = previousDiffOpts;
+		}
 	} finally {
 		subject.close();
 	}

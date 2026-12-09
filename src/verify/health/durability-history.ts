@@ -59,6 +59,7 @@ const GIT_ENV: NodeJS.ProcessEnv = {
   GIT_ATTR_NOSYSTEM: "1",
   GIT_CONFIG_COUNT: "0",
   GIT_CONFIG_PARAMETERS: undefined,
+  GIT_DIFF_OPTS: undefined,
   GIT_EXTERNAL_DIFF: undefined,
   LC_ALL: "C",
 };
@@ -289,6 +290,8 @@ async function readCommitChanges(
     "diff.relative=false",
     "-c",
     "diff.indentHeuristic=true",
+    "-c",
+    "diff.interHunkContext=0",
   ];
   let renameLimit = false;
   const options = {
@@ -302,8 +305,8 @@ async function readCommitChanges(
     ? [...common, "diff", "--no-ext-diff", "--no-textconv", "--submodule=short", "--raw", "-z", "--no-abbrev", "-M50%", ...refs, "--"]
     : [...common, "diff-tree", "--root", "--no-commit-id", "--no-ext-diff", "--no-textconv", "--submodule=short", "--raw", "-z", "--no-abbrev", "-r", "-M50%", commit];
   const patchCommand = parent
-    ? [...common, "diff", "--no-ext-diff", "--no-textconv", "--submodule=short", "--patch", "--unified=0", "--no-color", "--text", "-M50%", ...refs, "--"]
-    : [...common, "diff-tree", "--root", "--no-commit-id", "--no-ext-diff", "--no-textconv", "--submodule=short", "--patch", "--unified=0", "--no-color", "--text", "-r", "-M50%", commit];
+    ? [...common, "diff", "--no-ext-diff", "--no-textconv", "--submodule=short", "--patch", "--unified=0", "--inter-hunk-context=0", "--no-color", "--text", "-M50%", ...refs, "--"]
+    : [...common, "diff-tree", "--root", "--no-commit-id", "--no-ext-diff", "--no-textconv", "--submodule=short", "--patch", "--unified=0", "--inter-hunk-context=0", "--no-color", "--text", "-r", "-M50%", commit];
   const raw = await git(rawCommand, options);
   if (!raw) return { changes: [], renameLimit };
   const changes = rawChanges(raw);
@@ -374,7 +377,11 @@ function gap(
   };
 }
 
-function originKey(line: DurabilityOpenLine): string {
+function originKey(line: {
+  origin_commit: string;
+  origin_path: string;
+  origin_line: number;
+}): string {
   return `${line.origin_commit}\0${line.origin_path}\0${String(line.origin_line)}`;
 }
 
@@ -459,6 +466,9 @@ async function applyCommit(
   metadata: CommitMetadata,
   hasChanges: boolean,
 ): Promise<void> {
+  const priorOutcomes = new Map(
+    state.outcomes.map((outcome) => [originKey(outcome), outcome]),
+  );
   state.commits[commit] = {
     integrated_at: metadata.integratedAt,
     time_source: "git",
@@ -557,43 +567,49 @@ async function applyCommit(
     if (oversized) {
       const removedByPath = new Map<string, Set<string>>();
       for (const origin of shifted.removed) {
+        const priorOutcome = priorOutcomes.get(originKey(origin));
+        const alreadyUncertain = state.gaps.some(
+          (item) =>
+            item.reason === "oversize-path" &&
+            item.uncertain_lines !== 0 &&
+            item.path === origin.origin_path &&
+            (item.to_commit === origin.origin_commit ||
+              item.to_commit === priorOutcome?.changed_in),
+        );
+        if (alreadyUncertain) continue;
         const identities = removedByPath.get(origin.origin_path) ?? new Set();
         identities.add(originKey(origin));
         removedByPath.set(origin.origin_path, identities);
       }
+      const affectedByPath = new Map<string, number | null>();
+      const addAffected = (affectedPath: string | null, count: number | null) => {
+        if (!affectedPath) return;
+        const current = affectedByPath.get(affectedPath);
+        if (current === null || count === null) affectedByPath.set(affectedPath, null);
+        else affectedByPath.set(affectedPath, (current ?? 0) + count);
+      };
       for (const [originPath, identities] of removedByPath) {
-        state.gaps.push(
-          gap(parent ?? "", commit, originPath, "oversize-path", identities.size),
-        );
+        addAffected(originPath, identities.size);
       }
       const added = change.hunks.reduce(
         (count, hunk) => count + hunk.newCount,
         0,
       );
-      if (added > 0 && newPath) {
-        state.gaps.push(
-          gap(parent ?? "", commit, newPath, "oversize-path", added),
-        );
-      }
+      if (added > 0) addAffected(newPath, added);
       const removed = change.hunks.reduce(
         (count, hunk) => count + hunk.oldCount,
         0,
       );
       const knownRemoved = shifted.removed.length;
       if (removed > knownRemoved) {
-        state.gaps.push(
-          gap(
-            parent ?? "",
-            commit,
-            oldPath ?? stepPath,
-            "oversize-path",
-            null,
-          ),
-        );
+        addAffected(oldPath ?? stepPath, null);
       }
-      if (added === 0 && removed === 0) {
+      if (affectedByPath.size === 0) {
+        affectedByPath.set(stepPath ?? "", 0);
+      }
+      for (const [affectedPath, count] of affectedByPath) {
         state.gaps.push(
-          gap(parent ?? "", commit, stepPath, "oversize-path", 0),
+          gap(parent ?? "", commit, affectedPath, "oversize-path", count),
         );
       }
     }
@@ -684,6 +700,11 @@ export async function readDurabilityHistory(
       env: GIT_ENV,
     })).trim() === "true"
   ) {
+    state.gaps = state.gaps.filter(
+      (item) =>
+        item.reason !== "missing-span" ||
+        item.path !== null,
+    );
     state.gaps.push(gap(
       commits[0] ?? "",
       head,
