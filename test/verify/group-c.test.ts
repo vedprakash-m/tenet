@@ -533,27 +533,43 @@ test("[AB-C4] [F-36] [F-42] init uses default branch instead of setup branch and
   };
   await init({ cwd: repo.path, yes: true, environment });
   const workflowPath = path.join(repo.path, ".github", "workflows", "tenet-tests.yml");
+  const recorderPath = path.join(repo.path, ".github", "workflows", "tenet.yml");
   const generated = await readFile(workflowPath, "utf8");
+  const generatedRecorder = await readFile(recorderPath, "utf8");
   assert.match(generated, /push:\s*\{branches:\s*\[main\]\}/);
+  assert.match(generated, /merge_group:\s*\{types:\s*\[checks_requested\]\}/);
+  assert.doesNotMatch(generatedRecorder, /id-token: write|attestations: write/);
+  assert.match(generatedRecorder, /TENET_SIGNING_KEY/);
   assert.doesNotMatch(generated, /setup\/tenet/);
 
   // Simulate an older generated workflow that pinned setup/tenet, and confirm upgrade rewrites it.
   const staleWorkflow = generated.replace("branches: [main]", "branches: [setup/tenet]");
+  const staleRecorder = generatedRecorder.replace("actions: read", "actions: write");
   await repo.write(".github/workflows/tenet-tests.yml", staleWorkflow);
+  await repo.write(".github/workflows/tenet.yml", staleRecorder);
   const { createHash } = await import("node:crypto");
   const manifestPath = path.join(repo.path, ".tenet", "manifest.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
     created: Array<{ path: string; sha256: string }>;
   };
   const wfEntry = manifest.created.find((item) => item.path === ".github/workflows/tenet-tests.yml");
+  const recorderEntry = manifest.created.find((item) => item.path === ".github/workflows/tenet.yml");
   assert.ok(wfEntry);
+  assert.ok(recorderEntry);
   wfEntry.sha256 = createHash("sha256").update(staleWorkflow, "utf8").digest("hex");
+  recorderEntry.sha256 = createHash("sha256").update(staleRecorder, "utf8").digest("hex");
   await repo.write(".tenet/manifest.json", `${JSON.stringify(manifest, null, 2)}\n`);
 
   const upgraded = await upgrade({ cwd: repo.path, yes: true, environment });
   assert.ok(upgraded.changed.some((item) => item.path === ".github/workflows/tenet-tests.yml" && item.action === "replaced"));
+  assert.ok(upgraded.changed.some((item) => item.path === ".github/workflows/tenet.yml" && item.action === "replaced"));
   const repaired = await readFile(workflowPath, "utf8");
+  const repairedRecorder = await readFile(recorderPath, "utf8");
   assert.match(repaired, /push:\s*\{branches:\s*\[main\]\}/);
+  assert.match(repaired, /merge_group:\s*\{types:\s*\[checks_requested\]\}/);
+  assert.doesNotMatch(repairedRecorder, /id-token: write|attestations: write/);
+  assert.match(repairedRecorder, /actions: read/);
+  assert.match(repairedRecorder, /TENET_SIGNING_KEY/);
   assert.doesNotMatch(repaired, /setup\/tenet/);
 
   const { preflight } = await import("../../dist/install/preflight.js");

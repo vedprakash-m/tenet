@@ -5,8 +5,10 @@ import path from "node:path";
 import { parseDocument } from "yaml";
 import { git } from "../core/git.js";
 import { mapDiff } from "../core/diff-mapper.js";
+import { sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { version } from "../core/output.js";
+import { signingKeyFromEnvironment } from "../core/sign.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { healthAreaDefinitions } from "../policy/load.js";
@@ -25,6 +27,7 @@ import { laneHealthChecks } from "../verify/health-record.js";
 import { record, type VerifyEvent } from "../verify/record.js";
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
+import { GitEvidence } from "../verify/evidence.js";
 
 const deps: VerifyDeps = { check, touched, deltas, parseDoc, sectionDigest };
 
@@ -65,23 +68,45 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   return { kind: "workflow_run", repository, run, pulls };
 }
 
-async function producerOptions(event: Record<string, unknown>, env: NodeJS.ProcessEnv, cwd: string): Promise<RunChecksOptions> {
+export async function producerOptions(event: Record<string, unknown>, env: NodeJS.ProcessEnv, cwd: string): Promise<RunChecksOptions> {
   const gitOptions = { cwd };
   const repository = required(env.GITHUB_REPOSITORY);
   if (repository !== object(event.repository).full_name) throw new Error("CI event repository differs from the current repository");
-  if (env.GITHUB_EVENT_NAME !== "pull_request" && env.GITHUB_EVENT_NAME !== "push") throw new Error("expected a pull request or push event");
+  const hasCandidate = env.GITHUB_EVENT_NAME === "merge_group";
+  if (env.GITHUB_EVENT_NAME !== "pull_request" && env.GITHUB_EVENT_NAME !== "push" && !hasCandidate) {
+    throw new Error("expected a pull request, merge group, or push event");
+  }
   const pr = object(event.pull_request);
+  const mergeGroup = object(event.merge_group);
   const tested = oid((await git(["rev-parse", "HEAD"], gitOptions)).trim());
   const hasPull = env.GITHUB_EVENT_NAME === "pull_request";
-  const head = hasPull ? oid(object(pr.head).sha) : oid(event.after);
-  const base = hasPull ? oid(object(pr.base).sha) : oid(event.before);
+  const head = hasPull ? oid(object(pr.head).sha) : hasCandidate ? oid(mergeGroup.head_sha) : oid(event.after);
+  const base = hasPull ? oid(object(pr.base).sha) : hasCandidate ? oid(mergeGroup.base_sha) : oid(event.before);
+  const candidateRef = typeof mergeGroup.head_ref === "string" ? mergeGroup.head_ref : undefined;
+  const memberWork = Array.isArray(mergeGroup.member_work)
+    ? mergeGroup.member_work.filter((item): item is string => typeof item === "string")
+    : candidateRef
+      ? [...candidateRef.matchAll(/(?:^|[-/])pr-(\d+)(?=$|[-/])/g)].map((match) => `pr-${match[1]}`)
+      : [];
   if ((!hasPull && tested !== head) || (env.GITHUB_SHA && oid(env.GITHUB_SHA) !== tested)) throw new Error("checkout differs from the CI subject");
   const rawOutcome = env.TENET_TEST_OUTCOME;
   const outcome = rawOutcome === "success" || rawOutcome === "failure" || rawOutcome === "cancelled" || rawOutcome === "skipped" ? rawOutcome : undefined;
   return {
     cwd, repository, ci: true, ...(outcome ? { outcome } : {}),
     ...(hasPull ? { pr: number(event.number ?? pr.number, 1) } : {}),
-    tested: { commit: tested, kind: tested === head ? "head" : "merge-candidate", head, base },
+    ...(hasCandidate && candidateRef ? {
+      candidate_id: sha256(candidateRef).slice(0, 24),
+      candidate_ref: candidateRef,
+    } : {}),
+    ...(hasCandidate && memberWork.length ? {
+      member_work: memberWork,
+    } : {}),
+    tested: {
+      commit: tested,
+      kind: hasCandidate || tested !== head ? "merge-candidate" : "head",
+      head,
+      base,
+    },
     run: { id: String(number(env.GITHUB_RUN_ID, 1)), attempt: number(env.GITHUB_RUN_ATTEMPT, 1),
       workflow: required(env.GITHUB_WORKFLOW), job: required(env.GITHUB_JOB), index: number(env.TENET_JOB_INDEX ?? "0", 0) },
   };
@@ -140,7 +165,7 @@ async function workingTreePreviewCommit(cwd: string, head: string, now: () => Da
   }
 }
 
-function checkFindings(bundle: BundleData["bundle"], policy: Policy, proposed?: Policy["checks"]): Finding[] {
+export function checkFindings(bundle: BundleData["bundle"], policy: Policy, proposed?: Policy["checks"]): Finding[] {
   const findings: Finding[] = [];
   for (const entry of bundle.checks) {
     const configured = policy.checks?.[entry.name] ?? proposed?.[entry.name];
@@ -148,6 +173,16 @@ function checkFindings(bundle: BundleData["bundle"], policy: Policy, proposed?: 
     if (entry.outcome === "report-missing" || entry.outcome === "report-malformed") {
       const code = entry.outcome === "report-missing" ? "TN-REPORT-MISSING" : "TN-REPORT-MALFORMED";
       findings.push({ code, severity: "warning", rule: null, file, line: null, ...message(code, { path: file, kind: configured?.report ?? "" }) });
+    }
+    if (Reflect.get(entry, "x-sealed-error") === "TN-SEALED-DIRTY") {
+      findings.push({
+        code: "TN-SEALED-DIRTY",
+        severity: "error",
+        rule: null,
+        file: null,
+        line: null,
+        ...message("TN-SEALED-DIRTY", { check: entry.name }),
+      });
     }
   }
   return findings;
@@ -353,6 +388,12 @@ async function verify(context: VerifyCommandContext) {
         return lifecycleRecorder(lifecycle, event, token, context);
       }
     } catch (error) { return usage(error instanceof Error ? error.message : "invalid recorder event"); }
+    if (parsed.kind === "workflow_run" && !parsed.base && !parsed.policyBase) {
+      parsed = {
+        ...parsed,
+        policyBase: oid((await git(["rev-parse", "HEAD^{commit}"], { cwd: context.cwd })).trim()),
+      };
+    }
     const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
     if (!token) return usage("provide the recorder's GitHub token");
     const forge = new GitHubForge(parsed.repository, githubRequest(token, process.env.GITHUB_API_URL));
@@ -360,9 +401,12 @@ async function verify(context: VerifyCommandContext) {
     if (parsed.kind === "workflow_run" && parsed.run.workflow === "Tenet decision capture") {
       return decisionRecorder(parsed, forge, records, context);
     }
+    const signingKey = signingKeyFromEnvironment(process.env);
     const result = await record(parsed, deps, {
       cwd, now: context.now, version, render: renderCheckSummary,
       forge, records,
+      evidence: new GitEvidence(cwd),
+      ...(signingKey ? { signingKey } : {}),
     });
     return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };
   }

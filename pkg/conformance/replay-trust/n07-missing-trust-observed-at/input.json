@@ -1,0 +1,14 @@
+{
+  "op": "requiredOutcome",
+  "level": "verify",
+  "as_of": "2026-11-23T12:00:00Z",
+  "trust": {
+    "t1": true,
+    "t2": true,
+    "t3": true,
+    "t4": "enforced",
+    "merge_requires_status": true,
+    "stale": false
+  },
+  "situation": "all-clear"
+}

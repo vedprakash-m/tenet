@@ -44,6 +44,20 @@ test("the seven-day boundary is fresh and the next second is stale", () => {
   assert.equal(stale.guarantee, "detected");
 });
 
+test("enforced-star requires an observation time", () => {
+  const result = observeTrust({
+    t1: true,
+    t2: true,
+    t3: true,
+    t4: "enforced",
+    merge_requires_status: true,
+    stale: false,
+  }, "2026-11-23T12:00:00Z");
+  assert.equal(result.observed_at, null);
+  assert.equal(result.stale, true);
+  assert.equal(result.guarantee, "detected");
+});
+
 test("doctor reads a supplied trust observation offline", async () => {
   const result = await doctorEvaluation({
     cwd: repository,
