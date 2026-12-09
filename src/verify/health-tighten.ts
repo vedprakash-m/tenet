@@ -1,11 +1,16 @@
-// CP-0062 automatic baseline tightening. Pure decisions over the reviewed floor, the active overlay on
-// `refs/tenet/records:health/baseline.json`, and one admitted default-branch observation; plus recovery of the
-// overlay from a signed snapshot chain. Writing the records ref and signing snapshots need CP-0046 and are not here.
-// Answers to the open questions follow the unapproved decision brief in PR #153 (`health-followon-decisions.md`,
-// CP-0062 §§1–5); each is isolated and named below.
+// CP-0062 automatic baseline tightening. Decisions over the reviewed floor, the active overlay on
+// `refs/tenet/records:health/baseline.json`, and one admitted default-branch observation; the writer that signs each
+// snapshot into `refs/tenet/evidence` (CP-0046) before a records-ref compare-and-swap activates it; and recovery of the
+// overlay from a signed snapshot chain. Answers to the open questions follow the unapproved decision brief in PR #153
+// (`health-followon-decisions.md`, CP-0062 §§1–5); each is isolated and named below.
+import { setTimeout as delay } from "node:timers/promises";
 import { jcs, sha256 } from "../core/hash.js";
+import { validate } from "../core/schema.js";
+import { signReceipt, verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
 import type { HealthBaseline } from "../types/generated.js";
+import { keepEvidence } from "./evidence.js";
 import { rational } from "./health.js";
+import type { RecordsStore } from "./records.js";
 
 type FloorEntry = HealthBaseline["entries"][string] & { reset_seq?: number };
 /** One overlay entry: the floor identity it tightens, its epoch, and its current limit (#153 CP-0062 §1). */
@@ -259,4 +264,82 @@ export function recoverHealthBaseline(committedFloor: { sha256: string; baseline
     tip = next.snapshot_sha256;
     chain.push(tip);
   }
+}
+
+/** The records path of the active overlay (#153 CP-0062 §1). */
+export const overlayPath = "health/baseline.json";
+
+/** The signed receipt for one snapshot: the payload plus its ID and subject, stored under `refs/tenet/evidence`. */
+export function snapshotReceipt(snapshot: Snapshot, repository: string) {
+  const subject = { repository, commit: snapshot.main_commit };
+  return { ...snapshot, id: snapshotId(snapshot), subject_digest: `sha256:${sha256(jcs(subject))}` };
+}
+
+/**
+ * The `verify` callback for recovery: the receipt must hold exactly the snapshot payload plus its ID and subject,
+ * its ID must hash the payload, and its CP-0046 signature must verify with the trusted key.
+ */
+export function verifySnapshotReceipt(key: ReceiptKey, repository: string) {
+  return (item: SignedSnapshot & { signed?: SignedReceipt }): boolean => {
+    if (!item.signed) return false;
+    const expected = snapshotReceipt(item.snapshot, repository);
+    return jcs(item.signed.receipt) === jcs(expected) && expected.id === item.snapshot_sha256 &&
+      verifyReceipt({ receipt: item.signed.receipt, envelope: item.signed.envelope, key }).valid;
+  };
+}
+
+export type KeepBaselineResult =
+  | { status: "unchanged"; reason: "ineligible" | "no-change" }
+  | { status: "applied"; overlay: Overlay; attempts: number }
+  | { status: "refused"; refusal: TightenRefusal | { reason: "cas-stale" | "unsigned" | "evidence-not-kept" | "invalid-overlay"; code: null } };
+
+function readOverlay(raw: string | undefined): Overlay | null | "invalid" {
+  if (raw === undefined) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return validate("health-overlay", parsed).ok ? parsed as Overlay : "invalid";
+  } catch { return "invalid"; }
+}
+
+/**
+ * The writer: read the records tip and active overlay, decide, sign the next snapshot and keep it in the evidence
+ * store, then activate it with one compare-and-swap on the records ref. A lost swap re-reads and recomputes, at most
+ * eight retries (#153 CP-0062 §5). Only a successful swap activates an overlay (§1); refusals keep it.
+ */
+export async function keepHealthBaseline(input: {
+  records: RecordsStore;
+  evidence: RecordsStore;
+  key: ReceiptKey;
+  repository: string;
+  floor: { sha256: string; baseline: HealthBaseline };
+  admitted: Omit<Admitted, "records_tip" | "predecessor_sha256">;
+  wait?: () => Promise<unknown>;
+}): Promise<KeepBaselineResult> {
+  const wait = input.wait ?? (() => delay(500 + Math.floor(Math.random() * 2501)));
+  for (let retry = 0; retry <= 8; retry += 1) {
+    const read = await input.records.read([overlayPath]);
+    const current = readOverlay(read.files[overlayPath]);
+    // A damaged overlay is never overwritten by a tighten; recovery from signed snapshots restores it.
+    if (current === "invalid") return { status: "refused", refusal: { reason: "invalid-overlay", code: null } };
+    const decision = tightenHealthBaseline(input.floor, current, { ...input.admitted, records_tip: read.tip,
+      predecessor_sha256: current?.snapshot_sha256 ?? null });
+    if (decision.status === "refuse") return { status: "refused", refusal: decision };
+    if (decision.status === "unchanged") return { status: "unchanged", reason: decision.reason };
+    let signed: SignedReceipt;
+    try {
+      signed = signReceipt(snapshotReceipt(decision.snapshot, input.repository), input.key);
+    } catch {
+      return { status: "refused", refusal: { reason: "unsigned", code: null } };
+    }
+    const kept = await keepEvidence(input.evidence, signed, input.wait).catch(() => false);
+    if (!kept) return { status: "refused", refusal: { reason: "evidence-not-kept", code: null } };
+    if (await input.records.write(read, { [overlayPath]: `${jcs(decision.overlay)}
+` },
+      `tenet: health baseline ${decision.overlay.snapshot_sha256}`)) {
+      return { status: "applied", overlay: decision.overlay, attempts: retry + 1 };
+    }
+    if (retry < 8) await wait();
+  }
+  // #153 CP-0062 §5 proposes a new stale-CAS code here; no specification names it yet.
+  return { status: "refused", refusal: { reason: "cas-stale", code: null } };
 }
