@@ -20,7 +20,7 @@ A blessing is an authorized person's decision to put a section in force. Whether
 
 ## Reading the proof card
 
-The card names the commit it evaluated, shows the relevant blessed requirements and records what tagged tests reported. Read the acceptance item and test result together before deciding whether the test is adequate.
+The card names the commit it evaluated, shows the relevant blessed requirements and records what tagged tests reported. Read the acceptance item and test result together before deciding whether the test is adequate. Alpha.1 cards can also show rule refusals and decision requests.
 
 | Card wording | What it tells you |
 |---|---|
@@ -35,7 +35,7 @@ The card names the commit it evaluated, shows the relevant blessed requirements 
 
 ## Adoption levels and rule modes
 
-An adoption level describes the setup. A rule mode describes what happens on a finding. `observe` records findings, `advise` reports what would have blocked, and `enforce` blocks as the rule specifies. Tenet 0.1.0 starts in `observe` and its proof rules are advisory. Rule enforcement, signed verification and person-present controls are planned for later releases.
+An adoption level describes the setup. A rule mode describes what happens on a finding. `observe` records findings, `advise` reports what would have blocked, and `enforce` blocks as the rule specifies. Tenet 0.1.0 starts in `observe`; npm 0.2.0 ships alpha.1 rule modes and pull-request decisions. Sealed verification and person-present activation remain later-boundary controls.
 
 ## What each result can tell you
 

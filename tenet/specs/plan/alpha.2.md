@@ -31,7 +31,7 @@ sections:
 
 **CP-0021 · Adversarial conformance suite · R-063, R-106**
 1. *Needs:* CP-0046; TS §§13–14; CI §§5–8, 10; K.
-2. *Owns:* `pkg/conformance/red-team/`, CI job and deterministic red-team test runner.
+2. *Owns:* the deterministic red-team test runner, the `test:red-team` script and the CI job. An independent author who did not build CP-0042 or CP-0046 writes the fixtures and expectations under `pkg/conformance/red-team/` (L-0056 D1).
 3. *Exports:* Manifest, `npm run test:red-team`, results `{case, declared_level, observed_disposition, reason, result}`.
 4. *Behavior:* Cover every applicable R-106 case and record the delivery milestone of future cases. Compare outcomes and guarantee levels. Unknown required inputs and missing observations remain explicit. Keep logs and fixtures sanitized.
 5. *Edge cases:* Malformed or over-limit bundle, invalid signature, stale decision, missing shard, unavailable record store and unsupported required status.
