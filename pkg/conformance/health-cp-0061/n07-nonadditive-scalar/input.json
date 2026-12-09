@@ -1,0 +1,1 @@
+{"operation":"health-matrix-reduce","matrix":{"mode":"matrix-distinct","shards":[{"id":"a","job":"health-a","scope_globs":["src/a/**"]},{"id":"b","job":"health-b","scope_globs":["src/b/**"]}]},"bundles":[{"kind":"scalar","shard_id":"a","additive":false,"value":0.8},{"kind":"scalar","shard_id":"b","additive":false,"value":0.9}]}

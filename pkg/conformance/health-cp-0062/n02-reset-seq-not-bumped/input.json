@@ -1,0 +1,10 @@
+{
+  "operation": "health-baseline-tighten",
+  "main_commit": "5555555555555555555555555555555555555555",
+  "reset_seq": 3,
+  "older_reset_seq": 3,
+  "config_changed": true,
+  "scope_changed": true,
+  "candidate": {"payments": {"K1": 8}},
+  "baseline": {"payments": {"K1": 2}}
+}

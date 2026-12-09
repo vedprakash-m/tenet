@@ -1,0 +1,1 @@
+{"operation":"health-baseline-tighten","main_commit":"9999","reset_seq":3,"basis_digest":"sha256:semantic","mutable_run_attempt":{"run":"run-a","attempt":1},"limits":{"allowed_counts":{"K1":2}},"expiries":{"waiver":30}}

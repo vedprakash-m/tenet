@@ -1,0 +1,7 @@
+{
+  "operation": "health-matrix-reduce",
+  "matrix": null,
+  "bundles": [
+    {"check": "check-health", "shard_id": "a", "kind": "finding_set", "findings": ["K1"]}
+  ]
+}

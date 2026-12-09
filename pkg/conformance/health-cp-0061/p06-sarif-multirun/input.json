@@ -1,0 +1,1 @@
+{"operation":"health-matrix-reduce","matrix":{"mode":"matrix-agree","shards":[{"id":"a","job":"health-a","scope_globs":["src/**"]},{"id":"b","job":"health-b","scope_globs":["src/**"]}]},"bundles":[{"kind":"sarif","shard_id":"a","runs":[{"results":["K1"]},{"results":["K1"]}]},{"kind":"sarif","shard_id":"b","runs":[{"results":["K1"]},{"results":["K1"]}]}]}

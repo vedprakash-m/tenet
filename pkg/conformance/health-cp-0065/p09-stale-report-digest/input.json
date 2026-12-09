@@ -1,0 +1,1 @@
+{"operation":"health-paired-hunk","base_commit":"cccc","tested_commit":"dddd","base_report_digest":"sha256:old","tested_report_digest":"sha256:stale","old_occurrences":[{"fp_key":"K","file":"src/a.ts","line":20,"hunk":"old"}],"new_occurrences":[{"fp_key":"K","file":"src/a.ts","line":20,"hunk":"new"}]}

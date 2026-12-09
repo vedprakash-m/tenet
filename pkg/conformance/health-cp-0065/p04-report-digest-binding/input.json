@@ -1,0 +1,1 @@
+{"operation":"health-paired-hunk","base_commit":"aaaa","tested_commit":"bbbb","base_report_digest":"sha256:base","tested_report_digest":"sha256:test","old_occurrences":[],"new_occurrences":[]}

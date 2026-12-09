@@ -1,0 +1,13 @@
+{
+  "operation": "health-paired-hunk",
+  "policy": {"max_new": 0, "scope": "touched_lines", "mode": "enforce"},
+  "base_commit": "eeeeeeee",
+  "tested_commit": "ffffffff",
+  "old_occurrences": [
+    {"fp_key": "K", "file": "src/a.ts", "line": 20, "hunk": "old", "snippet_hash": "sha256:crlf"}
+  ],
+  "new_occurrences": [
+    {"fp_key": "K", "file": "src/a.ts", "line": 20, "hunk": "new", "snippet_hash": "sha256:crlf"}
+  ],
+  "normalization": ["CRLF->LF", "collapse-horizontal-whitespace"]
+}
