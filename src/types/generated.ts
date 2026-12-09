@@ -474,6 +474,7 @@ export type HealthBaseline = {
   value?: number;
   numerator?: number;
   denominator?: number;
+  reset_seq?: number;
 } | {
   area: string;
   indicator: string;
@@ -484,6 +485,7 @@ export type HealthBaseline = {
   scope_digest: string;
   kind: "finding_set";
   allowed_counts: Record<string, number>;
+  reset_seq?: number;
 }>;
 };
 
@@ -528,6 +530,15 @@ export type HealthInput = {
   module_map_digest?: string;
 };
 }>;
+};
+
+export type HealthOverlay = {
+  schema_version: 1;
+  main_commit: string;
+  floor_sha256: string;
+  health_basis_digest: string;
+  snapshot_sha256: string;
+  entries: Record<string, Record<string, never>>;
 };
 
 export type Interview = {
