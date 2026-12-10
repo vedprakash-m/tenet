@@ -22,7 +22,7 @@ Before mutating either sandbox, confirm:
 - [ ] The public sandbox has branch protection enabled for the replay branch and the Tenet required check.
 - [ ] The public sandbox branch rule prevents merge without the named Tenet required check and has no owner or bot bypass.
 - [ ] The public sandbox has Actions, pull-request, fork and workflow-rerun permissions enabled for the replay identities.
-- [ ] The public sandbox Sigstore/GitHub attestation path is configured only after ci §3 grants `id-token` and `attestations` permissions.
+- [ ] For this observation, the public sandbox can run a sandbox-only workflow with `id-token: write` and `attestations: write`. Changing shipped ci §3 text or `kit/` permissions remains a separate proposal that **needs Owner approval**.
 - [ ] No token is copied into this repository or any evidence file.
 
 ## Public sandbox setup
@@ -35,7 +35,7 @@ The Owner creates or selects a public repository containing synthetic content on
 4. Add one required status check named `Tenet replay`.
 5. Disable owner and bot bypasses for the replay branch rule.
 6. Grant the second identity permission to open, review and comment on pull requests and to read/rerun Actions.
-7. Configure the Sigstore path only after ci §3 is approved and the protected attester job has `id-token: write` and `attestations: write`.
+7. Configure the sandbox-only `tenet-sigstore-probe.yml` workflow with `id-token: write` and `attestations: write`, copy the exact `sigstore-probe.mjs` evidence helper from this Tenet revision, and record any platform refusal. Do not edit the shipped kit or ci §3 until the Owner approves the separate protected-spec change.
 
 8. Commit this workflow to the public sandbox's default branch as `.github/workflows/tenet-replay-check.yml`. Confirm it is visible in the Actions tab before dispatching it.
 
@@ -277,7 +277,7 @@ The pass criterion is that GitHub treats `neutral` as satisfying the required ch
 
 ## CP-0046 real-sandbox paths
 
-Run the private Ed25519 paths in `vedprakash-m/tenet-sandbox`. Run Sigstore and public-fork signing paths in the public sandbox only after ci §3 grants the required permissions.
+Run the private Ed25519 paths in `vedprakash-m/tenet-sandbox`. Run the public-sandbox Sigstore observation before changing ci §3; use the named `tenet-sigstore-probe.yml` workflow and `sigstore-probe.mjs` procedure in `tenet/specs/plan/0.3.1.md`.
 
 Open or update a protected pull request and exercise these paths:
 
