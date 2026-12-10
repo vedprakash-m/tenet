@@ -8,6 +8,44 @@ shared-head fork pull requests, exact and superseded candidates, and the
 person-present wire contract. Ordinary Ed25519 keys report
 `user_presence: "unavailable"` and do not accept the decision.
 
+## Observed in tenet-sandbox on 0.3.0-rc.1 (2026-12-10)
+
+The 0.3.0-rc.1 package was published to npm at 2026-12-10 01:28Z with the
+`next` dist-tag. It reported integrity
+`sha512-oKoLLf/zQacGo07tSWy0907z+v0tR8RDwW3BPdZ8D2xR4G9XtQgiR7QqFHfn9zBWll90wkD9cg5JZc/yOspxZw==`
+and shasum `c21e3e5012558b04aaae962c9bca9ddb573108d7`. The GitHub
+prerelease tarball reported sha256
+`ec7ca257a1a460042acaadeb40a374240e34920d082957915c9dbab9854ff224`.
+
+Sandbox PR #2, merged as `13c653e`, installed the rc at level `verify`; the
+recorder installed Tenet from npm and the integrity matched the lock.
+
+A signed receipt was stored at
+`refs/tenet/evidence/sha256:eb66e5c4e473ec73b2036cf04a787ff64ffb06f0de731c808e448673dff29169/4745892dc1dad706-48451165336-1.json`.
+The envelope used `ed25519` with key ID `sandbox-2026-12`.
+`verifyReceipt` accepts it when the key is given as
+`{public_key, key_id: "sandbox-2026-12"}`. Changing the conclusion, changing
+`store_path`, using another key, or removing the envelope each make it invalid
+with evidence state `"unsigned"`.
+
+**Defect 1.** `init` writes `ci.test_workflow` as a file path. In rc.1 the
+recorder compared it with the workflow name, so every bundle was refused with
+`TN-RECORD-BUNDLE`. Sandbox PR #4, merged as `ca3f22e`, set the name as a
+workaround; PR #3's card then showed "Tests 4 passed". The fix is PR #172.
+
+**Defect 2.** After the first write, the recorder kept no proof records or
+signed evidence (`"wrote": false`) for runs `48451250586`, `48473649949`, and
+`48473709024`. Runs `48473668066` and `48473664548` crashed with
+`TN-INTERNAL`. This remains under investigation.
+
+The card hides the refusal reason and shows only the code.
+
+The sandbox is a private repository on GitHub Free. Branch protection is
+unavailable with HTTP 403, so the required-status observation remains open.
+
+The end-to-end signed path is not yet complete. CI §10 failure outcomes in the
+sandbox were not yet observed.
+
 ## Open: second-account fork event
 
 1. Create a pull request in the test repository from a fork owned by a second
