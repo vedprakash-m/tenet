@@ -27,6 +27,25 @@ The signing helper and adapter hooks exist, but the shipped `verify --record` pa
 
 Write access to the evidence store alone does not make an unsigned record trusted. Missing or unusable signing material is reported as `unsigned` with `failure`; it produces no signed receipt.
 
+## Checking a receipt
+
+The SDK exports `verifyReceipt`. Pass the stored `{receipt, envelope}` value and the public key used to verify it:
+
+```ts
+import { verifyReceipt } from "@vedprakash-m/tenet";
+
+const result = verifyReceipt({
+  receipt: stored.receipt,
+  envelope: stored.envelope,
+  key: {
+    public_key,
+    key_id: "sandbox-2026-12",
+  },
+});
+```
+
+The key can be passed through `key`, `public_key`, or `publicKey`. When the key object has no `key_id` or `keyId`, `verifyReceipt` expects the key ID to be `sha256:<fingerprint>` of the public key's DER encoding. A receipt signed with `TENET_SIGNING_KEY_ID` set carries that explicit key ID, so verification needs the same `key_id` in the public key object; a fingerprint-only key object does not match.
+
 ## The evidence store
 
 Signed records are written under `refs/tenet/evidence/<subject-digest>/<id>.json`. The subject digest identifies the fixed content that the evidence covers. The evidence store is separate from the pull-request work tree, and the attest job has the write path for it.
