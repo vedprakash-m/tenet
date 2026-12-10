@@ -46,7 +46,6 @@ A candidate is fixed to a subject digest and a head SHA. The attest job applies 
 
 This gives the verifier fixed-candidate behavior for:
 
-- a stale head;
 - a bundle from a different workflow run;
 - a changed or tampered report;
 - retries and reruns;
@@ -55,11 +54,13 @@ If a pull request or merge candidate moves to a new revision, the evidence must 
 
 Fork pull requests sharing a head and fixed merge candidates use separate candidate binding in the recorder code. These behaviors are implemented in main, but their live fork and merge-queue observations remain deferred to 0.3.1.
 
+For a fixed merge candidate, the recorder can mark it stale when its candidate ref or a member pull request moves. It does not use the same stale-card path for an ordinary pull request: an ordinary delivery is matched to pull requests that still have the workflow run's head, and a run with no remaining match can stop with no matching change and publish no proof card or receipt.
+
 ## Failure remains visible
 
-The two-job boundary keeps failed evidence observable. At `verify` and `assure`, an unavailable required control yields `failure`, and an allowed override is recorded as `accepted-without-verification`. The same degraded evidence can yield `neutral` below those levels.
+The installed recorder detects missing signing material and evidence or candidate record-write failures it can observe. At `verify` or `assure`, missing signing material produces an `unsigned` result with `failure`; failed evidence storage is reported as `results not kept` and a failing result. These failures publish only if the recorder reaches its normal result and record-writing path.
 
-Missing or unusable signing material is reported on the proof card and check as `unsigned` with `failure`. There is no signed receipt in that case. An evidence-store write failure can also leave no stored receipt.
+The CI §10 rule and `requiredOutcome` helper also describe unavailable controls and the `accepted-without-verification` label for a valid override. The installed `verify --record` path does not call `requiredOutcome` or pass override data. It does not turn an override input into that label by itself.
 
 The boundary does not make self-testing infallible. Independent tests, distinguishing evidence, review and external holdout cover that honest limit.
 
