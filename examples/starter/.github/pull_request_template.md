@@ -1,6 +1,6 @@
 <!-- Summary of what changed and why. -->
 
-<!-- tenet:begin v0.2.0 -->
+<!-- tenet:begin v0.3.0 -->
 <!--
 ## Acceptance
 Implements: <requirement IDs>

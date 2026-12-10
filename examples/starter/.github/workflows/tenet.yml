@@ -1,4 +1,4 @@
-# Tenet package pin: 0.2.0
+# Tenet package pin: 0.3.0
 name: Tenet recorder
 on:
   workflow_run: {workflows: [Tenet tests, Tenet decision capture], types: [completed]}
@@ -91,5 +91,11 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
       - name: Record CI proof
         shell: bash
-        env: {TENET_GITHUB_TOKEN: "${{ github.token }}", TENET_DECISION_CAPTURE_PATH: "${{ runner.temp }}/tenet-decision-capture/tenet-decision-event.json"}
+        env: {
+          TENET_GITHUB_TOKEN: "${{ github.token }}",
+          TENET_DECISION_CAPTURE_PATH: "${{ runner.temp }}/tenet-decision-capture/tenet-decision-event.json",
+          TENET_SIGNING_BACKEND: "${{ vars.TENET_SIGNING_BACKEND }}",
+          TENET_SIGNING_KEY: "${{ secrets.TENET_SIGNING_KEY }}",
+          TENET_SIGNING_KEY_ID: "${{ vars.TENET_SIGNING_KEY_ID }}"
+        }
         run: node "$RUNNER_TEMP/tenet-tool/node_modules/@vedprakash-m/tenet/dist/cli.js" verify --record
