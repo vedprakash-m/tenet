@@ -10,7 +10,7 @@ buildVerify();
 const { record, recordAll, evaluationId } = await import("../../dist/verify/record.js");
 const { decodeBundle, readArtifact } = await import("../../dist/verify/bundle.js");
 const { sha256, jcs } = await import("../../dist/core/hash.js");
-const { GitHubForge, githubRequest } = await import("../../dist/verify/forge.js");
+const { GitHubForge, githubRequest, matchesWorkflow, workflowRun } = await import("../../dist/verify/forge.js");
 const { keepRecord, recordsFiles } = await import("../../dist/verify/records.js");
 
 const { parseDoc } = await import("../../dist/specs/parse.js");
@@ -225,6 +225,77 @@ test("recorder handles CI outcome rows, forks with a shared head, push, edits an
         assert.deepEqual(pushed.card.items, []);
         assert.ok(pushed.card.rules.some((rule: { reason: string }) => rule.reason === "no acceptance items"));
       }
+    }
+  } finally { await repo.cleanup(); }
+});
+
+test("the configured test workflow matches a run by name or by its workflow file", async () => {
+  const run = { workflow: "Tenet tests", path: ".github/workflows/tenet-tests.yml" };
+  assert.equal(matchesWorkflow(run, "Tenet tests"), true);
+  assert.equal(matchesWorkflow(run, ".github/workflows/tenet-tests.yml"), true);
+  assert.equal(matchesWorkflow(run, "tenet-tests.yml"), true);
+  assert.equal(matchesWorkflow(run, ".github/workflows/other.yml"), false);
+  assert.equal(matchesWorkflow(run, "Other tests"), false);
+  assert.equal(matchesWorkflow({ workflow: "Tenet tests" }, ".github/workflows/tenet-tests.yml"), false);
+  const parsed = workflowRun({ id: 7, run_attempt: 1, name: "Tenet tests", path: ".github/workflows/tenet-tests.yml@refs/heads/main",
+    head_sha: "a".repeat(40), repository: { full_name: repository }, run_started_at: at });
+  assert.equal(parsed.path, ".github/workflows/tenet-tests.yml");
+
+  const head = "b".repeat(40);
+  const row = (id: number, name: string, path: string) => ({ id, run_attempt: 1, name, path, head_sha: head,
+    repository: { full_name: repository }, run_started_at: at });
+  const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
+    if (resource.includes("/actions/runs?")) return { status: 200, data: { workflow_runs: [
+      row(1, "Other tests", ".github/workflows/other.yml"), row(2, "Tenet tests", ".github/workflows/tenet-tests.yml"),
+    ] } };
+    return assert.fail(resource);
+  });
+  assert.equal((await adapter.latestRun(head, ".github/workflows/tenet-tests.yml"))?.id, "2");
+  assert.equal((await adapter.latestRun(head, "Tenet tests"))?.id, "2");
+  assert.equal(await adapter.latestRun(head, ".github/workflows/missing.yml"), null);
+});
+
+test("recorder accepts bundles when the policy names the test workflow by file", async () => {
+  const repo = await tmpRepo("verify-record-workflow-file");
+  try {
+    await repo.write("README.md", "baseline\n");
+    repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+    const base = repo.git(["rev-parse", "HEAD"]).trim();
+    await repo.write("test/retry.test.ts", 'test("[AB-1] retry once", () => {});\n');
+    repo.git(["add", "."]); repo.git(["commit", "-qm", "head"]);
+    const head = repo.git(["rev-parse", "HEAD"]).trim();
+    const filePolicy = { ...policy, ci: { mode: "tenet-workflow", test_workflow: ".github/workflows/tenet-tests.yml" } };
+    const deps = {
+      ...emptyDeps,
+      policy: async () => filePolicy,
+      verifyLock: async () => {},
+      touched: async () => [{ id: "C-1", why: "implements" as const }],
+      deltas: async () => [],
+      specification: async () => ({ blessed: true, requirements: [
+        { id: "C-1", excerpt: "Retry once.", state: "blessed", recorded: "self", flags: [], blessed_digest: "sha256:abc" },
+      ], blessings_changed: [] }),
+    };
+    for (const [path, expected] of [
+      [".github/workflows/tenet-tests.yml", "passed"],
+      [".github/workflows/other.yml", "not-run"],
+    ] as const) {
+      const run = { id: "42", attempt: 1, workflow: "Tenet tests", path, head, repository, startedAt: at };
+      const pull = { number: 1, head, base, body };
+      const options = {
+        cwd: repo.path, now: () => new Date(at), version: packageVersion, render: () => "card",
+        checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
+        policyBlob: async () => base, previousBase: async () => head, waitForRetry: async () => {},
+        forge: {
+          findPullRequests: async () => [pull], getPullRequest: async () => pull,
+          latestRun: async () => run,
+          downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, base)] }),
+          upsertCheckRun: async () => {},
+        },
+        records: memoryStore(),
+      };
+      const [row] = await recordAll({ kind: "workflow_run", repository, run, base }, deps, options);
+      assert.equal(row.card.items[0].result, expected, path);
+      assert.equal(row.card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"), expected === "not-run", path);
     }
   } finally { await repo.cleanup(); }
 });
