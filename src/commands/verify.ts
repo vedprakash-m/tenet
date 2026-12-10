@@ -21,7 +21,7 @@ import { touched } from "../specs/touched.js";
 import type { Finding, ProofCard } from "../types/generated.js";
 import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle.js";
 import { renderCard, renderCheckSummary } from "../verify/card.js";
-import { GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
+import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
 import { requiredHealthChecks } from "../verify/health.js";
 import { laneHealthChecks } from "../verify/health-record.js";
 import { record, type VerifyEvent } from "../verify/record.js";
@@ -224,6 +224,7 @@ async function runLocalVerify(context: VerifyCommandContext) {
   const basePolicy = hasBasePolicy ? await loadPolicy({ cwd, ref: base }) : null;
   const checksPolicy = basePolicy ?? workingPolicy;
   const bundleDir = `.tenet/runs/local-preview-${process.pid}`;
+  const localWorkflowFile = configuredWorkflowFile(checksPolicy.ci?.test_workflow ?? "Tenet tests");
   try {
     const bundleData = await runChecks(checksPolicy, {
       cwd,
@@ -247,6 +248,7 @@ async function runLocalVerify(context: VerifyCommandContext) {
         id: "1",
         attempt: 1,
         workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests",
+        ...(localWorkflowFile ? { path: localWorkflowFile } : {}),
         head: previewCommit,
         repository: "local/preview",
         startedAt: context.now().toISOString(),

@@ -5,6 +5,8 @@ import { bundleLimit, readArtifact, type BundleData } from "./bundle.js";
 export type PullRequest = { number: number; body: string; head: string; base: string; updatedAt?: string; author?: string };
 export type WorkflowRun = {
   id: string; attempt: number; workflow: string; head: string; repository: string; startedAt: string;
+  /** The workflow file, such as `.github/workflows/tenet-tests.yml`, when the forge reports it. */
+  path?: string;
 };
 export type Conclusion = "success" | "neutral" | "failure";
 export type Downloaded = { total: number; missing: number; bundles: BundleData[]; expiredAt?: string };
@@ -38,7 +40,30 @@ export function workflowRun(value: unknown): WorkflowRun {
     !workflow || !/^[a-f0-9]{40,64}$/.test(head) || !repository || !Number.isFinite(Date.parse(startedAt))) {
     throw new Error("invalid workflow run metadata");
   }
-  return { id: String(id), attempt, workflow, head, repository, startedAt };
+  const path = workflowFile(text(raw.path));
+  return { id: String(id), attempt, workflow, head, repository, startedAt, ...(path ? { path } : {}) };
+}
+
+/** The workflow file a forge path names, without any `@ref` suffix. */
+function workflowFile(value: string): string {
+  return value.replace(/@.*$/, "");
+}
+
+/**
+ * Whether a run belongs to the configured test workflow. `ci.test_workflow` may name the
+ * workflow (`Tenet tests`) or its file (`.github/workflows/tenet-tests.yml`, or the bare
+ * `tenet-tests.yml`); `tenet init` writes the file path. A configured file matches only the
+ * run's file, never its name, so another workflow cannot claim the file path as its name.
+ */
+export function matchesWorkflow(run: { workflow: string; path?: string }, configured: string): boolean {
+  const file = configuredWorkflowFile(configured);
+  return file === undefined ? run.workflow === configured : run.path === file;
+}
+
+/** The workflow file `ci.test_workflow` names, or undefined when it names the workflow instead. */
+export function configuredWorkflowFile(configured: string): string | undefined {
+  if (!/\.ya?ml$/.test(configured)) return undefined;
+  return configured.startsWith(".github/") ? configured : `.github/workflows/${configured}`;
 }
 
 function pullRequest(value: unknown): PullRequest {
@@ -178,7 +203,8 @@ export class GitHubForge implements ForgeAdapter {
 
   async latestRun(head: string, workflow: string): Promise<WorkflowRun | null> {
     const candidates = (await this.pages(`/actions/runs?head_sha=${encodeURIComponent(head)}&status=completed`, "workflow_runs"))
-      .filter((row) => object(row).name === workflow).map(workflowRun)
+      .filter((row) => matchesWorkflow({ workflow: text(object(row).name), path: workflowFile(text(object(row).path)) }, workflow))
+      .map(workflowRun)
       .filter((run) => run.head === head && run.repository === this.repository);
     return candidates.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || b.attempt - a.attempt)[0] ?? null;
   }

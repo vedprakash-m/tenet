@@ -18,7 +18,7 @@ import { applyHealthDecisions, collectHealth, healthCard, healthObservations, la
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
-import type { Conclusion, ForgeAdapter, PullRequest, WorkflowRun } from "./forge.js";
+import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { keepEvidence } from "./evidence.js";
 import { keepRecord, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
@@ -161,7 +161,7 @@ function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, wor
       .some((key) => Reflect.get(bundle, key) !== undefined);
     const fixedCandidate = typeof Reflect.get(bundle, "x-candidate-id") === "string";
     if (bundle["x-repository"] !== run.repository || bundle.run.id !== run.id || bundle.run.attempt !== run.attempt ||
-        bundle.run.workflow !== workflow || run.workflow !== workflow || bundle.tested.head !== run.head ||
+        !matchesWorkflow(run, workflow) || bundle.run.workflow !== run.workflow || bundle.tested.head !== run.head ||
         candidateMetadata && bundle.tested.kind !== "merge-candidate" ||
         (bundle.tested.kind === "head" || fixedCandidate) && bundle.tested.commit !== run.head ||
         bundle.tested.base !== base || shards.has(shard)) {
@@ -712,7 +712,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (!run) { unavailable = true; host.push("waiting for tests"); }
   else {
     try {
-      if (run.repository !== event.repository || run.head !== head || (loaded && run.workflow !== workflow)) throw new Error("workflow does not match target policy");
+      if (run.repository !== event.repository || run.head !== head || (loaded && !matchesWorkflow(run, workflow))) throw new Error("workflow does not match target policy");
       const downloaded = await forge.downloadBundles(run);
       if (downloaded.missing || !downloaded.total) {
         unavailable = true;
