@@ -28,7 +28,7 @@ The attest job is the recorder at `verify`. It checks out the default branch, us
 - accepts bundles only from the named test workflow and the matching head SHA;
 - validates provenance, completeness and bundle size;
 - evaluates protected paths and replay events;
-- signs evidence and observations;
+- signs the evaluation receipt;
 - posts the status check and decision records;
 - writes signed evidence to the evidence store.
 
@@ -49,12 +49,11 @@ This gives the verifier fixed-candidate behavior for:
 - a stale head;
 - a bundle from a different workflow run;
 - a changed or tampered report;
-- missing or partial matrix shards;
 - retries and reruns;
-- fork pull requests;
-- missing or invalid signing identities.
 
 If a pull request or merge candidate moves to a new revision, the evidence must be re-established for that revision.
+
+Fork pull requests sharing a head and fixed merge candidates use separate candidate binding in the recorder code. These behaviors are implemented in main, but their live fork and merge-queue observations remain deferred to 0.3.1.
 
 ## Failure remains visible
 

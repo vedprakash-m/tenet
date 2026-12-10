@@ -4,16 +4,21 @@ Tenet 0.3.0 plans signed evidence for verifier results. The attest job writes a 
 
 ## What a receipt represents
 
-A receipt describes the verified subject and the evidence produced for it. It can include:
+The evaluation receipt is signed content. The recorder creates it with:
 
-- the tested commit and fixed candidate;
-- the test workflow run and attempt;
-- report digests and check outcomes;
-- provenance and verifier version;
-- trust observations and merge-status observations;
-- the key or signing backend used by the attest job.
+- `schema_version`;
+- `id`;
+- `subject_digest`;
+- `repository`;
+- `work`;
+- `evaluation_id`;
+- `subject`, with `repository`, `commit`, and `target`;
+- the proof `card`;
+- the evaluation `conclusion`.
 
-The receipt is content signed: changing the tested report or candidate changes the subject or evidence that verification must match.
+The proof card is included in the receipt. The receipt is not a general evidence file: it does not add report digests, a verifier version, trust observations or merge-status observations as separate fields. The signing envelope holds `algorithm`, `key_id`, `signature`, and `store_path`.
+
+The signature covers the receipt and is checked against the public key and the key ID. `verifyReceipt` also recomputes the expected evidence path and requires the envelope's `store_path` to match it.
 
 ## Signing configuration
 
@@ -60,10 +65,10 @@ The verifier distinguishes missing or unusable evidence from a passing result:
 - a tampered report does not verify;
 - a missing key or signature remains observable as unsigned or unavailable evidence;
 - a candidate whose head changed is stale;
-- a bundle that is partial or incomplete does not become a complete result;
+- a listed artifact that is unavailable or a bundle whose shard is invalid does not become a complete result;
 - retry attempts keep distinct run and attempt information while staying idempotent for the relevant result.
 
-These outcomes are visible in the receipt and the proof card instead of being rewritten as a successful result.
+These outcomes are visible on the proof card. When a signed receipt exists, they are also visible in the receipt and evidence record. A missing signing key or failed evidence-store write leaves no signed receipt.
 
 ## Read with the card
 
