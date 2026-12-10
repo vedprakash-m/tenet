@@ -2,7 +2,7 @@
 
 These answer the 11 questions in [preflight.md](preflight.md), plus two found later (D12, and D13 from the CP-0055 preflight). Each item gives the rule I recommend, the exact text and where it goes, one or two alternatives, and the recommendation. The Owner approves or changes them item by item. Nothing here takes effect until the Owner approves it.
 
-**Revision 2.** GPT cross-reviewed the first draft ([#151 comment 7527034050](https://github.com/vedprakash-m/tenet/pull/151#issuecomment-7527034050)). [Revision 2](#revision-2-after-gpts-cross-review) at the end of this file answers each point. Where a rule there differs from the first draft above, Revision 2 wins. The spec text on this branch follows Revision 2.
+**Revision 2.** GPT cross-reviewed the first draft ([#151 comment 7527034050](https://github.com/vedprakash-m/tenet/pull/151#issuecomment-7527034050)). [Revision 2](#revision-2-after-gpts-cross-review) at the end of this file answers each point. Where a rule there differs from the first draft above, Revision 2 wins. [Revision 3](#revision-3-after-the-drafters-self-check) wins over both. The spec text on this branch follows them in that order.
 
 Drafted by the independent reviewer (Sonnet). The reviewer will later review CP-0020's build against the text the Owner approves, not against this draft.
 
@@ -601,7 +601,7 @@ The whole set still waits for the Owner, item by item.
    - With no take, assign records `fence: null`, and `result` accepts only while no other owner has taken a lease since.
    - With an expired fence, `result` refuses `TN-WORK-STALE` unless a renewal carries that fence.
    - At `assign`, another owner's unexpired lease is a `TN-WORK-LEASE` warning, not a refusal. Only `result` fences.
-6. **`resume`** processes acceptance journals (R2-D6) and half-written escalations (R2-D9) first, then reports everything else as in D10.
+6. **`resume`** processes acceptance journals (R2-D6) and half-written escalations (R2-D9) first, then reports everything else as in D10, reading the runner's receipts at the path in R3-D10.
 
 ### R2-D11. Host rendering
 
@@ -645,3 +645,30 @@ The whole set still waits for the Owner, item by item.
    - `data` keys come from a fixed list: actor chain, environment, usage, cost with status, subrun summaries.
    - `transcript` is refused outright, which resolves the conflict with CP-0055 E11: any transcript pointer stays in local runner metadata only, never in an event.
    - A quick change keeps its events in `.tenet/runs/pr-<n>/events/`, and nothing reads them except local `status` and `inspect`.
+
+## Revision 3 (after the drafter's self-check)
+
+The self-check on this pull request found five defects in Revision 2. These rules replace the parts they name. They are proposals like the rest.
+
+### R3-D1. Local verification (replaces D1's command and R2-D1's loop text)
+
+The shipped pack check (`src/specs/pack-loops.ts`) accepts a step that takes `card` only after a `script` step that runs `verify` with `--run-checks`. The check is right and stays unchanged.
+
+1. The loop command is `verify --run-checks --local --work <work>`.
+2. `--local --run-checks` means the same local run as `--local`: no CI event file, no network, and the same preview card. `--run-checks` without `--local` stays CI only. `--bundle` and `--record` never combine with `--local`.
+3. The verify loop gets its own `checks` step before `inspect`, so the judge there also reads a card for the current `HEAD`.
+4. CP-0020's build makes `src/commands/verify.ts` accept the pair. No existing test refuses it.
+
+C §8 changes with this (**PROTECTED – needs Owner approval**). Alternative: change the pack check to accept `verify --local`; that edits a shipped CP-0049 rule and its tests, so it is not recommended.
+
+### R3-D4. When the architecture rows land (replaces D4's timing)
+
+`test/architecture.test.ts` compares TS §1's table with the map it enforces. The rows for `src/work/`, `src/bindings/` and the `next` projection in `src/views/` therefore go into TS §1 and into that map in the same pull request, CP-0020's build. This pull request leaves TS §1 unchanged.
+
+### R3-D5. The work branch stays checked out (adds to R2-D5)
+
+`new` leaves the work branch checked out in the checkout that ran it, and nothing checks the branch out a second time. A runner therefore runs `new` inside its own worktree, and for a work made by hand it waits until the person has committed and switched their checkout away (CP-0055 R3-E8).
+
+### R3-D10. Runner receipts (replaces the path in D10 rule 7)
+
+The runner's reservation and receipts for a work are `.tenet/runner/works/<work>.json`, outside `.tenet/runs/<work>/`, which holds Tenet's own files and the runner's worktree. `resume` only reads them to report.
