@@ -9,300 +9,225 @@ sections:
 ---
 # Tenet technical specification: health follow-on decisions
 
-> Draft decision brief for the Owner. The linked edits in [health.md](health.md) and [plan 0.1.x](../plan/0.1.x.md#build-contracts) are pending approval. Builders remain gated on that approval and acceptance of the independent cases.
+> **Needs Owner approval.** The [proposed health rules](health.md#4-durability) and [build contracts](../plan/0.1.x.md#build-contracts) remain drafts. Build dispatch waits for approval and resolution of incompatible independent cases.
 
-Questions follow the original four `QUESTIONS.md` files in [PR #147](https://github.com/vedprakash-m/tenet/pull/147). Marks compare [cases at 515d034](https://github.com/vedprakash-m/tenet/tree/515d034b0a43ac71f925c8920120b0f0863712b3/pkg/conformance) unless a note names Sonnet's reviewed head. Each rule appears in the linked health section. Register the two proposed CP-0062 codes under contracts §13 and the message registry after approval.
+This brief covers all 42 questions in the four `QUESTIONS.md` files merged by [#147](https://github.com/vedprakash-m/tenet/pull/147). Fixture impact was checked against main `1dabd551965245a30ea849c6a60ab0353c2df483`. Each question identifies the numbered rule that contains the exact proposed text. Fixture changes listed below belong to the independent author.
+
 
 ## CP-0060. Durability
 
+Exact proposed text in [health §4](health.md#4-durability). No new diagnostics.
+
 ### 1. What exact `durability-state.json` fields and unit of `uncertain_lines` are normative?
 
-**Proposed text**
-
-> Cache `.tenet/durability-state.json` as `{schema_version: 1, processed_head, as_of, commits, open_lines, outcomes, gaps}`. `commits[sha]` is `{integrated_at, time_source: "receipt" | "git", work_id, agent_definition, work_type, attribution_revision}` with nullable attribution fields. `open_lines[path][]` is `{line, origin_commit, origin_path, origin_line, integrated_at}`. `outcomes[]` is `{origin_commit, origin_path, origin_line, changed_in, kind: "rewritten" | "reverted"}`. `gaps[]` is `{from_commit, to_commit, path, reason, uncertain_lines}` with nullable path and count. `tenet board --durability [--json]` reports `{as_of, processed_head, complete, cohorts, gaps}`. Cohorts carry `{agent_definition, work_type, eligible_lines, rewritten_lines, reverted_lines, uncertain_lines}`. Deduplicate `(origin_commit, origin_path, origin_line)`. Unknown counts are `null`. Gaps set `complete: false`, exit 0.
-
-**Placement** · [health.md §4](health.md#4-durability)
-
-changes independent case `n01-incomplete-span` · changes independent case `n02-oversize-touched-path` · changes independent case `n03-conflicting-attribution` · changes independent case `p01-30-day-window` · changes independent case `p02-same-day-cutoff` · changes independent case `p03-dated-gap`.
-
-changes independent case `p04-delayed-integration` · changes independent case `p05-delayed-human-agent-backfill` · changes independent case `p06-rename-plus-rewrite` · changes independent case `p07-over250-commits` · changes independent case `p08-revert-in-window` · changes independent case `p09-outside-window`. These case summaries expect a `status` field.
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Use only day totals, or make incomplete cohorts an error. Retain origin IDs and report gaps in the view so consumers can distinguish partial evidence from a measured zero.
+Use §4 Q1. The alternative is to use day totals or fail the view. Retain origin identities and expose the exact gap status with counts.
 
 ### 2. If `work.integrated` arrives late, does it replace the fallback Git committer time for the 30-day cutoff, and for which lineage fields?
 
-**Proposed text**
-
-> An accepted `work.integrated` naming the integration commit replaces its Git committer time. Update `commits[sha].integrated_at`, `time_source` and matching open-line times. Recompute cohorts and outcome ages on both sides. Keep origin IDs and first-parent order. Record ambiguous bindings as gaps.
-
-changes independent case `p04-delayed-integration`. The accepted receipt moves the origin into the cohort window.
-
-**Placement** · [health.md §4](health.md#4-durability)
-
-changes independent case `n03-conflicting-attribution`.
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Pin the first timestamp seen, or order replay by receipt time. Replace the fallback for counting while retaining Git topology so receipt arrival order cannot change replay.
+Use §4 Q2. The alternative is to pin the first timestamp or sort by receipt time. Replace fallback time for both counts while keeping Git order.
 
 ### 3. How are delayed human-to-agent and agent-to-human attribution backfills resolved when one origin commit has conflicting records?
 
-**Proposed text**
-
-> Bind CP-0037 revisions to origin commit and work. Supersede in either direction and deduplicate retries. Competing heads produce an `attribution-conflict` gap. Count known affected origins as uncertain in the unknown-attribution cohort until a revision resolves all heads.
-
-**Placement** · [health.md §4](health.md#4-durability)
-
-changes independent case `n02-oversize-touched-path`.
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Choose newest receipt time or prefer one attribution type. Use explicit supersession so replay order and attribution category cannot settle conflicts.
+Use §4 Q3. The alternative is to prefer the newest receipt or one attribution class. Use explicit, accepted supersession.
 
 ### 4. Is a 20,001-line changed path the exact oversize threshold, or should the threshold remain unbounded until the implementation defines it?
 
-**Proposed text**
-
-> A touched text path is oversize when either blob exceeds 20,000 logical lines. A terminal newline adds no line. Record an `oversize-path` gap for the step and path. Count known affected origins once. If any affected origins are unenumerable, use `uncertain_lines: null`, also for missing spans or binary lineage.
-
-**Placement** · [health.md §4](health.md#4-durability)
-
-At Sonnet's reviewed head `2d72e64`, this changes independent case `p01-30-day-window` · changes independent case `p02-same-day-cutoff` · changes independent case `n02-oversize-touched-path` · changes independent case `n03-conflicting-attribution`. #147 has since redated those origins into the window.
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Choose a byte cap or leave the cap unbounded. Use the packet's inclusive 20,000-line boundary for predictable cost and portable cases.
+Use §4 Q4. The alternative is to leave the limit unbounded or use bytes. Use the packet’s line limit and report unenumerable counts.
 
 ### 5. Does a rename plus rewrite count as one rewrite or as both rename and rewrite for the durability cohort?
 
-**Proposed text**
-
-> Carry origins across ALG-15 renames, including across areas. Count the first changed or removed origin once. Mark it `reverted` only if the first-parent commit has exactly one `This reverts commit <full-sha>.` line naming the origin and an inverse hunk confirms it. Other changes or removals are `rewritten`.
-
-**Placement** · [health.md §4](health.md#4-durability)
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Count rename as its own churn event or count every rewrite. Use the first content outcome per origin so file moves do not change the R-178 population.
+Use §4 Q5. The alternative is to count a rename as churn or count every rewrite. Count the first content outcome and carry surviving origins.
 
 ### 6. Must full and incremental reducers emit byte-identical cohorts, and when must the 30-day and 60-day windows move relative to a late receipt?
 
-**Proposed text**
+Use §4 Q6. The alternative is to keep every open line for 60 days or replay each query. Keep compact introduction counts for the full cohort and replay only affected older lineage.
 
-> For equal head, `as_of` and accepted evidence, full and incremental RFC 8785 `{cohorts, gaps}` bytes match. Sort cohorts by agent then work type, null first, and gaps by first-parent step, path and reason. UTC elapsed-time windows include both endpoints: origins `[as_of - 60d, as_of - 30d]`, outcomes `[origin_time, origin_time + 30d]`. Late evidence changes resolved times at fixed `as_of`. Retain open origins 45 days. Replay from before older affected origins, page history fully, rebuild after a non-ancestor head, and disclose missing spans.
+### 7. When delayed `work.integrated` arrives, does it replace fallback Git committer time for all history windows?
 
-**Placement** · [health.md §4](health.md#4-durability)
+Use §4 Q7. The alternative is to move the clock with the receipt. Use the corrected timestamp at the same `as_of`.
 
-**New diagnostics** · None.
+### 8. Which origin record wins during a delayed human-to-agent attribution backfill?
 
-**Alternatives and recommendation** · Advance the clock to receipt arrival or compare unordered totals. Freeze the clock for equivalence and replay affected history to recover line origins beyond the cache horizon.
+Use §4 Q8. The alternative is to accept the latest arrival without a binding. Require origin/work match and explicit supersession.
+
+### 9. How are rename-plus-rewrite lines paired across old and new paths?
+
+Use §4 Q9. The alternative is to pair changed lines by equal positions. Use the rename and hunk mapping for unchanged lines only.
+
+### 10. How is a line from a run with more than 250 commits marked when lineage precision is not available?
+
+Use §4 Q10. The alternative is to treat any history over 250 commits as lost. Use available pages and report only an actual lineage gap.
+
+**Independent cases on main**
+
+- changes independent case `n01-incomplete-span`. Make the missing span explicit so the fixture distinguishes unresolved history from a valid unattributed origin.
+- changes independent case `n02-oversize-touched-path`. Supply the old/new blob line counts or an adapter mapping for the oversize evidence and the 20,001 known affected origins.
+- changes independent case `p04-delayed-integration`. Provide an accepted commit-bound integration receipt. Replace the placeholder with `holding`, one cohort and zero uncertain lines.
+- changes independent case `p05-delayed-human-agent-backfill`. Supply accepted, explicit supersession. Expect the builder cohort and remove the unresolved Q8 placeholder.
+- changes independent case `p07-over250-commits`. Keep `uncertain` for the one supplied page with declared missing lineage. Make that partial page explicit. A complete multi-page traversal is `holding`.
+- changes independent case `p10-incremental-equals-full`. Expand the equality case to an open eligible origin aged 46–60 days and assert its nonzero `eligible_lines` in both modes.
+- All current durability cases use a compact fixture verdict with counts. Map the new public `status`, cohorts and gaps to those assertions in the independent harness. Each of the existing holding cases keeps its result.
 
 ## CP-0061. Matrix and multi-run reduction
 
+Exact proposed text in [health §5](health-followon-reduction.md#5-matrix-and-multi-run-reduction). Reuse the routed codes in Q2 and Q3. Q2 specifies an admission diagnostic and a separate gate code.
+
 ### 1. Which exact fields are required in `checks.<name>.matrix.shards[]`: `job`, `index`, `scope_globs`, and `required`?
 
-**Proposed text**
-
-> For matrix checks this extends §1. Require `mode: "matrix-agree" | "matrix-distinct"` and nonempty `shards`. Each shard needs unique ASCII `id` and pinned `job`. Omit `index` only for one execution. Require `scope_globs` for distinct and default to indicator scope for agree. `required` defaults true. Missing optional shards must leave full expected coverage. Bind reports by `(check, shard_id, slot)`. `slot` defaults to `report`. `checks.<name>.health_reports[]` entries are `{id, format, indicators}`. Each indicator consumes one pinned slot.
-
-**Placement** · [health.md §5](health.md#5-matrix-and-multi-run-reduction)
-
-changes independent case `n01-missing-last-shard` · changes independent case `n02-extra-or-unknown-shard` · changes independent case `n03-swapped-scope` · changes independent case `n04-conflicting-payload` · changes independent case `n05-matrix-without-manifest` · changes independent case `n06-overlapping-selectors`.
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Infer shards from received jobs or make every field required. Pin the manifest and use defaults only where they cannot change authority or the evaluated population.
+Use §5 Q1. The alternative is to infer the shard set from arrivals. Require the target manifest and safe defaults.
 
 ### 2. What exact diagnostic names and JSON shapes must distinguish missing, unknown, swapped-scope, overlapping-selector, and conflicting-payload failures?
 
-**Proposed text**
-
-> Use a finding with `detail` containing RFC 8785 `{check, reason, shard_ids, slot}` with unique sorted IDs. Route `missing-shard` to `TN-REPORT-MISSING`, route `unknown-shard`, `overlapping-selector` and `conflicting-payload` to `TN-HEALTH-INCOMPATIBLE`, and route `swapped-scope` to `TN-HEALTH-PROVENANCE`. Use `TN-REPORT-MALFORMED` for malformed reports and `TN-POLICY-SCHEMA` for an invalid or absent pinned manifest. No result is admitted. Applicable enforcement blocks with `TN-GATE-UNKNOWN`. Advisory reports `unknown`.
-
-**Placement** · [health.md §5](health.md#5-matrix-and-multi-run-reduction)
-
-**New diagnostics** · None. Reuse `TN-REPORT-MISSING`, `TN-HEALTH-INCOMPATIBLE`, `TN-HEALTH-PROVENANCE`, `TN-REPORT-MALFORMED`, `TN-POLICY-SCHEMA` and `TN-GATE-UNKNOWN` as specified.
-
-**Alternatives and recommendation** · Give every reason its own code or use one generic error with free text. Keep code families stable and put fixture-exact distinctions in machine-readable detail.
+Use §5 Q2. The alternative is to invent a diagnostic per shard failure. Reuse the admission code families and separate the gate refusal.
 
 ### 3. How are non-additive scalar kinds handled in `matrix-distinct`: refuse them, use a declared reducer, or mark them unknown?
 
-**Proposed text**
-
-> Distinct scalar shards need equal units and additive integer numerator and denominator. Sum exactly and use ALG-16 for zero denominator. Reject non-additive inputs with `TN-HEALTH-INCOMPATIBLE`, reason `non-additive-scalar`. Agree uses canonical normalized equality, except advisory `sampled_runs` concatenates in `(shard, slot, run index, sample index)` order.
-
-changes independent case `n07-nonadditive-scalar`. The reducer refuses this input with a defined reason.
-
-**Placement** · [health.md §5](health.md#5-matrix-and-multi-run-reduction)
-
-**New diagnostics** · None. Reuse `TN-HEALTH-INCOMPATIBLE`.
-
-**Alternatives and recommendation** · Permit pluggable reducers or average per-shard ratios. Require additive components so partitioning cannot alter the result or conceal a regression.
+Use §5 Q3. The alternative is to average scores or allow arbitrary reducers. Keep non-additive results unknown, without admission.
 
 ### 4. When one shard reports SARIF and another reports a native health report, can they compose, or must every shard use the same format?
 
-**Proposed text**
-
-> All shards in one slot share its pinned format and tool. Admit all SARIF runs via §1. Apply raw and aggregate limits before taking the union of exact ALG-16 finding locations and counting occurrences. Distinct selectors resolve to disjoint pinned paths or modules. Incomplete expected coverage resolves `unknown`.
-
-**Placement** · [health.md §5](health.md#5-matrix-and-multi-run-reduction)
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Compose any reports that normalize to similar shapes. Pin format per slot to keep admission rules and coverage interpretation stable.
+Use §5 Q4. The alternative is to mix formats after normalization. Require one declared format per slot.
 
 ### 5. What is the canonical cycle witness when one cross-shard SCC has multiple shortest cycles?
 
-**Proposed text**
+Use §5 Q5. The alternative is to change the single-report witness or use Tarjan’s iteration order. Apply canonical shortest-cycle selection only to matrix composition.
 
-> Union modules and directed edges before Tarjan and apply §2 omission checks. For each cyclic SCC choose the fewest-edge directed cycle, including self-loops. Tie-break by ASCII lexicographic order after rotating each open cycle to its smallest sequence. Repeat its first vertex at the end of the witness.
+### 6. Does incremental reduction expose a separate public entry point and result shape, or must it reuse the full-reduction view?
 
-**Placement** · [health.md §5](health.md#5-matrix-and-multi-run-reduction)
+Use §5 Q6. The alternative is to expose a second incremental API. Reuse the full entry point and result.
 
-**New diagnostics** · None.
+### 7. Is shard arrival order part of the public result, or does the public view expose only sorted canonical findings? This is unresolved by p08.
 
-**Alternatives and recommendation** · Use the first cycle encountered by Tarjan or anchor at the least module even if that lengthens the witness. Use global shortest length followed by canonical rotation for stable, concise evidence.
+Use §5 Q7. The alternative is to expose shard arrival order. Expose canonical output only.
+
+### 8. How are repeated `sampled_runs` samples concatenated and deduplicated?
+
+Use §5 Q8. The alternative is to deduplicate by sample value or allow overlapping distinct selectors. Deduplicate repeat deliveries by position and keep the agree-only exception pending the conflict decision.
+
+### 9. How are secondary `health_reports[]` slots ordered and matched across shards?
+
+Use §5 Q9. The alternative is to use arrival position as slot identity. Use pinned, ASCII-sorted slot IDs.
+
+### 10. How are SARIF `runs[]` aggregated with matrix-distinct selectors?
+
+Use §5 Q10. The alternative is to read only the first SARIF run or combine metadata loosely. Admit all runs against the pinned subject before union.
+
+### 11. What result is required for overlapping scope selectors?
+
+Use §5 Q11. The alternative is to allow equal selectors in distinct mode. Refuse any overlap of the resolved distinct populations.
+
+### 12. What exact rule decides that a scalar is non-additive and cannot be sum-reduced?
+
+Use §5 Q12. The alternative is to infer additivity from a numeric value. Require explicit integer components with shared semantics.
+
+**Independent cases on main**
+
+- changes independent case `n07-nonadditive-scalar`. Keep `unknown`. Expect reason `non-additive-scalar` with `TN-HEALTH-INCOMPATIBLE`, no normalized value or gate credit.
+- changes independent case `p04-sampled-runs-samples`. Blocked on the Owner. The positive distinct/overlapping selector fixture conflicts with the merged packet. Do not change it until the Owner decides.
+- changes independent case `p05-secondary-health-slots`. Pin and supply slot IDs in the fixture adapter or manifest, and assert canonical independent slot output.
+- changes independent case `p08-shard-order-invariance`. Keep `pass` and the canonical findings, remove the resolved Q7 dependency, and exercise reversed arrival and incremental collection.
+- **Owner decision for `p04`.** The merged packet’s GPT R4 F8 and MAI R4 F2 specify sample concatenation in agree and disallow overlapping distinct selectors. The independent case expects a pass for overlapping distinct selectors. Either authorize a case correction to agree, or approve an explicit new overlap rule for advisory samples. Hold this case until decided. See the [packet escalation](../../packets/CP-0061-health-matrix-and-multi-run-reduction/escalations/sampled-runs-distinct.md).
 
 ## CP-0062. Automatic baseline tightening
 
+Exact proposed text in [health §6](health-followon-reduction.md#6-automatic-baseline-tightening). Q3 proposes `TN-HEALTH-RECOVERY-CONFLICT` and Q5 proposes `TN-HEALTH-CAS-STALE`. The [exact messages and fixes](health-followon-reduction.md#6-automatic-baseline-tightening) and both contracts §13 registrations need Owner approval. Q7 reuses `TN-HEALTH-PROVENANCE`.
+
 ### 1. What exact file and ref paths hold the monotonic baseline, signed snapshot, and predecessor chain for CAS recovery?
 
-**Proposed text**
-
-> Reviewed floor: `<target>:.tenet/health-baseline.json`. Active overlay: `refs/tenet/records:health/baseline.json` with `{schema_version: 1, main_commit, floor_sha256, health_basis_digest, snapshot_sha256, entries}` and per-entry `reset_seq`. Require CP-0046 for writes and recovery. Store signed `{schema_version: 1, main_commit, floor_sha256, health_basis_digest, entries, predecessor_sha256}` at `refs/tenet/evidence/<subject-digest>/<snapshot_sha256>.json`. Per CI §5, the ID is the lowercase SHA-256 hex of the RFC 8785 payload. Resolve predecessors across subjects by digest. Only a reviewed-floor bootstrap has a null predecessor. Only successful records-ref CAS activates an overlay.
-
-**Placement** · [health.md §6](health.md#6-automatic-baseline-tightening)
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Store a separate mutable snapshot branch or ship a write-only unsigned subset. Use the existing records and signed evidence stores and keep the alpha.2 dependency explicit.
+Use §6 Q1. The alternative is to use a digest as an implicit filename or change CP-0046. Use the shipped explicit receipt `id` path and keep full chain digests separate.
 
 ### 2. Which actor or decision authorizes a `reset_seq` bump and a change-policy reset?
 
-**Proposed text**
-
-> An authorized default-branch `change-policy` commit advances only the reset key's `reset_seq` by one and sets its floor. Legacy epoch defaults to zero. Tool, version, config or scope drift needs a reset. The recorder verifies approval and uses CAS. Siblings stay intact. Within an epoch scalars tighten in their configured direction and finding allowances can only decrease.
-
-**Placement** · [health.md §6](health.md#6-automatic-baseline-tightening)
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Allow the recorder to infer resets from configuration drift or require a global epoch. Use an explicit per-key transition so an approval has a narrow, auditable effect.
+Use §6 Q2. The alternative is to reset automatically on config drift or use one global epoch. Use authorized, per-key epoch changes.
 
 ### 3. When two signed orphans exist for one `main_commit`, is recovery explicitly ambiguous until an Owner decision, or does a deterministic predecessor choose the winner?
 
-**Proposed text**
-
-> Recover the unique verified descendant chain from the active snapshot or reviewed bootstrap anchor. Verify links, signer, policy, approvals, floor, ancestry and monotonicity before replay through CAS. Missing predecessor or invalid signature uses `TN-HEALTH-PROVENANCE`. Multiple eligible children use `TN-HEALTH-RECOVERY-CONFLICT` and preserve the overlay pending an approved `change-policy` choosing the anchor and child or supplying a fresh floor.
-
-**Placement** · [health.md §6](health.md#6-automatic-baseline-tightening), with proposed diagnostic registration in [contracts §13](contracts.md#13-error-codes)
-
-changes independent case `n04-signed-orphan-recovery`.
-
-**New diagnostics** · `TN-HEALTH-RECOVERY-CONFLICT`. Message `Multiple signed health baseline snapshots continue predecessor {predecessor}.` Fix `Record an approved change-policy decision choosing a verified child of {predecessor}, or record a fresh reviewed floor.`
-
-**Alternatives and recommendation** · Choose the newest signature or lexicographically first digest. Require a unique verified chain or an explicit decision when equally authorized children disagree.
+Use §6 Q3. The alternative is to select by signing time or lexical order. Keep recovery unknown until there is a unique eligible anchored chain or approved choice.
 
 ### 4. Which fields belong to `health_basis_digest` beyond limits and expiries, and is `predecessor_sha256` included in that digest?
 
-**Proposed text**
-
-> Hash RFC 8785 `{limits, expiries}`. Map stable indicator keys to reduced rational scalar limits with positive denominator and decimal-string terms, or positive per-fingerprint allowances. Map stable waiver IDs to UTC expiry instants. Epoch, predecessor, ref, commit, signature, clock and run metadata stay outside the digest and are verified separately where required.
-
-**Placement** · [health.md §6](health.md#6-automatic-baseline-tightening)
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Hash the complete overlay or include the chain and epoch as comparison inputs. Hash effective limits and expiries so a recorded retry or metadata-only change cannot alter the semantic basis.
+Use §6 Q4. The alternative is to hash the complete overlay. Hash only effective limits and expiries.
 
 ### 5. What exact diagnostic codes and retry state are required for stale CAS, missing reset epoch, sibling-key expansion, and signed-orphan ambiguity?
 
-**Proposed text**
+Use §6 Q5. The alternative is to blindly retry the original payload. Recompute the eligible proposal at the current tip and epoch.
 
-> Every write and retry requires the protected default-branch tip, exact policy and subject, valid CP-0046 proof, complete enforce-eligible `holding` or `improved` evidence, no waiver and a compatible epoch. Tighten area scalars and eligible area or touched-file finding sets. Refuse any same-epoch rise in a proposed finding allowance (`TN-HEALTH-INCOMPATIBLE`). Apply equal or lower proposals and preserve omitted keys. CAS compares records tip, floor and epochs. Re-read and recompute on loss, with eight retries per CI §4. Exhaustion uses `TN-HEALTH-CAS-STALE`. Unbumped epochs use `TN-HEALTH-CONFIG-CHANGED`. Refusals keep the overlay. `detail` is RFC 8785 `{reason, main_commit, records_tip, key}` with nullable `key`.
+### 6. Is a same-commit retry that is policy-ineligible always holding, or can an eligible reset exception change it? This is unresolved by p10.
 
-**Placement** · [health.md §6](health.md#6-automatic-baseline-tightening), with proposed diagnostic registration in [contracts §13](contracts.md#13-error-codes)
+Use §6 Q6. The alternative is to treat a same-commit retry as privileged. Recheck eligibility and keep reset authority separate.
 
-changes independent case `n01-stale-predecessor`.
+### 7. What exact predecessor validation rule distinguishes an invalid predecessor digest from a valid older tip? This is unresolved by p11.
 
-**New diagnostics** · `TN-HEALTH-CAS-STALE`. Message `Health baseline update could not advance records tip {records_tip} for {main_commit}.` Fix `Re-run the protected default-branch check against the current records tip and reviewed floor.` Also use `TN-HEALTH-RECOVERY-CONFLICT` from CP-0062 question 3.
+Use §6 Q7. The alternative is to trust any SHA-shaped predecessor. Check syntax, receipt digest, signature and chain membership.
 
-**Alternatives and recommendation** · Retry the original payload blindly or treat a same-commit rerun as privileged. Re-read authority and semantic state on every attempt so retries cannot roll back an approved reset.
+### 8. How is a signed predecessor chain recovered when the records tip is newer than the candidate snapshot?
+
+Use §6 Q8. The alternative is to restore the supplied older overlay wholesale. Skip ancestors and replay only verified descendants.
+
+### 9. Which fields are included in `health_basis_digest` beyond limits and expiries?
+
+Use §6 Q9. The alternative is to include attempt or predecessor in the basis. Keep the semantic projection from Q4.
+
+### 10. Which universal `canTighten` gates are mandatory before every CAS branch?
+
+Use §6 Q10. The alternative is to exempt retries or reset races from eligibility checks. Apply the same gates before all write branches.
+
+### 11. How does parallel `main` tightening select the final element-wise minimum without clobbering a later `change-policy` reset?
+
+Use §6 Q11. The alternative is to take the last write to finish. Recompute at the current CAS tip and preserve newer epochs and siblings.
+
+**Independent cases on main**
+
+- changes independent case `n01-stale-predecessor`. Give the attempt a pinned predecessor and the retry an active anchor; a Git records tip and a snapshot digest are distinct. Assert refusal on a stale bound predecessor and test CAS exhaustion separately.
+- changes independent case `n04-signed-orphan-recovery`. Keep `unknown` for unverifiable or unanchored inputs. A conflict case needs verified children of the same eligible anchor and should assert `TN-HEALTH-RECOVERY-CONFLICT` and unchanged overlay in place of the undecided reason.
+- changes independent case `p04-predecessor-recovery`. Include a verified anchor and descendant link. Keep `recovered` only for a descendant advancing the current overlay; add an already-applied older ancestor as a no-write case.
+- changes independent case `p05-semantic-basis-digest`. Provide canonical limits and UTC expiry instants. Replace the placeholder with the computed non-null digest and compare different run and attempt metadata.
+- changes independent case `p10-ineligible-same-commit-retry`. Remove the dependency marker. Assert `unchanged` for the write operation, no evidence credit and the existing allowance.
+- changes independent case `p11-invalid-predecessor`. Replace the placeholder with refusal, `TN-HEALTH-PROVENANCE` and `invalid-predecessor`. Verify that the active overlay is unchanged.
 
 ## CP-0065. Paired-hunk finding ratchet
 
+Exact proposed text in [health §7](health.md#7-paired-hunk-finding-ratchet). Reuse `TN-HEALTH-PROVENANCE`, `TN-HEALTH-INCOMPATIBLE` and `TN-GATE-UNKNOWN`.
+
 ### 1. What exact committed source owns the old occurrence map: `health-input.json`, an evidence ref, or the health bundle?
 
-**Proposed text**
-
-> `health-input.json` defines `paired_hunks`. The admitted bundle carries it and both reports. Rebuild and verify the map from raw reports and ALG-15 for the compared commits. Use target policy and coverage, never a PR-tracked map or mutable ref.
-
-**Placement** · [health.md §7](health.md#7-paired-hunk-finding-ratchet)
-
-changes independent case `n02-wrong-base-evidence` · changes independent case `n03-absent-base-evidence`.
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Put occurrences in PR-tracked input or look them up through a mutable ref. Carry them in the evaluated bundle so replays use the same admitted evidence.
+Use §7 Q1. The alternative is to use a PR-tracked map or follow a mutable ref. Bind both raw reports and recompute the map.
 
 ### 2. Which report and scope digests bind the base occurrence map to `base_commit`, `tested_commit`, and `check`?
 
-**Proposed text**
-
-> `paired_hunks` is `{base_commit, tested_commit, target_commit, check, scope_digest, base_report_sha256, tested_report_sha256, hunks}`. `base_commit` is the ALG-15 merge base of target and tested commits. Hash exact raw report bytes and bind each report subject to its commit and the same check. Use the target ALG-16 `touched_lines` scope digest, tool, format, config, expected complete coverage and allowances.
-
-**Placement** · [health.md §7](health.md#7-paired-hunk-finding-ratchet)
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Use the latest target tip as the old subject even when ALG-15 diffed its merge base. Bind old evidence to the exact old blob coordinates and keep target policy and allowances pinned to the target.
+Use §7 Q2. The alternative is to use the target tip as old evidence regardless of merge base. Bind the old report to the ALG-15 old coordinates.
 
 ### 3. What exact diagnostic code should be used when old evidence is absent or points at a wrong base?
 
-**Proposed text**
-
-> Old-evidence failures use `TN-HEALTH-PROVENANCE` with `detail` containing RFC 8785 `{check, reason, expected_base, actual_base}`. Reasons are `missing-base-report`, `stale-base-report`, `wrong-base-report`, `base-digest-mismatch`, and `incomplete-base-report`. An absent `actual_base` is null. Applicable paired enforcement is `unknown` and blocks via `TN-GATE-UNKNOWN`. Advisory may display tested findings without paired credit.
-
-**Placement** · [health.md §7](health.md#7-paired-hunk-finding-ratchet)
-
-**New diagnostics** · None. Reuse `TN-HEALTH-PROVENANCE` and `TN-GATE-UNKNOWN`.
-
-**Alternatives and recommendation** · Give missing and wrong-base evidence new codes or silently fall back to an unpaired pass. Reuse provenance and return a missing-authority outcome for enforcement.
+Use §7 Q3. The alternative is to use a new code per evidence fault or pass without old evidence. Refuse the paired input and leave the indicator unknown pending evidence.
 
 ### 4. How are one-to-one matches represented for duplicate `fp_key` values at the same or different locations?
 
-**Proposed text**
-
-> Deduplicate exact ALG-16 locations. Within `(hunk, fp_key)` pair in sorted occurrence order and emit `{hunk_id, old_index, new_index}` with zero-based indexes. Cap each fingerprint's credit across hunks by its target allowance, spending in hunk order. Every unpaired or uncredited in-scope new occurrence contributes one to excess against `max_new`. Old occurrences outside the old hunk earn no credit.
-
-**Placement** · [health.md §7](health.md#7-paired-hunk-finding-ratchet)
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Aggregate duplicates by fingerprint before admitting locations or match across hunks by nearest line. Use location-aware multisets and an explicit credit cap so one baseline occurrence cannot hide multiple new ones.
+Use §7 Q4. The alternative is to collapse duplicates by fingerprint or use nearest lines across hunks. Pair once in canonical order against the pinned allowance.
 
 ### 5. Should `old` and `new` hunk maps include exact `old_start`, `old_end`, `new_start`, `new_end`, `symbol`, and `snippet_hash`, or is the stub's narrower set sufficient?
 
-**Proposed text**
-
-> A hunk is `{hunk_id, old_path, new_path, old_start, old_end, new_start, new_end, old, new}`. ALG-15 ranges are `[start, start + count)` for positive count and `[start + 1, start + 1)` for zero. Sort by old path, new path, old start, new start, old end and new end. Sort path UTF-8 bytes with null first. IDs are zero-based. Occurrences are `{rule_id, fp_key, line, end_line, symbol, snippet_hash}` with inclusive lines and nullable `symbol`. Sort by line, end line, rule, symbol and snippet hash. Assign spans to their first overlapping hunk. For same-area renames hash old locations with the new path and use the maximum of both pathname allowances. Cross-area renames earn no credit. Ignore shift-only lines and deletions with no tested occurrence.
-
-**Placement** · [health.md §7](health.md#7-paired-hunk-finding-ratchet)
-
-**New diagnostics** · None.
-
-**Alternatives and recommendation** · Carry only a hash and line, or compare report-chosen hunk IDs. Carry the canonical coordinates and fingerprint inputs so admission can reproduce scope and refuse swapped locations.
+Use §7 Q5. The alternative is to trust report-supplied hunk IDs and positions. Rebuild the canonical hunk and occurrence identities.
 
 ### 6. Before CP-0061/CP-0064 exist, how should paired hunk evidence reject matrix or protected-supervision uncertainty rather than pass it?
 
-**Proposed text**
+Use §7 Q6. The alternative is to accept partial multi-run data or delay all pairing. Enable complete single-report pairing only when the stated controls are available.
 
-> Exception to §§2–3: target-pinned `paired_hunks: true` lifts the `touched_lines` finding cap for one complete authoritative report and single run per side. Matrix or multiple slots use `TN-HEALTH-INCOMPATIBLE`. Required protected supervision or unproved coverage under the core honest limit yields `unknown`, with no gate credit. Unopted indicators stay advisory.
+### 7. Which report digest binds a base/head hunk occurrence map to the checked report?
 
-**Placement** · [health.md §7](health.md#7-paired-hunk-finding-ratchet)
+Use §7 Q7. The alternative is to use a bundle label or the caller’s claimed digest. Hash the raw base and tested bytes separately.
 
-**New diagnostics** · None. Reuse `TN-HEALTH-INCOMPATIBLE` and `TN-GATE-UNKNOWN`.
+### 8. How are renamed old/new paths matched when one fingerprint occurs in both hunks?
 
-**Alternatives and recommendation** · Accept whatever shards or receipts are available, or wait for both follow-ons before supporting any pairing. Enable the independently provable single-report case and fail closed on stronger claims.
+Use §7 Q8. The alternative is to carry credit across all renames. Carry eligible same-area credit using the verified old/new pair.
+
+### 9. Does wrong hunk scope produce refusal or unknown, and under what evidence?
+
+Use §7 Q9. The alternative is to treat out-of-hunk evidence as clean or as a normal excess. Make a false pairing-scope claim unknown and distinguish a verified unchanged shift.
+
+**Independent cases on main**
+
+- changes independent case `p06-absent-matrix-supervision`. Keep `unknown` and remove the Q6 dependency. Make the applicable supervision requirement explicit; the absence of CP-0064 alone does not bar an otherwise eligible single-report input.
+- changes independent case `p07-wrong-hunk-scope`. Keep `unknown`. Supply a claimed in-scope pairing and an ALG-15 hunk that misses it, then require `wrong-hunk-scope`; keep the verified shift-only case separately.
+- changes independent case `p09-stale-report-digest`. Keep `unknown`. Supply actual tested report bytes and a digest that differs for `tested-digest-mismatch`; with absent bytes assert `tested-digest-unverifiable` instead. Remove the dependency marker once the fixture distinguishes them.
+- Cases `n02-wrong-base-evidence` and `n03-absent-base-evidence` keep their admission-level `refused` result under Q3. The health indicator’s evaluation-level status remains `unknown` under §2.
