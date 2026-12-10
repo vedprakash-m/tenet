@@ -191,6 +191,7 @@ async function makeTree(
   directory: string,
   entries: Map<string, TreeEntry>,
   options: Omit<GitOptions, "input">,
+  preservePromised: boolean,
 ): Promise<string> {
   const children = new Map<string, { entry?: TreeEntry; directory: boolean }>();
   const prefix = directory === "" ? "" : `${directory}/`;
@@ -214,7 +215,7 @@ async function makeTree(
     if (child.directory) {
       mode = "040000";
       type = "tree";
-      oid = await makeTree(directory === "" ? name : `${directory}/${name}`, entries, options);
+      oid = await makeTree(directory === "" ? name : `${directory}/${name}`, entries, options, preservePromised);
     } else if (child.entry) {
       ({ mode, type, oid } = child.entry);
     } else {
@@ -222,7 +223,8 @@ async function makeTree(
     }
     lines.push(Buffer.from(`${mode} ${type} ${oid}\t${name}\0`, "utf8"));
   }
-  const output = await runGit(["mktree", "-z"], { ...options, input: Buffer.concat(lines) });
+  const output = await runGit(["mktree", "-z", ...(preservePromised ? ["--missing"] : [])],
+    { ...options, input: Buffer.concat(lines) });
   return output.toString("utf8").trim();
 }
 
@@ -245,10 +247,10 @@ export async function writeRefFiles(
   ref: string,
   files: Record<string, string | Uint8Array>,
   message: string,
-  options: Omit<GitOptions, "input" | "env"> & { now?: Date } = {},
+  options: Omit<GitOptions, "input" | "env"> & { now?: Date; preservePromised?: boolean } = {},
 ): Promise<string> {
   if (!refIsValid(ref)) throw new Error(`invalid git ref: ${ref}`);
-  const { now, ...gitOptions } = options;
+  const { now, preservePromised = false, ...gitOptions } = options;
   let parent: string | undefined;
   let oldRef: string | undefined;
   const entries = new Map<string, TreeEntry>();
@@ -291,7 +293,7 @@ export async function writeRefFiles(
     entries.set(filename, { mode: "100644", type: "blob", oid });
   }
 
-  const rootTree = await makeTree("", entries, gitOptions);
+  const rootTree = await makeTree("", entries, gitOptions, preservePromised);
   const commitArgs = ["commit-tree", rootTree, "-F", "-"];
   if (parent) commitArgs.push("-p", parent);
   const commit = (

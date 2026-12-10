@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { fakeGitHub } from "../helpers/fakeGitHub.ts";
 import { buildVerify, emptyDeps } from "./build.ts";
@@ -242,6 +243,42 @@ test("artifact redirect keeps the GitHub token on the API request only", async (
   assert.equal(found.data.toString(), "fixture zip bytes");
   assert.equal(fake.requests[0].body.authorization, "Bearer fixture-token");
   assert.equal(fake.requests[1].body, undefined);
+});
+
+test("default-branch recorder finds the merge base from a depth-one checkout", async (t) => {
+  const origin = await tmpRepo("recorder-shallow-origin");
+  const checkout = await tmpRepo("recorder-shallow-runner");
+  t.after(async () => {
+    await checkout.cleanup();
+    await origin.cleanup();
+  });
+  origin.git(["config", "uploadpack.allowFilter", "true"]);
+  origin.git(["config", "uploadpack.allowAnySHA1InWant", "true"]);
+  origin.git(["commit", "--allow-empty", "-qm", "base"]);
+  const base = origin.git(["rev-parse", "HEAD"]).trim();
+  await origin.write("README.md", "updated\n");
+  origin.git(["add", "README.md"]);
+  origin.git(["commit", "-qm", "head"]);
+  const head = origin.git(["rev-parse", "HEAD"]).trim();
+  checkout.git(["clone", "--depth=1", pathToFileURL(origin.path).href, "runner"]);
+  const cwd = checkout.path + "/runner";
+  assert.equal(checkout.git(["-C", cwd, "rev-parse", "--is-shallow-repository"]).trim(), "true");
+  const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at };
+  const result = await record({ kind: "workflow_run", repository, run, base }, {
+    ...emptyDeps, policy: async () => policy, verifyLock: async () => {},
+    specification: async () => ({ blessed: true, requirements: [], blessings_changed: [] }),
+  }, {
+    cwd, now: () => new Date(at), version: packageVersion, render: () => "card",
+    policyBlob: async () => base, records: memoryStore(),
+    forge: {
+      findPullRequests: async () => [], getPullRequest: async () => assert.fail("no pull request"),
+      latestRun: async () => run,
+      downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, base)] }),
+      upsertCheckRun: async ({ head: checked }) => { assert.equal(checked, head); },
+    },
+  });
+  assert.equal(result.card.tested.commit, head);
+  assert.equal(result.wrote, true);
 });
 
 async function recordFixture(t: import("node:test").TestContext, options: {

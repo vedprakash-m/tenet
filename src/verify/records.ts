@@ -12,7 +12,24 @@ import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
 
-const recordsRef = "refs/tenet/records";
+export const recordsRef = "refs/tenet/records";
+
+export function reportRecorderStorageError(ref: string, operation: string, error: unknown): void {
+  let detail = error instanceof Error ? error.message : String(error);
+  for (const variable of ["TENET_GITHUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "TENET_SIGNING_KEY"]) {
+    for (const value of process.env[variable]?.split(/\r?\n|\\n/) ?? []) {
+      if (value) detail = detail.replaceAll(value, "[redacted]");
+    }
+  }
+  detail = detail
+    .replace(/(https?:\/\/)[^\s/@]+@/gi, "$1[redacted]@")
+    .replace(/\b((?:basic|bearer)\s+)\S+/gi, "$1[redacted]")
+    .replace(/\b(?:gh[pousr]_|github_pat_)[\w]+/g, "[redacted]")
+    .replace(/\p{Cc}/gu, (character) => character === "\n" ? "\n" : " ");
+  for (const line of detail.slice(0, 4000).split("\n")) {
+    if (line.trim()) process.stderr.write(`Tenet recorder ${ref} ${operation}: ${line.trim()}\n`);
+  }
+}
 type Run = Pick<VerificationBundle["run"], "id" | "attempt">;
 export type RecordEntry = {
   work: string;
@@ -217,11 +234,15 @@ export class GitRecords implements RecordsStore {
         })).trim();
       }
       await git(["update-ref", staging, base], options);
-      const commit = await writeRefFiles(staging, files, description, options);
+      // The leased parent already holds the unchanged blobs on origin.
+      const commit = await writeRefFiles(staging, files, description, { ...options, preservePromised: true });
       try {
         await git(["push", `--force-with-lease=${recordsRef}:${snapshot.tip ?? ""}`, "origin", `${commit}:${recordsRef}`], options);
         return true;
-      } catch { return false; }
+      } catch (error) {
+        reportRecorderStorageError(recordsRef, "push failed", error);
+        return false;
+      }
     } finally {
       await git(["update-ref", "-d", staging], options).catch(() => undefined);
     }

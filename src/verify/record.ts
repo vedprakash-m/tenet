@@ -20,8 +20,8 @@ import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
 import type { Conclusion, ForgeAdapter, PullRequest, WorkflowRun } from "./forge.js";
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
-import { keepEvidence } from "./evidence.js";
-import { keepRecord, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
+import { evidenceRef, keepEvidence } from "./evidence.js";
+import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 
 export type VerifyEvent =
@@ -135,9 +135,19 @@ async function checkoutTested(tested: VerificationBundle["tested"], options: { c
       stale = tested.kind === "merge-candidate";
     }
   }
-  for (const ref of [oid, commit(tested.base)]) {
+  const base = commit(tested.base);
+  for (const ref of [oid, base]) {
     try { await git(["cat-file", "-e", `${ref}^{commit}`], { cwd }); }
     catch { await git([...args, ref], { cwd }); }
+  }
+  if ((await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true") {
+    try {
+      await git(["merge-base", base, oid], { cwd });
+    } catch (error) {
+      if (!(error instanceof Error) || Reflect.get(error, "code") !== 1) throw error;
+      // Fetching a parent object alone does not remove the shallow boundary.
+      await git(["fetch", "--unshallow", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin", oid, base], { cwd });
+    }
   }
   const root = await mkdtemp(path.join(tmpdir(), "tenet-tested-"));
   const worktree = path.join(root, "tree");
@@ -559,7 +569,8 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       } else {
         try {
           evidenceKept = await keepEvidence(options.evidence, signed, options.waitForRetry);
-        } catch {
+        } catch (error) {
+          reportRecorderStorageError(evidenceRef, "keep failed", error);
           evidenceKept = false;
         }
         if (!evidenceKept) {
@@ -600,7 +611,10 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         ...(result.healthObservations ? { healthObservations: result.healthObservations } : {}),
         ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
       }, options.waitForRetry);
-    } catch { result.wrote = false; }
+    } catch (error) {
+      reportRecorderStorageError(recordsRef, "keep failed", error);
+      result.wrote = false;
+    }
     if (result.wrote) {
       for (const handoff of result.healthRequests ?? []) {
         const presented = await presentGateDecision({ ...handoff, store: options.records,
