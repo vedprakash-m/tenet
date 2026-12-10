@@ -52,13 +52,18 @@ function workflowFile(value: string): string {
 /**
  * Whether a run belongs to the configured test workflow. `ci.test_workflow` may name the
  * workflow (`Tenet tests`) or its file (`.github/workflows/tenet-tests.yml`, or the bare
- * `tenet-tests.yml`); `tenet init` writes the file path.
+ * `tenet-tests.yml`); `tenet init` writes the file path. A configured file matches only the
+ * run's file, never its name, so another workflow cannot claim the file path as its name.
  */
 export function matchesWorkflow(run: { workflow: string; path?: string }, configured: string): boolean {
-  if (run.workflow === configured) return true;
-  if (!run.path || !/\.ya?ml$/.test(configured)) return false;
-  const file = configured.startsWith(".github/") ? configured : `.github/workflows/${configured}`;
-  return run.path === file;
+  const file = configuredWorkflowFile(configured);
+  return file === undefined ? run.workflow === configured : run.path === file;
+}
+
+/** The workflow file `ci.test_workflow` names, or undefined when it names the workflow instead. */
+export function configuredWorkflowFile(configured: string): string | undefined {
+  if (!/\.ya?ml$/.test(configured)) return undefined;
+  return configured.startsWith(".github/") ? configured : `.github/workflows/${configured}`;
 }
 
 function pullRequest(value: unknown): PullRequest {

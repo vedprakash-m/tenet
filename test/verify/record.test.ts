@@ -237,6 +237,9 @@ test("the configured test workflow matches a run by name or by its workflow file
   assert.equal(matchesWorkflow(run, ".github/workflows/other.yml"), false);
   assert.equal(matchesWorkflow(run, "Other tests"), false);
   assert.equal(matchesWorkflow({ workflow: "Tenet tests" }, ".github/workflows/tenet-tests.yml"), false);
+  assert.equal(matchesWorkflow({ workflow: ".github/workflows/tenet-tests.yml", path: ".github/workflows/x.yml" },
+    ".github/workflows/tenet-tests.yml"), false);
+  assert.equal(matchesWorkflow({ workflow: "tenet-tests.yml", path: ".github/workflows/x.yml" }, "tenet-tests.yml"), false);
   const parsed = workflowRun({ id: 7, run_attempt: 1, name: "Tenet tests", path: ".github/workflows/tenet-tests.yml@refs/heads/main",
     head_sha: "a".repeat(40), repository: { full_name: repository }, run_started_at: at });
   assert.equal(parsed.path, ".github/workflows/tenet-tests.yml");
@@ -247,6 +250,7 @@ test("the configured test workflow matches a run by name or by its workflow file
   const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
     if (resource.includes("/actions/runs?")) return { status: 200, data: { workflow_runs: [
       row(1, "Other tests", ".github/workflows/other.yml"), row(2, "Tenet tests", ".github/workflows/tenet-tests.yml"),
+      row(3, ".github/workflows/tenet-tests.yml", ".github/workflows/impostor.yml"),
     ] } };
     return assert.fail(resource);
   });
