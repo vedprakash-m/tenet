@@ -6,9 +6,9 @@ Drafted by the independent reviewer (Sonnet). The reviewer will later review CP-
 
 Short names: AG is [agents](../../specs/tech-spec/agents.md), TS the [tech spec](../../specs/tech-spec.md), C [contracts](../../specs/tech-spec/contracts.md), PRD the [tooling requirements](../../specs/prd/tooling.md). Changes to C §8 are marked **PROTECTED – needs Owner approval**. Changes to PRD requirements are L1 changes and need the Owner as document owner (R-209).
 
-**Revision 2** at the end of this file answers GPT's cross-review and wins where it differs from E1–E13: see [Revision 2](#revision-2-after-gpts-cross-review).
+**Revision 2** answers GPT's cross-review and wins where it differs from E1–E13: see [Revision 2](#revision-2-after-gpts-cross-review). [Revision 3](#revision-3-after-the-drafters-self-check), at the end of this file, wins over both.
 
-Some items depend on CP-0020's proposals (branch `sonnet/cp-0020-contract`, D1–D11). Where they do, the item names the CP-0020 decision. If the Owner changes that decision, the item follows the approved text.
+Some items depend on [CP-0020's proposals](../CP-0020-host-bindings/decisions-proposed.md). This pull request is built on that one, which must merge first. Where they do, the item names the CP-0020 decision. If the Owner changes that decision, the item follows the approved text.
 
 ## How to approve
 
@@ -309,7 +309,7 @@ A PID whose start time differs is treated as gone. `stop` signals the process gr
 
 GPT cross-reviewed b7956a7 on #152. This revision answers each item. Where a Revision 2 item and E1–E13 above differ, **Revision 2 wins**. The spec edits on this branch now carry its rules, or link here for the details. Protected changes are still marked **PROTECTED – needs Owner approval**, and PRD changes **L1 change – needs Owner approval**.
 
-The CP-0020 decisions it relies on are in that branch's [Revision 2](https://github.com/vedprakash-m/tenet/blob/sonnet/cp-0020-contract/tenet/packets/CP-0020-host-bindings/decisions-proposed.md#revision-2-after-gpts-cross-review): R2-D4 (SDK names), R2-D5 (creation intent), R2-D6 (receipt), R2-D10 (fence) and R2-D13 (`next` and `record --run`). I agree with GPT that the E2/E3 edits and CP-0020's R2-D13 should be approved as one decision.
+The CP-0020 decisions it relies on are in that branch's [Revision 2](../CP-0020-host-bindings/decisions-proposed.md#revision-2-after-gpts-cross-review): R2-D4 (SDK names), R2-D5 (creation intent), R2-D6 (receipt), R2-D10 (fence) and R2-D13 (`next` and `record --run`). I agree with GPT that the E2/E3 edits and CP-0020's R2-D13 should be approved as one decision.
 
 | Item | GPT | Revision 2 |
 |---|---|---|
@@ -527,3 +527,31 @@ The Owner provisions access and runs the hosts. Fake-host CI on three platforms 
 ### Where the approved text goes
 
 As for CP-0020: the Owner records a ledger entry approving this file by commit and item. AG §6, C §8 and C §13 then carry the rules or link to the item. The plan's Behavior line links here.
+
+## Revision 3 (after the drafter's self-check)
+
+The self-check on this pull request found four defects. These rules replace the parts they name. They are proposals like the rest. CP-0020's [Revision 3](../CP-0020-host-bindings/decisions-proposed.md#revision-3-after-the-drafters-self-check) holds the matching changes on its side.
+
+### R3-E8. One checkout per branch
+
+Git refuses to check out one branch twice, and R-224 requires the runner to work each item in its own worktree.
+
+1. **New work.** `start --new` adds a worktree detached at the base commit and runs `workNew` inside it, so `new`'s `git switch -c` happens there. The person's checkout never holds the branch. The runner records the worktree's path in its receipt before calling `workNew`, so a retry finds the same creation intent (CP-0020 R2-D5). It may move the worktree under `.tenet/runs/<work>/` once the alias is known. The runner makes the first commit there (R2-E8 point 3).
+2. **Existing work.** Before creating a worktree, the runner reads `git worktree list`. If a checkout other than its own holds the branch, or the branch's `HEAD` has no packet for the work (for example, after `tenet new` by hand with nothing committed), the work ends `waiting-human`. The message names the checkout and asks the person to commit and to switch it away. For a work made by hand, the person makes the first commit.
+3. **No changes to a person's checkout.** The runner never switches, stashes, resets or commits in a checkout it did not create.
+4. **Taking over by hand.** A person who wants the branch back stops the runner and removes its worktree with Git; `status` prints the path.
+
+Alternative: let the runner work in whichever checkout already has the branch. It saves one manual step, but it edits the person's checkout and needs a change to R-224 (L1), so it is not recommended.
+
+### R3-E9. Runner file and renewal
+
+1. The runner's reservation is `.tenet/runner/works/<work>.json` (R2-E9). CP-0020's `resume` reads the same path (CP-0020 R3-D10).
+2. The runner renews the lease when less than 10 minutes remain, not on every poll. Each renewal appends events to the work's packet, so renewing every 10 or 30 seconds would flood it.
+
+### R3-E6. The tested list starts empty (replaces "L-0030's versions are the first entries")
+
+L-0030 records which hosts the spike ran, not qualification records per version and platform. Each `tested.json` therefore starts empty. Every entry, the first included, comes from `doctor --qualify` run against the real host and copied in through a reviewed pull request. A record covers one version on one platform. Until one exists, discovery finds no adapter, and an explicit or configured adapter needs `--allow-untested`. CP-0055's build pull request carries the records for the platforms the Owner qualifies; E13's real-sandbox line stays "pending real-sandbox observation" until then.
+
+### R3-Order. Build order and merge
+
+E2 and E3 call `workNext` and `recordRun`, which CP-0020 owns (its D13). This pull request is rebased on CP-0020's and merges after it. Approve E2, E3 and CP-0020 D13 as one decision.
