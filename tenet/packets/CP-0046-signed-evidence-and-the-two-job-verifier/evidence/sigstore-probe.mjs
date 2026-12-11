@@ -83,7 +83,9 @@ if (mode === "build") {
   if (verification.evidence_state !== expected) {
     fail(`expected ${expected}, received ${verification.evidence_state}`);
   }
-  writeFileSync(attestationFile, `${jcs(observed)}\n`);
+  if (expected === "signed") {
+    writeFileSync(attestationFile, `${jcs(observed)}\n`);
+  }
   const evidence = {
     schema_version: 1,
     repository,
