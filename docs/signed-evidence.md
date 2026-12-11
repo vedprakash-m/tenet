@@ -64,12 +64,12 @@ The verifier distinguishes missing or unusable evidence from a passing result:
 - a report from another workflow run is not matched to the candidate;
 - a tampered report does not verify;
 - a missing key or signature is observable as unsigned or unavailable evidence;
-- a fixed merge candidate whose candidate ref or member head has changed is stale;
+- a fixed merge candidate is stale when its checkout is stale, its candidate ref no longer resolves to the tested commit, or a member head is not an ancestor of the tested candidate; a member head that remains an ancestor is not stale;
 - an ordinary pull request whose current head differs from the workflow delivery is filtered out, so it may produce no proof card or receipt;
 - a listed artifact that is unavailable or a bundle whose shard is invalid does not become a complete result;
 - retry attempts keep distinct run and attempt information while staying idempotent for the relevant result.
 
-Where the recorder produces a proof card, it shows the outcome it detects. Missing signing material and a failed evidence-store write leave no signed receipt. A stale ordinary pull request delivery is different: if it is filtered out, the recorder may stop with no matching change and publish no card or receipt.
+Where the recorder produces a proof card, it shows the outcome it detects. Missing signing material produces no signed receipt. Signing happens before the evidence-store write, so a storage failure means the recorder could not confirm that the signed receipt was kept; an identical receipt may already exist at its immutable path, while a conflicting write leaves the existing receipt in place. A stale ordinary pull request delivery is different: if it is filtered out, the recorder may stop with no matching change and publish no card or receipt.
 
 ## Read with the card
 

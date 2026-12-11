@@ -54,11 +54,11 @@ If a pull request or merge candidate moves to a new revision, the evidence must 
 
 Fork pull requests sharing a head and fixed merge candidates use separate candidate binding in the recorder code. These behaviors are implemented in main, but their live fork and merge-queue observations remain deferred to 0.3.1.
 
-For a fixed merge candidate, the recorder can mark it stale when its candidate ref or a member pull request moves. It does not use the same stale-card path for an ordinary pull request: an ordinary delivery is matched to pull requests that still have the workflow run's head, and a run with no remaining match can stop with no matching change and publish no proof card or receipt.
+For a fixed merge candidate, the recorder marks it stale when the checked-out candidate is stale, the candidate ref no longer resolves to the tested commit, or a member pull request's head is not an ancestor of the tested candidate. A changed member head that is still an ancestor does not make the candidate stale. It does not use the same stale-card path for an ordinary pull request: an ordinary delivery is matched to pull requests that still have the workflow run's head, and a run with no remaining match can stop with no matching change and publish no proof card or receipt.
 
 ## Failure remains visible
 
-The installed recorder detects missing signing material and evidence or candidate record-write failures it can observe. At `verify` or `assure`, missing signing material produces an `unsigned` result with `failure`; failed evidence storage is reported as `results not kept` and a failing result. These failures publish only if the recorder reaches its normal result and record-writing path.
+The installed recorder detects missing signing material and evidence, proof, or candidate record-write failures it can observe. Missing signing material produces no signed receipt and an `unsigned` result with `failure` at `verify` or `assure`. Signing happens before evidence storage: a storage failure means the recorder could not confirm the receipt was kept, not necessarily that no receipt exists. The recorder then sets the proof card to `results not kept` and tries to publish a failing or degraded check after the record-writing steps.
 
 The CI §10 rule and `requiredOutcome` helper also describe unavailable controls and the `accepted-without-verification` label for a valid override. The installed `verify --record` path does not call `requiredOutcome` or pass override data. It does not turn an override input into that label by itself.
 
