@@ -34,7 +34,7 @@ Tagged results passed, but Tenet could not match them to every tagged test for t
 
 ## How do `tenet level` and `tenet rules` work?
 
-The adoption level describes the setup. Rule modes describe what a finding does: `observe` records it, `advise` reports what would have blocked, and `enforce` blocks the applicable rule. Use `tenet level` to set the project level and `tenet rules` to inspect or change one rule mode. A stricter rule mode needs the approved policy decision required by the 0.2.0 contract.
+An adoption level describes the setup. Rule modes describe what a finding does: `observe` records it, `advise` reports what would have blocked, and `enforce` blocks the applicable rule. Use `tenet level` to set the project level and `tenet rules` to inspect or change one rule mode. A stricter rule mode needs the approved `change-policy` decision required by the 0.2.0 contract. For 0.3.0, moving to `verify` can require that decision before the level is changed.
 
 ## What does `tenet board` show in 0.2.0?
 
@@ -42,7 +42,7 @@ The board shows specification sections waiting for blessing, changed sources and
 
 ## How are pull-request decisions captured?
 
-Tenet presents an immutable decision request and records a native approval or a reply bound to the pinned evaluation. The 0.2.0 implementation is proven against recorded events and independent decision cases. The live forge replay moves in 0.2.1 after a second GitHub identity is available.
+Tenet presents an immutable decision request and records a native approval or a reply bound to the pinned evaluation. The 0.2.0 implementation is proven against recorded events and independent decision cases. The live forge replay is planned for 0.3.1 after a second GitHub identity is available.
 
 ## Will Tenet block a pull request?
 

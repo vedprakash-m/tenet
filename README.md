@@ -91,11 +91,20 @@ flowchart LR
 New in 0.2.0, Protect:
 
 - **Rules you turn on.** Each rule observes, advises or enforces, set with `tenet level` and `tenet rules`. On a fixed backtest of 100 real pull requests, the two rules it covers wrongly blocked one.
-- **Decisions on pull requests.** Capture is proven against recorded events and independent decision cases until 0.2.1; the live forge replay arrives in 0.2.1.
+- **Decisions on pull requests.** Capture is proven against recorded events and independent decision cases. The live forge replay is planned for 0.3.1.
 - **Replayable records.** Work, events and decisions are typed records that replay to the same state on any machine.
 - **The full board.** Work, decisions, reviews, runs, friction and 30-day flow, as JSON, Markdown or a self-contained HTML page.
 
 See the [0.2.0 release notes][notes] for details.
+
+## What is added in 0.3.0
+
+- **Signed evidence:** the verifier can sign evaluation receipts with an Ed25519 key protected by the recorder workflow.
+- **Two-job verification:** a test job produces evidence, and a separate recorder job validates, signs and publishes the result.
+- **Candidate binding:** fixed merge-candidate checks keep candidate ID, candidate ref and member work together.
+- **Hardened bundle handling:** wrong-run, partial, stale and unavailable evidence stays visible instead of becoming a passing result.
+
+The private-sandbox gate for branch protection and live required-status behavior is still recorded as pending. The 0.3.0 package should not be described as complete until that observation gate is satisfied.
 
 ## Commands
 
@@ -151,9 +160,9 @@ tenet upgrade --offline
 
 ## Roadmap
 
-- **0.2.0 · Protect (current):** rules you turn on, decisions on pull requests, the full board.
-- **0.2.1:** live decision capture against a second GitHub identity is verified.
-- **0.3.0 · Verify:** signed evidence and a hardened CI verifier.
+- **0.2.0 · Protect:** rules you turn on, decisions on pull requests, the full board.
+- **0.3.0 · Verify:** signed evidence and a hardened CI verifier; real-sandbox observation gates remain pending.
+- **0.3.1:** live decision replay, second-identity fork replay, branch protection and required status, public Sigstore and the merge queue.
 - **0.4.0 · Careful lane:** reference agents, independently written tests for risky changes, a minimal runner.
 
 Standard milestone names and npm versions are distinct: standard `0.1.0-alpha.1` ships as npm `0.2.0`; alpha.2 ships as npm `0.3.0`; standard `0.1.0` ships as npm `0.4.0`; standard `0.1.x` point releases map to npm `0.4.x` and later point releases.
