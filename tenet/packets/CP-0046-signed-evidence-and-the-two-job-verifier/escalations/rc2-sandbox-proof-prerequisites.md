@@ -20,6 +20,7 @@ sections:
 - The shipped recorder has no caller of `requiredOutcome` to apply an override. Its separate health-waiver path does not emit the CI §10 `accepted-without-verification` result. A live override proof needs the accepted waiver source, how it binds to the failed control and revision, and the allowed effect on the forge check determined at the contract level.
 - The decision capture CLI emits “decision needed” for unobservable capture input. That alone does not establish that a live decision was re-requested and recorded. A live signed proof needs the accepted observable input and how an unobservable decision is to be re-requested. The distinct CP-0019 second-identity approval replay is deferred by L-0058 D2.
 - The configured receipts identify `sandbox-2026-12`. The verifier also needs the corresponding trusted Ed25519 public key. The prior evidence PR identifies the key ID but does not expose the public key location.
+- The isolated clean control proved a separate recorder defect. The signed check returned failure because it counted an advisory citation-mode diagnostic as a refusal. The fix is [#182](https://github.com/vedprakash-m/tenet/pull/182). The reviewed rc.2 tag points to the original fix set. Another registry candidate would refresh the same s13 hashes, and the current exception names only rc.2 and final 0.3.0.
 
 ## Resolution
 
@@ -27,6 +28,7 @@ sections:
 2. Recommend that the Owner supply an isolated sandbox base with an optional advisory indicator. Keep the default policy out of the fixture.
 3. Recommend that the Owner confirm the live re-request and override acceptance boundaries. A missing override integration should be fixed with a contract-bound regression before its live result is counted. An isolated classifier result can be recorded separately.
 4. Recommend that the Captain or #175's author provide the already used public verification key through an approved location. Use the public key alone with `verifyReceipt`.
+5. Recommend an independently reviewed rc.3 after the clean-control fix lands, with the same exception for the three version-dependent s13 hashes. Re-run the signed control using that published candidate.
 
 ## Completeness checklist
 

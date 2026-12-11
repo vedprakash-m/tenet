@@ -24,3 +24,5 @@ The expected outcomes are for level `verify` under [CI §10](../../specs/tech-sp
 | Stale listed delivery | One `TN-RECORD-STALE-DELIVERY` warning. Neutral CLI result, no forge check and no write. | The installed rc.2 replay resolved the real PR with a moved head. It returned the named warning, `evaluation_id: null`, `conclusion: neutral` and `wrote: false`. A read-only token sufficed. | [#25 replay 48739226659](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/48739226659) | No receipt expected. |
 
 The stored rc.2 receipts are `fe4e9aad3146f33e-48739092971-1.json` for the clean control and `89c54e40bde00d65-48739096206-1.json` for the missing-report fixture. Both name `sandbox-2026-12` and contain a failure conclusion. The evidence ref advanced from `fa449447382bd2a9ebaab56c6113cac82af6e5a2` to `56a380cbbd3846938f23b53669cfb50026385a43`.
+
+[Tenet fix PR #182](https://github.com/vedprakash-m/tenet/pull/182) has a signed recorder regression for the clean-control failure and preserves failures from actual citation findings. The published rc.2 is the version represented in this table.
