@@ -251,6 +251,10 @@ export const messageTemplates = {
     "message": "Recorded CI bundle {run_id} failed verification: {reason}.",
     "fix": "Re-run the CI verification workflow and check bundle integrity."
   },
+  "TN-RECORD-STALE-DELIVERY": {
+    "message": "Workflow run {run_id} tested {head}, but every listed pull request now has a different head.",
+    "fix": "Wait for verification of the current pull request heads."
+  },
   "TN-RECORD-TIP": {
     "message": "Records ref tip drifted from {expected} to {actual} during board read.",
     "fix": "Re-run `tenet board --fetch` to read a consistent snapshot."

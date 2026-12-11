@@ -178,6 +178,7 @@ A forge event may move existing work only to a destination the selected pack def
 **`verify --record` steps.**
 1. **Find the change.**
    - `workflow_run`: use `workflow_run.pull_requests`; else paginate open PRs matching `head.sha` (covers fork PRs and shared heads); none means a default-branch push.
+   - **Proposed, needs Owner approval.** With a nonempty delivered PR list, resolve each distinct PR and keep only those whose current head equals the run's head. If every lookup succeeds and no head matches, stop before bundle download or evaluation. Apply the stale-delivery outcome in §10. Evaluate any matching PRs as usual. A failed lookup remains an error.
    - `edited`: reuse latest bundle for `head.sha` (if absent: "waiting for tests"; if expired: "tests from <date> expired · push or re-run").
 2. **Accept bundles.** List triggering run artifacts via API and download each `tenet-bundle-*` (up to 3 retries; failures emit "not checked: N of M bundles unavailable" and never report partials as complete, per Spike B `503 Egress`). Accept only from the policy test workflow for this repo and head SHA, bounded at `50 MB` per bundle, `20,000` cases, depth `64`, no symlinks/absolute paths/`..` (else `TN-RECORD-BUNDLE`, naming unavailable conclusions). Matrix bundles take worst status per case.
 3. **Read the change as data.** Load policy/lock from `<base>` (fallback `base^` with §10 degraded note). Fetch `origin refs/pull/<n>/head refs/pull/<n>/merge` (`--no-tags --filter=blob:none`; note `merge-candidate-stale` if merge ref moved). Check out tested commit in a temp worktree without executing it.
@@ -268,3 +269,5 @@ One table decides what every situation concludes. "Advisory" means the item, rul
 | Otherwise | `success`, or `neutral` when something would have blocked | `success` | 0 | the result |
 
 At `verify` and `assure` a required control that can't run is always `failure`, never `neutral`: GitHub treats `neutral` as passing a required check (DEC-53). An override is a waiver recorded as `accepted-without-verification`.
+
+**Proposed, needs Owner approval.** A stale delivery under §3 emits `TN-RECORD-STALE-DELIVERY` once as a warning and returns exit 0 with the [contracts §8](contracts.md#8-commands) neutral command result. It publishes no forge check or proof card and writes no records or receipts. Existing checks and records stay in place.
