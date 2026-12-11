@@ -42,9 +42,11 @@ export type PairedTestedEvidence = {
 
 export type PairedReason =
   | "missing-base-report" | "stale-base-report" | "wrong-base-report" | "base-digest-mismatch"
-  | "incomplete-base-report" | "wrong-hunk-scope" | "unproved-supervision";
+  | "incomplete-base-report" | "tested-digest-mismatch" | "tested-digest-unverifiable"
+  | "wrong-hunk-scope" | "unproved-supervision";
 
 export type PairedOutcome = {
+  admission: "refused" | "admitted";
   status: "holding" | "regressed" | "unknown";
   code?: "TN-HEALTH-PROVENANCE" | "TN-GATE-UNKNOWN" | "TN-HEALTH-REGRESSED";
   reason?: string;
@@ -62,9 +64,11 @@ export type PairedOutcome = {
 const explain: Record<PairedReason, string> = {
   "missing-base-report": "base occurrence evidence absent",
   "wrong-base-report": "wrong base evidence",
-  "stale-base-report": "tested report digest is stale for the tested subject",
+  "stale-base-report": "base report digest is stale for the base subject",
   "base-digest-mismatch": "base report digest does not match the admitted base report",
   "incomplete-base-report": "base report coverage is incomplete",
+  "tested-digest-mismatch": "tested report digest does not match the admitted tested report",
+  "tested-digest-unverifiable": "tested report digest cannot be verified for the tested subject",
   "wrong-hunk-scope": "tested occurrence is not in a new hunk",
   "unproved-supervision": "paired hunk requires matrix supervision before enforce",
 };
@@ -104,7 +108,7 @@ export function canonicalOccurrences(items: readonly PairedOccurrence[]): Paired
 export function pairedRefusal(basis: Pick<PairedBasis, "check" | "base_commit">, reason: PairedReason, actual: string | null,
   code: "TN-HEALTH-PROVENANCE" | "TN-GATE-UNKNOWN" = "TN-HEALTH-PROVENANCE", text = explain[reason]): PairedOutcome {
   return {
-    status: "unknown", code, reason: text,
+    admission: "refused", status: "unknown", code, reason: text,
     detail: { check: basis.check, reason, expected_base: basis.base_commit, actual_base: actual },
     paired: [], matched: 0, credited: 0, excess: 0, excessKeys: [], rename_matched: false,
   };
@@ -118,8 +122,12 @@ function admit(basis: PairedBasis, base: PairedBaseEvidence, tested: PairedTeste
   if (base.bytes_sha256 === null || base.report_sha256 === null) return pairedRefusal(basis, "missing-base-report", base.commit);
   if (base.report_sha256 !== base.bytes_sha256) return pairedRefusal(basis, "base-digest-mismatch", base.commit);
   if (!base.complete) return pairedRefusal(basis, "incomplete-base-report", base.commit);
-  if (tested.commit !== basis.tested_commit || tested.report_sha256 === null ||
-      tested.report_sha256 !== tested.bytes_sha256) return pairedRefusal(basis, "stale-base-report", base.commit);
+  if (tested.commit !== basis.tested_commit || tested.report_sha256 === null || tested.bytes_sha256 === null) {
+    return pairedRefusal(basis, "tested-digest-unverifiable", base.commit);
+  }
+  if (tested.report_sha256 !== tested.bytes_sha256) {
+    return pairedRefusal(basis, "tested-digest-mismatch", base.commit);
+  }
   return undefined;
 }
 
@@ -143,7 +151,8 @@ export function pairHunkFindings(basis: PairedBasis, base: PairedBaseEvidence, t
   }
   const remaining = new Map(Object.entries(basis.allowances));
   const outcome: PairedOutcome = {
-    status: "holding", paired: [], matched: 0, credited: 0, excess: 0, excessKeys: [], rename_matched: false,
+    admission: "admitted", status: "holding", paired: [], matched: 0, credited: 0, excess: 0,
+    excessKeys: [], rename_matched: false,
     ...(base?.bytes_sha256 && tested.bytes_sha256
       ? { report_binding: base.bytes_sha256 === tested.bytes_sha256 ? "identical" as const : "distinct" as const } : {}),
   };

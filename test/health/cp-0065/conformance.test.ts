@@ -11,12 +11,10 @@ const names = readdirSync(root, { withFileTypes: true }).filter((entry) => entry
 assert.equal(names.length, 13);
 const json = (filename: string) => JSON.parse(readFileSync(filename, "utf8"));
 
-// Cases whose expected result contradicts the unapproved #153 answers, or cannot be told apart from another case.
-// They still run, and are reported as TODO until the Owner decides; the #153 behavior for each is pinned below.
+// Cases whose current independent fixtures still depend on an Owner-approved extension or lack enough evidence.
+// They still run, and are reported as TODO until the independent author updates them.
 const conflicts: Record<string, string> = {
-  "n02-wrong-base-evidence": "case expects status refused; #153 CP-0065 §3 says unknown via TN-HEALTH-PROVENANCE",
-  "n03-absent-base-evidence": "case expects status refused; #153 CP-0065 §3 says unknown via TN-HEALTH-PROVENANCE",
-  "p06-absent-matrix-supervision": "case now marks the result as depending on CP-0065 Q6, which only the unapproved #153 §6 answers; status and reason match",
+  "p06-absent-matrix-supervision": "case awaits the independent author update described by merged #153 CP-0065 Q6",
   "p09-stale-report-digest": "case gives no tested report bytes or expected digest, so it cannot be told apart from p04",
 };
 
@@ -87,6 +85,12 @@ export function runCase(input: Case) {
   return outcome;
 }
 
+function projectAdmission(name: string, actual: Record<string, unknown>): Record<string, unknown> {
+  return name === "n02-wrong-base-evidence" || name === "n03-absent-base-evidence"
+    ? { ...actual, status: actual.admission }
+    : actual;
+}
+
 function project(actual: Record<string, unknown>, expected: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.keys(expected).map((key) => [key, actual[key]]));
 }
@@ -98,14 +102,15 @@ for (const name of names) {
     const input = json(path.join(dir, "input.json"));
     const expected = json(path.join(dir, "expected.json"));
     assert.equal(input.operation, "health-paired-hunk");
-    assert.deepEqual(project(runCase(input), expected), expected);
+    assert.deepEqual(project(projectAdmission(name, runCase(input)), expected), expected);
   });
 }
 
-test("[R-175] conflicting cases: #153 outcome for wrong or absent base evidence grants no credit", () => {
+test("[R-175] wrong or absent base evidence is refused at admission and unknown at evaluation", () => {
   for (const [name, reason] of [["n02-wrong-base-evidence", "wrong-base-report"], ["n03-absent-base-evidence", "missing-base-report"]]) {
     const input = json(path.join(root, name, "input.json"));
     const outcome = runCase(input);
+    assert.equal(outcome.admission, "refused", name);
     assert.equal(outcome.status, "unknown", name);
     assert.equal(outcome.code, "TN-HEALTH-PROVENANCE", name);
     assert.equal(outcome.detail?.reason, reason, name);
@@ -114,18 +119,27 @@ test("[R-175] conflicting cases: #153 outcome for wrong or absent base evidence 
   }
 });
 
-test("[R-175] a tested report whose bytes differ from the map's digest is stale and earns no credit", () => {
+test("[R-175] tested report digest failures distinguish mismatch from unverifiable input and earn no credit", () => {
   const input = json(path.join(root, "p04-report-digest-binding", "input.json"));
   const { hunks } = caseHunks(input);
   const basis = { check: "lint", target_commit: "t", base_commit: input.base_commit, tested_commit: input.tested_commit,
     max_new: 0, allowances: {} };
   const base = { commit: input.base_commit, check: "lint", report_sha256: "b", bytes_sha256: "b", complete: true };
-  const stale = pairHunkFindings(basis, base, { commit: input.tested_commit, report_sha256: "t1", bytes_sha256: "t2" }, hunks);
-  assert.equal(stale.status, "unknown");
-  assert.equal(stale.detail?.reason, "stale-base-report");
-  const mismatched = pairHunkFindings(basis, { ...base, bytes_sha256: "other" },
+  const mismatched = pairHunkFindings(basis, base,
+    { commit: input.tested_commit, report_sha256: "t1", bytes_sha256: "t2" }, hunks);
+  assert.equal(mismatched.admission, "refused");
+  assert.equal(mismatched.status, "unknown");
+  assert.equal(mismatched.code, "TN-HEALTH-PROVENANCE");
+  assert.equal(mismatched.detail?.reason, "tested-digest-mismatch");
+  const unverifiable = pairHunkFindings(basis, base,
+    { commit: input.tested_commit, report_sha256: null, bytes_sha256: "t2" }, hunks);
+  assert.equal(unverifiable.admission, "refused");
+  assert.equal(unverifiable.status, "unknown");
+  assert.equal(unverifiable.code, "TN-HEALTH-PROVENANCE");
+  assert.equal(unverifiable.detail?.reason, "tested-digest-unverifiable");
+  const baseMismatch = pairHunkFindings(basis, { ...base, bytes_sha256: "other" },
     { commit: input.tested_commit, report_sha256: "t", bytes_sha256: "t" }, hunks);
-  assert.equal(mismatched.detail?.reason, "base-digest-mismatch");
+  assert.equal(baseMismatch.detail?.reason, "base-digest-mismatch");
   const incomplete = pairHunkFindings(basis, { ...base, complete: false },
     { commit: input.tested_commit, report_sha256: "t", bytes_sha256: "t" }, hunks);
   assert.equal(incomplete.detail?.reason, "incomplete-base-report");

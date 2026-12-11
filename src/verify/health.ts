@@ -71,7 +71,7 @@ export type HealthResult = {
   scope?: "area";
   lowSample?: boolean;
   findingKeys?: string[];
-  paired?: Pick<PairedOutcome, "matched" | "credited" | "excess" | "paired" | "rename_matched" | "reason" | "detail">;
+  paired?: Pick<PairedOutcome, "admission" | "matched" | "credited" | "excess" | "paired" | "rename_matched" | "reason" | "detail">;
 };
 
 const modes: RuleMode[] = ["observe", "advise", "enforce"];
@@ -299,8 +299,11 @@ function pairedCompare(entry: FindingsEntry, baseline: Extract<BaselineEntry, { 
 }
 
 function pairedResult(result: HealthResult, outcome: PairedOutcome): string | undefined {
-  const { matched, credited, excess, paired, rename_matched, reason, detail } = outcome;
-  result.paired = { matched, credited, excess, paired, rename_matched, ...(reason ? { reason } : {}), ...(detail ? { detail } : {}) };
+  const { admission, matched, credited, excess, paired, rename_matched, reason, detail } = outcome;
+  result.paired = {
+    admission, matched, credited, excess, paired, rename_matched,
+    ...(reason ? { reason } : {}), ...(detail ? { detail } : {}),
+  };
   return detail ? outcome.code : undefined;
 }
 

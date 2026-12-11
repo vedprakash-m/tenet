@@ -105,6 +105,7 @@ test("[R-175] the same allowance and tested report hold with K in the old hunk a
   const inside = evaluate([21]);
   assert.equal(inside.mode, "enforce");
   assert.equal(inside.status, "holding");
+  assert.equal(inside.paired?.admission, "admitted");
   assert.equal(inside.gateCredit, 1);
   assert.equal(inside.blocks, false);
   assert.deepEqual(inside.paired?.paired, [{ hunk_id: 0, old_index: 0, new_index: 0 }]);
@@ -124,8 +125,10 @@ test("[R-175] missing, wrong-base, stale, mismatched or incomplete base evidence
     ["map names the target instead of the merge base", evaluate([21], { base_commit: "f".repeat(40) }),
       "TN-HEALTH-PROVENANCE", "wrong-base-report"],
     ["map built against another target", evaluate([21], { target_commit: "e".repeat(40) }), "TN-HEALTH-PROVENANCE", "wrong-base-report"],
-    ["map built for another tested commit", evaluate([21], { tested_commit: "d".repeat(40) }), "TN-HEALTH-PROVENANCE", "stale-base-report"],
-    ["stale tested report digest", evaluate([21], { tested_report_sha256: "c".repeat(64) }), "TN-HEALTH-PROVENANCE", "stale-base-report"],
+    ["map built for another tested commit", evaluate([21], { tested_commit: "d".repeat(40) }),
+      "TN-HEALTH-PROVENANCE", "tested-digest-unverifiable"],
+    ["tested report digest mismatch", evaluate([21], { tested_report_sha256: "c".repeat(64) }),
+      "TN-HEALTH-PROVENANCE", "tested-digest-mismatch"],
     ["base report digest differs", evaluate([21], { base_report_sha256: "b".repeat(64) }), "TN-HEALTH-PROVENANCE", "base-digest-mismatch"],
     ["map for another check", evaluate([21], { check: "other" }), "TN-HEALTH-PROVENANCE", "wrong-base-report"],
     ["map hunks differ from ALG-15", evaluate([21], { hunks: [] }), "TN-HEALTH-PROVENANCE", "wrong-hunk-scope"],
@@ -137,7 +140,10 @@ test("[R-175] missing, wrong-base, stale, mismatched or incomplete base evidence
     assert.equal(result.gateCredit, 0, name);
     assert.equal(result.blocks, true, name);
     assert.equal(result.paired?.detail?.reason, reason, name);
-    if (reason) assert.equal(result.paired?.detail?.expected_base, diffBase, name);
+    if (reason) {
+      assert.equal(result.paired?.admission, "refused", name);
+      assert.equal(result.paired?.detail?.expected_base, diffBase, name);
+    }
   }
 });
 
