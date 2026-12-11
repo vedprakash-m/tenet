@@ -24,7 +24,7 @@ sections:
 1. Leave #21 open until the Owner decides how to bootstrap the new default-branch recorder.
 2. Recommend collecting explicitly isolated proofs with #21's registry-pinned head as the base while the default branch stays on rc.1. Keep the fixture PRs open and record which base and recorder version each run used.
 3. If the Owner requires the sandbox upgrade on the default branch, ask them to explicitly authorize that one merge with its known rc.1 failure, or supply a green upgrade path using the existing policy and registry.
-4. Restore sandbox repository access for the authorized identity or confirm its new location. Resume the timeout observation at [run 48739179894](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/48739179894).
+4. Sandbox access returned when the authorized login was active again. The [timeout recorder](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/48743480771) reported failure with `wrote: true` and kept a receipt. The default-branch bootstrap decision remains open.
 
 ## Completeness checklist
 
