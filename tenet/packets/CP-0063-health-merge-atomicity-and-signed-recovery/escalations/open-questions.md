@@ -42,7 +42,7 @@ Use option 2. Bind the receipt through CP-0046 `signReceipt` and `verifyReceipt`
 }
 ```
 
-This signed-recovery placement follows the CP-0062 recommendation **proposed in #153, pending the Owner**: existing records and signed evidence stores, with predecessor linkage and verified canonical bytes. Do not choose it as settled here.
+This signed-recovery placement follows [the proposed CP-0062 rules in health-followon-reduction §6 Q1](../../../specs/tech-spec/health-followon-reduction.md#6-automatic-baseline-tightening), pending the Owner: existing records and signed evidence stores, with predecessor linkage and verified canonical bytes. Do not choose it as settled here.
 
 ### Proposed protected-text addition to kernel.md
 
@@ -98,4 +98,4 @@ Use option 2. The result remains explicit and retryable, with `basis_changed`, `
 
 **Recommendation**
 
-Use option 1. This is the predecessor and recovery policy proposed in #153 for CP-0062, pending the Owner, and it preserves the signed evidence guarantee: no tie-break silently confers authority on one competing receipt. Missing predecessor or invalid signature stays provenance failure; a missing chain never falls back to unsigned Git state.
+Use option 1. This follows [health-followon-reduction §6 Q3/Q7/Q8](../../../specs/tech-spec/health-followon-reduction.md#6-automatic-baseline-tightening), pending the Owner, and it preserves the signed evidence guarantee: no tie-break silently confers authority on one competing receipt. Missing predecessor or invalid signature stays provenance failure; a missing chain never falls back to unsigned Git state.

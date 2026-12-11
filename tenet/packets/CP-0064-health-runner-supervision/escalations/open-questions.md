@@ -70,7 +70,7 @@ The health spec must still treat a self-declared `complete: true` graph without 
 
 **Recommendation**
 
-Use option 1. This matches the existing mode split in health.md and the CP-0065 recommendation **proposed in #153, pending the Owner**: required protected supervision or unproved coverage produces `unknown`, no gate credit and no silent fallback. Add or reuse exact diagnostic codes only after the Owner decides the code registration text.
+Use option 1. This matches the existing mode split and [health §7 Q6](../../../specs/tech-spec/health.md#7-paired-hunk-finding-ratchet), pending the Owner: required protected supervision or unproved coverage produces `unknown`, no gate credit and no silent fallback. Add or reuse exact diagnostic codes only after the Owner decides the code registration text.
 
 ## OQ-64-5 · How does supervision bind matrix and secondary report slots?
 
@@ -82,7 +82,7 @@ Use option 1. This matches the existing mode split in health.md and the CP-0065 
 
 **Recommendation**
 
-Use option 1. It follows the CP-0061 slot identity and defaulting recommendation **proposed in #153, pending the Owner**: pin the slot manifest, then bind one protected receipt to each required slot. A matrix check is incomplete if any required slot lacks a matching receipt.
+Use option 1. It follows [health-followon-reduction §5 Q1/Q9](../../../specs/tech-spec/health-followon-reduction.md#5-matrix-and-multi-run-reduction), pending the Owner: pin the slot manifest, then bind one protected receipt to each required slot. A matrix check is incomplete if any required slot lacks a matching receipt.
 
 ## Proposed protected specification text
 
