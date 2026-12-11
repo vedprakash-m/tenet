@@ -6,58 +6,53 @@ sections:
   resolution: {level: L2, state: draft, digest: null, blessed_digest: null, blessed_at_rev: null, applies_to: ["**"], flags: []}
   completeness-checklist: {level: L2, state: draft, digest: null, blessed_digest: null, blessed_at_rev: null, applies_to: ["**"], flags: []}
 ---
-# Escalation: CP-0062 writes and recovery need CP-0046; three cases disagree with the proposed answers
+# Escalation: CP-0062 case conflicts map to merged #153 proposed answers
 
 > Work item: `CP-0062` · Stop signal: `change needs spec or test change` · Lowest level that can decide: `owner`
 
 ## What was attempted
 
-- Built the parts of automatic baseline tightening that need no signing, in `src/verify/health-tighten.ts`. The build uses the recommended answers in the unapproved decision brief, PR #153 (`tenet/specs/tech-spec/health-followon-decisions.md`, CP-0062 §§1–5). It covers:
+- Built automatic baseline tightening in `src/verify/health-tighten.ts` using the proposed answers merged by PR #153 in `tenet/specs/tech-spec/health-followon-reduction.md` §6. Those answers still say **Needs Owner approval for CP-0062**. The build covers:
   - the decision `tightenHealthBaseline(committedFloor, currentOverlay, admitted)`,
   - chain selection `recoverHealthBaseline(committedFloor, anchor, signedSnapshots, verify)`,
   - the semantic `healthBasisDigest`, and the universal `canTighten` gates,
-  - the overlay and snapshot schema `kit/schemas/health-overlay.json`, plus an optional per-entry `reset_seq` on the reviewed floor (`health-baseline.json`).
-- Ran every independent case in `pkg/conformance/health-cp-0062/` (PR #147, branch `flash/health-followon-cases` at `515d034`) through `test/health/cp-0062/conformance.test.ts`. Twelve cases pass. Three run as `todo`.
+  - the overlay and snapshot schema `kit/schemas/health-overlay.json`, plus an optional per-entry `reset_seq` on the reviewed floor (`health-baseline.json`), and
+  - the compare-and-swap writer through CP-0046 signing and evidence retention.
+- Ran every independent case in `pkg/conformance/health-cp-0062/` through `test/health/cp-0062/conformance.test.ts`. The four case conflicts remain visible as `todo`; their expected results are not changed or weakened.
 
 ## Where it rubs
 
-1. **CP-0046 is not built.** The build contract says: "Signed overlay recovery needs a compatible evidence signing and records binding, to be confirmed against CP-0046." Its Owner question asks to "Confirm CP-0046 as a hard dependency or define an approved release boundary for an unsigned subset". #153 CP-0062 §1 says "Require CP-0046 for writes and recovery." CP-0046 is `parked`. So this PR does **not** include:
-   - the compare-and-swap writer to `refs/tenet/records:health/baseline.json`,
-   - writing signed snapshots to `refs/tenet/evidence/…`,
-   - signature, signer and approval checks. Recovery takes them as a `verify` callback that CP-0046 must supply.
+1. **Merged #153 now answers the case disagreements, but it still needs Owner approval.** The mapping is:
 
-   Nothing calls the reducer in production yet. To get the module into the build without a caller, `src/verify/health-tighten.ts` is added to the `build` entry list in `package.json`.
-2. **Proposed diagnostic codes are not registered.** #153 §§3 and 5 propose `TN-HEALTH-RECOVERY-CONFLICT` and `TN-HEALTH-CAS-STALE`. No approved specification names them, so they are not added to `src/core/messages.ts` or `messages.md`. Where #153 would use them, the result carries `code: null` with reason tokens `recovery-conflict` and `stale-predecessor`.
-3. **`n04-signed-orphan-recovery`.** The case expects `{"status": "unknown", "reason": "signed orphan recovery is undecided"}` for two snapshots whose predecessors are both unknown. #153 §3 says "Missing predecessor or invalid signature uses `TN-HEALTH-PROVENANCE`", and keeps `TN-HEALTH-RECOVERY-CONFLICT` for several verified children of one predecessor. The build refuses with `TN-HEALTH-PROVENANCE`, reason `missing-predecessor`. A separate test pins the multiple-children conflict.
-4. **`p05-semantic-basis-digest`.** The case expects the literal `"basis_digest": "sha256:semantic"`, a placeholder no computed digest can equal. A separate test shows the digest depends only on limits and expiries: equal across epochs and run metadata, different for a changed limit or expiry.
-5. **`p10-ineligible-same-commit-retry`.** The status (`holding`) and the kept baseline match. The case's reason, "same-commit retry is ineligible", names a retry. #153 §5 applies the same gates to every write, so the build gives one reason for any ineligible observation.
-6. **Open questions #153 does not answer.** `QUESTIONS.md` item 6, on whether an eligible reset exception can change an ineligible same-commit retry, is answered only by §5's "every write and retry". Item 7, on what separates an invalid predecessor from a valid older tip, is decided here as follows: a predecessor that is not 64 lowercase hex characters is `predecessor invalid` (`TN-HEALTH-PROVENANCE`), and a well-formed one that is not the active snapshot is `stale-predecessor` (re-read and recompute).
+   | Case | Merged #153 §6 answer — Needs Owner approval |
+   |---|---|
+   | `n04-signed-orphan-recovery` | Q3 refuses missing predecessor evidence with `TN-HEALTH-PROVENANCE`; `TN-HEALTH-RECOVERY-CONFLICT` is reserved for multiple verified children of one predecessor. |
+   | `p05-semantic-basis-digest` | Q4 hashes only the exact `{limits, expiries}` projection; Q9 keeps run, attempt, epoch and predecessor fields out of the digest. |
+   | `p10-ineligible-same-commit-retry` | Q6 and Q10 apply all tightening gates before retry metadata. An ineligible retry leaves the overlay unchanged and earns no evidence credit. |
+   | `p11-invalid-predecessor` | Q7 refuses a non-null predecessor outside `^sha256:[0-9a-f]{64}$` with `TN-HEALTH-PROVENANCE` and reason `invalid-predecessor`. |
 
-Interpretations the cases needed (no conflict, but not stated anywhere):
+2. **The proposed diagnostic codes remain unapproved.** #153 §6 Q3 and Q5 propose `TN-HEALTH-RECOVERY-CONFLICT` and `TN-HEALTH-CAS-STALE`. `health.md` §6 says both registrations still need Owner approval under contracts §13. This PR therefore keeps their result `code` as `null` with reason tokens `recovery-conflict` and `cas-stale`; it does not add an unapproved diagnostic.
+3. **CP-0046 is now on main.** The build uses its existing record, signing and evidence flow. `keepHealthBaseline` signs the complete canonical snapshot receipt, keeps it through `keepEvidence`, and only then activates `refs/tenet/records:health/baseline.json` by compare-and-swap. `record.ts` calls it only after the signed run record is kept. No new store is introduced.
+4. **The gate strength is still proposed.** #153 §6 Q5 requires the protected default-branch tip, exact policy and subject, valid CP-0046 proof, complete eligible holding-or-improved evidence, no waiver and a compatible epoch on every write and retry. It remains **Needs Owner approval for CP-0062**.
+
+Interpretations the cases need:
 
 - The cases give allowances in shorthand. The adapter expands them into floor entries with one fixed tool identity, and simulates the writer's re-read-and-recompute loop for `p07`.
 - A change-policy reset (`p03`, `p08`) is a reviewed floor at the new epoch. When the case gives no older epoch, the active overlay is one epoch older.
 - A changed floor does not discard the overlay: each key's epoch decides whether the floor replaces that key, and siblings stay as they are.
 
-## Update after #147 landed on main (2026-12-09)
-
-- **The cases changed after the snapshot.** #147's commit `f2f11ec` changed the expected results:
-  - `p05-semantic-basis-digest` now expects `unknown` (`depends_on: CP-0062 Q7`).
-  - `p10-ineligible-same-commit-retry` now expects `unknown` (`depends_on: CP-0062 Q6`).
-  - `p11-invalid-predecessor` now expects `unknown` (`depends_on: CP-0062 Q7`).
-- `p11` is a new conflict. The build refuses a malformed predecessor with `TN-HEALTH-PROVENANCE`, a choice #153 does not cover.
-- All three now run as `todo`, with the case unchanged.
-- **CP-0046 is on main.** Item 1 above is superseded: the writer is built on its record flow (`keepHealthBaseline`, called after `keepRecord` in `src/verify/record.ts`).
-
 ## Resolution
 
-1. Stop: keep CP-0062 unmerged on these points until decided.
-2. Approve #153 CP-0062 §§1–5, build CP-0046, then add the writer and signature checks on top of this reducer. Register the two codes in contracts §13, and update `n04`, `p05` and `p10` to the #153 behavior.
-3. Approve an unsigned release boundary: ship this reducer with an unsigned writer, behind the Owner's decision, and keep recovery disabled until CP-0046.
+1. Treat merged #153 §6 and its linked `health.md` §6 text as the provisional case-resolution source. Do not describe those proposed answers as approved.
+2. Keep CP-0046's shipped signing/evidence path and `refs/tenet/records:health/baseline.json` CAS behavior. Do not add another store or an unsigned release path.
+3. Keep the four case expectations and their `todo` markers unchanged until the Owner approves the proposed §6 rules. This records the conflict resolution without weakening or rewriting a test.
+4. Keep `TN-HEALTH-RECOVERY-CONFLICT` and `TN-HEALTH-CAS-STALE` unregistered, with `code: null`, until the Owner approves and registers them under contracts §13.
+5. Escalation status: the implementation and cases have a single provisional interpretation, but CP-0062 still **Needs Owner approval**. The Owner must approve #153 CP-0062 §6 and the two diagnostic registrations before merge.
 
 ## Completeness checklist
 
-- [x] Quotes exact conflicting specification lines with their IDs (`R-175`, plan CP-0062 *Needs* and *Edge cases*, #153 CP-0062 §§1, 3, 5)
-- [x] Names the stop signal and evidence (`test/health/cp-0062/conformance.test.ts` todo entries; CP-0046 `parked`)
+- [x] Maps each conflicting case to exact merged #153 §6 answers (`Q3`, `Q4`, `Q6`, `Q7`, `Q9`, `Q10`)
+- [x] Names the remaining approval boundary and evidence (`health-followon-reduction.md` §6, `health.md` §6, conformance `todo` entries)
+- [x] Preserves CP-0046 signing, evidence retention, records CAS, and the no-new-store boundary
 - [x] Names the lowest level (`owner`) that can resolve it
-- [x] Lists `stop` as the first option
+- [x] Keeps all proposed and protected behavior marked Needs Owner approval
