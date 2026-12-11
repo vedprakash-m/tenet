@@ -17,12 +17,14 @@ sections:
 ## Where it rubs
 
 - The release instruction permits the sandbox upgrade merge when green. The recorder resolves the target base lock for the upgrade PR, so #21 is evaluated by rc.1, whose ref persistence defect was fixed in rc.2. The card also identifies changes to protected version-pinned files.
+- During the live timeout, the current authenticated GitHub identity began receiving repository-level 404 responses for the sandbox from the PR and Actions APIs. Git also returned “Repository not found.” At the last accessible query, the 30-minute contracted check was still running. The locally fetched evidence and record refs are available for the earlier fixtures.
 
 ## Resolution
 
 1. Leave #21 open until the Owner decides how to bootstrap the new default-branch recorder.
 2. Recommend collecting explicitly isolated proofs with #21's registry-pinned head as the base while the default branch stays on rc.1. Keep the fixture PRs open and record which base and recorder version each run used.
 3. If the Owner requires the sandbox upgrade on the default branch, ask them to explicitly authorize that one merge with its known rc.1 failure, or supply a green upgrade path using the existing policy and registry.
+4. Restore sandbox repository access for the authorized identity or confirm its new location. Resume the timeout observation at [run 48739179894](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/48739179894).
 
 ## Completeness checklist
 
