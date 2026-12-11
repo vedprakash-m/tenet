@@ -30,7 +30,9 @@ The installed recorder reads `TENET_SIGNING_BACKEND`, `TENET_SIGNING_KEY`, and o
 
 The signing helper and adapter hooks exist, but the shipped `verify --record` path uses the environment-supplied Ed25519 key. The shipped workflow has no Sigstore/GitHub attestations integration or OIDC token request, and it does not select a fallback automatically. Public signing, GitHub attestations and forge OIDC are design options in CI §5, not automatic shipped fallbacks.
 
-Write access to the evidence store alone does not make an unsigned record trusted. Missing or unusable signing material is reported as `unsigned` with `failure`; it produces no signed receipt.
+In 0.3.0, setting `TENET_SIGNING_BACKEND=sigstore` or `oidc` does not activate a public signing fallback. The installed private-key path does not support those backends, so signing fails and the recorder reports `unsigned` with `failure` at `verify` or `assure`.
+
+Write access to the evidence store alone does not make an unsigned record trusted. At `verify` or `assure`, missing or unusable signing material is reported as `unsigned` with `failure`; it produces no signed receipt. Lower levels do not add this signing result.
 
 ## Checking a receipt
 

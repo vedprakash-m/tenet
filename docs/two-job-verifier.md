@@ -52,7 +52,7 @@ This gives the verifier fixed-candidate behavior for:
 
 If a pull request or merge candidate moves to a new revision, the evidence must be re-established for that revision.
 
-Fork pull requests sharing a head and fixed merge candidates use separate candidate binding in the recorder code. These behaviors are implemented in main, but their live fork and merge-queue observations remain deferred to 0.3.1.
+Fork pull requests are matched by head SHA like any other pull request, and pull requests sharing a head get one combined check. Fixed merge candidates are additionally bound by candidate ID, candidate ref and member work. The live fork and merge-queue observations remain deferred to 0.3.1.
 
 For a fixed merge candidate, the recorder marks it stale when the checked-out candidate is stale, the candidate ref no longer resolves to the tested commit, or a member pull request's head is not an ancestor of the tested candidate. A changed member head that is still an ancestor does not make the candidate stale. It does not use the same stale-card path for an ordinary pull request: an ordinary delivery is matched to pull requests that still have the workflow run's head, and a run with no remaining match can stop with no matching change and publish no proof card or receipt.
 
