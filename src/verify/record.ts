@@ -5,6 +5,7 @@ import picomatch from "picomatch";
 import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
+import { message } from "../core/messages.js";
 import { signReceipt, type ReceiptKey } from "../core/sign.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
@@ -481,9 +482,21 @@ async function policyFor(base: string, deps: VerifyDeps, options: RecordOptions)
 
 function proposedCheck(check: CheckEntry): boolean { return check["x-proposed"] === true; }
 
+export class StaleRecorderDelivery extends Error {
+  readonly finding: Finding;
+
+  constructor(run: WorkflowRun) {
+    const code = "TN-RECORD-STALE-DELIVERY";
+    const diagnostic = message(code, { run_id: run.id, head: run.head });
+    super(diagnostic.message);
+    this.finding = { code, severity: "warning", rule: null, file: null, line: null, ...diagnostic };
+  }
+}
+
 export async function record(event: VerifyEvent, deps: VerifyDeps, options: RecordOptions): Promise<CardResult> {
   const results = await recordAll(event, deps, options);
   const first = results[0];
+  if (!first && event.kind === "workflow_run" && event.pulls?.length) throw new StaleRecorderDelivery(event.run);
   if (!first) throw new Error("no matching change");
   return first;
 }

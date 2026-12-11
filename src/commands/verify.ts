@@ -24,7 +24,7 @@ import { renderCard, renderCheckSummary } from "../verify/card.js";
 import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
 import { requiredHealthChecks } from "../verify/health.js";
 import { laneHealthChecks } from "../verify/health-record.js";
-import { record, type VerifyEvent } from "../verify/record.js";
+import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/record.js";
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 import { GitEvidence } from "../verify/evidence.js";
@@ -404,13 +404,21 @@ async function verify(context: VerifyCommandContext) {
       return decisionRecorder(parsed, forge, records, context);
     }
     const signingKey = signingKeyFromEnvironment(process.env);
-    const result = await record(parsed, deps, {
-      cwd, now: context.now, version, render: renderCheckSummary,
-      forge, records,
-      evidence: new GitEvidence(cwd),
-      ...(signingKey ? { signingKey } : {}),
-    });
-    return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };
+    try {
+      const result = await record(parsed, deps, {
+        cwd, now: context.now, version, render: renderCheckSummary,
+        forge, records,
+        evidence: new GitEvidence(cwd),
+        ...(signingKey ? { signingKey } : {}),
+      });
+      return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };
+    } catch (error) {
+      if (!(error instanceof StaleRecorderDelivery)) throw error;
+      return {
+        value: { evaluation_id: null, conclusion: "neutral", wrote: false },
+        findings: [error.finding],
+      };
+    }
   }
 
   let options: RunChecksOptions;

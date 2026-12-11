@@ -162,6 +162,8 @@ Moved to [ci.md](ci.md) under the rollover rule: the test job and recorder, runn
 
 Global flags: `--json`, `--cwd`, `--quiet`, `--verbose`, `--offline`. Under `--json` stdout emits `{ok, command, version, result, errors: [finding]}`; human text goes to stderr. **Finding:** `{code, severity: error|warning|advise, rule, file, line, message, fix}` (`rule`/`file`/`line` nullable); `check` / `tenet_check` return `{findings, summary: {errors, warnings, advises}}` sorted by `file ?? ""`, numeric `line ?? 0`, `code`, `message`. **Command results** (`kit/schemas/results/<command>.json`, CP-0004): `init` `{plan, wrote, findings}`; `onboard` `{preflight, inventory, findings, assignment}` (`--card`: `{card, drafted_at_rev}`); `bless` `{blessed, confirmed, rejected, deferred, minutes}`; `context` `tenet_context`; `fix` `{changes}`; `split` `{moved, pointer}`; `board` `board.json`; `upgrade` `{from, to, changed}`; `remove` `{removed, kept}`; `doctor` `{checks: [{name, ok, detail}]}`; `verify --record` `{evaluation_id, conclusion, wrote}`. Exit precedence: 2 usage, 3 environment, 4 policy refusal, 1 check/gate failed, 0 ok (§13). PR replies (`/tenet approve|pick|bless|not-useful`) arrive in alpha.1 (`ci.md §6`).
 
+**Proposed, needs Owner approval.** Stale `verify --record` returns `{evaluation_id: null, conclusion: "neutral", wrote: false}`.
+
 ## 9. MCP
 
 In [mcp.md §1](mcp.md#1-mcp), moved under the rollover rule.
@@ -195,6 +197,8 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 | `TN-GATE-FROZEN`, `TN-GATE-CONFLICT`, `TN-GATE-UNKNOWN`, `TN-POLICY-INCOMPATIBLE` | ALG-07 rows 1–4, `always-enforce` ([L-0043](../../ledger/L-0043-owner-decisions-0.2.0.md) OD-9) | 1 in every mode |
 | `TN-CITE-FILE`, `TN-CITE-RANGE`, `TN-CITE-HEADING`, `TN-CITE-TEST` (rule `citations-valid`); `TN-BUDGET` (`budget`); `TN-WEAK-*` (`tests-not-weakened`); `TN-PROTECTED` (`protected-surfaces`); `TN-ACC-UNPASSED` (`acceptance-passed`); `TN-HEALTH-*` (`TN-HEALTH-BASELINE`, `TN-HEALTH-CONFIG-CHANGED`, `TN-HEALTH-INCOMPATIBLE`, `TN-HEALTH-PROVENANCE`, `TN-HEALTH-REGRESSED`) and `TN-WAIVER-EXPIRED` (`health-ratchet`); `TN-GATE-STOP` (`stop-threshold`); `TN-GATE-TRUST` (`protected-surfaces`); `TN-GATE-REVIEW` (`review-converged`); `TN-GATE-CLAIM`, `TN-GATE-APPROVE-NOT-EVIDENCE`, `TN-GATE-SELF-WAIVE` (the claim's rule) | rule (`severity: "error"` in `enforce`, `"advise"` in `advise`) | 1 in `enforce`, else 0 |
 | `TN-REPORT-MISSING`, `TN-REPORT-MALFORMED`, `TN-RECORD-BUNDLE`, `TN-RECORD-TIP`, `TN-LOCK-MISMATCH`, `TN-POLICY-BRANCH`, `TN-POLICY-LEVEL-UNAVAILABLE`, `TN-POLICY-ALPHA0-CAP`, `TN-BUDGET-WARN`, `TN-SPEC-INFERRED`, `TN-SUBJ-DIRTY`, `TN-EV-ORPHAN`, `TN-DEC-STALE`, `TN-DEC-EXPIRED`, `TN-DEC-AMBIGUOUS`, `TN-MIG-LEGACY` | warning, shown as degraded | 0 |
+
+**Proposed, needs Owner approval.** `TN-RECORD-STALE-DELIVERY` is a warning (exit 0).
 
 **Alpha.1 contract diagnostics.** Fix text stays in the message templates linked above.
 
