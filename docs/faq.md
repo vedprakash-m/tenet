@@ -36,9 +36,9 @@ Tagged results passed, but Tenet could not match them to every tagged test for t
 
 An adoption level describes the setup. Rule modes describe what a finding does: `observe` records it, `advise` reports what would have blocked, and `enforce` blocks the applicable rule. Use `tenet level` to set the project level and `tenet rules` to inspect or change one rule mode. A stricter rule mode needs the approved `change-policy` decision required by the 0.2.0 contract. For 0.3.0, moving to `verify` can require that decision before the level is changed.
 
-## What does `tenet board` show in 0.2.0?
+## What does `tenet board` show?
 
-The board shows specification sections waiting for blessing, changed sources and specification debt. In 0.2.0 it also includes work, decisions, reviews, runs and friction. `--since <rev>` filters changed board data, `--fetch` reads allowed external refs and `--open` writes and opens a generated view.
+The board shows specification sections waiting for blessing, changed sources and specification debt. In 0.2.0 and later it can also include work, decisions, reviews, runs and friction. `--since <rev>` filters changed board data, `--fetch` reads allowed external refs and `--open` writes and opens a generated view.
 
 ## How are pull-request decisions captured?
 
@@ -46,7 +46,7 @@ Tenet presents an immutable decision request and records a native approval or a 
 
 ## Will Tenet block a pull request?
 
-Setup starts at `observe`, where Tenet records findings. In 0.2.0 you can set an adoption level and choose `advise` or `enforce` for each rule. `advise` reports what would have blocked; `enforce` blocks the applicable rule. Promoting a rule to a stricter mode requires an approved `change-policy` decision. Repository branch protection separately decides whether a result blocks merge.
+Setup starts at `observe`, where Tenet records findings. In 0.2.0 and later you can set an adoption level and choose `advise` or `enforce` for each rule. `advise` reports what would have blocked; `enforce` blocks the applicable rule. At `verify` or `assure`, unavailable signing or evidence can produce a failing check. Promoting a rule to a stricter mode requires an approved `change-policy` decision. Repository branch protection separately decides whether a result blocks merge.
 
 ## Where can I see which sections are waiting for me?
 
