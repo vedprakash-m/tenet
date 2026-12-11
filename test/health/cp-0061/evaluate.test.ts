@@ -96,6 +96,53 @@ test("[R-175] an indicator consumes its pinned secondary slot", () => {
   assert.equal(evaluate([slot("linux")], slotted).code, "TN-REPORT-MISSING");
 });
 
+test("[R-176] the matrix path uses the Q5 cycle witness while evaluating composed architecture graphs", () => {
+  const architectureIndicator = {
+    kind: "finding_set" as const, area: "payments", check: "check-pay", mode: "enforce" as const,
+    scope_globs: ["src/pay/**"], exclude_globs: [], scope: "area" as const,
+    rule_scope: "architecture" as const, max_new: 0,
+  };
+  const architectureMatrix = { mode: "matrix-distinct" as const, shards: [
+    { id: "a", job: "health-a", scope_globs: ["A", "C"] },
+    { id: "b", job: "health-b", scope_globs: ["B", "D"] },
+  ] };
+  const architecturePolicy = {
+    ...policyWith({ matrix: architectureMatrix }),
+    health: {
+      architecture: { modules: {
+        A: { paths: ["src/pay/a/**"], area: "payments" }, B: { paths: ["src/pay/b/**"], area: "payments" },
+        C: { paths: ["src/pay/c/**"], area: "payments" }, D: { paths: ["src/pay/d/**"], area: "payments" },
+      } },
+      indicators: { "pay-cycles": architectureIndicator },
+    },
+  };
+  const architectureScope = healthScopeDigest(architectureIndicator, area);
+  const architectureBaseline = { schema_version: 1 as const, entries: { "payments::pay-cycles": {
+    area: "payments", indicator: "pay-cycles", kind: "finding_set" as const, tool: "checker", tool_version: "1.0.0",
+    config_digest: config, scope_digest: architectureScope, allowed_counts: {},
+  } } };
+  const architectureReport = (modules: string[], edges: { from_module: string; to_module: string }[]) =>
+    Buffer.from(JSON.stringify({
+      schema_version: 1, coverage: { complete: true, analyzed_modules: modules }, scope_digest: architectureScope,
+      entries: [{ kind: "finding_set", area: "payments", indicator: "pay-cycles", findings: [],
+        architecture_graph: { modules, edges } }],
+    }));
+  const reports = [
+    shard("a", architectureReport(["A", "C"], [
+      { from_module: "A", to_module: "B" }, { from_module: "B", to_module: "C" },
+      { from_module: "C", to_module: "A" },
+    ])),
+    shard("b", architectureReport(["B", "D"], [
+      { from_module: "B", to_module: "D" }, { from_module: "D", to_module: "B" },
+    ])),
+  ];
+  const [result] = evaluateHealth({
+    policy: architecturePolicy, areas, changes, baseline: architectureBaseline, reports,
+  });
+  assert.ok(result?.cyclicEdges, JSON.stringify(result));
+  assert.equal(result?.cyclicEdges?.[0]?.hint, "B → D → B");
+});
+
 test("[R-175] bundle entries carry their shard, slot and claimed selector into report slots", () => {
   const files = new Map([["a.json", Buffer.from("{}")], ["b.json", Buffer.from("[]")]]);
   const slots = reportSlots([{ bundle: { checks: [

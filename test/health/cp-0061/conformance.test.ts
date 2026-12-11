@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { jcs, sha256 } from "../../../dist/core/hash.js";
 import { readHealthReport } from "../../../dist/reports/health.js";
-import { cyclicGraphEdges } from "../../../dist/verify/health.js";
+import { cyclicGraphEdges, matrixCyclicGraphEdges } from "../../../dist/verify/health.js";
 import { indicatorSlot, pinnedSlots, reduceHealthReports } from "../../../dist/verify/health-matrix.js";
 
 // Independent CP-0061 cases (PR #147). Each case gives a pinned matrix manifest and the shard bundles one check
@@ -15,12 +15,12 @@ const names = readdirSync(root, { withFileTypes: true }).filter((entry) => entry
 assert.equal(names.length, 14);
 const json = (filename: string) => JSON.parse(readFileSync(filename, "utf8"));
 
-// Cases whose expected result contradicts the unapproved #153 answers or that the report formats cannot express.
-// They still run, and are reported as TODO until the Owner decides; the #153 behavior for each is pinned below.
+// Cases whose expected result still contradicts the merged proposed #153 §5 answers or that the report formats cannot express.
+// They still run, and are reported as TODO until the Owner or independent author updates them.
 const conflicts: Record<string, string> = {
-  "n07-nonadditive-scalar": "case expects unknown pending an Owner decision; #153 CP-0061 §3 refuses with TN-HEALTH-INCOMPATIBLE",
-  "p08-shard-order-invariance": "case now marks the result as depending on CP-0061 Q7 (arrival order), which #153 does not answer; the reduced value matches",
-  "p04-sampled-runs-samples": "health reports carry no samples, and #153 CP-0061 §§3–4 treat equal matrix-distinct selectors as overlapping",
+  "n07-nonadditive-scalar": "case expects the prior Owner question; merged #153 §5 Q3/Q12 refuse with TN-HEALTH-INCOMPATIBLE",
+  "p08-shard-order-invariance": "case retains the old CP-0061 Q7 dependency; merged #153 §5 Q7 makes arrival order canonical",
+  "p04-sampled-runs-samples": "Owner hold: #153 §5 Q8 permits samples only in matrix-agree, while Q11 refuses equal matrix-distinct selectors",
 };
 
 type Bundle = {
@@ -86,7 +86,7 @@ function view(input: Case, pinned: ReturnType<typeof pinnedCheck>, result: Pass)
     return { kind: "scalar", numerator: entry.numerator, denominator: entry.denominator, ratio: entry.numerator / entry.denominator };
   }
   if (bundle?.kind === "architecture") {
-    const [edge] = cyclicGraphEdges(entry.architecture_graph.modules, entry.architecture_graph.edges);
+    const [edge] = matrixCyclicGraphEdges(entry.architecture_graph.modules, entry.architecture_graph.edges);
     return { kind: "architecture", cycle_witness: edge?.hint?.split(" → ") ?? [] };
   }
   const value = keys(entry);
@@ -158,6 +158,33 @@ test("CP-0061 #153 §3 refuses a non-additive scalar in matrix-distinct", () => 
   assert.equal(actual.status, "refused");
   assert.equal(actual.code, "TN-HEALTH-INCOMPATIBLE");
   assert.equal(actual.detail?.reason, "non-additive-scalar");
+});
+
+test("CP-0061 #153 §5 picks the fewest-edge cycle in one matrix SCC", () => {
+  const edges = [
+    { from_module: "A", to_module: "B" },
+    { from_module: "B", to_module: "C" },
+    { from_module: "C", to_module: "A" },
+    { from_module: "B", to_module: "D" },
+    { from_module: "D", to_module: "B" },
+  ];
+  const [edge] = matrixCyclicGraphEdges(["A", "B", "C", "D"], edges);
+  assert.equal(edge?.hint, "B → D → B");
+  const [single] = cyclicGraphEdges(["A", "B", "C", "D"], edges);
+  assert.equal(single?.hint, "A → B → C → A");
+});
+
+test("CP-0061 #153 §5 canonicalizes equal-length matrix cycles and includes self-loops", () => {
+  const tied = matrixCyclicGraphEdges(["A", "B", "C"], [
+    { from_module: "A", to_module: "C" }, { from_module: "C", to_module: "A" },
+    { from_module: "A", to_module: "B" }, { from_module: "B", to_module: "A" },
+  ]);
+  assert.equal(tied[0]?.hint, "A → B → A");
+  const selfLoop = matrixCyclicGraphEdges(["A", "B"], [
+    { from_module: "A", to_module: "B" }, { from_module: "B", to_module: "A" },
+    { from_module: "B", to_module: "B" },
+  ]);
+  assert.equal(selfLoop[0]?.hint, "B → B");
 });
 
 test("CP-0061 #153 §4 refuses equal matrix-distinct selectors as overlapping (p04 input)", () => {
