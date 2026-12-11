@@ -55,7 +55,13 @@ type Evaluation = CardResult & {
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
   /** CP-0062: the reviewed floor and observations a default-branch run may tighten the baseline with. */
-  healthTightening?: { floor: NonNullable<Awaited<ReturnType<typeof readHealthFloor>>>; main_commit: string; observations: Record<string, Observation> };
+  healthTightening?: {
+    floor: NonNullable<Awaited<ReturnType<typeof readHealthFloor>>>;
+    main_commit: string;
+    observations: Record<string, Observation>;
+    protected_tip: boolean;
+    policy_resolved: boolean;
+  };
   healthBaseline?: KeepBaselineResult;
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
@@ -486,6 +492,11 @@ async function policyFor(base: string, deps: VerifyDeps, options: RecordOptions)
 
 function proposedCheck(check: CheckEntry): boolean { return check["x-proposed"] === true; }
 
+export function protectedDefaultBranchTip(run: WorkflowRun | null, policyBase: string | undefined, tested: string): boolean {
+  return !!run?.branch && !!run.default_branch && run.branch === run.default_branch &&
+    run.head === tested && run.head === policyBase;
+}
+
 export class StaleRecorderDelivery extends Error {
   readonly finding: Finding;
 
@@ -637,10 +648,10 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     // CP-0062: once the signed record is kept, tighten the default-branch baseline through its own signed snapshot
     // and records-ref compare-and-swap. A refusal keeps the overlay and does not change this run's conclusion.
     if (result.wrote && result.healthTightening && options.evidence && options.signingKey) {
-      const { floor, main_commit, observations } = result.healthTightening;
+      const { floor, main_commit, observations, protected_tip, policy_resolved } = result.healthTightening;
       const kept = await keepHealthBaseline({
         records: options.records, evidence: options.evidence, key: options.signingKey, repository: event.repository, floor,
-        admitted: { main_commit, observations, gates: { protected_tip: result.work === "main", policy_resolved: true,
+        admitted: { main_commit, observations, gates: { protected_tip, policy_resolved,
           evidence_proved: signedKept, run_complete: result.conclusion === "success" && !card.degraded.length, waived: false } },
         ...(options.waitForRetry ? { wait: options.waitForRetry } : {}),
       }).catch(() => undefined);
@@ -1096,7 +1107,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   // CP-0062: a default-branch run carries what it may tighten; the reviewed floor is the one at the tested commit.
   const floor = work === "main" && health && loaded ? await readHealthFloor(tested.commit, cwd).catch(() => undefined) : undefined;
   const healthTightening = floor && health && loaded
-    ? { floor, main_commit: tested.commit, observations: healthTighteningObservations(loaded.policy, health.results) } : undefined;
+    ? {
+      floor, main_commit: tested.commit, observations: healthTighteningObservations(loaded.policy, health.results),
+      protected_tip: protectedDefaultBranchTip(run, policyBase, tested.commit),
+      policy_resolved: loaded.ref === policyBase && !loaded.warning,
+    } : undefined;
   const candidate = validCandidateBinding && typeof candidateId === "string" &&
     typeof candidateRef === "string" && Array.isArray(candidateMembers) && candidateMembers.length > 0
     ? {

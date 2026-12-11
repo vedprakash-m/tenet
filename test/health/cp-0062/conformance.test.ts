@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { sha256 } from "../../../dist/core/hash.js";
 import { validate } from "../../../dist/core/schema.js";
 import {
-  canTighten, healthBasisDigest, recoverHealthBaseline, snapshotId, tightenHealthBaseline,
+  canTighten, healthBasisDigest, recoverHealthBaseline, snapshotDigest, snapshotId, tightenHealthBaseline,
 } from "../../../dist/verify/health-tighten.js";
 
 // Independent CP-0062 cases (PR #147). Each case gives the reviewed floor or the active baseline and one candidate
@@ -15,14 +15,15 @@ const root = path.resolve("pkg/conformance/health-cp-0062");
 const names = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => name);
 assert.equal(names.length, 15);
 const json = (filename: string) => JSON.parse(readFileSync(filename, "utf8"));
+const repository = "example/repo";
 
 // Cases whose expected result contradicts the unapproved #153 answers or carries a placeholder the reducer cannot
 // reproduce. They still run, and are reported as TODO until the Owner decides; the #153 behavior is pinned below.
 const conflicts: Record<string, string> = {
-  "n04-signed-orphan-recovery": "case expects unknown; #153 CP-0062 §3 refuses snapshots with no verified predecessor (TN-HEALTH-PROVENANCE)",
-  "p05-semantic-basis-digest": "case expects unknown pending CP-0062 Q7; #153 CP-0062 §4 defines the digest over limits and expiries",
-  "p10-ineligible-same-commit-retry": "case expects unknown pending CP-0062 Q6; #153 CP-0062 §5 keeps the baseline (holding) for any ineligible write",
-  "p11-invalid-predecessor": "case expects unknown pending CP-0062 Q7; #153 does not answer it, and the build refuses a malformed predecessor (TN-HEALTH-PROVENANCE)",
+  "n04-signed-orphan-recovery": "case preserves an unresolved reason; #153 CP-0062 §3 returns unknown for unanchored recovery (TN-HEALTH-PROVENANCE)",
+  "p05-semantic-basis-digest": "case expects unknown pending Owner approval; merged #153 CP-0062 Q4 defines the digest over limits and expiries",
+  "p10-ineligible-same-commit-retry": "case expects unknown pending Owner approval; merged #153 CP-0062 Q6 keeps the baseline for an ineligible retry",
+  "p11-invalid-predecessor": "case expects unknown pending Owner approval; merged #153 CP-0062 Q7 refuses a malformed predecessor (TN-HEALTH-PROVENANCE)",
 };
 
 type Limits = Record<string, number> | { kind: "finding_set"; allowed_counts: Record<string, number> } | { kind: "scalar"; value: number };
@@ -52,10 +53,10 @@ const floorOf = (limits: Record<string, Limits>, reset_seq: number) => {
   return { sha256: sha256(JSON.stringify(baseline)), baseline };
 };
 function overlayOf(floor: ReturnType<typeof floorOf>, limits: Record<string, Limits>, reset_seq: number, main: string) {
-  const snapshot = { schema_version: 1 as const, main_commit: main, floor_sha256: floor.sha256,
+  const snapshot = { schema_version: 1 as const, repository, main_commit: main, floor_sha256: floor.sha256,
     health_basis_digest: healthBasisDigest(entries(limits, reset_seq)), entries: entries(limits, reset_seq), predecessor_sha256: null };
-  const { predecessor_sha256: _predecessor, ...payload } = snapshot;
-  return { ...payload, snapshot_sha256: snapshotId(snapshot) };
+  const { repository: _repository, predecessor_sha256: _predecessor, ...payload } = snapshot;
+  return { ...payload, snapshot_sha256: snapshotDigest(snapshot) };
 }
 const gates = (input: Case) => ({ protected_tip: input.active_checks ?? true, policy_resolved: (input.policy_resolved ?? true) && !input.policy_ineligible,
   evidence_proved: input.store_signed ?? true, run_complete: input.run_complete ?? true, waived: false });
@@ -76,7 +77,7 @@ const view = (result: Record<string, { kind: string; allowed_counts?: Record<str
 /** The writer's compare-and-swap loop: re-read the records tip and recompute on a stale predecessor (#153 §5). */
 function write(floor: ReturnType<typeof floorOf>, overlay: any, input: Case, candidate: Record<string, Limits>, against: any = overlay) {
   for (let attempt = 0; attempt < 8; attempt++) {
-    const result = tightenHealthBaseline(floor, overlay, { main_commit: commit(input.main_commit), records_tip: overlay?.snapshot_sha256 ?? null,
+    const result = tightenHealthBaseline(floor, overlay, { repository, main_commit: commit(input.main_commit), records_tip: overlay?.snapshot_sha256 ?? null,
       predecessor_sha256: against?.snapshot_sha256 ?? null, gates: gates(input), observations: observations(input, candidate) });
     if (result.status !== "refuse" || result.detail.reason !== "stale-predecessor") return result;
     against = overlay;
@@ -92,20 +93,23 @@ export function runCase(input: Case): Record<string, unknown> {
   if (input.snapshots) {
     const floor = floorOf(input.baseline ?? {}, input.reset_seq);
     const signed = input.snapshots.map((item) => {
-      const snapshot = { schema_version: 1 as const, main_commit: main, floor_sha256: floor.sha256, predecessor_sha256: sha256(item.predecessor_sha256),
+      const snapshot = { schema_version: 1 as const, repository, main_commit: main, floor_sha256: floor.sha256,
+        predecessor_sha256: "sha256:" + sha256(item.predecessor_sha256),
         health_basis_digest: healthBasisDigest(entries(item.candidate, input.reset_seq)), entries: entries(item.candidate, input.reset_seq) };
-      return { snapshot, snapshot_sha256: snapshotId(snapshot) };
+      return { snapshot, snapshot_sha256: snapshotDigest(snapshot) };
     });
     const result = recoverHealthBaseline(floor, null, signed, () => true);
-    return result.status === "refuse" ? { status: "refused", reason: result.reason, code: result.code } : { status: "recovered" };
+    return result.status === "refuse" ? { status: "refused", reason: result.reason, code: result.code }
+      : result.status === "unknown" ? { status: "unknown", reason: result.reason, code: result.code }
+      : { status: "recovered" };
   }
   if (input.current_tip) {
     // Recovery from the active snapshot: the records tip moved on, and one signed snapshot continues the anchor.
     const floor = floorOf(input.baseline ?? {}, input.reset_seq);
     const anchor = overlayOf(floor, input.baseline ?? {}, input.reset_seq, main);
-    const snapshot = { schema_version: 1 as const, main_commit: main, floor_sha256: floor.sha256, predecessor_sha256: anchor.snapshot_sha256,
+    const snapshot = { schema_version: 1 as const, repository, main_commit: main, floor_sha256: floor.sha256, predecessor_sha256: anchor.snapshot_sha256,
       health_basis_digest: healthBasisDigest(entries(input.candidate ?? {}, input.reset_seq)), entries: entries(input.candidate ?? {}, input.reset_seq) };
-    const result = recoverHealthBaseline(floor, anchor, [{ snapshot, snapshot_sha256: snapshotId(snapshot) }], () => true);
+    const result = recoverHealthBaseline(floor, anchor, [{ snapshot, snapshot_sha256: snapshotDigest(snapshot) }], () => true);
     if (result.status === "refuse") return { status: "refused", reason: result.reason };
     const [first] = Object.values(result.overlay?.entries ?? {});
     return { status: "recovered", reset_seq: first?.reset_seq, ...view(result.overlay?.entries ?? {}) };
@@ -137,8 +141,8 @@ export function runCase(input: Case): Record<string, unknown> {
   }
   let against: unknown = overlay;
   if (input.predecessor_sha256 && !input.predecessor_sha256.startsWith("sha256:")) against = { snapshot_sha256: input.predecessor_sha256 };
-  else if (input.records_tip && input.records_tip !== input.predecessor_sha256) against = { snapshot_sha256: sha256(input.predecessor_sha256 ?? "") };
-  const result = tightenHealthBaseline(floor, overlay, { main_commit: main, records_tip: overlay?.snapshot_sha256 ?? null,
+  else if (input.records_tip && input.records_tip !== input.predecessor_sha256) against = { snapshot_sha256: "sha256:" + sha256(input.predecessor_sha256 ?? "") };
+  const result = tightenHealthBaseline(floor, overlay, { repository, main_commit: main, records_tip: overlay?.snapshot_sha256 ?? null,
     predecessor_sha256: (against as { snapshot_sha256?: string } | null)?.snapshot_sha256 ?? null, gates: gates(input),
     observations: observations(input, input.candidate ?? {}) });
   if (result.status === "refuse") return { status: "refused", reason: result.reason, key: result.detail.key, code: result.code };
@@ -173,7 +177,7 @@ test("CP-0062 #153 answers pin each refusal's code", () => {
   ];
   for (const [name, code] of cases) assert.equal(runCase(load(name)).code, code, name);
   const orphans = runCase(load("n04-signed-orphan-recovery"));
-  assert.equal(orphans.status, "refused");
+  assert.equal(orphans.status, "unknown");
   assert.equal(orphans.code, "TN-HEALTH-PROVENANCE");
   assert.equal(orphans.reason, "missing predecessor");
   const ineligible = runCase(load("p10-ineligible-same-commit-retry"));
@@ -185,9 +189,9 @@ test("CP-0062 two verified children of one predecessor refuse recovery and keep 
   const floor = floorOf({ payments: { K1: 4 } }, 0);
   const anchor = overlayOf(floor, { payments: { K1: 4 } }, 0, commit("a"));
   const child = (count: number) => {
-    const snapshot = { schema_version: 1 as const, main_commit: commit("b"), floor_sha256: floor.sha256, predecessor_sha256: anchor.snapshot_sha256,
+    const snapshot = { schema_version: 1 as const, repository, main_commit: commit("b"), floor_sha256: floor.sha256, predecessor_sha256: anchor.snapshot_sha256,
       health_basis_digest: healthBasisDigest(entries({ payments: { K1: count } }, 0)), entries: entries({ payments: { K1: count } }, 0) };
-    return { snapshot, snapshot_sha256: snapshotId(snapshot) };
+    return { snapshot, snapshot_sha256: snapshotDigest(snapshot) };
   };
   const result = recoverHealthBaseline(floor, anchor, [child(3), child(2)], () => true);
   assert.equal(result.status, "refuse");
@@ -198,9 +202,14 @@ test("CP-0062 two verified children of one predecessor refuse recovery and keep 
   const recovered = recoverHealthBaseline(floor, anchor, [loose, child(3)], () => true);
   assert.equal(recovered.status === "recovered" && recovered.overlay?.entries.payments?.kind === "finding_set" &&
     recovered.overlay.entries.payments.allowed_counts.K1, 3);
+  const bare = { ...child(3) };
+  bare.snapshot = { ...bare.snapshot, predecessor_sha256: anchor.snapshot_sha256.slice("sha256:".length) };
+  bare.snapshot_sha256 = snapshotDigest(bare.snapshot);
+  const malformed = recoverHealthBaseline(floor, anchor, [bare], () => true);
+  assert.equal(malformed.status === "refuse" && malformed.detail.reason, "invalid-predecessor");
   // An unverified signature or a payload that does not hash to its ID is refused.
   assert.equal(recoverHealthBaseline(floor, anchor, [child(3)], () => false).status, "refuse");
-  assert.equal(recoverHealthBaseline(floor, anchor, [{ ...child(3), snapshot_sha256: "0".repeat(64) }], () => true).status, "refuse");
+  assert.equal(recoverHealthBaseline(floor, anchor, [{ ...child(3), snapshot_sha256: "sha256:" + "0".repeat(64) }], () => true).status, "refuse");
 });
 
 test("CP-0062 health_basis_digest hashes only limits and expiries", () => {
@@ -251,6 +260,43 @@ test("CP-0062 overlays and snapshots match the overlay schema", () => {
   assert.equal(result.status, "apply");
   if (result.status !== "apply") return;
   assert.equal(validate("health-overlay", result.overlay).ok, true);
+  assert.equal(validate("health-overlay", {
+    ...result.overlay,
+    snapshot_sha256: result.overlay.snapshot_sha256.slice("sha256:".length),
+  }).ok, false);
   assert.equal(result.snapshot.predecessor_sha256, null);
-  assert.equal(result.overlay.snapshot_sha256, snapshotId(result.snapshot));
+  assert.equal(result.overlay.snapshot_sha256, snapshotDigest(result.snapshot));
+  assert.match(result.overlay.snapshot_sha256, /^sha256:[0-9a-f]{64}$/);
+  assert.match(snapshotId(result.snapshot), /^health-baseline-[0-9a-f]{64}$/);
+});
+
+test("CP-0062 accepts a prefixed predecessor and refuses a bare hash", () => {
+  const floor = floorOf({ payments: { K1: 4 } }, 0);
+  const first = tightenHealthBaseline(floor, null, { repository, main_commit: commit("a"),
+    records_tip: null, predecessor_sha256: null, gates: gates({ main_commit: "a", reset_seq: 0 }),
+    observations: observations({ main_commit: "a", reset_seq: 0 }, { payments: { K1: 3 } }) });
+  assert.equal(first.status, "apply");
+  if (first.status !== "apply") return;
+  const admitted = { repository, main_commit: commit("b"), records_tip: first.overlay.snapshot_sha256,
+    gates: gates({ main_commit: "b", reset_seq: 0 }),
+    observations: observations({ main_commit: "b", reset_seq: 0 }, { payments: { K1: 2 } }) };
+  const accepted = tightenHealthBaseline(floor, first.overlay, {
+    ...admitted, predecessor_sha256: first.overlay.snapshot_sha256,
+  });
+  assert.equal(accepted.status, "apply");
+  const bare = first.overlay.snapshot_sha256.slice("sha256:".length);
+  const refused = tightenHealthBaseline(floor, first.overlay, { ...admitted, predecessor_sha256: bare });
+  assert.equal(refused.status === "refuse" && refused.detail.reason, "invalid-predecessor");
+  assert.equal(refused.status === "refuse" && refused.reason, "invalid-predecessor");
+});
+
+test("CP-0062 resets advance one key epoch by exactly one", () => {
+  const old = floorOf({ payments: { K1: 2 } }, 1);
+  const overlay = overlayOf(old, { payments: { K1: 2 } }, 1, commit("a"));
+  const jumped = floorOf({ payments: { K1: 2 } }, 3);
+  const result = tightenHealthBaseline(jumped, overlay, { repository, main_commit: commit("b"),
+    records_tip: overlay.snapshot_sha256, predecessor_sha256: overlay.snapshot_sha256,
+    gates: gates({ main_commit: "b", reset_seq: 3 }),
+    observations: observations({ main_commit: "b", reset_seq: 3 }, { payments: { K1: 2 } }) });
+  assert.equal(result.status === "refuse" && result.detail.reason, "epoch-not-bumped");
 });

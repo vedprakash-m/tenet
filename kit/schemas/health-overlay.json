@@ -18,7 +18,7 @@
       "$ref": "#/$defs/digest"
     },
     "snapshot_sha256": {
-      "$ref": "#/$defs/hex"
+      "$ref": "#/$defs/digest"
     },
     "entries": {
       "$ref": "#/$defs/entries"
@@ -77,13 +77,17 @@
         "health_basis_digest": {
           "$ref": "#/$defs/digest"
         },
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
         "entries": {
           "$ref": "#/$defs/entries"
         },
         "predecessor_sha256": {
           "oneOf": [
             {
-              "$ref": "#/$defs/hex"
+              "$ref": "#/$defs/digest"
             },
             {
               "type": "null"
@@ -96,6 +100,7 @@
         "main_commit",
         "floor_sha256",
         "health_basis_digest",
+        "repository",
         "entries",
         "predecessor_sha256"
       ]

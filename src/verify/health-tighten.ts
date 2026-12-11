@@ -23,8 +23,11 @@ export type Overlay = {
   snapshot_sha256: string;
   entries: Record<string, OverlayEntry>;
 };
-/** The signed snapshot payload; its ID is the SHA-256 of its RFC 8785 bytes (#153 CP-0062 §1). */
-export type Snapshot = Omit<Overlay, "snapshot_sha256"> & { predecessor_sha256: string | null };
+/** The unsigned receipt body, bound to one repository (#153 CP-0062 §1). */
+export type Snapshot = Omit<Overlay, "snapshot_sha256"> & {
+  repository: string;
+  predecessor_sha256: string | null;
+};
 
 /** The universal gates every write path checks, retries for the same commit included (#153 CP-0062 §5). */
 export type TightenGates = {
@@ -45,6 +48,7 @@ export type Observation = {
   limits: { value?: number; numerator?: number; denominator?: number; allowed_counts?: Record<string, number> };
 };
 export type Admitted = {
+  repository: string;
   main_commit: string;
   /** The records tip and snapshot the observation was computed against. */
   records_tip: string | null;
@@ -56,7 +60,7 @@ export type Admitted = {
 };
 
 export type TightenReason =
-  | "ineligible" | "stale-predecessor" | "predecessor-invalid" | "epoch-not-bumped" | "stale-epoch" | "allowance-rise" | "unknown-key";
+  | "ineligible" | "stale-predecessor" | "invalid-predecessor" | "epoch-not-bumped" | "stale-epoch" | "allowance-rise" | "unknown-key";
 export type TightenRefusal = {
   status: "refuse";
   /** Registered code; `null` where #153 proposes a code no specification names yet. */
@@ -69,14 +73,14 @@ export type TightenResult =
   | { status: "apply"; overlay: Overlay; snapshot: Snapshot; resets: string[] }
   | TightenRefusal;
 
-const digest = /^[0-9a-f]{64}$/;
+const digest = /^sha256:[0-9a-f]{64}$/;
 const ascii = (a: string, b: string): number => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const sorted = <T>(record: Record<string, T>): [string, T][] => Object.entries(record).sort(([a], [b]) => ascii(a, b));
 const texts: Record<TightenReason, [TightenRefusal["code"], string]> = {
   ineligible: [null, "observation is not eligible to tighten the baseline"],
   // #153 CP-0062 §5 proposes a new stale-CAS code once retries are exhausted; the caller re-reads and recomputes first.
   "stale-predecessor": [null, "stale predecessor"],
-  "predecessor-invalid": ["TN-HEALTH-PROVENANCE", "predecessor invalid"],
+  "invalid-predecessor": ["TN-HEALTH-PROVENANCE", "invalid-predecessor"],
   "epoch-not-bumped": ["TN-HEALTH-CONFIG-CHANGED", "reset_seq not bumped"],
   "stale-epoch": [null, "observation predates the current reset epoch"],
   "allowance-rise": ["TN-HEALTH-INCOMPATIBLE", "sibling-key expansion"],
@@ -122,7 +126,18 @@ export function healthBasisDigest(entries: Record<string, FloorEntry>, expiries:
 }
 
 export function snapshotId(snapshot: Snapshot): string {
-  return sha256(jcs(snapshot));
+  return "health-baseline-" + sha256(jcs(snapshot));
+}
+
+/** The signed receipt for one snapshot: the body plus its ID and subject digest. */
+export function snapshotReceipt(snapshot: Snapshot) {
+  const subject = { repository: snapshot.repository, commit: snapshot.main_commit };
+  return { ...snapshot, id: snapshotId(snapshot), subject_digest: `sha256:${sha256(jcs(subject))}` };
+}
+
+/** Digest of the complete canonical unsigned receipt, including its ID and subject digest. */
+export function snapshotDigest(snapshot: Snapshot): string {
+  return "sha256:" + sha256(jcs(snapshotReceipt(snapshot)));
 }
 
 const sameIdentity = (a: Observation["identity"], b: FloorEntry): boolean =>
@@ -157,7 +172,7 @@ function tightenEntry(current: OverlayEntry, observation: Observation): OverlayE
  */
 export function tightenHealthBaseline(committedFloor: { sha256: string; baseline: HealthBaseline },
   currentOverlay: Overlay | null, admitted: Admitted): TightenResult {
-  if (admitted.predecessor_sha256 !== null && !digest.test(admitted.predecessor_sha256)) return refuse(admitted, "predecessor-invalid");
+  if (admitted.predecessor_sha256 !== null && !digest.test(admitted.predecessor_sha256)) return refuse(admitted, "invalid-predecessor");
   // The observation must be computed against the active snapshot; a newer one means re-read and recompute.
   // A changed floor does not discard the overlay: each key's epoch decides whether the floor replaces it (§2).
   const active = currentOverlay;
@@ -169,10 +184,13 @@ export function tightenHealthBaseline(committedFloor: { sha256: string; baseline
   for (const [key, entry] of sorted(floor)) {
     const floorSeq = entry.reset_seq ?? 0;
     const prior = active?.entries[key];
-    // An authorized change-policy floor with a higher epoch replaces the overlay's entry (#153 CP-0062 §2).
-    if (!prior || prior.reset_seq < floorSeq) {
+    // An authorized change-policy floor advances one key's epoch by exactly one (#153 CP-0062 §2).
+    if (!prior) {
       entries[key] = { ...entry, reset_seq: floorSeq };
-      if (prior) resets.push(key);
+    } else if (prior.reset_seq < floorSeq) {
+      if (floorSeq !== prior.reset_seq + 1) return refuse(admitted, "epoch-not-bumped", key);
+      entries[key] = { ...entry, reset_seq: floorSeq };
+      resets.push(key);
     } else {
       entries[key] = prior;
     }
@@ -195,17 +213,20 @@ export function tightenHealthBaseline(committedFloor: { sha256: string; baseline
   if (active && jcs(active.entries) === jcs(entries) && active.health_basis_digest === health_basis_digest) {
     return { status: "unchanged", reason: "no-change", overlay: active };
   }
-  const snapshot: Snapshot = { schema_version: 1, main_commit: admitted.main_commit, floor_sha256: committedFloor.sha256,
+  const snapshot: Snapshot = { schema_version: 1, repository: admitted.repository, main_commit: admitted.main_commit,
+    floor_sha256: committedFloor.sha256,
     health_basis_digest, entries, predecessor_sha256: active?.snapshot_sha256 ?? null };
-  const { predecessor_sha256: _predecessor, ...payload } = snapshot;
-  return { status: "apply", overlay: { ...payload, snapshot_sha256: snapshotId(snapshot) }, snapshot, resets };
+  const { repository: _repository, predecessor_sha256: _predecessor, ...payload } = snapshot;
+  return { status: "apply", overlay: { ...payload, snapshot_sha256: snapshotDigest(snapshot) }, snapshot, resets };
 }
 
 export type SignedSnapshot = { snapshot: Snapshot; snapshot_sha256: string };
 export type RecoveryResult =
   | { status: "recovered"; overlay: Overlay | null; chain: string[] }
+  | { status: "unknown"; code: "TN-HEALTH-PROVENANCE"; reason: string;
+      detail: { reason: "missing-predecessor"; anchor: string | null; snapshot_sha256s: string[] } }
   | { status: "refuse"; code: "TN-HEALTH-PROVENANCE" | null; reason: string;
-      detail: { reason: "predecessor-invalid" | "missing-predecessor" | "invalid-snapshot" | "recovery-conflict";
+      detail: { reason: "invalid-predecessor" | "missing-predecessor" | "invalid-snapshot" | "recovery-conflict";
         anchor: string | null; snapshot_sha256s: string[] } };
 
 /** Every limit in `next` is at least as tight as in `previous`, epoch by epoch. */
@@ -213,7 +234,7 @@ function monotonic(previous: Record<string, OverlayEntry>, next: Record<string, 
   return Object.entries(previous).every(([key, entry]) => {
     const later = next[key];
     if (!later) return false;
-    if (later.reset_seq !== entry.reset_seq) return later.reset_seq > entry.reset_seq;
+    if (later.reset_seq !== entry.reset_seq) return later.reset_seq === entry.reset_seq + 1;
     if (entry.kind === "finding_set" && later.kind === "finding_set") {
       return Object.entries(later.allowed_counts).every(([fp, count]) => count <= (entry.allowed_counts[fp] ?? 0));
     }
@@ -236,13 +257,20 @@ export function recoverHealthBaseline(committedFloor: { sha256: string; baseline
     code: "TN-HEALTH-PROVENANCE" | null = "TN-HEALTH-PROVENANCE"): RecoveryResult =>
     ({ status: "refuse", code, reason: text, detail: { reason, anchor: anchor?.snapshot_sha256 ?? null, snapshot_sha256s: ids.sort(ascii) } });
   const malformed = signedSnapshots.filter(({ snapshot }) => snapshot.predecessor_sha256 !== null && !digest.test(snapshot.predecessor_sha256));
-  if (malformed.length) return fail("predecessor-invalid", malformed.map(({ snapshot_sha256 }) => snapshot_sha256), "predecessor invalid");
-  const forged = signedSnapshots.filter((item) => item.snapshot_sha256 !== snapshotId(item.snapshot) || !verify(item));
+  if (malformed.length) return fail("invalid-predecessor", malformed.map(({ snapshot_sha256 }) => snapshot_sha256), "invalid-predecessor");
+  const forged = signedSnapshots.filter((item) => item.snapshot_sha256 !== snapshotDigest(item.snapshot) || !verify(item));
   if (forged.length) return fail("invalid-snapshot", forged.map(({ snapshot_sha256 }) => snapshot_sha256), "snapshot is not verified");
   const known = new Set(signedSnapshots.map(({ snapshot_sha256 }) => snapshot_sha256));
   const dangling = signedSnapshots.filter(({ snapshot }) => snapshot.predecessor_sha256 !== null &&
     snapshot.predecessor_sha256 !== anchor?.snapshot_sha256 && !known.has(snapshot.predecessor_sha256));
-  if (dangling.length) return fail("missing-predecessor", dangling.map(({ snapshot_sha256 }) => snapshot_sha256), "missing predecessor");
+  if (dangling.length) {
+    const ids = dangling.map(({ snapshot_sha256 }) => snapshot_sha256).sort(ascii);
+    if (!anchor) return {
+      status: "unknown", code: "TN-HEALTH-PROVENANCE", reason: "missing predecessor",
+      detail: { reason: "missing-predecessor", anchor: null, snapshot_sha256s: ids },
+    };
+    return fail("missing-predecessor", ids, "missing predecessor");
+  }
   let tip: string | null = anchor?.snapshot_sha256 ?? null;
   let entries: Record<string, OverlayEntry> = anchor?.entries ?? Object.fromEntries(sorted(committedFloor.baseline.entries as Record<string, FloorEntry>)
     .map(([key, entry]) => [key, { ...entry, reset_seq: entry.reset_seq ?? 0 }]));
@@ -258,7 +286,7 @@ export function recoverHealthBaseline(committedFloor: { sha256: string; baseline
     }
     const [next] = children;
     if (!next) return { status: "recovered", overlay, chain };
-    const { predecessor_sha256: _predecessor, ...payload } = next.snapshot;
+    const { repository: _repository, predecessor_sha256: _predecessor, ...payload } = next.snapshot;
     overlay = { ...payload, snapshot_sha256: next.snapshot_sha256 };
     entries = next.snapshot.entries;
     tip = next.snapshot_sha256;
@@ -269,21 +297,16 @@ export function recoverHealthBaseline(committedFloor: { sha256: string; baseline
 /** The records path of the active overlay (#153 CP-0062 §1). */
 export const overlayPath = "health/baseline.json";
 
-/** The signed receipt for one snapshot: the payload plus its ID and subject, stored under `refs/tenet/evidence`. */
-export function snapshotReceipt(snapshot: Snapshot, repository: string) {
-  const subject = { repository, commit: snapshot.main_commit };
-  return { ...snapshot, id: snapshotId(snapshot), subject_digest: `sha256:${sha256(jcs(subject))}` };
-}
-
 /**
  * The `verify` callback for recovery: the receipt must hold exactly the snapshot payload plus its ID and subject,
- * its ID must hash the payload, and its CP-0046 signature must verify with the trusted key.
+ * its repository must match, its digest must hash the complete unsigned receipt, and its CP-0046 signature must verify.
  */
 export function verifySnapshotReceipt(key: ReceiptKey, repository: string) {
   return (item: SignedSnapshot & { signed?: SignedReceipt }): boolean => {
     if (!item.signed) return false;
-    const expected = snapshotReceipt(item.snapshot, repository);
-    return jcs(item.signed.receipt) === jcs(expected) && expected.id === item.snapshot_sha256 &&
+    const expected = snapshotReceipt(item.snapshot);
+    return item.snapshot.repository === repository && jcs(item.signed.receipt) === jcs(expected) &&
+      snapshotDigest(item.snapshot) === item.snapshot_sha256 &&
       verifyReceipt({ receipt: item.signed.receipt, envelope: item.signed.envelope, key }).valid;
   };
 }
@@ -312,7 +335,7 @@ export async function keepHealthBaseline(input: {
   key: ReceiptKey;
   repository: string;
   floor: { sha256: string; baseline: HealthBaseline };
-  admitted: Omit<Admitted, "records_tip" | "predecessor_sha256">;
+  admitted: Omit<Admitted, "records_tip" | "predecessor_sha256" | "repository">;
   wait?: () => Promise<unknown>;
 }): Promise<KeepBaselineResult> {
   const wait = input.wait ?? (() => delay(500 + Math.floor(Math.random() * 2501)));
@@ -322,12 +345,12 @@ export async function keepHealthBaseline(input: {
     // A damaged overlay is never overwritten by a tighten; recovery from signed snapshots restores it.
     if (current === "invalid") return { status: "refused", refusal: { reason: "invalid-overlay", code: null } };
     const decision = tightenHealthBaseline(input.floor, current, { ...input.admitted, records_tip: read.tip,
-      predecessor_sha256: current?.snapshot_sha256 ?? null });
+      predecessor_sha256: current?.snapshot_sha256 ?? null, repository: input.repository });
     if (decision.status === "refuse") return { status: "refused", refusal: decision };
     if (decision.status === "unchanged") return { status: "unchanged", reason: decision.reason };
     let signed: SignedReceipt;
     try {
-      signed = signReceipt(snapshotReceipt(decision.snapshot, input.repository), input.key);
+      signed = signReceipt(snapshotReceipt(decision.snapshot), input.key);
     } catch {
       return { status: "refused", refusal: { reason: "unsigned", code: null } };
     }

@@ -7,6 +7,9 @@ export type WorkflowRun = {
   id: string; attempt: number; workflow: string; head: string; repository: string; startedAt: string;
   /** The workflow file, such as `.github/workflows/tenet-tests.yml`, when the forge reports it. */
   path?: string;
+  /** The forge-reported branch names used to prove a default-branch tip. */
+  branch?: string;
+  default_branch?: string;
 };
 export type Conclusion = "success" | "neutral" | "failure";
 export type Downloaded = { total: number; missing: number; bundles: BundleData[]; expiredAt?: string };
@@ -41,7 +44,10 @@ export function workflowRun(value: unknown): WorkflowRun {
     throw new Error("invalid workflow run metadata");
   }
   const path = workflowFile(text(raw.path));
-  return { id: String(id), attempt, workflow, head, repository, startedAt, ...(path ? { path } : {}) };
+  const branch = text(raw.head_branch);
+  const defaultBranch = text(repo.default_branch);
+  return { id: String(id), attempt, workflow, head, repository, startedAt, ...(path ? { path } : {}),
+    ...(branch ? { branch } : {}), ...(defaultBranch ? { default_branch: defaultBranch } : {}) };
 }
 
 /** The workflow file a forge path names, without any `@ref` suffix. */

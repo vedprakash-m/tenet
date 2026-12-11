@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
-import { sha256 } from "../../../dist/core/hash.js";
+import { jcs, sha256 } from "../../../dist/core/hash.js";
 import {
-  keepHealthBaseline, overlayPath, recoverHealthBaseline, snapshotId, verifySnapshotReceipt,
+  keepHealthBaseline, overlayPath, recoverHealthBaseline, snapshotDigest, snapshotId, verifySnapshotReceipt,
 } from "../../../dist/verify/health-tighten.js";
 
 // The CP-0062 writer on the CP-0046 stores: each snapshot is signed and kept in the evidence store before one
@@ -60,8 +60,14 @@ test("[R-175] a default-branch tighten is signed into evidence before the record
   const [stored] = Object.values(evidence.files);
   assert.ok(stored);
   const signed = JSON.parse(stored);
-  assert.equal(signed.receipt.id, first.overlay.snapshot_sha256);
-  assert.equal(Object.keys(evidence.files)[0]?.endsWith(`/${first.overlay.snapshot_sha256}.json`), true);
+  const { id, subject_digest: _subject, ...body } = signed.receipt;
+  assert.equal(body.repository, repository);
+  assert.equal(id, snapshotId(body));
+  assert.notEqual(id, snapshotId({ ...body, repository: "other/repo" }));
+  assert.match(id, /^health-baseline-[0-9a-f]{64}$/);
+  assert.equal(first.overlay.snapshot_sha256, "sha256:" + sha256(jcs(signed.receipt)));
+  assert.notEqual(first.overlay.snapshot_sha256, "sha256:" + sha256(jcs(body)));
+  assert.equal(Object.keys(evidence.files)[0]?.endsWith(`/${id}.json`), true);
   // The same commit observed again is idempotent and writes nothing.
   const again = await keep(records, evidence, floor, "a", { [fp(1)]: 3, [fp(2)]: 2 });
   assert.deepEqual(again, { status: "unchanged", reason: "no-change" });
@@ -119,8 +125,8 @@ test("[R-175] the overlay is recovered from the signed snapshots kept in the evi
   assert.equal(last.status, "applied");
   const kept = Object.values(evidence.files).map((raw) => JSON.parse(raw));
   const snapshots = kept.map((signed) => {
-    const { id, subject_digest: _subject, ...snapshot } = signed.receipt;
-    return { snapshot, snapshot_sha256: id, signed };
+    const { id: _id, subject_digest: _subject, ...snapshot } = signed.receipt;
+    return { snapshot, snapshot_sha256: snapshotDigest(snapshot), signed };
   });
   const verify = verifySnapshotReceipt(key, repository);
   const recovered = recoverHealthBaseline(floor, null, snapshots, verify);
@@ -134,6 +140,6 @@ test("[R-175] the overlay is recovered from the signed snapshots kept in the evi
   const [first] = snapshots;
   assert.ok(first);
   const edited = { ...first, snapshot: { ...first.snapshot, main_commit: commit("f") } };
-  edited.snapshot_sha256 = snapshotId(edited.snapshot);
+  edited.snapshot_sha256 = snapshotDigest(edited.snapshot);
   assert.equal(recoverHealthBaseline(floor, null, [edited, ...snapshots.slice(1)], verify).status, "refuse");
 });
