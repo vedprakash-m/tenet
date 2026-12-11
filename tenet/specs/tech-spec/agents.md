@@ -153,14 +153,14 @@ A loop is data in `kit/loops/<name>.yaml` (`kit/schemas/loop.json` validates str
 Routes map `records` and `advises` to `advance`. For `blocks`, take the first enforcing ALG-07 row, then claim ID order in row 8. ALG-07 still sets the overall verdict and display lead. Decisions map to `human-gate`; other refusals to `refuse`. Missing inputs or receipts wait without another attempt. Explicit human steps need their own decision. Repeating beyond the round or step cap escalates before host invocation.
 
 **Inputs and outputs:**
-- Inputs: `intake`, `context`, `definition`, `assignment`, `result`, `card`, `findings`, `tests`
-- Outputs: `definition`, `tests`, `result`, `findings`
+- Inputs: `intake`, `context`, `definition`, `assignment`, `result`, `card`, `findings`, `tests`, `criteria` (`packets/<alias>-<slug>/criteria.json`, instantiated by the shaper; CP-0020 D12)
+- Outputs: `definition`, `tests`, `result`, `findings`, `criteria`
 
 **Targets:** a step `id`, `fix:<step id>`, `done` (the station's exit claims are evaluated and the work moves) or `stop` (`tenet escalate` writes the report). `fix:<id>` adds one to `rounds`, reruns that creating agent step with the findings (and, from a human gate, the person's comment), and continues from the step after it.
 
-**Assignment:** `{work, station, step, attempt, card, inputs: [{name, source, trust, hash}], allowed_paths, budget_tokens, deadline}`. **Result:** `{work, step, attempt, assignment_digest, outputs, evidence?, proposed_events}`. Outputs and evidence references are lists of strings. Proposed events must validate as event records. Tenet appends them only after the gate accepts them (R-018).
+**Assignment:** `{work, station, step, attempt, card, inputs: [{name, source, trust, hash}], allowed_paths, budget_tokens, deadline}`. **Result:** `{work, step, attempt, assignment_digest, outputs, evidence?, proposed_events}`. Outputs and evidence references are lists of strings. Proposed events must validate as event records. Tenet appends them only after the gate accepts them (R-018). An assignment is keyed by (work, station, step, attempt), stored at `.tenet/runs/<work>/assignments/<station>-<step>-<attempt>.json`, and its digest is SHA-256 over its RFC 8785 bytes; a separate receipt beside it records the lease fence, actor, card digest and input hashes checked before dispatch (R-105). Identical inputs reuse the assignment. Input `source` is a repository path or `event:`, `evidence:` or `pin:` with an ID. Only `context`, and `tests` outside careful and deep, may be omitted; any other missing input refuses dispatch. A result is accepted only for the newest attempt of its step, with a matching digest, a current lease take carrying its receipt's fence (renewals keep the fence; with a `null` fence, no other owner has taken a lease since) and outputs `<path>@sha256:<hex>` inside `allowed_paths`. It may propose only `claim.stated`, `work.changed` and `evidence.recorded`, giving `type` and `data`; Tenet sets `id`, `prev`, `by` and `time`. Tenet writes the whole accepted set to an acceptance journal before appending, then appends in ID order; `resume` finishes an interrupted journal.
 
-**Pinned tests.** `record --pin-tests` takes the accepted test-writer assignment and approved definition. It records work, assignment, attempt, writer actor and card digest, definition digest, baseline subject, mapped cases, baseline failure ID and sorted test paths with content digests. Harness failure is inconclusive. Changed approved definition or test content invalidates the pin. Refresh only via the independent writer before build. Pin provenance and CI evidence stay separate.
+**Pinned tests.** `record --pin-tests` takes the accepted test-writer assignment and approved definition. It records work, assignment, attempt, writer actor and card digest, definition digest, baseline subject, mapped cases, baseline failure ID and sorted test paths with content digests. Harness failure is inconclusive. Changed approved definition or test content invalidates the pin. Refresh only via the independent writer before build. Pin provenance and CI evidence stay separate. A pin is `packets/<alias>-<slug>/pins/<id>.json`: `{id, work, assignment_digest, attempt, writer: {actor, card_digest}, definition_digest, baseline: {subject, result, failure_id?}, cases, tests: [{path, digest}], digest}`, cases and tests sorted, `digest` SHA-256 over the RFC 8785 bytes without `digest`. A pin also records `definition_approval`, the `decision.made` event that approved the definition, and its `definition_digest` equals the digest that approval bound. The baseline is the `git-tree` of the merge base of the work branch and its base when the pin is made (the code without the change); each mapped case must fail there with its expected failure ID, or the pin is inconclusive. Mapped cases are a subset of the definition's acceptance cases. The pin ID is SHA-256 of (`assignment_digest`, `definition_digest`), so a rerun returns the same pin and appends nothing. The current pin is the newest pin from an accepted writer attempt whose approval is still the latest. `assign` checks the writer's agent definition differs from the actual builder's when it writes the build assignment. A careful or deep build assignment's `tests` input is `pin:<id>` with the pin digest and needs a current pin whose baseline is not inconclusive; after build has started an invalid pin refuses with `TN-WORK-PIN` and the loop stops.
 
 **Static checks** (`tenet check --pack`): inspect after creation; counters only rise within limits. Routes cover all three outcomes and all targets exist. Each `fix:<id>` names an earlier creating step. Human gates list `stop` first; read-only cards have no write tools. Implementation or test critics run after the relevant scripts. Review definitions before creating tests.
 
@@ -172,7 +172,7 @@ kind: station
 applies: {station: define, lanes: [careful, deep]}
 limits: {rounds: 5}
 steps:
-  - {id: shape, kind: agent, card: shaper, inputs: [intake, context], outputs: [definition]}
+  - {id: shape, kind: agent, card: shaper, inputs: [intake, context], outputs: [definition, criteria]}
   - {id: review, kind: agent, card: spec-reviewer, inputs: [definition, context], outputs: [findings], tools: read-only}
   - {id: next, kind: route, on: {refuse: {if: "rounds < limits.rounds", goto: "fix:shape", else: approve}, advance: approve, human-gate: approve}}
   - {id: approve, kind: human_gate, decision: approve-definition, options: [{option: stop, goto: stop}, {option: revise, goto: "fix:shape"}, {option: approve, goto: tests}]}
@@ -188,17 +188,46 @@ applies: {station: build, lanes: [quick, careful, deep]}
 limits: {rounds: 5}
 steps:
   - {id: work, kind: agent, card: builder, inputs: [assignment, context, tests], outputs: [result]}
-  - {id: checks, kind: script, run: verify --run-checks --local}   # writes a local advisory card for the judge
-  - {id: inspect, kind: agent, card: judge, inputs: [result, card], outputs: [findings], tools: read-only, lanes: [careful, deep]}
+  - {id: checks, kind: script, run: "verify --run-checks --local --work {work}"}   # writes a local advisory card for the judge
+  - {id: inspect, kind: agent, card: judge, inputs: [result, card, criteria], outputs: [findings], tools: read-only, lanes: [careful, deep]}
   - {id: next, kind: route, on: {advance: done, human-gate: decide, refuse: {if: "rounds < limits.rounds", goto: "fix:work", else: decide}}}
   - {id: decide, kind: human_gate, decision: accept-findings, options: [{option: stop, goto: stop}, {option: revise, goto: "fix:work"}, {option: accept-with-findings, goto: done}]}
 ```
 
-`verify --run-checks --local` runs the checks in the worktree and writes `.tenet/runs/<work>/card.json` (provenance `local`, badge advisory) for the judge; the station's exit uses the CI card. The executor publishes the accepted candidate before waiting for that card. The Verify loop matches the work, tested revision and evaluation before requesting its exit. A missing result waits and a failed result follows its applicable blocking action. In host-driven mode the card's skill reads its step from the assignment, and the person or the engine starts the next agent from `tenet_next`. Engines compile the same file (M3).
+```yaml
+loop: verify                      # kit/loops/verify.yaml
+kind: station
+applies: {station: verify, lanes: [quick, careful, deep]}
+limits: {rounds: 5}
+steps:
+  - {id: checks, kind: script, run: "verify --run-checks --local --work {work}"}
+  - {id: inspect, kind: agent, card: judge, inputs: [result, card, definition, criteria], outputs: [findings], tools: read-only, lanes: [careful, deep]}
+  - {id: next, kind: route, on: {advance: done, human-gate: decide, refuse: back}}
+  - {id: decide, kind: human_gate, decision: accept-findings, options: [{option: stop, goto: stop}, {option: revise, goto: back}, {option: accept-with-findings, goto: done}]}
+  - {id: back, kind: script, run: "move --to build --reason verify-refused"}   # last step: the loop ends and the build loop runs
+```
+
+```yaml
+loop: fix                         # kit/loops/fix.yaml
+kind: fix
+applies: {station: build, lanes: [quick, careful, deep]}
+limits: {rounds: 5}
+steps:
+  - {id: count, kind: set, set: {rounds: +1}, then: repair}
+  - {id: repair, kind: agent, card: builder, inputs: [assignment, context, tests, findings], outputs: [result]}
+  - {id: checks, kind: script, run: "verify --run-checks --local --work {work}"}
+  - {id: next, kind: route, on: {advance: done, human-gate: stop, refuse: {if: "rounds < limits.rounds", goto: count, else: stop}}}
+```
+
+**Waiting, failures and late evidence.** With no CI card for the tested revision the route waits: no round, no failure, and `next` says to wait for the card. A forge retry is a new observation (kernel §2); each completed observation gets one evaluation. Evaluations are deduplicated by (work, station, tested subject, policy revision). One failure is a distinct evaluation whose disposition is `blocks`. Advisory refusals take the `advance` edge but neither count nor reset the count; only an `advance` verdict resets it. At `stop.failing_evaluations` the gate writes `stop` and the executor goes to `stop` whatever the route says. `escalate` is idempotent on (work, station, the gate event that met the threshold), so the third failure opens one escalation. Evidence for a revision the work has left is recorded; it supports a later evaluation only if its subject and evaluation basis match, and it never moves the work or closes an escalation by itself.
+
+**Criteria.** `criteria.json` validates against its schema and its `implements` equals the definition's requirement IDs. The `approve-definition` request binds the definition and criteria digests, and a judge assignment's `criteria` hash must equal the approved one (CP-0020 D12).
+
+A loop ends after its last step; the executor then runs the loop for the work's current station. `verify --run-checks --local --work <work>` refuses uncommitted tracked changes, runs the checks on `HEAD` and writes `.tenet/runs/<work>/card.json` (`{schema_version, work, result: {id, digest}, tested_revision, subject, card}`; provenance `local`, badge advisory; the accepted result is committed first) for the judge. `tenet assign` refuses a judge assignment whose card does not match the newest accepted result. The station's exit uses the CI card. The executor publishes the accepted candidate before waiting for that card. The Verify loop matches the work, tested revision and evaluation before requesting its exit. A missing result waits and a failed result follows its applicable blocking action. In host-driven mode the card's skill reads its step from the assignment, and the person or the engine starts the next agent from `tenet_next`. Engines compile the same file (M3).
 
 ## 6. Adapters and the reference runner (0.1.0)
 
-**Adapter contract** (the 0.1.0 slice of R-041). An adapter is a module of the runner package exporting:
+**Adapter contract** (**Proposed, needs Owner approval**: the 0.1.0 slice of R-041). An adapter is a module of the runner package exporting:
 
 | Function | Returns |
 |---|---|
@@ -221,7 +250,7 @@ External engines implement the same contract.
 **Runner** (`tenet-runner start <work> [--adapter <name>] [--until approval|pull-request|done] [--parallel <n>]`):
 1. On `start` for new work, create a **draft PR** before definition approval (`gh pr create --draft`). If the forge needs an ahead commit, push the initial shaper work first. Push accepted definition edits before requesting approval (bound to definition digest), then read `tenet_next`. If a person acts next, print the request and poll every 30 s, or exit under `--until`.
 2. **Agent step:**
-   - lease the work item (30 min, renewed each poll) with attempt/PID in `.tenet/runs/<work>/runner.json`
+   - lease the work item (30 min, renewed each poll) with attempt/PID in `.tenet/runner/works/<work>.json`
    - create or reuse worktree `.tenet/runs/<work>/worktree/` on its branch
    - write assignment (`tenet assign`), start adapter, poll `status` every 10 s until done, timeout, or budget limit
    - submit outputs via `tenet result`, publish accepted output only, commit with `Tenet-Agent: <card>`
