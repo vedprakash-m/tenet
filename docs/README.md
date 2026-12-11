@@ -1,6 +1,6 @@
 # Tenet documentation
 
-Status: 0.2.0 shipped. 0.3.0 adds signed evidence and the two-job verifier; real-sandbox observations remain pending.
+Status: 0.2.0 shipped. 0.3.0 adds signed evidence and the two-job verifier; only the private-sandbox Ed25519 gate remains required for the 0.3.0 release.
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
 - [Commands](commands.md) - command options and output

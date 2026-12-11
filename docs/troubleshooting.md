@@ -59,7 +59,7 @@ and retry the board read. If the drift repeats, check concurrent recorder runs a
 
 At `verify` or `assure`, missing or unusable signing material produces no signed receipt. Check:
 
-- `TENET_SIGNING_BACKEND` is `ed25519`;
+- `TENET_SIGNING_BACKEND` is unset (the default is `ed25519`) or explicitly set to `ed25519`;
 - `TENET_SIGNING_KEY` is present as a protected Actions secret and contains an Ed25519 private PEM;
 - `TENET_SIGNING_KEY_ID`, if set, is used consistently when signing and verifying;
 - the evidence store can be read and written.
@@ -72,9 +72,11 @@ Setting `TENET_SIGNING_BACKEND=sigstore` or `oidc` does not activate a public si
 
 `verifyReceipt` returns `evidence_state: "unsigned"` when the receipt envelope's `key_id` is different from the key object or when `store_path` does not match the receipt. Give the public key object the same explicit `key_id` used by `TENET_SIGNING_KEY_ID`. If no explicit ID was used, the expected ID is `sha256:<fingerprint>` of the public key's DER encoding.
 
-### `ERR_SIGNING_KEY`
+### SDK-only `ERR_SIGNING_KEY`
 
-The selected signing backend and private key do not form a supported signing pair. In 0.3.0, use `ed25519` with an Ed25519 private PEM. Replace or repair the key and rerun the recorder delivery.
+The SDK throws `ERR_SIGNING_KEY` when a signing backend and private key do not form a supported signing pair. In 0.3.0, use `ed25519` with an Ed25519 private PEM.
+
+The installed recorder catches that signing error and does not show `ERR_SIGNING_KEY` to the user. At `verify` or `assure`, it instead adds `unsigned` and concludes `failure`.
 
 ### `results not kept`
 

@@ -61,7 +61,7 @@ Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock 
 
 The recorder workflow reads these GitHub Actions values:
 
-- `TENET_SIGNING_BACKEND`: a repository variable; use `ed25519` for the 0.3.0 private-key path.
+- `TENET_SIGNING_BACKEND`: a repository variable; it defaults to `ed25519` when unset, or set it explicitly to `ed25519` for the 0.3.0 private-key path.
 - `TENET_SIGNING_KEY`: a protected repository secret containing an Ed25519 private key in PEM form.
 - `TENET_SIGNING_KEY_ID`: an optional repository variable. If set, it becomes the receipt's explicit key ID.
 

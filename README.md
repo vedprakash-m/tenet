@@ -104,7 +104,7 @@ See the [0.2.0 release notes][notes] for details.
 - **Candidate binding:** fixed merge-candidate checks keep candidate ID, candidate ref and member work together.
 - **Hardened bundle handling:** wrong-run, partial, stale and unavailable evidence stays visible instead of becoming a passing result.
 
-The private-sandbox gate for branch protection and live required-status behavior is still recorded as pending. The 0.3.0 package should not be described as complete until that observation gate is satisfied.
+The 0.3.0 gate is the private-sandbox Ed25519 signed path: a test run, a signed evidence record kept, and a verify-level `failure` when a required control is unavailable. Branch protection and live required-status behavior, live decision replay, the second-identity fork, public Sigstore and merge-queue behavior are 0.3.1 observations.
 
 ## Commands
 
@@ -161,7 +161,7 @@ tenet upgrade --offline
 ## Roadmap
 
 - **0.2.0 · Protect:** rules you turn on, decisions on pull requests, the full board.
-- **0.3.0 · Verify:** signed evidence and a hardened CI verifier; real-sandbox observation gates remain pending.
+- **0.3.0 · Verify:** signed evidence and a hardened CI verifier; the private-sandbox Ed25519 gate remains pending.
 - **0.3.1:** live decision replay, second-identity fork replay, branch protection and required status, public Sigstore and the merge queue.
 - **0.4.0 · Careful lane:** reference agents, independently written tests for risky changes, a minimal runner.
 
