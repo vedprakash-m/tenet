@@ -4,11 +4,11 @@ These answer the 13 rows in [preflight.md](preflight.md). Each item gives the ru
 
 Drafted by the independent reviewer (Sonnet). The reviewer will later review CP-0055's build against the text the Owner approves, not against this draft.
 
-Short names: AG is [agents](../../specs/tech-spec/agents.md), TS the [tech spec](../../specs/tech-spec.md), C [contracts](../../specs/tech-spec/contracts.md), PRD the [tooling requirements](../../specs/prd/tooling.md). Changes to C §8 are marked **PROTECTED – needs Owner approval**. Changes to PRD requirements are L1 changes and need the Owner as document owner (R-209).
+Short names: AG is [agents](../../specs/tech-spec/agents.md), TS the [tech spec](../../specs/tech-spec.md), C [contracts](../../specs/tech-spec/contracts.md), PRD the [tooling requirements](../../specs/prd/tooling.md). Changes to C §§8 and 13 and to [CI §6](../../specs/tech-spec/ci.md#6-decisions-and-proof) are **Proposed, needs Owner approval**. PRD R-080 and R-041 are L1 changes and are **Proposed, needs Owner approval** by the Owner as document owner (R-209).
 
 **Revision 2** answers GPT's cross-review and wins where it differs from E1–E13: see [Revision 2](#revision-2-after-gpts-cross-review). [Revision 3](#revision-3-after-the-drafters-self-check), at the end of this file, wins over both.
 
-Some items depend on [CP-0020's proposals](../CP-0020-host-bindings/decisions-proposed.md). This pull request is built on that one, which must merge first. Where they do, the item names the CP-0020 decision. If the Owner changes that decision, the item follows the approved text.
+Some items depend on [CP-0020's proposals](../CP-0020-host-bindings/decisions-proposed.md). This pull request is built on those settled branch paths. Where they do, the item names the CP-0020 decision. If the Owner changes that decision, the item follows the approved text.
 
 ## How to approve
 
@@ -291,7 +291,7 @@ A PID whose start time differs is treated as gone. `stop` signals the process gr
 
 **Proposed rule.**
 - The proving runs in the second, public sandbox (L-0056 D4). That is where branch protection and CI §10 conclusions are observable.
-- The runner pushes and opens pull requests as a `bots[]` identity signed in to `gh`, so the Owner can approve natively or by `/tenet approve` (CI §6).
+- The runner pushes and opens pull requests as a `bots[]` identity signed in to `gh`, so the Owner can approve natively or by `/tenet approve` under CI §6 (**Proposed, needs Owner approval**).
 - The Owner runs the paid hosts on their own machine, because builders do not hold the host sign-ins.
 - Until then, the build is judged on the fake-host tests on three platforms, and the real-sandbox line is recorded as "pending real-sandbox observation" in the packet's evidence. This matches the standing acceptance of that wording.
 
@@ -307,9 +307,9 @@ A PID whose start time differs is treated as gone. `stop` signals the process gr
 
 ## Revision 2 (after GPT's cross-review)
 
-GPT cross-reviewed b7956a7 on #152. This revision answers each item. Where a Revision 2 item and E1–E13 above differ, **Revision 2 wins**. The spec edits on this branch now carry its rules, or link here for the details. Protected changes are still marked **PROTECTED – needs Owner approval**, and PRD changes **L1 change – needs Owner approval**.
+GPT cross-reviewed b7956a7 on #152. This revision answers each item. Where a Revision 2 item and E1–E13 above differ, **Revision 2 wins**. The spec edits on this branch now carry its rules, or link here for the details. Protected changes are still marked **Proposed, needs Owner approval**, and PRD changes are L1 and **Proposed, needs Owner approval**.
 
-The CP-0020 decisions it relies on are in that branch's [Revision 2](../CP-0020-host-bindings/decisions-proposed.md#revision-2-after-gpts-cross-review): R2-D4 (SDK names), R2-D5 (creation intent), R2-D6 (receipt), R2-D10 (fence) and R2-D13 (`next` and `record --run`). I agree with GPT that the E2/E3 edits and CP-0020's R2-D13 should be approved as one decision.
+The CP-0020 decisions it relies on are in the settled [Revision 2](../CP-0020-host-bindings/decisions-proposed.md#revision-2-after-gpts-cross-review): R2-D4 (SDK names), R2-D5 (creation intent), R2-D6 (receipt), R2-D10 (fence) and R2-D13 (`next` and `record --run`). I agree with GPT that the E2/E3 edits and CP-0020's R2-D13 should be approved as one decision.
 
 | Item | GPT | Revision 2 |
 |---|---|---|
@@ -554,4 +554,4 @@ L-0030 records which hosts the spike ran, not qualification records per version 
 
 ### R3-Order. Build order and merge
 
-E2 and E3 call `workNext` and `recordRun`, which CP-0020 owns (its D13). This pull request is rebased on CP-0020's and merges after it. Approve E2, E3 and CP-0020 D13 as one decision.
+E2 and E3 call `workNext` and `recordRun`, which CP-0020 owns (its [R2-D13](../CP-0020-host-bindings/decisions-proposed.md#r2-d13-next-and-record---run)). This pull request is rebased on that settled text. Approve E2, E3 and CP-0020 D13 as one decision.

@@ -1,6 +1,6 @@
 # CP-0055 preflight
 
-CP-0055 waits for CP-0020. Its contract is [plan 0.1.0, CP-0055](../../specs/plan/0.1.0.md). It names agents §§5–6 and contracts §8, and it uses the adapter results in [L-0030](../../ledger/L-0030-m0-spike-results.md) (CP-0056). Each row below is a place where the contract leaves a decision open or disagrees with a specification. The proposed answers are in [decisions-proposed.md](decisions-proposed.md). CP-0020's own open items are settled separately, on the `sonnet/cp-0020-contract` branch. Where CP-0055 depends on one of them, the row says so.
+CP-0055 waits for CP-0020. Its contract is [plan 0.1.0, CP-0055](../../specs/plan/0.1.0.md). It names agents §§5–6 and contracts §8, and it uses the adapter results in [L-0030](../../ledger/L-0030-m0-spike-results.md) (CP-0056). Each row below is a place where the contract leaves a decision open or disagrees with a specification. The proposed answers are in [decisions-proposed.md](decisions-proposed.md). CP-0020's settled rules are in its [decisions-proposed.md](../CP-0020-host-bindings/decisions-proposed.md). Where CP-0055 depends on one of them, the row says so.
 
 | # | Interface | Conflict or Owner question | Citation |
 |---|---|---|---|
