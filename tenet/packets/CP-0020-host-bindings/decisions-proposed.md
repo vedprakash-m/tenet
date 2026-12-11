@@ -6,7 +6,12 @@ These answer the 11 questions in [preflight.md](preflight.md), plus two found la
 
 Drafted by the independent reviewer (Sonnet). The reviewer will later review CP-0020's build against the text the Owner approves, not against this draft.
 
-Short names: TS is the [tech spec](../../specs/tech-spec.md), C is [contracts](../../specs/tech-spec/contracts.md), AG is [agents](../../specs/tech-spec/agents.md), K is [kernel](../../specs/tech-spec/kernel.md). Every change to C §8 or C §13 is marked **PROTECTED – needs Owner approval**.
+Short names: TS is the [tech spec](../../specs/tech-spec.md), C is [contracts](../../specs/tech-spec/contracts.md), AG is [agents](../../specs/tech-spec/agents.md), K is [kernel](../../specs/tech-spec/kernel.md). Every protected proposal is labelled **Proposed, needs Owner approval**:
+
+- C §8 and C §13: command, result and diagnostic changes.
+- R-080: the CLI stays read-only with respect to the forge; `board --fetch`, a host or the recorder may fetch or present requests, but this settlement does not widen that boundary.
+- R-041 and AG §6: the adapter contract remains the 0.1.0 slice; runner protocol details belong to CP-0055.
+- CI §6: the proposed `close-work` strength and local-proof rule are approval decisions, not settled text.
 
 ## How to approve
 
@@ -40,7 +45,7 @@ Answer each item with *approve*, *approve with change: …*, *take alternative A
 
 - Plan 0.1.0, CP-0020 *Exports*: replace "`verify --run-checks --local`" with "`verify --local --work <work>`".
 - AG §5 build loop, `checks` step: `run: verify --local --work {work}`, and the paragraph under the loops becomes: "`verify --local --work <work>` runs the checks on the worktree and writes `.tenet/runs/<work>/card.json` (provenance `local`, badge advisory, with `work`, `result_digest` and `tested_revision`) for the judge. `tenet assign` refuses a judge assignment whose card does not match the newest accepted result. The station's exit uses the CI card."
-- C §8, `verify` row (**PROTECTED – needs Owner approval**): after "printing a local preview proof card (…)" add "; `--work <work>` (0.1.0, CP-0020) also writes it to `.tenet/runs/<work>/card.json` bound to the work's newest accepted result and adds `written` to the result".
+- C §8, `verify` row (**Proposed, needs Owner approval**): after "printing a local preview proof card (…)" add "; `--work <work>` (0.1.0, CP-0020) also writes it to `.tenet/runs/<work>/card.json` bound to the work's newest accepted result and adds `written` to the result".
 
 **Alternatives.**
 - A. Add `--run-checks --local` as a new mode. It contradicts "the other modes are CI only" and duplicates the preview code that already ships.
@@ -69,7 +74,7 @@ Answer each item with *approve*, *approve with change: …*, *take alternative A
 **Exact text.**
 
 - Plan 0.1.0, CP-0020 *Behavior*: add "`close` replays the work and computes the endpoint (`integrated`, `checked`, `implemented-unverified`; `cancelled` and `superseded` only with a `close-work` decision) and never appends a second closure. A local `move` refuses forge-owned edges while the work has a pull request."
-- C §13 (**PROTECTED – needs Owner approval**): register `TN-WORK-EDGE` (policy refusal, 4) and `TN-WORK-DUPLICATE` (warning, 0). Shared registration for all new codes is in D3.
+- C §13 (**Proposed, needs Owner approval**): register `TN-WORK-EDGE` (policy refusal, 4) and `TN-WORK-DUPLICATE` (warning, 0). Shared registration for all new codes is in D3.
 
 **Alternatives.**
 - A. Let a local `move` apply any legal edge and rely on ALG-05 to merge duplicates. Two observations of the same edge would then be two state events, and replay would show a conflict for an ordinary race.
@@ -111,14 +116,14 @@ Answer each item with *approve*, *approve with change: …*, *take alternative A
 
 Exits follow C §13. Read-only commands (`status`, `inspect`, `skill list`, `build --check`) never write and never take a lease.
 
-New codes (**PROTECTED – needs Owner approval**, C §13):
+New codes (**Proposed, needs Owner approval**, C §13):
 - usage, 2: `TN-USAGE-WORK` (no work selected), covered by `TN-USAGE-*`;
 - policy refusal, 4: `TN-WORK-EXISTS`, `TN-WORK-EDGE`, `TN-WORK-STALE`, `TN-WORK-ATTEMPT`, `TN-WORK-PIN`, `TN-WORK-AUTHORITY`;
 - warning, 0: `TN-WORK-DUPLICATE`, `TN-WORK-LEASE`.
 
 Each also needs a message and fix in messages §2.
 
-**Exact text.** The table goes into plan 0.1.0 CP-0020 as the *Exports* detail, and into C §8 as a new "Work command results" paragraph (**PROTECTED – needs Owner approval**). The result schemas go to `kit/schemas/results/<command>.json`, per C §8's existing rule.
+**Exact text.** The table goes into plan 0.1.0 CP-0020 as the *Exports* detail, and into C §8 as a new "Work command results" paragraph (**Proposed, needs Owner approval**). The result schemas go to `kit/schemas/results/<command>.json`, per C §8's existing rule.
 
 **Alternatives.**
 - A. Let each command define its own result. That is harder for the runner and MCP to consume, and it is how drift starts.
@@ -255,6 +260,7 @@ kind: station
 applies: {station: verify, lanes: [quick, careful, deep]}
 limits: {rounds: 5}
 steps:
+  - {id: checks, kind: script, run: "verify --run-checks --local --work {work}"}
   - {id: inspect, kind: agent, card: judge, inputs: [result, card, definition], outputs: [findings], tools: read-only, lanes: [careful, deep]}
   - {id: next, kind: route, on: {advance: done, human-gate: decide, refuse: back}}
   - {id: back, kind: script, run: "move --to build --reason verify-refused"}
@@ -300,7 +306,7 @@ steps:
 5. **`resolve`** targets one conflict: the set of competing heads in replay. It appends `decision.made` (kind `resolve`, name `resolve-conflict`) whose `prev` lists every head and whose data names the kept event (ALG-05). The same proof rule as `decide` applies. `resolve-conflict` needs `forge-verified` at every level in CI §6, so a local `resolve` is accepted only below `verify`.
 6. **Offline host:** requests stay as local events. `status` and MCP `tenet_next` show each open request with its options and the reply command. Posting it on the forge belongs to the runner or the host (CP-0055).
 
-**Exact text.** Plan 0.1.0 *Behavior*: replace "Escalation records a decision request." with "`escalate` appends a blocked status and a decision request with its report; `decide` and `resolve` append an accepted decision only where CI §6 allows local proof, and otherwise refuse and print the forge reply." C §13 (**PROTECTED – needs Owner approval**): `TN-WORK-AUTHORITY`, `TN-WORK-STALE` (D3).
+**Exact text.** Plan 0.1.0 *Behavior*: replace "Escalation records a decision request." with "`escalate` appends a blocked status and a decision request with its report; `decide` and `resolve` append an accepted decision only where CI §6 allows local proof, and otherwise refuse and print the forge reply." C §13 (**Proposed, needs Owner approval**): `TN-WORK-AUTHORITY`, `TN-WORK-STALE` (D3).
 
 **Alternatives.**
 - A. Let `decide` always append, with weak proof, and let the gate ignore it at `verify`. That keeps history complete, but people see "decided" that does not count.
@@ -393,7 +399,7 @@ steps:
 **Exact text.**
 - Plan 0.1.0, CP-0020 *Exports*: add `next` after `status`.
 - *Behavior*: add "`next` is read-only and returns MCP `tenet_next`'s `next_actions`. `record --run <file>` appends one `run.*` event."
-- C §8 (**PROTECTED – needs Owner approval**): add `next` to the 0.1.0 work row, with its result.
+- C §8 (**Proposed, needs Owner approval**): add `next` to the 0.1.0 work row, with its result.
 
 **Alternatives.** See CP-0055 E2 and E3 (an MCP client in the runner, or the runner writing event files itself).
 
@@ -413,7 +419,7 @@ The whole set still waits for the Owner, item by item.
 - A new spec part (for example `tech-spec/work-commands.md`) would need a `tenet.yaml` `specs.documents` entry. Only the Owner edits `tenet.yaml`.
 - So I propose: when the Owner approves, they record a ledger entry citing this file at its commit.
 - The CP-0020 contract's *Exports*, *Behavior* and *Edge cases* and contracts §8 each link to the D-item they rely on. This branch now does that.
-- Alternative: the Owner adds `work-commands.md` to `tenet.yaml` and the forms move there from §8. **PROTECTED – needs Owner approval**, because it changes what §8 points to.
+- Alternative: the Owner adds `work-commands.md` to `tenet.yaml` and the forms move there from §8. **Proposed, needs Owner approval**, because it changes what §8 points to.
 
 ### R2-D1. Local verification
 
@@ -426,7 +432,7 @@ The whole set still waits for the Owner, item by item.
    - `subject` is the ALG-01 `git-tree` subject of that commit.
    - `card` is the existing preview card (C §5).
 4. **`written`** is the sorted list of repository-relative paths the command wrote. It is `[".tenet/runs/<work>/card.json"]`, or `[]` without `--work`.
-5. **Release label.** C §8 says "`--local` in 0.1.1", which is the npm 0.1.1 point release of alpha.0, not a later standard milestone. The row should read "(`--local` in npm 0.1.1; `--work` in 0.1.0)". **PROTECTED – needs Owner approval.**
+5. **Release label.** C §8 says "`--local` in 0.1.1", which is the npm 0.1.1 point release of alpha.0, not a later standard milestone. The row should read "(`--local` in npm 0.1.1; `--work` in 0.1.0)". **Proposed, needs Owner approval.**
 
 ### R2-D2. Close and move
 
@@ -443,7 +449,7 @@ The whole set still waits for the Owner, item by item.
    - If the deciding gate is `pending-evidence`, or there is none yet, `close` refuses `TN-WORK-STALE` ("evaluation pending"). A pending evaluation never becomes a terminal endpoint.
    - `implemented-unverified` needs every task done (the build exit) plus a `close-work` decision that chooses it. Missing proof becomes terminal only by that explicit decision.
 4. **Cancel and supersede** are legal from any station before `integrate`. `close-work` is a `choose` decision whose subject is the work's current `git-tree` subject and whose target is the work's ULID.
-   - CI §6 has no row for it. I propose `close-work` at `forge-verified`, with the below-`verify` self-acceptance of CI §6. **PROTECTED – needs Owner approval (CI §6 row).**
+   - CI §6 has no row for it. I propose `close-work` at `forge-verified`, with the below-`verify` self-acceptance of CI §6. **Proposed, needs Owner approval (CI §6 row).**
 5. **Forge edges**, aligned with CI §3. The minimal pack maps:
    - `ready_for_review` to `→ verify`;
    - merge to `verify → integrate`;
@@ -461,7 +467,7 @@ The whole set still waits for the Owner, item by item.
    - `events` lists the IDs appended, in append (ULID) order; it is `[]` when nothing was written.
    - An exact duplicate returns `events: []` and a `TN-WORK-DUPLICATE` finding naming the existing event ID.
    - Quick `new` returns `work: null`, `events: []` and `next: {who: "person", action: "open-pull-request", command: null}`. Tenet names no forge tool (R-003).
-3. **Messages and fixes for the new codes** (**PROTECTED – needs Owner approval**, C §13 and messages §2):
+3. **Messages and fixes for the new codes** (**Proposed, needs Owner approval**, C §13 and messages §2):
 
 | Code | Exit, severity | Message | Fix |
 |---|---|---|---|
@@ -553,6 +559,7 @@ The whole set still waits for the Owner, item by item.
 
    ```yaml
    steps:
+     - {id: checks, kind: script, run: "verify --run-checks --local --work {work}"}
      - {id: inspect, kind: agent, card: judge, inputs: [result, card, definition, criteria], outputs: [findings], tools: read-only, lanes: [careful, deep]}
      - {id: next, kind: route, on: {advance: done, human-gate: decide, refuse: back}}
      - {id: decide, kind: human_gate, decision: accept-findings, options: [{option: stop, goto: stop}, {option: revise, goto: back}, {option: accept-with-findings, goto: done}]}
@@ -659,7 +666,7 @@ The shipped pack check (`src/specs/pack-loops.ts`) accepts a step that takes `ca
 3. The verify loop gets its own `checks` step before `inspect`, so the judge there also reads a card for the current `HEAD`.
 4. CP-0020's build makes `src/commands/verify.ts` accept the pair. No existing test refuses it.
 
-C §8 changes with this (**PROTECTED – needs Owner approval**). Alternative: change the pack check to accept `verify --local`; that edits a shipped CP-0049 rule and its tests, so it is not recommended.
+C §8 changes with this (**Proposed, needs Owner approval**). Alternative: change the pack check to accept `verify --local`; that edits a shipped CP-0049 rule and its tests, so it is not recommended.
 
 ### R3-D4. When the architecture rows land (replaces D4's timing)
 
