@@ -22,7 +22,7 @@ Before mutating either sandbox, confirm:
 - [ ] The public sandbox has branch protection enabled for the replay branch and the Tenet required check.
 - [ ] The public sandbox branch rule prevents merge without the named Tenet required check and has no owner or bot bypass.
 - [ ] The public sandbox has Actions, pull-request, fork and workflow-rerun permissions enabled for the replay identities.
-- [ ] For this observation, the public sandbox can run a sandbox-only workflow with `id-token: write` and `attestations: write`. Changing shipped ci §3 text or `kit/` permissions remains a separate proposal that **needs Owner approval**.
+- [ ] For this observation, the public sandbox can run a sandbox-only workflow with `id-token: write` and `attestations: write`. Changing shipped ci §3 text or `kit/` permissions is **Proposed, needs Owner approval**.
 - [ ] No token is copied into this repository or any evidence file.
 
 ## Public sandbox setup
