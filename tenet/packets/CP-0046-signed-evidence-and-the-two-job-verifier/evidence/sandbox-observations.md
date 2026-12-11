@@ -33,10 +33,12 @@ recorder compared it with the workflow name, so every bundle was refused with
 `TN-RECORD-BUNDLE`. Sandbox PR #4, merged as `ca3f22e`, set the name as a
 workaround; PR #3's card then showed "Tests 4 passed". The fix is PR #172.
 
-**Defect 2.** After the first write, the recorder kept no proof records or
-signed evidence (`"wrote": false`) for runs `48451250586`, `48473649949`, and
+**Defect 2.** Fixed on main by #173 (and #176 for the
+`no-matching-change` crash), not yet seen in an installed package. In rc.1,
+after the first write, the recorder kept no proof records or signed evidence
+(`"wrote": false`) for runs `48451250586`, `48473649949`, and
 `48473709024`. Runs `48473668066` and `48473664548` crashed with
-`TN-INTERNAL`. This remains under investigation.
+`TN-INTERNAL`.
 
 The card hides the refusal reason and shows only the code.
 
