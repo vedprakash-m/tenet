@@ -1,1 +1,28 @@
-{}
+{
+	"name": "@vedprakash-m/tenet-runner",
+	"version": "0.2.0",
+	"type": "module",
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/vedprakash-m/tenet.git",
+		"directory": "runner"
+	},
+	"engines": {
+		"node": ">=22"
+	},
+	"bin": {
+		"tenet-runner": "dist/cli.js"
+	},
+	"files": [
+		"dist",
+		"schema",
+		"adapters"
+	],
+	"scripts": {
+		"build": "tsc --target ES2023 --module NodeNext --moduleResolution NodeNext --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --verbatimModuleSyntax --noEmitOnError --skipLibCheck --outDir dist --rootDir src --declaration --sourceMap src/cli.ts src/index.ts && node -e \"require('node:fs').chmodSync('dist/cli.js',0o755)\""
+	},
+	"dependencies": {
+		"@vedprakash-m/tenet": "0.2.0"
+	}
+}

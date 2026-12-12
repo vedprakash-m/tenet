@@ -9,12 +9,12 @@ serves: [V-P4, V-P2]
 implements: [R-041, R-043, R-224]
 milestone: M1
 source: "specs/plan.md"
-stage: triage
-status: parked
+stage: build
+status: active
 blocked_by: [CP-0020]
 unblocks: [CP-0013, CP-0014]
 owner_role: null
-claimed_by: null
+claimed_by: mai
 appetite: {agent_hours: 12, sessions: 6}
 spent: {agent_hours: 0, sessions: 0, owner_minutes: 0}
 candidate: null
@@ -23,3 +23,4 @@ history:                      # append-only; changes only through the tenet comm
   - {at: 2026-11-23T13:00Z, to: intake, by: Ved, reason: "split from CP-0020 in plan v0.12 (L-0026), release 0.1.0"}
   - {at: 2026-11-23T13:00Z, from: intake, to: triage, by: Ved}
   - {at: 2026-11-23T13:00Z, to: parked, by: Ved, reason: "revisit when the M0 gate closes"}
+  - {at: 2026-12-11T23:23Z, to: build, by: Ved, reason: "Owner exception: build CP-0055 in parallel with CP-0020 before CP-0020 closes; use the approved #152 settlement and re-check the pinned CP-0020 interfaces after its merge"}
