@@ -15,7 +15,7 @@ function option(name) {
 }
 
 function verifyArtifact(repository, filename) {
-  return spawnSync("gh", [
+  const attempt = spawnSync("gh", [
     "attestation", "verify", filename, "-R", repository, "--format", "json",
   ], {
     encoding: "utf8",
@@ -23,6 +23,9 @@ function verifyArtifact(repository, filename) {
     windowsHide: true,
     maxBuffer: 32 * 1024 * 1024,
   });
+  if (attempt.error) fail(`gh attestation verify could not run: ${attempt.error.message}`);
+  if (attempt.signal) fail(`gh attestation verify stopped with signal ${attempt.signal}`);
+  return attempt;
 }
 
 const mode = process.argv[2];
