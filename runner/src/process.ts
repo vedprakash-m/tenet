@@ -373,8 +373,24 @@ async function readStartedAt(pid: number, cwd: string): Promise<string> {
 			command: "ps",
 			args: ["-o", "lstart=", "-p", String(pid)],
 			cwd,
+			allowFailure: true,
 		});
-		return result.stdout.trim();
+		const startedAt = result.stdout.trim();
+		if (result.code === 1 && startedAt.length === 0) {
+			const error = new Error(`process ${pid} is absent`);
+			(error as NodeJS.ErrnoException).code = "ENOENT";
+			throw error;
+		}
+		if (result.code !== 0) {
+			const detail = result.stderr.trim() || `exited with ${result.code}`;
+			throw new Error(`ps -o lstart= -p ${pid} ${detail}`);
+		}
+		if (!startedAt) {
+			const error = new Error(`process ${pid} is absent`);
+			(error as NodeJS.ErrnoException).code = "ENOENT";
+			throw error;
+		}
+		return startedAt;
 	}
 	const result = await runTool({
 		command: "powershell.exe",
