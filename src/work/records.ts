@@ -4,7 +4,7 @@ import path from "node:path";
 import { parseDocument, stringify } from "yaml";
 import { confine, writeAtomic } from "../core/fs.js";
 import { git } from "../core/git.js";
-import { ulid } from "../core/hash.js";
+import { sha256, ulid } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
@@ -16,6 +16,8 @@ export type WorkContext = {
   cwd?: string;
   now?: () => Date;
   actor?: string;
+  stdin?: unknown;
+  stdout?: unknown;
 };
 
 export type WorkIdentity = {
@@ -329,6 +331,77 @@ export async function readWork(
 }> {
   const identity = await selectedWork(path.resolve(options.cwd ?? process.cwd()), selector);
   return { identity, projection: projectWork(identity.packet), events: await packetEvents(identity) };
+}
+
+export async function criteriaBinding(identity: WorkIdentity): Promise<{
+  definition_digest: string;
+  criteria_digest: string;
+  criteria: {
+    schema_version: 1;
+    work: string;
+    implements: string[];
+    acceptance: Array<{ id: string }>;
+  };
+}> {
+  const definition = await readFile(path.join(identity.directory, "definition.md"));
+  const definitionText = definition.toString("utf8");
+  const criteriaPath = path.join(identity.directory, "criteria.json");
+  const criteriaBytes = await readFile(criteriaPath).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    throw fail("TN-WORK-STALE", "The approved definition has no criteria.json.", "Generate criteria for the definition.");
+  });
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(criteriaBytes.toString("utf8")) as unknown;
+  } catch {
+    throw fail("TN-SCHEMA", "criteria.json is not valid JSON.", "Repair criteria.json before approval.");
+  }
+  if (!validate("criteria", parsed).ok) {
+    throw fail("TN-SCHEMA", "criteria.json does not match the criteria schema.", "Repair criteria.json before approval.");
+  }
+  const criteria = parsed as {
+    schema_version: 1;
+    work: string;
+    implements: string[];
+    acceptance: Array<{ id: string }>;
+  };
+  if (criteria.work !== identity.packet.id) {
+    throw fail("TN-WORK-STALE", `Criteria belong to ${criteria.work}, not ${identity.packet.id}.`, "Regenerate criteria for this work.");
+  }
+  const requirements = new Set<string>();
+  for (const match of definitionText.matchAll(/^Implements:\s*(.+)$/gm)) {
+    for (const id of match[1]?.match(/[A-Z][A-Z0-9]*-\d+/g) ?? []) requirements.add(id);
+  }
+  if (requirements.size === 0) {
+    for (const match of definitionText.matchAll(/\[([A-Z][A-Z0-9]*-\d+)\]/g)) {
+      if (match[1] && !match[1].startsWith("AB-")) requirements.add(match[1]);
+    }
+  }
+  const expected = [...requirements].sort();
+  const actual = [...new Set(criteria.implements)].sort();
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw fail(
+      "TN-WORK-STALE",
+      `Criteria implements ${actual.join(", ") || "no requirements"}, but the definition names ${expected.join(", ") || "none"}.`,
+      "Regenerate criteria from the current definition before approval.",
+    );
+  }
+  const acceptance = new Set(definitionText.match(/\bAB-\d+\b/g) ?? []);
+  const unmapped = criteria.acceptance
+    .map((entry) => entry.id)
+    .filter((id) => !acceptance.has(id));
+  if (unmapped.length > 0) {
+    throw fail(
+      "TN-WORK-STALE",
+      `Criteria names acceptance cases outside the definition: ${unmapped.join(", ")}.`,
+      "Keep only acceptance case IDs named by the definition.",
+    );
+  }
+  return {
+    definition_digest: "sha256:" + sha256(definition),
+    criteria_digest: "sha256:" + sha256(criteriaBytes),
+    criteria,
+  };
 }
 
 export async function confinedRecordsPath(cwd: string, value: string): Promise<string> {

@@ -8,12 +8,14 @@ import { message } from "../core/messages.js";
 import { fail, type Finding } from "../core/output.js";
 import { activeLeases } from "../kernel/leases.js";
 import { replay } from "../kernel/replay.js";
+import { subject } from "../kernel/subjects.js";
 import { loadPolicy } from "../policy/index.js";
 import type { Event, Packet } from "../types/generated.js";
 import { projectNextActions, projectWorkNext } from "../views/next.js";
 import {
   actorFor,
   appendWorkEvent,
+  criteriaBinding,
   packetEvents,
   projectWork,
   readWork,
@@ -26,6 +28,8 @@ import {
 
 type OperationResult<T> = { result: T; findings: Finding[] };
 type SharedOperation = OperationResult<MutationResult>;
+type WorkNextInput = WorkContext & { work: string };
+type RecordRunInput = WorkContext & { work: string; file: string };
 
 const packetTypes = new Set(["feature", "defect", "risk", "debt", "spec", "experiment", "ops", "agent"]);
 const lanes = new Set(["quick", "careful", "deep"]);
@@ -36,6 +40,14 @@ function utcSeconds(now: Date): string {
 
 function utcMinute(now: Date): string {
   return now.toISOString().slice(0, 16) + "Z";
+}
+
+function portable(cwd: string, filename: string): string {
+  return path.relative(cwd, filename).replaceAll("\\", "/");
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function issue(code: string, words: string, fix: string): Finding {
@@ -50,6 +62,26 @@ function duplicate(event: string, result: MutationResult): OperationResult<Mutat
       severity: "warning",
     }],
   };
+}
+
+function blockingEvaluationCount(events: readonly Event[]): number {
+  const seen = new Set<string>();
+  let count = 0;
+  for (const event of events) {
+    if (event.type !== "gate") continue;
+    const evaluation = event.data?.tested_revision ?? event.data?.evaluation ??
+      event.data?.subject ?? event.id;
+    const key = jcs([
+      event.data?.station ?? "",
+      evaluation,
+      event.data?.policy_revision ?? "",
+    ]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (event.data?.verdict === "advance") count = 0;
+    else if (event.data?.disposition === "blocks") count += 1;
+  }
+  return count;
 }
 
 function shared(identity: WorkIdentity, events: string[] = []): MutationResult {
@@ -310,10 +342,17 @@ export async function workNew(
   const actor = options.actor ?? await actorFor(cwd);
   try {
     await mkdir(path.join(staging, "events"), { recursive: true });
-    const packet: Packet & { "x-ulid": string; "x-work-type": string } = {
+    const packet: Packet & {
+      "x-ulid": string;
+      "x-work-type": string;
+      "x-base": string;
+      "x-base-commit": string;
+    } = {
       id: alias,
       "x-ulid": id,
       "x-work-type": input.workType,
+      "x-base": baseRef,
+      "x-base-commit": baseCommit,
       title: input.title,
       type: input.type as Packet["type"],
       lane: lane as Exclude<Packet["lane"], null | undefined>,
@@ -383,11 +422,23 @@ export async function workStatus(
   };
 }
 
+export function workNext(
+  input: WorkNextInput,
+): Promise<{ records_revision: string | null; work: ReturnType<typeof projectWork>; next_actions: ReturnType<typeof projectNextActions> }>;
+export function workNext(
+  selector?: string,
+  options?: WorkContext,
+): Promise<{ records_revision: string | null; work: ReturnType<typeof projectWork>; next_actions: ReturnType<typeof projectNextActions> }>;
 export async function workNext(
-  selector: string | undefined,
+  selectorOrInput: string | WorkNextInput | undefined,
   options: WorkContext = {},
 ): Promise<{ records_revision: string | null; work: ReturnType<typeof projectWork>; next_actions: ReturnType<typeof projectNextActions> }> {
-  const { identity, events } = await readWork(selector, options);
+  const input = typeof selectorOrInput === "object" ? selectorOrInput : undefined;
+  const selector = input !== undefined
+    ? input.work
+    : typeof selectorOrInput === "string" ? selectorOrInput : undefined;
+  const effectiveOptions = input ?? options;
+  const { identity, events } = await readWork(selector, effectiveOptions);
   let card: Record<string, unknown> | undefined;
   try {
     card = JSON.parse(await readFile(path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "card.json"), "utf8")) as Record<string, unknown>;
@@ -399,6 +450,7 @@ export async function workNext(
     events,
     await optionalGit(["rev-parse", "--verify", "refs/tenet/records^{commit}"], identity.cwd),
     card,
+    await optionalGit(["rev-parse", "--verify", "HEAD^{commit}"], identity.cwd),
   );
 }
 
@@ -438,6 +490,12 @@ export async function workClose(
   if (existing) return duplicate(existing.id, shared(identity));
   const policy = await loadPolicy({ cwd: identity.cwd });
   const actor = options.actor ?? await actorFor(identity.cwd);
+  const currentSubject = await subject(
+    "HEAD",
+    { records_dir: policy.paths.records },
+    { cwd: identity.cwd },
+  );
+  const workId = projectWork(identity.packet).id;
   let endpoint: Packet["endpoint"];
   let status: Packet["status"];
   const stationBoundary = [...events].reduce((latest, event) => {
@@ -455,6 +513,8 @@ export async function workClose(
     .at(-1);
   const closeDecision = events.find((event) =>
     event.type === "decision.made" && event.data?.name === "close-work" &&
+    event.data?.target === workId &&
+    (event.data?.subject as { digest?: unknown } | undefined)?.digest === currentSubject.digest &&
     event.data?.option === "implemented-unverified");
   if (input.cancel) {
     endpoint = "cancelled";
@@ -485,7 +545,7 @@ export async function workClose(
     );
   }
   if (input.cancel || input.supersede) {
-    if ((policy.level === "verify" || policy.level === "assure") && actor !== policy.owners?.[0]?.name) {
+    if (actor !== policy.owners?.[0]?.name) {
       throw issue("TN-WORK-AUTHORITY", `${actor} cannot close work without a decision.`, "Ask the Owner to decide.");
     }
   }
@@ -493,7 +553,8 @@ export async function workClose(
     await appendWorkEvent(identity, "decision.made", {
       kind: "choose",
       name: "close-work",
-      target: identity.packet.id,
+      target: workId,
+      subject: currentSubject,
       option: input.cancel ? "cancelled" : "superseded",
       ...(input.supersede ? { supersedes: input.supersede } : {}),
     }, { ...options, actor });
@@ -619,11 +680,17 @@ export async function workDecide(
       "Post the request's forge reply.",
     );
   }
+  const name = String(request.data?.name ?? "decision");
+  const binding = name === "approve-definition" ? await criteriaBinding(identity) : undefined;
   const event = await appendWorkEvent(identity, "decision.made", {
-    kind: "approve",
-    name: request.data?.name ?? "decision",
+    kind: name === "close-work" ? "choose" : "approve",
+    name,
     request: request.id,
     option,
+    ...(binding ? {
+      definition_digest: binding.definition_digest,
+      criteria_digest: binding.criteria_digest,
+    } : {}),
     ...(reason ? { reason } : {}),
     proof: { strength: "local", via: "cli", policy_revision: "HEAD", self_accepted: true },
   }, { ...options, actor });
@@ -671,6 +738,18 @@ export async function workEscalate(
   options: WorkContext = {},
 ): Promise<SharedOperation & { result: MutationResult & { report: string } }> {
   const { identity, events } = await readWork(selector, options);
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const failureThreshold = policy.stop?.failing_evaluations ?? 3;
+  if (trigger) {
+    const gate = events.find((event) => event.id === trigger && event.type === "gate");
+    if (!gate || blockingEvaluationCount(events) < failureThreshold) {
+      throw issue(
+        "TN-WORK-STALE",
+        `Gate ${trigger} has not reached ${failureThreshold} distinct blocking evaluations.`,
+        "Escalate manually, or pass the gate event that met the configured stop threshold.",
+      );
+    }
+  }
   const key = `escalation:${identity.packet.id}:${identity.packet.stage}:${trigger ?? "manual:" + ulid(options.now?.() ?? new Date())}`;
   const existing = events.find((event) =>
     event.type === "decision.requested" && event.data?.key === key);
@@ -680,7 +759,6 @@ export async function workEscalate(
       result: { ...shared(identity), report: "" },
     };
   }
-  const policy = await loadPolicy({ cwd: identity.cwd });
   const kitPath = policy.kit_path
     ? path.join(identity.cwd, ...policy.kit_path.split("/"))
     : path.join(identity.cwd, "kit");
@@ -690,9 +768,16 @@ export async function workEscalate(
     .replaceAll("{{work}}", identity.packet.id)
     .replaceAll("{{reason}}", reason)
     .replaceAll("{{station}}", identity.packet.stage);
-  await mkdir(path.dirname(filename), { recursive: true });
-  await writeAtomic(filename, report.endsWith("\n") ? report : report + "\n");
   const actor = options.actor ?? await actorFor(identity.cwd);
+  const metadata = Buffer.from(JSON.stringify({
+    key,
+    reason,
+    station: identity.packet.stage,
+    actor,
+  }), "utf8").toString("base64url");
+  const markedReport = `${report.endsWith("\n") ? report : report + "\n"}\n<!-- tenet:escalation ${metadata} -->\n`;
+  await mkdir(path.dirname(filename), { recursive: true });
+  await writeAtomic(filename, markedReport);
   const status = await appendWorkEvent(identity, "work.status", { status: "blocked", key }, { ...options, actor });
   const request = await appendWorkEvent(identity, "decision.requested", {
     name: "escalation",
@@ -724,6 +809,7 @@ export async function workResume(
   const { identity, events } = await readWork(selector, options);
   const actions: Array<{ effect: string; state: string; action: string }> = [];
   const appended: string[] = [];
+  let currentPacket = identity.packet;
   const journalDirectory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "journal");
   let journals: string[] = [];
   try {
@@ -732,7 +818,36 @@ export async function workResume(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   for (const filename of journals) {
-    const content = JSON.parse(await readFile(path.join(journalDirectory, filename), "utf8")) as { events?: Event[] };
+    const content = JSON.parse(await readFile(path.join(journalDirectory, filename), "utf8")) as {
+      result?: Record<string, unknown>;
+      result_path?: unknown;
+      events?: Event[];
+    };
+    if (isObject(content.result) && typeof content.result_path === "string") {
+      const resultsRoot = portable(identity.cwd, path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "results"));
+      const relative = content.result_path.replaceAll("\\", "/");
+      const step = content.result.step;
+      const attempt = content.result.attempt;
+      if (path.posix.dirname(relative) !== resultsRoot ||
+          typeof step !== "string" ||
+          !Number.isInteger(attempt) ||
+          !path.posix.basename(relative).endsWith(`-${step}-${String(attempt)}.json`)) {
+        throw issue("TN-WORK-STALE", "The accepted-result journal names an invalid result path.", "Restore the canonical acceptance journal.");
+      }
+      const target = await confine(relative, identity.cwd);
+      const text = JSON.stringify(content.result, null, 2) + "\n";
+      const existing = await readFile(target, "utf8").catch((error) => {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+        throw error;
+      });
+      if (existing !== undefined && existing !== text) {
+        throw issue("TN-EV-DUP", "The accepted result has conflicting bytes.", "Keep the canonical journal result.");
+      }
+      if (existing === undefined) {
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeAtomic(target, text);
+      }
+    }
     for (const event of content.events ?? []) {
       const target = path.join(identity.directory, "events", event.id + ".json");
       try {
@@ -747,20 +862,96 @@ export async function workResume(
     }
     actions.push({ effect: "accepted-result", state: "journal", action: "finish-appending" });
   }
+  let escalationEvents = await packetEvents(identity);
+  const escalationDirectory = path.join(identity.directory, "escalations");
+  let reports: string[] = [];
+  try {
+    reports = (await readdir(escalationDirectory)).filter((name) => name.endsWith(".md")).sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  for (const name of reports) {
+    const filename = path.join(escalationDirectory, name);
+    const text = await readFile(filename, "utf8");
+    const encoded = /<!-- tenet:escalation ([A-Za-z0-9_-]+) -->/.exec(text)?.[1];
+    if (!encoded) continue;
+    let marker: unknown;
+    try {
+      marker = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as unknown;
+    } catch {
+      throw issue("TN-WORK-STALE", `Escalation report ${name} has invalid recovery data.`, "Regenerate the escalation report.");
+    }
+    if (!isObject(marker) || typeof marker.key !== "string" ||
+        !marker.key.startsWith(`escalation:${identity.packet.id}:`) ||
+        typeof marker.reason !== "string" || typeof marker.station !== "string") {
+      throw issue("TN-WORK-STALE", `Escalation report ${name} has invalid recovery data.`, "Regenerate the escalation report.");
+    }
+    const key = marker.key;
+    const actor = typeof marker.actor === "string"
+      ? marker.actor
+      : options.actor ?? await actorFor(identity.cwd);
+    let status = escalationEvents.find((event) =>
+      event.type === "work.status" && event.data?.key === key);
+    let request = escalationEvents.find((event) =>
+      event.type === "decision.requested" && event.data?.key === key);
+    const needsRecovery = !status || !request;
+    if (!status) {
+      status = await appendWorkEvent(identity, "work.status", { status: "blocked", key }, {
+        ...options,
+        actor,
+      });
+      escalationEvents.push(status);
+      appended.push(status.id);
+    }
+    if (!request) {
+      request = await appendWorkEvent(identity, "decision.requested", {
+        name: "escalation",
+        options: ["stop", "resume", "revise"],
+        report: portable(identity.cwd, filename),
+        key,
+      }, { ...options, actor });
+      escalationEvents.push(request);
+      appended.push(request.id);
+    }
+    if (needsRecovery) {
+      currentPacket = await updatePacket(identity, (document) => {
+        if (identity.packet.status !== "blocked") document.setIn(["status"], "blocked");
+        document.addIn(["history"], {
+          at: utcMinute(options.now?.() ?? new Date()),
+          to: "blocked",
+          by: actor,
+          reason: marker.reason,
+        });
+      });
+      actions.push({ effect: "escalation", state: "report", action: "finish-appending" });
+    }
+  }
+  const runnerReceipt = path.join(identity.cwd, ".tenet", "runner", "works", identity.packet.id + ".json");
+  let runnerReserved = false;
+  try {
+    const receipt = JSON.parse(await readFile(runnerReceipt, "utf8")) as unknown;
+    if (!isObject(receipt)) throw new Error("runner receipt is not an object");
+    runnerReserved = true;
+    actions.push({ effect: "runner", state: "receipt", action: "none" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
   const now = options.now?.() ?? new Date();
-  for (const lease of activeLeases(events, now.toISOString())) {
+  for (const lease of activeLeases(escalationEvents, now.toISOString())) {
     if (Date.parse(lease.expires_at) <= now.getTime()) {
       actions.push({ effect: "lease", state: "expired", action: "take-a-lease" });
     }
   }
-  if (events.some((event) => event.type === "decision.requested" &&
-      !events.some((other) => other.type === "decision.made" && other.data?.request === event.id))) {
+  if (escalationEvents.some((event) => event.type === "decision.requested" &&
+      !escalationEvents.some((other) => other.type === "decision.made" && other.data?.request === event.id))) {
     actions.push({ effect: "request", state: "open", action: "decide" });
   }
-  actions.push({ effect: "host", state: "not-launched", action: "none" });
+  if (!runnerReserved) actions.push({ effect: "host", state: "not-launched", action: "none" });
   return {
     result: {
-      ...shared(identity, appended),
+      work: projectWork(currentPacket),
+      events: appended,
+      next: nextSummary({ ...identity, packet: currentPacket }, escalationEvents),
       actions,
     },
     findings: [],
@@ -794,12 +985,27 @@ export async function workInspect(
   };
 }
 
-export async function recordRun(
+export function recordRun(input: RecordRunInput): Promise<SharedOperation>;
+export function recordRun(
   selector: string | undefined,
   requestFile: string,
+  options?: WorkContext,
+): Promise<SharedOperation>;
+export async function recordRun(
+  selectorOrInput: string | RecordRunInput | undefined,
+  requestFileOrOptions?: string,
   options: WorkContext = {},
 ): Promise<SharedOperation> {
-  const { identity, events } = await readWork(selector, options);
+  const input = typeof selectorOrInput === "object" ? selectorOrInput : undefined;
+  const selector = input !== undefined
+    ? input.work
+    : typeof selectorOrInput === "string" ? selectorOrInput : undefined;
+  const requestFile = input?.file ?? requestFileOrOptions;
+  if (!requestFile) {
+    throw issue("TN-USAGE-WORK", "A run request file is required.", "Pass --run <file> or the SDK file field.");
+  }
+  const effectiveOptions = input ?? options;
+  const { identity, events } = await readWork(selector, effectiveOptions);
   const requestPath = await confine(requestFile, identity.cwd);
   const request = JSON.parse(await readFile(requestPath, "utf8")) as Record<string, unknown>;
   if (request.schema_version !== 1 ||
@@ -822,7 +1028,7 @@ export async function recordRun(
     run_id: request.run_id,
     seq: request.seq,
     ...data,
-  }, options);
+  }, { ...effectiveOptions, actor: request.by });
   return { result: shared(identity, [event.id]), findings: [] };
 }
 

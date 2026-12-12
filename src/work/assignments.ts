@@ -10,8 +10,8 @@ import { validate } from "../core/schema.js";
 import { activeLeases } from "../kernel/leases.js";
 import { subject } from "../kernel/subjects.js";
 import { loadKit, loadPolicy, match } from "../policy/index.js";
-import type { AgentCard, Event, StepAssignment, StepResult } from "../types/generated.js";
-import { appendWorkEvent, actorFor, packetEvents, projectWork, readWork, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
+import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
+import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
 
 type JsonObject = Record<string, unknown>;
@@ -23,6 +23,7 @@ type LoopStep = {
   kind: string;
   card?: string;
   inputs?: string[];
+  "x-lane-inputs"?: Record<string, string[]>;
   outputs?: string[];
   tools?: string;
   lanes?: string[];
@@ -186,6 +187,22 @@ async function definitionScope(identity: WorkIdentity): Promise<string[]> {
   return [portable(identity.cwd, identity.directory) + "/**"];
 }
 
+async function approvedCriteria(identity: WorkIdentity) {
+  const binding = await criteriaBinding(identity);
+  const approval = [...await packetEvents(identity)].reverse().find((event) =>
+    event.type === "decision.made" && event.data?.name === "approve-definition");
+  if (!approval ||
+      approval.data?.definition_digest !== binding.definition_digest ||
+      approval.data?.criteria_digest !== binding.criteria_digest) {
+    throw problem(
+      "TN-WORK-STALE",
+      "The definition or criteria changed after approval.",
+      "Approve the current definition and criteria before assigning the judge.",
+    );
+  }
+  return { ...binding, approval };
+}
+
 async function hashInput(identity: WorkIdentity, input: string, lane: string | undefined): Promise<{
   name: string;
   source: string;
@@ -200,6 +217,7 @@ async function hashInput(identity: WorkIdentity, input: string, lane: string | u
     filename = path.join(identity.directory, "definition.md");
     source = portable(identity.cwd, filename);
   } else if (input === "criteria") {
+    await approvedCriteria(identity);
     filename = path.join(identity.directory, "criteria.json");
     source = portable(identity.cwd, filename);
   } else if (input === "card") {
@@ -293,7 +311,8 @@ export async function workAssign(
     const actor = options.actor ?? await actorFor(identity.cwd);
     const now = options.now?.() ?? new Date();
     const inputs: StepAssignment["inputs"] = [];
-    for (const name of step.inputs ?? []) {
+    const stepInputs = step["x-lane-inputs"]?.[identity.packet.lane ?? ""] ?? step.inputs ?? [];
+    for (const name of stepInputs) {
       const resolved = await hashInput(identity, name, identity.packet.lane ?? undefined);
       if (resolved) inputs.push(resolved);
     }
@@ -545,7 +564,11 @@ export async function workResult(
       prev = [event.id];
     }
     const accepted = { ...result, accepted_at: now.toISOString().replace(/\.\d{3}Z$/, "Z"), digest: resultDigest };
-    await writeAtomic(journalPath, JSON.stringify({ result: accepted, events: acceptedEvents }, null, 2) + "\n");
+    await writeAtomic(journalPath, JSON.stringify({
+      result: accepted,
+      result_path: portable(identity.cwd, acceptedResultPath),
+      events: acceptedEvents,
+    }, null, 2) + "\n");
     for (const event of [...acceptedEvents].sort((left, right) => left.id.localeCompare(right.id))) {
       const target = path.join(identity.directory, "events", event.id + ".json");
       const text = JSON.stringify(event, null, 2) + "\n";
@@ -629,7 +652,7 @@ export async function recordPinTests(
   selector: string | undefined,
   options: WorkContext = {},
 ): Promise<{ result: MutationResult & { pin: { id: string; digest: string } }; findings: Finding[] }> {
-  const { identity, events } = await readWork(selector, options);
+  const { identity } = await readWork(selector, options);
   const assignmentDirectory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "assignments");
   const assignmentNames = await listJson(assignmentDirectory);
   const writerNames = assignmentNames.filter((name) => !name.endsWith(".receipt.json")).sort();
@@ -664,23 +687,20 @@ export async function recordPinTests(
   if (!writerResult || writerResult.assignment_digest !== selected.digest) {
     throw problem("TN-WORK-PIN", "The test-writer result is not accepted for the current assignment.", "Accept the current result first.");
   }
-  const approval = [...events].reverse().find((event) =>
-    event.type === "decision.made" && event.data?.name === "approve-definition");
-  if (!approval) throw problem("TN-WORK-PIN", "The definition is not approved.", "Record approve-definition before pinning.");
-  const definitionPath = path.join(identity.directory, "definition.md");
-  const definitionDigest = "sha256:" + sha256(await readFile(definitionPath));
-  const approvalDigest = approval.data?.definition_digest;
-  if (approvalDigest !== undefined && approvalDigest !== definitionDigest) {
-    throw problem("TN-WORK-PIN", `Definition changed from ${String(approvalDigest)} to ${definitionDigest}.`, "Approve the changed definition before pinning.");
-  }
-  const criteriaPath = path.join(identity.directory, "criteria.json");
-  let cases: string[] = [];
+  let binding: Awaited<ReturnType<typeof criteriaBinding>>;
+  let approval: Event;
   try {
-    const criteria = await readJson(criteriaPath) as { acceptance?: Array<{ id?: unknown }> };
-    cases = criteria.acceptance?.flatMap((entry) => typeof entry.id === "string" ? [entry.id] : []) ?? [];
+    const current = await approvedCriteria(identity);
+    binding = current;
+    approval = current.approval;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    const code = (error as { code?: string }).code;
+    throw code === "TN-WORK-STALE" || code === "TN-SCHEMA"
+      ? problem("TN-WORK-PIN", (error as Finding).message, (error as Finding).fix)
+      : error;
   }
+  const definitionDigest = binding.definition_digest;
+  const cases = binding.criteria.acceptance.map((entry) => entry.id);
   const tests: Array<{ path: string; digest: string }> = [];
   for (const output of writerResult.outputs) {
     const parsed = parseOutput(output);
@@ -693,8 +713,20 @@ export async function recordPinTests(
     subject: { kind: "git-tree", digest: "" },
     result: "inconclusive",
   };
-  const baseRef = await git(["merge-base", "HEAD", "origin/HEAD"], { cwd: identity.cwd })
-    .then((value) => value.trim(), async () => (await git(["rev-parse", "HEAD"], { cwd: identity.cwd })).trim());
+  const packet = identity.packet as Packet & { "x-base"?: string; "x-base-commit"?: string };
+  const configuredBase = packet["x-base"] ?? packet["x-base-commit"];
+  let baseRef: string;
+  if (configuredBase) {
+    baseRef = await git(["merge-base", "HEAD", configuredBase], { cwd: identity.cwd })
+      .then((value) => value.trim(), async () =>
+        (await git(["rev-parse", configuredBase], { cwd: identity.cwd })).trim())
+      .catch(() => {
+        throw problem("TN-WORK-PIN", `Configured base ${configuredBase} is unavailable.`, "Fetch or restore the recorded work base.");
+      });
+  } else {
+    baseRef = await git(["merge-base", "HEAD", "origin/HEAD"], { cwd: identity.cwd })
+      .then((value) => value.trim(), async () => (await git(["rev-parse", "HEAD"], { cwd: identity.cwd })).trim());
+  }
   const policy = await loadPolicy({ cwd: identity.cwd });
   const failureId = writerResult.evidence?.find((entry) => entry.trim().length > 0);
   baseline = {

@@ -20,7 +20,13 @@ test("verify and fix loops use the later-wins command and routes", async () => {
 	const fix = parse(
 		await readFile(path.join("kit", "loops", "fix.yaml"), "utf8"),
 	) as {
-		steps: Array<{ id: string; run?: string; kind: string; inputs?: string[] }>;
+		steps: Array<{
+			id: string;
+			run?: string;
+			kind: string;
+			inputs?: string[];
+			"x-lane-inputs"?: Record<string, string[]>;
+		}>;
 	};
 	assert.deepEqual(
 		verify.steps.map((step) => step.id),
@@ -46,6 +52,14 @@ test("verify and fix loops use the later-wins command and routes", async () => {
 		"tests",
 		"findings",
 	]);
+	assert.deepEqual(
+		fix.steps.find((step) => step.id === "repair")?.["x-lane-inputs"],
+		{
+			quick: ["assignment", "context", "findings"],
+			careful: ["assignment", "context", "tests", "findings"],
+			deep: ["assignment", "context", "tests", "findings"],
+		},
+	);
 });
 
 test("all shipped loop files name their station loop", async () => {

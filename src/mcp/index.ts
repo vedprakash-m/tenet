@@ -275,7 +275,9 @@ async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
     }
     const recordsRevision = await git(["rev-parse", "--verify", "refs/tenet/records^{commit}"], { cwd })
       .then((value) => value.trim(), () => null);
-    return projectWorkNext(found.definition, events, recordsRevision, card);
+    const testedRevision = await git(["rev-parse", "--verify", "HEAD^{commit}"], { cwd })
+      .then((value) => value.trim(), () => null);
+    return projectWorkNext(found.definition, events, recordsRevision, card, testedRevision);
   }
   for (const key of Object.keys(args)) {
     if (key !== "work") throw new Error(`unknown next argument: ${key}`);

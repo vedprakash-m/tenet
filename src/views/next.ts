@@ -57,6 +57,7 @@ export function projectNextActions(
   work: WorkProjectionInput,
   events: readonly Event[],
   card?: Record<string, unknown>,
+  testedRevision?: string | null,
 ): NextAction[] {
   const terminal = ["done", "cancelled", "superseded"].includes(work.status ?? "");
   if (terminal) return [];
@@ -95,6 +96,13 @@ export function projectNextActions(
   const hasAccepted = events.some((event) => event.type === "evidence.recorded" &&
     event.data?.kind === "step-result" && event.data?.station === action);
   if (card && typeof card.tested_revision === "string") {
+    if (testedRevision && card.tested_revision !== testedRevision) {
+      return [{
+        who: "agent",
+        action: "ci/wait-for-evidence",
+        command: `tenet verify --run-checks --local --work ${work.alias}`,
+      }];
+    }
     return [{
       who: "agent",
       action: hasAccepted ? "verify" : "assign",
@@ -123,11 +131,12 @@ export function projectWorkNext(
   events: readonly Event[],
   recordsRevision: string | null,
   card?: Record<string, unknown>,
+  testedRevision?: string | null,
 ): ProjectedWorkNext {
   const work = projectWork(packet);
   return {
     records_revision: recordsRevision,
     work,
-    next_actions: projectNextActions(work, events, card),
+    next_actions: projectNextActions(work, events, card, testedRevision),
   };
 }
