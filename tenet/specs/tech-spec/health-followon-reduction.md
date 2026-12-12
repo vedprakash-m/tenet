@@ -29,7 +29,7 @@ sections:
 
 7. **Q7 (proposed).** Arrival order is not public. Sort shard IDs and slot IDs as ASCII, then by numeric run and sample indexes where applicable. Canonically order normalized findings and routed diagnostics. Full and incremental reduction of the same admitted observations produce identical output bytes.
 
-8. **Q8 (proposed).** For `matrix-agree` with advisory scalar `sampled_runs`, concatenate normalized `samples` arrays of JSON objects in Q7 order. A repeated `(shard_id, slot, run_index, sample_index)` with identical bytes is a retry, conflicting bytes refuse admission, and equal values at distinct positions remain distinct. Samples give no aggregate scalar or gate credit. The packet defines this exception for agree; fixture `p04` specifies distinct with equal selectors and needs an Owner decision.
+8. **Q8 (Owner decision, 2026-12-11).** For `matrix-agree` with advisory scalar `sampled_runs`, concatenate normalized `samples` arrays of JSON objects in Q7 order. A repeated `(shard_id, slot, run_index, sample_index)` with identical bytes is a retry, conflicting bytes refuse admission, and equal values at distinct positions remain distinct. Samples give no aggregate scalar or gate credit. The packet defines this exception for agree; the protected p04 fixture is evaluated as agree without changing its published file. No new overlap rule applies, and equal or overlapping distinct selectors remain refused under Q11.
 
 9. **Q9 (proposed).** Match primary reports to `report` and secondary reports to their pinned ASCII slot IDs, never to arrival order. Sort secondary output by ID and keep slots independent. Refuse undeclared or duplicate-conflicting bindings under Q2.
 

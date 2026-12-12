@@ -123,10 +123,10 @@ Use §5 Q12. The alternative is to infer additivity from a numeric value. Requir
 **Independent cases on main**
 
 - changes independent case `n07-nonadditive-scalar`. Keep `unknown`. Expect reason `non-additive-scalar` with `TN-HEALTH-INCOMPATIBLE`, no normalized value or gate credit.
-- changes independent case `p04-sampled-runs-samples`. Blocked on the Owner. The positive distinct/overlapping selector fixture conflicts with the merged packet. Do not change it until the Owner decides.
+- changes the evaluation of independent case `p04-sampled-runs-samples`. The Owner's 2026-12-11 decision applies `matrix-agree`, where normalized `samples` concatenate. The protected fixture stays unchanged; equal or overlapping distinct selectors remain refused.
 - changes independent case `p05-secondary-health-slots`. Pin and supply slot IDs in the fixture adapter or manifest, and assert canonical independent slot output.
 - changes independent case `p08-shard-order-invariance`. Keep `pass` and the canonical findings, remove the resolved Q7 dependency, and exercise reversed arrival and incremental collection.
-- **Owner decision for `p04`.** The merged packet’s GPT R4 F8 and MAI R4 F2 specify sample concatenation in agree and disallow overlapping distinct selectors. The independent case expects a pass for overlapping distinct selectors. Either authorize a case correction to agree, or approve an explicit new overlap rule for advisory samples. Hold this case until decided. See the [packet escalation](../../packets/CP-0061-health-matrix-and-multi-run-reduction/escalations/sampled-runs-distinct.md).
+- **Owner decision for `p04` (2026-12-11).** Evaluate the protected case through the test adapter as `matrix-agree`, where normalized `samples` concatenate. No new overlap rule applies: equal or overlapping `matrix-distinct` selectors remain refused by the existing overlap rule. See the [packet escalation](../../packets/CP-0061-health-matrix-and-multi-run-reduction/escalations/sampled-runs-distinct.md).
 
 ## CP-0062. Automatic baseline tightening
 
