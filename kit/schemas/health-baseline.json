@@ -57,6 +57,11 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "reset_seq": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [
@@ -114,6 +119,11 @@
                   "minimum": 0,
                   "maximum": 9007199254740991
                 }
+              },
+              "reset_seq": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [

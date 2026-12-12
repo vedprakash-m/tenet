@@ -67,6 +67,8 @@ export type HealthResult = {
   scope?: "area";
   lowSample?: boolean;
   findingKeys?: string[];
+  /** CP-0062: what this run measured, for automatic baseline tightening on the default branch. */
+  observed?: { value?: number; numerator?: number; denominator?: number; allowed_counts?: Record<string, number> };
 };
 
 const modes: RuleMode[] = ["observe", "advise", "enforce"];
@@ -178,7 +180,7 @@ function exact(value: number): Rational {
   return power >= 0 ? [integer * 10n ** BigInt(power), 1n] : [integer, 10n ** BigInt(-power)];
 }
 
-function rational(value: Scalar): Rational | undefined {
+export function rational(value: Scalar): Rational | undefined {
   if (value.numerator !== undefined || value.denominator !== undefined) {
     return value.numerator !== undefined && value.denominator !== undefined && value.denominator > 0
       ? [BigInt(value.numerator), BigInt(value.denominator)] : undefined;
@@ -385,6 +387,9 @@ function compareFindings(entry: FindingsEntry, baseline: Extract<BaselineEntry, 
   const stale = Object.entries(baseline.allowed_counts).some(([key, allowed]) => allowed > (measured.get(key) ?? 0));
   const excess = [...counts].reduce((sum, [key, count]) => sum + Math.max(0, count - (baseline.allowed_counts[key] ?? 0)), 0);
   result.findingKeys = [...counts].filter(([key, count]) => count > (baseline.allowed_counts[key] ?? 0)).map(([key]) => key).sort(ascii);
+  // A fingerprint the floor allows but this run did not find was measured as zero.
+  result.observed = { allowed_counts: Object.fromEntries([...Object.keys(baseline.allowed_counts), ...measured.keys()]
+    .sort(ascii).map((key) => [key, measured.get(key) ?? 0])) };
   result.excessTotal = excess;
   result.status = excess > indicator.max_new ? "regressed" : stale ? "improved" : "holding";
   if (stale) result.advisory = "baseline stale";
@@ -501,6 +506,9 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
         return fail("TN-HEALTH-CONFIG-CHANGED");
       }
       result.status = scalarStatus(entry, baseline, indicator, expected);
+      result.observed = { ...(entry.value !== undefined ? { value: entry.value } : {}),
+        ...(entry.numerator !== undefined ? { numerator: entry.numerator } : {}),
+        ...(entry.denominator !== undefined ? { denominator: entry.denominator } : {}) };
       if (result.status === "unknown") return fail("TN-GATE-UNKNOWN");
     } else if (entry.kind === "finding_set" && indicator.kind === "finding_set" && baseline.kind === "finding_set") {
       compareFindings(entry, baseline, indicator, area, facts, result, reduced !== undefined);
