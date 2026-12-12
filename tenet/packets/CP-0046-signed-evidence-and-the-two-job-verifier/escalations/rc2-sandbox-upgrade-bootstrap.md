@@ -26,7 +26,9 @@ Ved authorized one bootstrap merge on 2026-12-11, as relayed by the Captain. The
 1. Leave #21 open until the Owner decides how to bootstrap the new default-branch recorder.
 2. Recommend collecting explicitly isolated proofs with #21's registry-pinned head as the base while the default branch stays on rc.1. Keep the fixture PRs open and record which base and recorder version each run used.
 3. If the Owner requires the sandbox upgrade on the default branch, ask them to explicitly authorize that one merge with its known rc.1 failure, or supply a green upgrade path using the existing policy and registry.
-4. Sandbox access returned when the authorized login was active again. The [timeout recorder](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/48743480771) reported failure with `wrote: true` and kept a receipt. The default-branch bootstrap decision remains open.
+4. Sandbox access returned when the authorized login was active again. The [timeout recorder](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/48743480771) reported failure with `wrote: true` and kept a receipt.
+
+Resolved on 2026-12-11. Under Ved's one-time authorization, relayed by the Captain, [sandbox #21](https://github.com/vedprakash-m/tenet-sandbox/pull/21) merged directly to rc.3 at `f58f6cee1aabe08e54d1f2b529b2daf8f621c18a`. The [rc.3 producer passed](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/48947359404). The [rc.1 recorder check failed](https://github.com/vedprakash-m/tenet-sandbox/runs/150546282952) with the known loss of kept results. The exception was used once.
 
 ## Completeness checklist
 
