@@ -54,6 +54,14 @@ Use the project troubleshooting and recorder diagnostics for these fixes.
 - [ ] A `verify`-level unavailable required control produces `failure` in the sandbox.
 - [ ] Sealed network denial and `TN-SEALED-DIRTY` paths pass on the supported hosted runner.
 
+## Override proof — Captain choose one
+
+**Variant A — prove override in 0.3.0:** A recorder replay may count as 0.3.0 proof for decisions that cannot be observed live. Prove the override on rc.3 after code is fixed if needed. The live re-request remains in 0.3.1 under [L-0058 D2](../../ledger/L-0058-ship-030-defer-second-identity.md).
+
+**Variant B — move override proof to 0.3.1:** Move the override proof to 0.3.1 with the live re-request and other observations deferred under [L-0058 D2](../../ledger/L-0058-ship-030-defer-second-identity.md). Do not claim override proof for 0.3.0.
+
+The Captain keeps one variant and removes the other before release.
+
 ## 0.3.1 pending observations
 
 These observations are not 0.3.0 release gates:
