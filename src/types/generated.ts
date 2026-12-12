@@ -316,6 +316,42 @@ export type Bundle = {
   config_digest?: string;
   complete?: boolean | null;
   missing_metadata?: Array<string>;
+  base_report?: string;
+  base_report_sha256?: string;
+  paired_hunks?: {
+  base_commit: string;
+  tested_commit: string;
+  target_commit: string;
+  check: string;
+  scope_digest: string;
+  base_report_sha256: string;
+  tested_report_sha256: string;
+  hunks: Array<{
+  hunk_id: number;
+  old_path: string | null;
+  new_path: string | null;
+  old_start: number;
+  old_end: number;
+  new_start: number;
+  new_end: number;
+  old: Array<{
+  rule_id: string;
+  fp_key: string;
+  line: number;
+  end_line: number;
+  symbol: string | null;
+  snippet_hash: string;
+}>;
+  new: Array<{
+  rule_id: string;
+  fp_key: string;
+  line: number;
+  end_line: number;
+  symbol: string | null;
+  snippet_hash: string;
+}>;
+}>;
+};
   shard_id?: string;
   slot?: string;
   scope_globs?: Array<string>;
@@ -1102,6 +1138,7 @@ export type TenetYaml = {
   scope: "area" | "touched_files" | "touched_lines";
   rule_scope: string;
   max_new: number;
+  paired_hunks?: boolean;
 }>;
 };
   bots?: Array<{

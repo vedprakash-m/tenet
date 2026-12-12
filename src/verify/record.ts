@@ -390,7 +390,12 @@ async function changedSurfaces(tested: VerificationBundle["tested"], policy: Pol
   if (workflow?.endsWith(".yml") || workflow?.endsWith(".yaml")) workflowFiles.push(workflow.startsWith(".github/") ? workflow : `.github/workflows/${workflow}`);
   if (workflow && !workflow.endsWith(".yml") && !workflow.endsWith(".yaml")) {
     const paths = files.filter((file) => /^\.github\/workflows\/.+\.ya?ml$/.test(file));
-    const snapshots = await Promise.all([tested.base, tested.commit].map((ref) => catFileBatch(ref, paths, { cwd })));
+    const snapshots = paths.length ? await Promise.all([tested.base, tested.commit].map(async (ref) => {
+      // An added or removed workflow exists in only one of the two trees.
+      const entries = await git(["ls-tree", "-r", "--name-only", "-z", ref, "--", ".github/workflows"], { cwd });
+      const present = new Set(entries.split("\0"));
+      return catFileBatch(ref, paths.filter((path) => present.has(path)), { cwd });
+    })) : [];
     for (const snapshot of snapshots) {
       for (const [filename, bytes] of snapshot) {
         if (bytes.length > 1024 * 1024) continue;

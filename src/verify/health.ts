@@ -6,6 +6,10 @@ import {
   type FindingsEntry, type HealthEntry, type HealthFinding, type HealthFormat, type HealthReport, type Scalar,
 } from "../reports/health.js";
 import type { HealthBaseline, TenetYaml } from "../types/generated.js";
+import {
+  canonicalOccurrences, compareHunks, hunkRange, overlaps, pairHunkFindings, pairedHunksEligible, pairedRefusal,
+  type PairedHunk, type PairedHunkMap, type PairedOccurrence, type PairedOutcome,
+} from "./health-paired.js";
 import { indicatorSlot, PRIMARY_SLOT, reduceHealthReports, type ShardReport } from "./health-matrix.js";
 
 type Health = NonNullable<TenetYaml["health"]>;
@@ -22,6 +26,9 @@ export type ReportSlot = {
   bytes?: Uint8Array;
   inputs?: unknown[];
   configDigest?: string;
+  /** CP-0065: the base report and occurrence map carried with the tested report. */
+  baseBytes?: Uint8Array;
+  pairedHunks?: PairedHunkMap;
   /** CP-0061: the matrix shard and report slot the bundle entry claims, and the selector its job ran. */
   shardId?: string;
   slot?: string;
@@ -31,7 +38,7 @@ export type ChangedPath = {
   status: string;
   before?: string;
   after?: string;
-  hunks: { newStart: number; newCount: number }[];
+  hunks: { newStart: number; newCount: number; oldStart?: number; oldCount?: number }[];
 };
 export type HealthPolicy = Pick<TenetYaml, "standard" | "level" | "rules" | "checks" | "health" | "owners">;
 export type HealthFacts = {
@@ -42,6 +49,8 @@ export type HealthFacts = {
   reports: ReportSlot[];
   laneChecks?: string[];
   expectedPaths?: (area: string, indicator: Indicator) => string[];
+  /** CP-0065: the compared commits; `diffBase` is the ALG-15 merge base of `target` and `tested`. */
+  subject?: { target: string; diffBase: string; tested: string };
 };
 type Edge = { from_module: string; to_module: string };
 type CyclicEdge = Edge & { kind: "cyclic_edge"; rule_id: "r176-cycle"; hint?: string };
@@ -67,6 +76,7 @@ export type HealthResult = {
   scope?: "area";
   lowSample?: boolean;
   findingKeys?: string[];
+  paired?: Pick<PairedOutcome, "admission" | "matched" | "credited" | "excess" | "paired" | "rename_matched" | "reason" | "detail">;
 };
 
 const modes: RuleMode[] = ["observe", "advise", "enforce"];
@@ -109,7 +119,8 @@ function slotFormat(check: Check | undefined, indicator: string): string | undef
 
 function mode(policy: HealthPolicy, indicator: Indicator, format: string | undefined): RuleMode {
   const capped = format === "lcov" || format === "cobertura" ||
-    (indicator.kind === "scalar" ? indicator.population !== "area" : indicator.scope === "touched_lines");
+    (indicator.kind === "scalar" ? indicator.population !== "area" :
+      indicator.scope === "touched_lines" && !pairedHunksEligible(indicator, format));
   return modes[Math.min(modeRank[ruleMode(policy, "health-ratchet")], modeRank[indicator.mode ?? "observe"],
     capped ? modeRank.advise : modeRank.enforce)] ?? "observe";
 }
@@ -154,10 +165,7 @@ function countFindings(entry: FindingsEntry, indicator: Extract<Indicator, { kin
       newCount > 0 && newStart <= item.end_line && item.line < newStart + newCount);
     if (!reference && (indicator.scope === "touched_files" && !change ||
       indicator.scope === "touched_lines" && !lineHit)) continue;
-    const identity = {
-      rule_id: normalize(item.rule_id), file: item.file, symbol: normalize(item.symbol ?? ""),
-      snippet_hash: item.snippet_hash,
-    };
+    const identity = findingIdentity(item, item.file);
     const location = jcs({ ...identity, line: item.line, end_line: item.end_line });
     if (seen.has(location)) continue;
     seen.add(location);
@@ -166,6 +174,148 @@ function countFindings(entry: FindingsEntry, indicator: Extract<Indicator, { kin
     result.set(key, (result.get(key) ?? 0) + 1);
   }
   return result;
+}
+
+function findingIdentity(item: HealthFinding, file: string) {
+  return { rule_id: normalize(item.rule_id), file, symbol: normalize(item.symbol ?? ""), snippet_hash: item.snippet_hash };
+}
+
+function inIndicatorScope(file: string, indicator: Extract<Indicator, { kind: "finding_set" }>, area: Area,
+  areas: HealthFacts["areas"]): boolean {
+  const scope = indicator.scope_globs.length ? indicator.scope_globs : area.paths;
+  return ownerOf(file, areas) === indicator.area && matches(file, scope, indicator.exclude_globs);
+}
+
+type PairedInput = { hunks: PairedHunk[]; shifted: number; referenced: Map<string, number>; allowances: Record<string, number> };
+
+/** Rebuilds the canonical occurrence map from ALG-15 hunks and both raw reports (#153 CP-0065 §§1, 4–5). */
+export function buildPairedHunks(changes: readonly ChangedPath[], baseFindings: readonly HealthFinding[],
+  testedFindings: readonly HealthFinding[], indicator: Extract<Indicator, { kind: "finding_set" }>, area: Area,
+  areas: HealthFacts["areas"], allowed: Readonly<Record<string, number>>): PairedInput {
+  const skeletons: (Omit<PairedHunk, "hunk_id"> & { renamed: boolean; credit: boolean })[] = [];
+  for (const change of changes) {
+    const renamed = change.status.startsWith("R") && !!change.before && !!change.after;
+    // Copies leave their source in place and cross-area renames earn no credit (#153 CP-0065 §5).
+    const credit = !change.status.startsWith("C") &&
+      (!renamed || ownerOf(change.before ?? "", areas) === ownerOf(change.after ?? "", areas));
+    for (const hunk of change.hunks) {
+      if (hunk.oldStart === undefined || hunk.oldCount === undefined) {
+        throw new HealthInputError("TN-GATE-UNKNOWN", "diff hunk without old range");
+      }
+      const [old_start, old_end] = hunkRange(hunk.oldStart, hunk.oldCount);
+      const [new_start, new_end] = hunkRange(hunk.newStart, hunk.newCount);
+      skeletons.push({ old_path: change.before ?? null, new_path: change.after ?? null,
+        old_start, old_end, new_start, new_end, old: [], new: [], renamed, credit });
+    }
+  }
+  skeletons.sort(compareHunks);
+  const allowances: Record<string, number> = { ...allowed };
+  const occurrence = (item: HealthFinding, file: string): PairedOccurrence => ({
+    rule_id: item.rule_id, fp_key: hash(findingIdentity(item, file)), line: item.line, end_line: item.end_line,
+    symbol: item.symbol ?? null, snippet_hash: item.snippet_hash,
+  });
+  for (const item of baseFindings) {
+    if (!inIndicatorScope(item.file, indicator, area, areas)) continue;
+    const hunk = skeletons.find((candidate) => candidate.credit && candidate.old_path === item.file &&
+      overlaps(item, candidate.old_start, candidate.old_end));
+    // Same-area renames hash old locations with the new path (#153 CP-0065 §5).
+    if (hunk) hunk.old.push(occurrence(item, hunk.new_path ?? item.file));
+  }
+  const removed = new Set(changes.flatMap((change) =>
+    change.before && (!change.after || change.status.startsWith("R")) ? [change.before] : []));
+  const touched = new Set(changes.flatMap((change) => change.after ? [change.after] : []));
+  const referenced = new Map<string, number>();
+  const seen = new Set<string>();
+  let shifted = 0;
+  for (const item of testedFindings) {
+    if (!inIndicatorScope(item.file, indicator, area, areas)) continue;
+    const location = jcs({ ...findingIdentity(item, item.file), line: item.line, end_line: item.end_line });
+    if (seen.has(location)) continue;
+    seen.add(location);
+    const hunk = skeletons.find((candidate) => candidate.new_path === item.file &&
+      overlaps(item, candidate.new_start, candidate.new_end));
+    const found = occurrence(item, item.file);
+    if (hunk) {
+      hunk.new.push(found);
+      if (hunk.renamed && hunk.credit && hunk.old_path) {
+        const previous = hash(findingIdentity(item, hunk.old_path));
+        allowances[found.fp_key] = Math.max(allowed[found.fp_key] ?? 0, allowed[previous] ?? 0);
+      }
+    } else if (item.referenced_paths?.some((file) => removed.has(file))) {
+      referenced.set(found.fp_key, (referenced.get(found.fp_key) ?? 0) + 1);
+    } else if (touched.has(item.file)) {
+      shifted += 1;
+    }
+  }
+  const hunks = skeletons.map(({ renamed: _renamed, credit: _credit, ...hunk }, hunk_id) => ({
+    ...hunk, hunk_id, old: canonicalOccurrences(hunk.old), new: canonicalOccurrences(hunk.new),
+  }));
+  return { hunks, shifted, referenced, allowances };
+}
+
+function pairedCompare(entry: FindingsEntry, baseline: Extract<BaselineEntry, { kind: "finding_set" }>,
+  indicator: Extract<Indicator, { kind: "finding_set" }>, area: Area, facts: HealthFacts, slot: ReportSlot & { bytes: Uint8Array },
+  expectedDigest: string, result: HealthResult): string | undefined {
+  const subject = facts.subject;
+  if (!subject) return "TN-GATE-UNKNOWN";
+  const map = slot.pairedHunks;
+  let baseFindings: HealthFinding[] = [];
+  let complete = false;
+  if (slot.baseBytes) {
+    const report = readHealthReport(slot.format, slot.baseBytes);
+    if (!("coverage" in report) || report.scope_digest !== expectedDigest) return "TN-HEALTH-CONFIG-CHANGED";
+    complete = report.coverage.complete;
+    baseFindings = report.format === "sarif" ? report.findings : report.entries.flatMap((item) =>
+      item.kind === "finding_set" && item.indicator === result.indicator && item.area === indicator.area ? item.findings : []);
+  }
+  if (map && map.scope_digest !== expectedDigest) return "TN-HEALTH-CONFIG-CHANGED";
+  const built = buildPairedHunks(facts.changes ?? [], baseFindings, entry.findings, indicator, area, facts.areas,
+    baseline.allowed_counts);
+  const basis = { check: indicator.check, target_commit: subject.target, base_commit: subject.diffBase,
+    tested_commit: subject.tested, max_new: indicator.max_new, allowances: built.allowances };
+  const base = map ? {
+    commit: map.base_commit, check: map.check,
+    report_sha256: map.base_report_sha256, bytes_sha256: slot.baseBytes ? sha256(slot.baseBytes) : null, complete,
+  } : null;
+  if (map && map.target_commit !== subject.target) {
+    return pairedResult(result, pairedRefusal(basis, "wrong-base-report", map.base_commit));
+  }
+  let outcome = pairHunkFindings(basis, base, {
+    commit: map?.tested_commit ?? null, report_sha256: map?.tested_report_sha256 ?? null,
+    bytes_sha256: sha256(slot.bytes), shifted: built.shifted,
+  }, built.hunks);
+  if (!outcome.detail && map && jcs(map.hunks) !== jcs(built.hunks)) {
+    outcome = pairedRefusal(basis, "wrong-hunk-scope", map.base_commit, "TN-HEALTH-PROVENANCE",
+      "occurrence map differs from the diff and reports");
+  }
+  if (outcome.detail) return pairedResult(result, outcome);
+  // Findings outside every hunk that reference a removed path keep the CP-0039 count rule against what is left.
+  const remaining = new Map(Object.entries(built.allowances));
+  for (const pair of outcome.paired) {
+    const key = built.hunks[pair.hunk_id]?.new[pair.new_index]?.fp_key;
+    if (key && (remaining.get(key) ?? 0) > 0) remaining.set(key, (remaining.get(key) ?? 0) - 1);
+  }
+  const keys = new Set(outcome.excessKeys);
+  let excess = outcome.excess;
+  for (const [key, count] of built.referenced) {
+    const over = Math.max(0, count - (remaining.get(key) ?? 0));
+    if (over > 0) keys.add(key);
+    excess += over;
+  }
+  result.excessTotal = excess;
+  result.findingKeys = [...keys].sort(ascii);
+  result.status = excess > indicator.max_new ? "regressed" : "holding";
+  pairedResult(result, outcome);
+  return undefined;
+}
+
+function pairedResult(result: HealthResult, outcome: PairedOutcome): string | undefined {
+  const { admission, matched, credited, excess, paired, rename_matched, reason, detail } = outcome;
+  result.paired = {
+    admission, matched, credited, excess, paired, rename_matched,
+    ...(reason ? { reason } : {}), ...(detail ? { detail } : {}),
+  };
+  return detail ? outcome.code : undefined;
 }
 
 type Rational = [bigint, bigint];
@@ -462,12 +612,19 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
     const isRaw = format === "lcov" || format === "cobertura";
     if (applies && !baseline && !isRaw) return fail("TN-HEALTH-BASELINE");
     const slots = facts.reports.filter((candidate) => candidate.check === indicator.check);
+    const paired = indicator.kind === "finding_set" && pairedHunksEligible(indicator, format);
+    // Paired credit needs exactly one authoritative report per side (#153 CP-0065 §6).
+    if (paired && (check.matrix || slots.length > 1 ||
+        slots.some((slot) => slot.shardId !== undefined || slot.slot !== undefined))) {
+      return fail("TN-HEALTH-INCOMPATIBLE");
+    }
     const reduced = matrixReport(indicator.check, check, name, slots, facts.expectedPaths?.(indicator.area, indicator));
     let report: HealthReport;
+    let slot: (ReportSlot & { bytes: Uint8Array }) | undefined;
     if (reduced) {
       report = reduced.report;
     } else {
-      const slot = checkSlot(check, slots);
+      slot = checkSlot(check, slots);
       report = readHealthReport(slot.format, slot.bytes);
     }
     if (applies === false) return { ...result, status: "not-applicable" };
@@ -503,7 +660,11 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
       result.status = scalarStatus(entry, baseline, indicator, expected);
       if (result.status === "unknown") return fail("TN-GATE-UNKNOWN");
     } else if (entry.kind === "finding_set" && indicator.kind === "finding_set" && baseline.kind === "finding_set") {
-      compareFindings(entry, baseline, indicator, area, facts, result, reduced !== undefined);
+      if (paired) {
+        if (!slot) return fail("TN-HEALTH-INCOMPATIBLE");
+        const code = pairedCompare(entry, baseline, indicator, area, facts, slot, expectedDigest, result);
+        if (code) return fail(code);
+      } else compareFindings(entry, baseline, indicator, area, facts, result, reduced !== undefined);
     }
     if (result.status === "regressed") return fail("TN-HEALTH-REGRESSED", effectiveMode === "enforce");
     if ((result.status === "holding" || result.status === "improved") && effectiveMode === "enforce") result.gateCredit = 1;
@@ -552,7 +713,8 @@ export function requiredHealthChecks(policy: HealthPolicy, areas: HealthFacts["a
 
 export function reportSlots(bundles: readonly {
   bundle: { checks: readonly { name: string; exit_code: number | null; inputs: unknown[]; report: string;
-      config_digest?: string; "x-proposed"?: boolean; shard_id?: string; slot?: string; scope_globs?: string[] }[] };
+      config_digest?: string; "x-proposed"?: boolean; base_report?: string; paired_hunks?: PairedHunkMap;
+      shard_id?: string; slot?: string; scope_globs?: string[] }[] };
   files: Map<string, Buffer>;
 }[], policy: HealthPolicy): ReportSlot[] {
   return bundles.flatMap(({ bundle, files }) => bundle.checks.flatMap((check) => {
@@ -562,8 +724,10 @@ export function reportSlots(bundles: readonly {
       ? pinned?.health_reports?.find(({ id }) => id === check.slot)?.format ?? pinned?.report : pinned?.report;
     if (check["x-proposed"] || !format || !isHealthFormat(format)) return [];
     const bytes = files.get(check.report);
+    const baseBytes = check.base_report ? files.get(check.base_report) : undefined;
     return [{ check: check.name, format, exitCode: check.exit_code, inputs: check.inputs,
       ...(check.config_digest ? { configDigest: check.config_digest } : {}), ...(bytes ? { bytes } : {}),
+      ...(baseBytes ? { baseBytes } : {}), ...(check.paired_hunks ? { pairedHunks: check.paired_hunks } : {}),
       ...(check.shard_id !== undefined ? { shardId: check.shard_id } : {}), ...(check.slot !== undefined ? { slot: check.slot } : {}),
       ...(check.scope_globs ? { selector: check.scope_globs } : {}) }];
   }));

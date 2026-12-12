@@ -66,6 +66,7 @@ export async function collectHealth(
     return candidates.filter((file) => match(paths, file) && match({ include: scope, exclude: indicator.exclude_globs }, file));
   };
   const results = evaluateHealth({ policy, areas, reports, expectedPaths,
+    ...(mapped ? { subject: { target: tested.base, diffBase: mapped.diffBase, tested: tested.commit } } : {}),
     ...(changes ? { changes } : {}), ...(baseline ? { baseline } : {}), ...(laneChecks ? { laneChecks } : {}) });
   const tamper = healthTamper(policy, changes ?? [], weakened);
   return { results, tamper, areas };
