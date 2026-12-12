@@ -2,7 +2,7 @@
 id: L-0059
 kind: decision
 date: 2026-12-11
-packet: owner
+packet: null
 title: "Owner decisions settle 0.3.0 sandbox evidence, 0.4.0 contracts and release closure"
 ---
 # L-0059 · Owner decisions on 2026-12-11
@@ -15,13 +15,17 @@ On 2026-12-11 Ved approved decisions that settle release evidence and the 0.4.0 
 
 The Owner decides:
 
-1. **S13 release-candidate exception.** The s13 starter integrity exception extends to 0.3.0-rc.3.
-2. **Sandbox bootstrap.** One one-time sandbox bootstrap is approved for the rc.3 evidence run.
-3. **Public key location.** The rc.2 evidence identifies the public verification key location for `sandbox-2026-12`.
-4. **Optional-health base.** An isolated optional-health base branch is approved for proof work that needs an optional health indicator.
-5. **Decision and override proof.** The live proof scope covers a valid decision and override, including the actor, subject, evaluation, expiry and check conclusion; a missing or unobservable proof remains a separate result.
-6. **CP-0055 E1, E5 and runner diagnostics.** The E1 network boundary, E5 adapter contract, and the contracts §13 runner diagnostic rows are approved for CP-0055.
-7. **CP-0020 protected items.** The protected CP-0020 items approved in #151 are settled for the 0.4.0 contracts.
-8. **CP-0021 p04.** The p04 red-team case uses the rule from the merged packet, not the earlier proposed text.
+1. **S13 release-candidate exception.** The s13 starter integrity exception extends to 0.3.0-rc.3 and later candidates, limited to the same three values in `04-onboard-inventory.json`.
+2. **Sandbox bootstrap.** One one-time sandbox bootstrap is approved for tenet-sandbox rc.3. The known rc.1 recorder failure is recorded as the bootstrap baseline.
+3. **Public key location.** Ved commits the public key for `sandbox-2026-12` at a fixed path in the sandbox repository, for example `.tenet/keys/sandbox-2026-12.pub`; the private key is never committed.
+4. **Optional-health base.** An isolated non-default optional-health base branch is approved for proof work that needs an optional health indicator. The indicator is advisory and single; the main/default policy is not changed.
+5. **Decision and override proof.** A recorder replay counts as 0.3.0 proof for decisions that cannot be observed live. The live re-request remains in 0.3.1. The override is proved on rc.3 only after code is fixed, with proof of the actor, subject, evaluation, expiry and check conclusion.
+6. **CP-0055 E1, E5 and runner diagnostics.** The E1 network boundary, E5 adapter contract, contracts §8 runner row, and the contracts §13 runner diagnostic rows are approved for CP-0055.
+7. **CP-0020 protected items.** The protected CP-0020 items approved in #151 are settled for the 0.4.0 contracts. PR #186 removes their marker text.
+8. **CP-0061 p04.** The p04 sampled-runs rule is the merged packet rule: `agree` concatenates samples and `distinct` refuses overlapping selectors.
 9. **0.3.1 plan and Gate 5.** The 0.3.1 plan is approved, with Gate 5 on a free organization.
-10. **Release drafts and rc.3 close-out.** #140, #136 and #170 are closed. #177 closes after rc.3 evidence and release review.
+10. **Release drafts and rc.3 close-out.** #140, #136 and #170 are closed. #177 closes after rc.3 is tagged, not after rc.3 evidence and release review.
+
+## Evidence
+
+Ved approved all ten recommendations by reply to the coordinator on 2026-12-11.
