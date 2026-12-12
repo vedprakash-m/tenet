@@ -17,10 +17,10 @@ live public pull-request API.
 
 - Platform: Windows, Node 24.22.1.
 - Branch: `tenet/cp-e2e-command-careful`.
-- Pushed commit: `8381565df3a00dafd39624be85305853b2bc300e`.
+- Pushed commit: `8704a506bb9369490cbf0ebfdd50ed457d14e2c4`.
 - Reservation attempts: 1 at approval, 2 after resume.
 - Run records: 2 (`run.started`, `run.ended`).
-- Transcript SHA-256: `86e59cba146767b4d018ca893562d94e5d46ba7c3397e621f98e297bc5f3fe3f`.
+- Transcript SHA-256: `afd5478a981dfdafc8a79a0790f6f18810010453ed54d659d021d1d70af6db9e`.
 - Result: pass.
 
 ## Copilot CLI adapter
@@ -29,10 +29,10 @@ live public pull-request API.
 - Platform: Windows, Node 24.22.1.
 - Candidate qualification: `copilot-cli-1.0.126-win32.json`.
 - Branch: `tenet/cp-e2e-copilot-careful`.
-- Pushed commit: `b5e04c6da071e2fc232da3674c4608cd3b0535a3`.
+- Pushed commit: `f4394c8d40877d83871e86359c2d379b4e355147`.
 - Reservation attempts: 1 at approval, 2 after resume.
 - Run records: 2 (`run.started`, `run.ended`).
-- Transcript SHA-256: `ecad57a8ba66a4c4e7f8e6e18789de8e4d27d10ec8c6cf3ca8f8bf89ccbdc365`.
+- Transcript SHA-256: `1e22bb1f84962498b9e2ffb396d8e6d65610fdef2c8134f165b2870308581bc9`.
 - Result: pass.
 
 ## Real-sandbox gaps

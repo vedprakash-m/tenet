@@ -106,6 +106,7 @@ export async function startManaged(
 		child.pid,
 		command,
 		input.workdir,
+		process.platform !== "win32",
 	);
 	return { run_id: runId, process_identity: processIdentity };
 }
@@ -147,6 +148,7 @@ export async function cancelManaged(
 		run.child.pid,
 		run.child.spawnargs[0] ?? "unknown",
 		cwd,
+		process.platform !== "win32",
 	);
 	const confirmed = await stopProcessIdentity(identity, cwd);
 	if (confirmed) {

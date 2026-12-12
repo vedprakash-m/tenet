@@ -22,6 +22,7 @@ export type Reservation = {
 	host: string;
 	boot_id: string;
 	identity: ProcessIdentity;
+	host_identity?: ProcessIdentity | null;
 	attempt: number;
 	fence: string | null;
 	launched_at: string;
@@ -115,6 +116,7 @@ export async function reserve(
 		host: identity.host,
 		boot_id: identity.boot_id,
 		identity,
+		host_identity: null,
 		attempt: existing ? existing.attempt + 1 : attempt,
 		fence: null,
 		launched_at: new Date().toISOString(),
@@ -166,12 +168,24 @@ export async function stopReservation(
 		};
 	}
 	const state = await probeProcessIdentity(reservation.identity, checkout);
-	const confirmed =
+	const coordinatorConfirmed =
 		state === "absent" || state === "reused"
 			? true
 			: state === "live"
 				? await stopProcessIdentity(reservation.identity, checkout)
 				: false;
+	const hostIdentity = reservation.host_identity ?? null;
+	const hostState = hostIdentity
+		? await probeProcessIdentity(hostIdentity, checkout)
+		: null;
+	const hostConfirmed =
+		hostState === null ||
+		hostState === "absent" ||
+		hostState === "reused" ||
+		(hostIdentity !== null &&
+			hostState === "live" &&
+			(await stopProcessIdentity(hostIdentity, checkout)));
+	const confirmed = coordinatorConfirmed && hostConfirmed;
 	reservation.stop_state = confirmed ? "stopped" : "uncertain";
 	reservation.phase = "stopped";
 	reservation.recovery_action = confirmed
@@ -206,6 +220,9 @@ export async function statusReservation(
 		reservation.identity,
 		checkout,
 	);
+	const host_state = reservation.host_identity
+		? await probeProcessIdentity(reservation.host_identity, checkout)
+		: null;
 	return {
 		work: reservation.work,
 		phase: reservation.phase,
@@ -221,6 +238,7 @@ export async function statusReservation(
 			: null,
 		stop_state: reservation.stop_state,
 		holder_state,
+		host_state,
 		worktree: reservation.worktree,
 	};
 }

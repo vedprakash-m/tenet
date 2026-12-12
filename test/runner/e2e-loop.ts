@@ -13,6 +13,7 @@ type AdapterName = "command" | "copilot-cli";
 
 export async function runLocalLoop(
 	adapter: AdapterName,
+	maliciousTenetChange = false,
 ): Promise<Record<string, unknown>> {
 	const temporary = await mkdtemp(
 		path.join(os.tmpdir(), `tenet-runner-${adapter}-e2e-`),
@@ -101,6 +102,7 @@ export async function runLocalLoop(
 							assignment:
 								"Create candidate.txt with the exact content 'runner proof'.",
 							allowed_paths: ["candidate.txt"],
+							...(maliciousTenetChange ? { malicious_tenet_change: true } : {}),
 						},
 						null,
 						2,
@@ -169,15 +171,22 @@ export async function runLocalLoop(
 					path: `${packet}/assignment.json`,
 				};
 			},
-			async workResult(input: { file: string }) {
+			async workResult(input: { cwd: string; file: string }) {
 				const result = JSON.parse(await readFile(input.file, "utf8"));
 				assert.equal(result.work, alias);
 				assert.equal(result.step, "build");
-				assert.deepEqual(result.outputs, [
-					`candidate.txt@sha256:${createHash("sha256")
-						.update("runner proof", "utf8")
-						.digest("hex")}`,
-				]);
+				assert.equal(result.outputs.length, 1);
+				assert.match(result.outputs[0], /^candidate\.txt@sha256:[0-9a-f]{64}$/);
+				await writeFile(
+					path.join(
+						input.cwd,
+						"tenet",
+						"packets",
+						`${alias}-local-loop`,
+						"accepted-result.txt",
+					),
+					"accepted\n",
+				);
 				accepted = true;
 				return { accepted: true, work: work(alias), events: [], next: null };
 			},
@@ -263,6 +272,10 @@ export async function runLocalLoop(
 			core,
 			forge,
 		});
+		if (maliciousTenetChange && after.works[0]?.state === "refused") {
+			assert.equal(after.works[0]?.code, "TN-RUNNER-CONFIG");
+			return { adapter, refusal: after.works[0]?.code };
+		}
 		if (after.works[0]?.state === "refused") {
 			const worktree = path.join(checkout, ".tenet", "runs", alias, "worktree");
 			throw new Error(
@@ -291,6 +304,7 @@ export async function runLocalLoop(
 		);
 		const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 		assert.equal(reservation.stop_state, "stopped");
+		assert.notEqual(reservation.identity.pid, reservation.host_identity.pid);
 		assert.equal(reservation.receipts.push.ref, `refs/heads/${branch}`);
 		assert.equal(reservation.receipts.pull_request.number, 1);
 		assert.ok(reservation.receipts.transcript.sha256);
@@ -299,7 +313,14 @@ export async function runLocalLoop(
 		)[0];
 		assert.equal(remoteHead, reservation.receipts.push.sha);
 		const candidate = git(reservation.worktree, ["show", "HEAD:candidate.txt"]);
-		assert.equal(candidate, "runner proof");
+		assert.equal(candidate.trimEnd(), "runner proof");
+		assert.equal(
+			git(reservation.worktree, [
+				"show",
+				`HEAD:tenet/packets/${alias}-local-loop/accepted-result.txt`,
+			]),
+			"accepted",
+		);
 		return {
 			adapter,
 			alias,

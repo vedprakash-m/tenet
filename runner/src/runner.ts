@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { appendFile, mkdir, stat } from "node:fs/promises";
+import {
+	appendFile,
+	lstat,
+	mkdir,
+	readFile,
+	readlink,
+	stat,
+} from "node:fs/promises";
 import path from "node:path";
 import { selectAdapter } from "./adapters/index.js";
 import { loadConfig } from "./config.js";
@@ -370,6 +377,7 @@ async function executeAgentStep(
 		reservation.lease_id = renewed.lease.id;
 		reservation.expires_at = renewed.lease.expires;
 	}
+	const beforeCore = await workingSnapshot(reservation.worktree);
 	const assignment = await context.core.workAssign({ ...streams, work, step });
 	const actor = assignment.assignment.card;
 	const runId = randomUUID();
@@ -409,6 +417,9 @@ async function executeAgentStep(
 			actor,
 		),
 	);
+	const beforeHost = await workingSnapshot(reservation.worktree);
+	const corePaths = workingDelta(beforeCore, beforeHost);
+	assertCorePaths(corePaths);
 	const keep = context.keepTranscripts ?? context.config.transcripts === "keep";
 	const logPath = path.join(
 		context.checkout,
@@ -435,9 +446,7 @@ async function executeAgentStep(
 		keep_transcript: keep,
 		log_path: logPath,
 	});
-	reservation.identity = launch.process_identity;
-	reservation.host = launch.process_identity.host;
-	reservation.boot_id = launch.process_identity.boot_id;
+	reservation.host_identity = launch.process_identity;
 	reservation.phase = "running";
 	await saveReservation(context.checkout, reservation);
 	const state = await pollAdapter(
@@ -453,6 +462,13 @@ async function executeAgentStep(
 		});
 	}
 	const output = await context.selected.result(launch.run_id);
+	const afterHost = await workingSnapshot(reservation.worktree);
+	const outputPaths = await validateAdapterOutputs(
+		reservation.worktree,
+		beforeHost,
+		afterHost,
+		output.outputs,
+	);
 	if (keep) {
 		reservation.receipts.transcript = {
 			path: logPath,
@@ -490,12 +506,12 @@ async function executeAgentStep(
 				fix: "Discard the stale result and run the current assignment again.",
 			},
 		);
-	await commitAcceptedOutput(
-		reservation.worktree,
-		work,
-		actor,
-		output.outputs.map(resultPath),
-	);
+	const afterCore = await workingSnapshot(reservation.worktree);
+	const acceptedCorePaths = workingDelta(afterHost, afterCore);
+	assertCorePaths(acceptedCorePaths);
+	await commitAcceptedOutput(reservation.worktree, work, actor, outputPaths, [
+		...new Set([...corePaths, ...acceptedCorePaths]),
+	]);
 	reservation.phase = "accepted";
 	reservation.recovery_action =
 		"Accepted result committed; publishing the candidate.";
@@ -682,29 +698,126 @@ async function commitAcceptedOutput(
 	work: string,
 	actor: string,
 	outputs: string[],
+	corePaths: string[],
 ): Promise<void> {
-	const changed = await git(worktree, ["status", "--porcelain=v1", "-z"]);
-	const paths = changed.stdout
-		.split("\0")
-		.filter(Boolean)
-		.map((line) => line.slice(3));
-	const allowed = new Set(outputs);
+	const allowed = [...new Set([...outputs, ...corePaths])];
+	if (allowed.length === 0) return;
+	await git(worktree, ["add", "--", ...allowed]);
+	const commit = await git(
+		worktree,
+		["diff", "--cached", "--quiet", "--", ...allowed],
+		true,
+	);
+	if (commit.code === 0) return;
+	await git(worktree, [
+		"commit",
+		"--only",
+		"-m",
+		`Build ${work} with ${actor}`,
+		"-m",
+		[`Tenet-Agent: ${actor}`, `Tenet-Run: ${randomUUID()}`].join("\n"),
+		"--",
+		...allowed,
+	]);
+}
+
+type WorkingSnapshot = Map<string, string>;
+
+async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
+	const result = await git(cwd, [
+		"ls-files",
+		"-z",
+		"--modified",
+		"--deleted",
+		"--others",
+		"--exclude-standard",
+	]);
+	const snapshot = new Map<string, string>();
+	for (const filename of result.stdout.split("\0").filter(Boolean)) {
+		const absolute = path.resolve(cwd, filename);
+		try {
+			const metadata = await lstat(absolute);
+			if (metadata.isSymbolicLink()) {
+				snapshot.set(filename, `symlink:${await readlink(absolute)}`);
+				continue;
+			}
+			const digest = createHash("sha256")
+				.update(await readFile(absolute))
+				.digest("hex");
+			snapshot.set(filename, digest);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			snapshot.set(filename, "deleted");
+		}
+	}
+	return snapshot;
+}
+
+function workingDelta(
+	before: WorkingSnapshot,
+	after: WorkingSnapshot,
+): string[] {
+	const paths = new Set([...before.keys(), ...after.keys()]);
+	return [...paths]
+		.filter((filename) => before.get(filename) !== after.get(filename))
+		.sort();
+}
+
+function assertCorePaths(paths: string[]): void {
 	for (const filename of paths) {
-		if (!allowed.has(filename) && !filename.startsWith("tenet/")) {
+		if (!filename.startsWith("tenet/")) {
 			throw configError(
 				filename,
-				"adapter changed a path outside its accepted outputs and packet events",
+				"the core changed a non-packet path without a validated output receipt",
 			);
 		}
 	}
-	if (outputs.length > 0) await git(worktree, ["add", "--", ...outputs]);
-	await git(worktree, ["add", "tenet"]);
-	const commit = await git(worktree, ["diff", "--cached", "--quiet"], true);
-	if (commit.code === 0) return;
-	await gitCommit(worktree, `Build ${work} with ${actor}`, [
-		`Tenet-Agent: ${actor}`,
-		`Tenet-Run: ${randomUUID()}`,
-	]);
+}
+
+async function validateAdapterOutputs(
+	cwd: string,
+	before: WorkingSnapshot,
+	after: WorkingSnapshot,
+	receipts: string[],
+): Promise<string[]> {
+	const outputs = receipts.map(resultPath);
+	const allowed = new Set(outputs);
+	for (const filename of workingDelta(before, after)) {
+		if (!allowed.has(filename)) {
+			throw configError(
+				filename,
+				"adapter changed a path outside its hash-accepted outputs",
+			);
+		}
+	}
+	for (const receipt of receipts) {
+		const match = /^(.*)@sha256:([0-9a-f]{64})$/.exec(receipt);
+		const filename = match?.[1];
+		const expected = match?.[2];
+		if (!filename || !expected)
+			throw configError(receipt, "adapter output receipt is invalid");
+		const absolute = path.resolve(cwd, filename);
+		if (
+			absolute === path.resolve(cwd) ||
+			!inside(path.resolve(cwd), absolute)
+		) {
+			throw configError(receipt, "adapter output path escaped the worktree");
+		}
+		const metadata = await lstat(absolute);
+		if (!metadata.isFile()) {
+			throw configError(receipt, "adapter output is not a regular file");
+		}
+		const actual = createHash("sha256")
+			.update(await readFile(absolute))
+			.digest("hex");
+		if (actual !== expected) {
+			throw configError(
+				receipt,
+				"adapter output digest did not match the file",
+			);
+		}
+	}
+	return outputs;
 }
 
 async function gitCommit(

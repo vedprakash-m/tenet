@@ -33,7 +33,9 @@ export type ProcessIdentity = {
 	pid: number;
 	started_at: string;
 	pgid?: number;
+	owns_group?: boolean;
 	command: string;
+	owned_processes?: Array<{ pid: number; started_at: string }>;
 };
 
 export type AdapterStart = {

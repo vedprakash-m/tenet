@@ -159,6 +159,12 @@ test("command adapter proves the local approval-to-ready-pull-request loop", asy
 	assert.equal(proof.records, 2);
 });
 
+test("runner refuses host changes outside hash-accepted outputs", async () => {
+	const { runLocalLoop } = await import("./e2e-loop.ts");
+	const proof = await runLocalLoop("command", true);
+	assert.equal(proof.refusal, "TN-RUNNER-CONFIG");
+});
+
 test("selection fails closed and never discovers command", async () => {
 	const commandConfig = {
 		...defaults(),
@@ -293,13 +299,35 @@ test("expired absent holder is taken over as a new attempt", async () => {
 
 test("process identity stops only the recorded live process", async () => {
 	const script = path.join(here, "fixtures", "stop-tree", "survivor.mjs");
-	const child = spawn(process.execPath, [script], {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-stop-tree-"),
+	);
+	const stateFile = path.join(temporary, "processes.json");
+	const child = spawn(process.execPath, [script, stateFile], {
 		detached: process.platform !== "win32",
 		stdio: "ignore",
 	});
 	assert.ok(child.pid);
+	const deadline = Date.now() + 5_000;
+	let state: { root: number; child: number } | null = null;
+	while (Date.now() < deadline) {
+		try {
+			state = JSON.parse(await readFile(stateFile, "utf8"));
+			break;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			await new Promise((resolve) => setTimeout(resolve, 25));
+		}
+	}
+	assert.ok(state);
 	const identity = await captureProcessIdentity(
-		child.pid,
+		state.root,
+		process.execPath,
+		root,
+		process.platform !== "win32",
+	);
+	const descendant = await captureProcessIdentity(
+		state.child,
 		process.execPath,
 		root,
 	);
@@ -307,10 +335,12 @@ test("process identity stops only the recorded live process", async () => {
 		assert.equal(await probeProcessIdentity(identity, root), "live");
 		assert.equal(await stopProcessIdentity(identity, root), true);
 		assert.notEqual(await probeProcessIdentity(identity, root), "live");
+		assert.notEqual(await probeProcessIdentity(descendant, root), "live");
 	} finally {
 		if (child.pid && (await probeProcessIdentity(identity, root)) === "live") {
 			await stopProcessIdentity(identity, root);
 		}
+		await rm(temporary, { recursive: true, force: true });
 	}
 });
 
