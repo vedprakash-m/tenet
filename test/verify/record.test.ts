@@ -359,6 +359,7 @@ test("default-branch recorder finds the merge base from a depth-one checkout", a
 async function recordFixture(t: import("node:test").TestContext, options: {
   before?: Record<string, string>; after: Record<string, string>;
   xml?: string; level?: string; realSpecs?: boolean; bareDigest?: boolean; loseRecords?: boolean;
+  check?: import("../../src/verify/bundle.ts").VerifyDeps["check"];
 }) {
   const repo = await tmpRepo("verify-regression");
   t.after(repo.cleanup);
@@ -387,6 +388,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   const checkRuns: Array<{ summary: string; conclusion: string }> = [];
   const deps = {
     ...emptyDeps,
+    ...(options.check ? { check: options.check } : {}),
     policy: async (ref: string, cwd: string) => ({ ...await loadPolicy({ ref, cwd }), level: options.level ?? "observe" }),
     verifyLock: async () => {},
     touched: async () => [{ id: "R-1", why: "implements" }],
@@ -424,6 +426,56 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   });
   return { result, order, store, checkRuns };
 }
+
+test("the signed recorder keeps a citation mode cap advisory at verify", async (t) => {
+  const fixture = {
+    level: "verify",
+    before: {
+      "tenet.yaml": "standard: ~0.1\nlevel: verify\nkit_path: kit\nspecs: {id_prefix: R, documents: [{path: intent.md, level: L1}]}\nchecks: {unit: {run: npm test, report: junit}}\nrules: {budget: enforce}\n",
+    },
+    after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+  };
+  const warnings = async (cwd: string) => {
+    const policy = await loadPolicy({ cwd });
+    const cap = policy.findings.filter(({ code }) => code === "TN-POLICY-ALPHA0-CAP");
+    const citation = cap.find(({ rule }) => rule === "citations-valid");
+    const budget = cap.find(({ rule }) => rule === "budget");
+    assert.ok(citation);
+    assert.ok(budget);
+    return { citation, budget };
+  };
+  const advisory = await recordFixture(t, {
+    ...fixture,
+    check: async ({ cwd }) => {
+      const { citation, budget } = await warnings(cwd);
+      return { findings: [citation, budget] };
+    },
+  });
+  assert.equal(advisory.result.conclusion, "success");
+  assert.equal(advisory.result.wrote, true);
+  assert.equal(advisory.checkRuns[0]?.conclusion, "success");
+  assert.match(advisory.checkRuns[0]?.summary ?? "", /citations-valid rule is capped at advise/);
+  assert.match(advisory.checkRuns[0]?.summary ?? "", /budget rule is capped at advise/);
+  assert.equal(advisory.result.card.rules.some(({ rule }) => rule === "citations-valid"), false);
+  assert.equal(advisory.result.card.rules.some(({ rule }) => rule === "budget"), false);
+
+  const refusal = await recordFixture(t, {
+    ...fixture,
+    check: async ({ cwd }) => {
+      const { citation, budget } = await warnings(cwd);
+      return { findings: [
+        citation,
+        budget,
+        { ...citation, code: "TN-CITE-FILE", severity: "error", message: "Citation file missing." },
+        { ...budget, code: "TN-BUDGET", severity: "error", message: "Specification is over budget." },
+      ] };
+    },
+  });
+  assert.equal(refusal.result.conclusion, "failure");
+  assert.equal(refusal.checkRuns[0]?.conclusion, "failure");
+  assert.equal(refusal.result.card.rules.find(({ rule }) => rule === "citations-valid")?.reason, "Citation file missing.");
+  assert.equal(refusal.result.card.rules.find(({ rule }) => rule === "budget")?.reason, "Specification is over budget.");
+});
 
 function blessing(names: { doc?: string; by: string }) {
   const copy = "- R-1 Retry once. {origin: asked}\n";

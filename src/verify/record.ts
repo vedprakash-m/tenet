@@ -419,8 +419,8 @@ function checkReasons(card: ProofCard, findings: Finding[], acceptanceProblems: 
     card.weakening.by[0] && `${card.weakening.by[0].finding} in ${card.weakening.by[0].file}`,
     card.protected.length ? `protected files modified: ${card.protected.join(", ")}` : undefined,
     unavailable ? undefined : acceptance,
-    findings.find((finding) => finding.rule === "citations-valid")?.message,
-    findings.find((finding) => finding.rule === "budget")?.message,
+    findings.find((finding) => finding.rule === "citations-valid" && finding.code !== "TN-POLICY-ALPHA0-CAP")?.message,
+    findings.find((finding) => finding.rule === "budget" && finding.code !== "TN-POLICY-ALPHA0-CAP")?.message,
   ];
   return rules.map((rule, index) => ({ rule, mode: "advise", would_block: Boolean(reasons[index]), reason: reasons[index] ?? "" }));
 }
@@ -1040,6 +1040,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     deltas: deltas.map(({ doc, added, modified, removed }) => ({ doc, added: added.length, modified: modified.length, removed: removed.length })),
     rules: [], badge: subject.blessed ? "advisory" : "intent-not-yet-blessed", why: [], degraded: [...problems, ...host],
   };
+  for (const finding of reportFindings) {
+    if (finding.code === "TN-POLICY-ALPHA0-CAP" && (finding.rule === "citations-valid" || finding.rule === "budget")) {
+      notes.push(finding.message);
+    }
+  }
   const ruleOutcomes = checkReasons(card, reportFindings, problems, unavailable);
   const unresolvedHealthPolicy = healthPolicyProblems.filter((problem) => !approvedHealthPolicy || !problem.startsWith("TN-POLICY-RULE-DECISION"));
   if (health && loaded) {

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile, mkdir, lstat } from "node:fs
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
-import { sha256 } from "../core/hash.js";
+import { jcs, sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { validate } from "../core/schema.js";
 import { readReport, type TestCase, type TestReport, type TestStatus } from "../reports/index.js";
@@ -91,8 +91,10 @@ export function decodeBundle(files: BundleFiles): BundleData {
   const bundle = body as VerificationBundle;
   const names = new Set<string>();
   for (const check of bundle.checks) {
-    if (names.has(check.name)) throw new Error("duplicate check in bundle");
-    names.add(check.name);
+    // One entry per check, matrix shard and report slot (CP-0061).
+    const identity = jcs([check.name, check.shard_id ?? null, check.slot ?? null]);
+    if (names.has(identity)) throw new Error("duplicate check in bundle");
+    names.add(identity);
     if (check.report === "none") {
       if (check.report_sha256 !== sha256(Buffer.alloc(0))) throw new Error("empty report digest differs");
       continue;
