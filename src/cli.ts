@@ -141,9 +141,13 @@ async function loadCommands(): Promise<void> {
   const commands = await import("./commands/index.js");
   if (loadedCommands) return;
   for (const spec of [
-    commands.agentCommand, commands.blessCommand, commands.boardCommand, commands.checkCommand, commands.contextCommand, commands.doctorCommand,
-    commands.fixCommand, commands.initCommand, commands.levelCommand, commands.onboardCommand, commands.removeCommand,
-    commands.rulesCommand, commands.splitCommand, commands.upgradeCommand, commands.verifyCommand,
+    commands.agentCommand, commands.assignCommand, commands.blessCommand, commands.boardCommand, commands.buildCommand, commands.checkCommand,
+    commands.closeCommand, commands.contextCommand, commands.decideCommand, commands.doctorCommand, commands.escalateCommand,
+    commands.fixCommand, commands.initCommand, commands.inspectCommand, commands.leaseCommand, commands.levelCommand,
+    commands.moveCommand, commands.newCommand, commands.nextCommand, commands.onboardCommand, commands.recordCommand,
+    commands.releaseCommand, commands.removeCommand, commands.resolveCommand, commands.resultCommand, commands.resumeCommand,
+    commands.rulesCommand, commands.skillCommand, commands.splitCommand, commands.statusCommand, commands.taskCommand, commands.upgradeCommand,
+    commands.verifyCommand,
   ]) registerCommand(spec as CommandSpec);
   registerCommand({
     ...commandHelp.mcp,

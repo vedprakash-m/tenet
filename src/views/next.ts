@@ -1,0 +1,133 @@
+import type { Event, Packet } from "../types/generated.js";
+
+export type WorkProjectionInput = {
+  alias: string;
+  id: string;
+  station: string | null;
+  status: string | null;
+  lane: string | null;
+  endpoint: string | null;
+};
+
+export type NextAction = {
+  who: string;
+  action: string;
+  command: string | null;
+  request?: {
+    id: string;
+    name: string;
+    options: string[];
+    evaluation?: string;
+    expires?: string;
+  };
+  card?: {
+    evaluation?: string;
+    tested_revision: string;
+    run: string;
+    attempt: number;
+    conclusion: string;
+    locator: string;
+  };
+};
+
+export type ProjectedWorkNext = {
+  records_revision: string | null;
+  work: WorkProjectionInput;
+  next_actions: NextAction[];
+};
+
+export function projectWork(packet: Packet): WorkProjectionInput {
+  const extended = packet as Packet & { ulid?: unknown; "x-ulid"?: unknown };
+  const id = typeof extended.ulid === "string"
+    ? extended.ulid
+    : typeof extended["x-ulid"] === "string"
+      ? extended["x-ulid"]
+      : packet.id;
+  return {
+    alias: packet.id,
+    id,
+    station: packet.stage,
+    status: packet.status,
+    lane: packet.lane ?? null,
+    endpoint: packet.endpoint ?? null,
+  };
+}
+
+export function projectNextActions(
+  work: WorkProjectionInput,
+  events: readonly Event[],
+  card?: Record<string, unknown>,
+): NextAction[] {
+  const terminal = ["done", "cancelled", "superseded"].includes(work.status ?? "");
+  if (terminal) return [];
+  const answered = new Set(events
+    .filter((event) => event.type === "decision.made")
+    .map((event) => String(event.data?.request ?? "")));
+  const requests = events.filter((event) =>
+    event.type === "decision.requested" && !answered.has(event.id));
+  if (requests.length > 0) {
+    return requests.map((event) => {
+      const options = Array.isArray(event.data?.options)
+        ? event.data.options.filter((item): item is string => typeof item === "string")
+        : [];
+      return {
+        who: "Owner",
+        action: event.type === "decision.requested" ? "decide" : "resolve",
+        command: `tenet decide --work ${work.alias} --option ${options[0] ?? "approve"} ${event.id}`,
+        request: {
+          id: event.id,
+          name: typeof event.data?.name === "string" ? event.data.name : "decision",
+          options,
+          ...(typeof event.data?.evaluation === "string" ? { evaluation: event.data.evaluation } : {}),
+          ...(typeof event.data?.expires === "string" ? { expires: event.data.expires } : {}),
+        },
+      };
+    });
+  }
+  if (work.status === "blocked" || work.status === "waiting-owner") {
+    return [{
+      who: "Owner",
+      action: "decide",
+      command: `tenet decide --work ${work.alias}`,
+    }];
+  }
+  const action = work.station ?? "intake";
+  const hasAccepted = events.some((event) => event.type === "evidence.recorded" &&
+    event.data?.kind === "step-result" && event.data?.station === action);
+  if (card && typeof card.tested_revision === "string") {
+    return [{
+      who: "agent",
+      action: hasAccepted ? "verify" : "assign",
+      command: hasAccepted
+        ? `tenet status --work ${work.alias}`
+        : `tenet assign --work ${work.alias}`,
+      card: {
+        ...(typeof card.evaluation === "string" ? { evaluation: card.evaluation } : {}),
+        tested_revision: card.tested_revision,
+        run: typeof card.run === "string" ? card.run : "local",
+        attempt: typeof card.attempt === "number" ? card.attempt : 1,
+        conclusion: typeof card.conclusion === "string" ? card.conclusion : "unknown",
+        locator: `.tenet/runs/${work.alias}/card.json`,
+      },
+    }];
+  }
+  return [{
+    who: "agent",
+    action: action === "close" ? "close" : "run-loop",
+    command: `tenet assign --work ${work.alias}`,
+  }];
+}
+
+export function projectWorkNext(
+  packet: Packet,
+  events: readonly Event[],
+  recordsRevision: string | null,
+  card?: Record<string, unknown>,
+): ProjectedWorkNext {
+  const work = projectWork(packet);
+  return {
+    records_revision: recordsRevision,
+    work,
+    next_actions: projectNextActions(work, events, card),
+  };
+}

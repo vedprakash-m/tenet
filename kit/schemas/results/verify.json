@@ -43,6 +43,23 @@
         "conclusion",
         "wrote"
       ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": { "$ref": "../proof-card.json" },
+        "markdown": { "type": "string" },
+        "conclusion": {
+          "enum": ["success", "neutral", "failure"]
+        },
+        "bundle": { "$ref": "../bundle.json" },
+        "written": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "required": ["card", "markdown", "conclusion", "bundle", "written"]
     }
   ]
 }

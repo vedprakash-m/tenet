@@ -110,6 +110,12 @@ export function exitCodeFor(findings: Finding[]): 0 | 1 | 2 | 3 | 4 {
         "TN-INIT-EXISTS",
         "TN-BLESS-OPEN-CONFLICT",
         "TN-BLESS-INFERRED",
+        "TN-WORK-EXISTS",
+        "TN-WORK-EDGE",
+        "TN-WORK-STALE",
+        "TN-WORK-ATTEMPT",
+        "TN-WORK-PIN",
+        "TN-WORK-AUTHORITY",
       ].includes(code),
     )
   ) {

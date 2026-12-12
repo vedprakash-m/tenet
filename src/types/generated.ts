@@ -1007,6 +1007,9 @@ export type StepResult = {
   by?: string;
   data?: Record<string, unknown>;
   sig?: string;
+} | {
+  type: "claim.stated" | "work.changed" | "evidence.recorded";
+  data: Record<string, unknown>;
 }>;
 };
 

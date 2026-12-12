@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { parse } from "yaml";
+import { packLoopFindings } from "../../dist/specs/pack-loops.js";
+
+const loops = ["define", "build", "verify", "fix"] as const;
+
+test("the CP-0020 loops are valid pack loops", async () => {
+	assert.deepEqual(await packLoopFindings(process.cwd()), []);
+});
+
+test("verify and fix loops use the later-wins command and routes", async () => {
+	const verify = parse(
+		await readFile(path.join("kit", "loops", "verify.yaml"), "utf8"),
+	) as {
+		steps: Array<{ id: string; run?: string; kind: string; inputs?: string[] }>;
+	};
+	const fix = parse(
+		await readFile(path.join("kit", "loops", "fix.yaml"), "utf8"),
+	) as {
+		steps: Array<{ id: string; run?: string; kind: string; inputs?: string[] }>;
+	};
+	assert.deepEqual(
+		verify.steps.map((step) => step.id),
+		["checks", "inspect", "next", "decide", "back"],
+	);
+	assert.equal(
+		verify.steps.find((step) => step.id === "checks")?.run,
+		"verify --run-checks --local --work {work}",
+	);
+	assert.deepEqual(verify.steps.find((step) => step.id === "inspect")?.inputs, [
+		"result",
+		"card",
+		"definition",
+		"criteria",
+	]);
+	assert.equal(
+		fix.steps.find((step) => step.id === "checks")?.run,
+		"verify --run-checks --local --work {work}",
+	);
+	assert.deepEqual(fix.steps.find((step) => step.id === "repair")?.inputs, [
+		"assignment",
+		"context",
+		"tests",
+		"findings",
+	]);
+});
+
+test("all shipped loop files name their station loop", async () => {
+	for (const name of loops) {
+		const loop = parse(
+			await readFile(path.join("kit", "loops", `${name}.yaml`), "utf8"),
+		) as {
+			loop: string;
+			kind: string;
+		};
+		assert.equal(loop.loop, name);
+		assert.equal(loop.kind, name === "fix" ? "fix" : "station");
+	}
+});

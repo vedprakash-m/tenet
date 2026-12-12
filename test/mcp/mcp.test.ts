@@ -63,9 +63,14 @@ async function repo(): Promise<{ cwd: string; write(filename: string, text: stri
   await value.write("src/retry.ts", "const retry = 1;\n");
   await value.write("tenet/packets/CP-0045-agent-context/packet.yaml", [
     "id: CP-0045",
+    "x-ulid: 01JDF000000000000000000045",
     'title: "Agent context and MCP"',
+    "type: feature",
+    "lane: careful",
     "stage: triage",
     "status: parked",
+    "endpoint: null",
+    "history: [{at: 2026-11-23T11:00Z, to: triage, by: Owner}]",
   ].join("\n"));
   return value;
 }
@@ -338,9 +343,22 @@ test("returns status and next actions from the working policy and packet", async
     assert.equal(status.level, "observe");
     assert.equal((status.work as { id: string }).id, "CP-0045");
     const next = (nextResponse.result as {
-      structuredContent: { next_actions: unknown[] };
+      structuredContent: {
+        records_revision: string | null;
+        work: { alias: string; id: string; lane: string | null; endpoint: string | null };
+        next_actions: unknown[];
+      };
     }).structuredContent;
-    assert.deepEqual(next.next_actions, []);
+    assert.equal(next.records_revision, null);
+    assert.equal(next.work.alias, "CP-0045");
+    assert.equal(next.work.id, "01JDF000000000000000000045");
+    assert.equal(next.work.lane, "careful");
+    assert.equal(next.work.endpoint, null);
+    assert.deepEqual(next.next_actions, [{
+      who: "agent",
+      action: "run-loop",
+      command: "tenet assign --work CP-0045",
+    }]);
   } finally {
     await rm(target.cwd, { recursive: true, force: true });
   }

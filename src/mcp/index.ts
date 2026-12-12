@@ -16,6 +16,9 @@ import {
   type ContextInput,
 } from "../context/index.js";
 import { check } from "../specs/check.js";
+import { validate } from "../core/schema.js";
+import type { Event, Packet } from "../types/generated.js";
+import { projectWorkNext } from "../views/next.js";
 
 export type McpIo = {
   cwd?: string;
@@ -195,7 +198,7 @@ function parseContextArguments(value: unknown, cwd: string): ContextInput {
 async function packet(
   cwd: string,
   work: string,
-): Promise<{ path: string; directory: string; state: WorkState }> {
+): Promise<{ path: string; directory: string; state: WorkState; definition: Packet }> {
   const { policy } = await specificationStates(cwd);
   const packets = path.join(cwd, ...policy.paths.records.split("/"), "packets");
   let entries: import("node:fs").Dirent[];
@@ -221,6 +224,7 @@ async function packet(
     return {
       path: relative,
       directory: path.dirname(filename),
+      definition: data as unknown as Packet,
       state: {
         id: data.id,
         title: typeof data.title === "string" ? data.title : null,
@@ -252,7 +256,26 @@ async function statusTool(cwd: string, args: JsonObject): Promise<JsonObject> {
 async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
   if (args.work !== undefined) {
     if (typeof args.work !== "string" || args.work.length === 0) throw new Error("work must be a string");
-    await packet(cwd, args.work);
+    const found = await packet(cwd, args.work);
+    const eventDirectory = path.join(found.directory, "events");
+    const events: Event[] = [];
+    try {
+      for (const name of (await readdir(eventDirectory)).filter((entry) => entry.endsWith(".json")).sort()) {
+        const value: unknown = JSON.parse(await readFile(path.join(eventDirectory, name), "utf8"));
+        if (validate("event", value).ok) events.push(value as Event);
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    let card: Record<string, unknown> | undefined;
+    try {
+      card = JSON.parse(await readFile(path.join(cwd, ".tenet", "runs", args.work, "card.json"), "utf8")) as Record<string, unknown>;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const recordsRevision = await git(["rev-parse", "--verify", "refs/tenet/records^{commit}"], { cwd })
+      .then((value) => value.trim(), () => null);
+    return projectWorkNext(found.definition, events, recordsRevision, card);
   }
   for (const key of Object.keys(args)) {
     if (key !== "work") throw new Error(`unknown next argument: ${key}`);
