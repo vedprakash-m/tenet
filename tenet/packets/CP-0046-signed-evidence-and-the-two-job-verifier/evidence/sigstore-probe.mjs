@@ -23,9 +23,25 @@ function verifyArtifact(repository, filename) {
     windowsHide: true,
     maxBuffer: 32 * 1024 * 1024,
   });
-  if (attempt.error) fail(`gh attestation verify could not run: ${attempt.error.message}`);
-  if (attempt.signal) fail(`gh attestation verify stopped with signal ${attempt.signal}`);
+  if (attempt.error) fail(`unavailable: gh attestation verify could not run: ${attempt.error.message}`);
+  if (attempt.signal) fail(`unavailable: gh attestation verify stopped with signal ${attempt.signal}`);
   return attempt;
+}
+
+function verificationUnavailable(attempt) {
+  const detail = (attempt.stderr || attempt.stdout).trim() || `exit ${attempt.status}`;
+  fail(`unavailable: gh attestation verify failed: ${detail}`);
+}
+
+function verifiedAttestations(attempt) {
+  if (attempt.status !== 0) verificationUnavailable(attempt);
+  let matches;
+  try { matches = JSON.parse(attempt.stdout); }
+  catch { fail("unavailable: gh attestation verify returned invalid JSON"); }
+  if (!Array.isArray(matches) || matches.length === 0) {
+    fail("unavailable: gh attestation verify returned no verified attestations on success");
+  }
+  return matches;
 }
 
 const mode = process.argv[2];
@@ -55,13 +71,21 @@ if (mode === "build") {
   const receipt = JSON.parse(receiptText);
   if (receiptText !== `${jcs(receipt)}\n`) fail("receipt is not canonical LF JSON");
   const first = verifyArtifact(repository, filename);
-  if (expected === "signed" && first.status !== 0) {
-    fail(`gh attestation verify failed: ${String(first.stderr || first.stdout).trim()}`);
-  }
+  const signed = first.status === 0;
   let observed = [];
-  if (first.status === 0) {
-    try { observed = JSON.parse(first.stdout); }
-    catch { fail("gh attestation verify returned invalid JSON"); }
+  if (signed) {
+    observed = verifiedAttestations(first);
+    const replay = verifiedAttestations(verifyArtifact(repository, filename));
+    if (jcs(replay) !== jcs(observed) || readFileSync(filename, "utf8") !== receiptText) {
+      fail("unavailable: attestation verification changed during replay");
+    }
+  } else {
+    // The absent-attestation response names the digest of the exact file gh looked up.
+    const lines = first.stderr.trim().split(/\r?\n/);
+    const absent = first.status === 1 &&
+      lines.includes(`✗ No attestations found for subject sha256:${sha256(receiptText)}`) &&
+      lines.at(-1)?.replace(/^Error: /, "") === "no attestations found";
+    if (expected !== "unsigned" || !absent) verificationUnavailable(first);
   }
   const attestationDigest = `sha256:${sha256(jcs(observed))}`;
   const envelope = {
@@ -74,12 +98,8 @@ if (mode === "build") {
     algorithm: "sigstore",
     key_id: envelope.key_id,
     verify(payload, signature) {
-      if (Buffer.from(signature).toString() !== attestationDigest ||
-          Buffer.from(payload).toString() !== jcs(receipt)) return false;
-      const replay = verifyArtifact(repository, filename);
-      if (replay.status !== 0) return false;
-      try { return sha256(jcs(JSON.parse(replay.stdout))) === attestationDigest.slice("sha256:".length); }
-      catch { return false; }
+      return signed && Buffer.from(signature).toString() === attestationDigest &&
+        Buffer.from(payload).toString() === jcs(receipt);
     },
   };
   const verification = verifyReceipt({ receipt, envelope, key });
