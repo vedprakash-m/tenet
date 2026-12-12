@@ -3,10 +3,11 @@ import { mapDiff } from "../core/diff-mapper.js";
 import { validate } from "../core/schema.js";
 import { match, type Policy } from "../policy/index.js";
 import { healthAreaDefinitions } from "../policy/load.js";
-import { jcs } from "../core/hash.js";
+import { jcs, sha256 } from "../core/hash.js";
 import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
 import { evaluateHealth, reportSlots, type HealthResult, type Indicator } from "./health.js";
 import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
+import type { Observation } from "./health-tighten.js";
 import type { BundleData, VerificationBundle } from "./bundle.js";
 
 export function healthCard(results: HealthResult[], watch: string[] = []): NonNullable<ProofCard["health"]> {
@@ -42,6 +43,32 @@ async function readBaseline(base: string, cwd: string): Promise<HealthBaseline |
     const parsed: unknown = JSON.parse(data.toString("utf8"));
     return validate("health-baseline", parsed).ok ? parsed as HealthBaseline : undefined;
   } catch { return undefined; }
+}
+
+/** CP-0062: the reviewed floor at one commit, with the digest of its exact bytes (#153 CP-0062 §1). */
+export async function readHealthFloor(commit: string, cwd: string): Promise<{ sha256: string; baseline: HealthBaseline } | undefined> {
+  const filename = ".tenet/health-baseline.json";
+  const data = (await catFileBatch(commit, [filename], { cwd, allowMissing: true })).get(filename);
+  const baseline = await readBaseline(commit, cwd);
+  return data && baseline ? { sha256: sha256(data), baseline } : undefined;
+}
+
+/** CP-0062: one tightening observation per evaluated indicator, keyed like the floor's entries. */
+export function healthTighteningObservations(policy: Policy, results: readonly HealthResult[]): Record<string, Observation> {
+  const output: Record<string, Observation> = {};
+  for (const result of results) {
+    const indicator = policy.health?.indicators[result.indicator];
+    if (!indicator || !result.tool || !result.scope_digest || !result.observed) continue;
+    output[result.area + "::" + result.indicator] = {
+      status: result.status, mode: result.mode, kind: indicator.kind,
+      scope: indicator.kind === "finding_set" ? indicator.scope : "area",
+      ...(indicator.kind === "scalar" ? { direction: indicator.direction } : {}),
+      identity: { tool: result.tool.name, tool_version: result.tool.version, config_digest: result.tool.config_digest,
+        scope_digest: result.scope_digest },
+      limits: result.observed,
+    };
+  }
+  return output;
 }
 
 export async function collectHealth(

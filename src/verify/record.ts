@@ -15,7 +15,8 @@ import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { renderCard, SummaryOverflow } from "./card.js";
-import { applyHealthDecisions, collectHealth, healthCard, healthObservations, laneHealthChecks, recordedHealthDecisions } from "./health-record.js";
+import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
+import { keepHealthBaseline, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
@@ -53,6 +54,15 @@ type Evaluation = CardResult & {
   healthRequests?: GateDecisionHandoff[];
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
+  /** CP-0062: the reviewed floor and observations a default-branch run may tighten the baseline with. */
+  healthTightening?: {
+    floor: NonNullable<Awaited<ReturnType<typeof readHealthFloor>>>;
+    main_commit: string;
+    observations: Record<string, Observation>;
+    protected_tip: boolean;
+    policy_resolved: boolean;
+  };
+  healthBaseline?: KeepBaselineResult;
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
 export type RecordOptions = {
@@ -487,6 +497,11 @@ async function policyFor(base: string, deps: VerifyDeps, options: RecordOptions)
 
 function proposedCheck(check: CheckEntry): boolean { return check["x-proposed"] === true; }
 
+export function protectedDefaultBranchTip(run: WorkflowRun | null, policyBase: string | undefined, tested: string): boolean {
+  return !!run?.branch && !!run.default_branch && run.branch === run.default_branch &&
+    run.head === tested && run.head === policyBase;
+}
+
 export class StaleRecorderDelivery extends Error {
   readonly finding: Finding;
 
@@ -533,6 +548,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     if (!run) continue;
     let evidenceKept = true;
     let candidateKept = true;
+    let signedKept = false;
     if (options.decisionHandoff && result.work.startsWith("pr-")) {
       const handoff = await options.decisionHandoff(card);
       if (handoff?.gate.next.action === "request-decision") {
@@ -591,6 +607,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
           reportRecorderStorageError(evidenceRef, "keep failed", error);
           evidenceKept = false;
         }
+        signedKept = evidenceKept;
         if (!evidenceKept) {
           lost = true;
           card.degraded.push("results not kept");
@@ -632,6 +649,18 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     } catch (error) {
       reportRecorderStorageError(recordsRef, "keep failed", error);
       result.wrote = false;
+    }
+    // CP-0062: once the signed record is kept, tighten the default-branch baseline through its own signed snapshot
+    // and records-ref compare-and-swap. A refusal keeps the overlay and does not change this run's conclusion.
+    if (result.wrote && result.healthTightening && options.evidence && options.signingKey) {
+      const { floor, main_commit, observations, protected_tip, policy_resolved } = result.healthTightening;
+      const kept = await keepHealthBaseline({
+        records: options.records, evidence: options.evidence, key: options.signingKey, repository: event.repository, floor,
+        admitted: { main_commit, observations, gates: { protected_tip, policy_resolved,
+          evidence_proved: signedKept, run_complete: result.conclusion === "success" && !card.degraded.length, waived: false } },
+        ...(options.waitForRetry ? { wait: options.waitForRetry } : {}),
+      }).catch(() => undefined);
+      if (kept) result.healthBaseline = kept;
     }
     if (result.wrote) {
       for (const handoff of result.healthRequests ?? []) {
@@ -1080,6 +1109,14 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const conclusion: Conclusion = healthFails || (blocked && (level === "verify" || level === "assure"))
     ? "failure"
     : blocked ? "neutral" : "success";
+  // CP-0062: a default-branch run carries what it may tighten; the reviewed floor is the one at the tested commit.
+  const floor = work === "main" && health && loaded ? await readHealthFloor(tested.commit, cwd).catch(() => undefined) : undefined;
+  const healthTightening = floor && health && loaded
+    ? {
+      floor, main_commit: tested.commit, observations: healthTighteningObservations(loaded.policy, health.results),
+      protected_tip: protectedDefaultBranchTip(run, policyBase, tested.commit),
+      policy_resolved: loaded.ref === policyBase && !loaded.warning,
+    } : undefined;
   const candidate = validCandidateBinding && typeof candidateId === "string" &&
     typeof candidateRef === "string" && Array.isArray(candidateMembers) && candidateMembers.length > 0
     ? {
@@ -1095,7 +1132,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     : null;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
-    ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}) };
+    ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
+    ...(healthTightening ? { healthTightening } : {}) };
 }
 
 export type GateDecisionHandoff = {
