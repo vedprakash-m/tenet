@@ -8,7 +8,7 @@ import { buildVerify, emptyDeps } from "./build.ts";
 import { packageVersion } from "../helpers/packageVersion.ts";
 
 buildVerify();
-const { record, recordAll, evaluationId } = await import("../../dist/verify/record.js");
+const { record, recordAll, evaluationId, protectedDefaultBranchTip } = await import("../../dist/verify/record.js");
 const { decodeBundle, readArtifact } = await import("../../dist/verify/bundle.js");
 const { sha256, jcs } = await import("../../dist/core/hash.js");
 const { GitHubForge, githubRequest, matchesWorkflow, workflowRun } = await import("../../dist/verify/forge.js");
@@ -85,6 +85,19 @@ function memoryStore() {
     },
   };
 }
+
+test("recorder proves a protected default-branch tip from the run and pinned policy", () => {
+  const head = "a".repeat(40);
+  const raw = { id: 42, run_attempt: 1, name: "Tenet tests", head_sha: head, head_branch: "main",
+    repository: { full_name: repository, default_branch: "main" }, run_started_at: at };
+  const run = workflowRun(raw);
+  assert.equal(run.branch, "main");
+  assert.equal(run.default_branch, "main");
+  assert.equal(protectedDefaultBranchTip(run, head, head), true);
+  assert.equal(protectedDefaultBranchTip({ ...run, branch: "feature" }, head, head), false);
+  assert.equal(protectedDefaultBranchTip(run, "b".repeat(40), head), false);
+  assert.equal(protectedDefaultBranchTip({ ...run, branch: undefined }, head, head), false);
+});
 
 test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, run selection and artifact retry", async () => {
   const fake = fakeGitHub();
