@@ -40,13 +40,22 @@ after the first write, the recorder kept no proof records or signed evidence
 `48473709024`. Runs `48473668066` and `48473664548` crashed with
 `TN-INTERNAL`.
 
-The card hides the refusal reason and shows only the code.
+For the rc.1 package on 2026-12-10, the card hid the refusal reason and
+showed only the code. Fix references are PR #172, PR #173 and PR #176; they
+are fixed on main but not yet observed in an installed package.
 
 The sandbox is a private repository on GitHub Free. Branch protection is
 unavailable with HTTP 403, so the required-status observation remains open.
 
 The end-to-end signed path is not yet complete. CI §10 failure outcomes in the
 sandbox were not yet observed.
+
+## RC.2 evidence (draft)
+
+PR #178 tracks the 0.3.0-rc.2 sandbox evidence. Its tag source is PR #177,
+which is awaiting CI and independent review. The rc.2 gate has not been
+demonstrated: the draft keeps the CI §10 outcomes pending and does not replace
+the rc.1 observations above.
 
 ## Open: second-account fork event
 
