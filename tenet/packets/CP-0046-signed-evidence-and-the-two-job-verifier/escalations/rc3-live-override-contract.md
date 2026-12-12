@@ -18,13 +18,13 @@ sections:
 ## Where it rubs
 
 - [CI §6](../../../specs/tech-spec/ci.md#6-decisions-and-proof) specifies the decision kind, proof strength, and default expiry. It does not define the generic override request and reply, who can authorize which failed controls, or the exact waiver scope. The existing health reply has a different declared meaning.
-- [CI §10](../../../specs/tech-spec/ci.md#10-outcomes) specifies the recorded label and requires a fail-closed conclusion for an unavailable required control. The historical classifier returns neutral for an override, while GitHub treats neutral as satisfying a required check. The live check conclusion and signed receipt semantics need an explicit decision before wiring them to that classifier.
+- [CI §10](../../../specs/tech-spec/ci.md#10-outcomes) and [R-217](../../../specs/prd/tooling.md) specify the recorded label and require `failure` for an unavailable required control. The historical classifier returns neutral for an override, while GitHub treats neutral as satisfying a required check. The live recorder needs a contract for how the waiver is represented alongside the failed check and bound to the signed evidence.
 
 ## Resolution
 
 1. Hold the live override proof and release gate. Continue the rc.3 and sandbox checks that do not depend on it.
 2. Recommend a forge-verified waiver from an eligible Owner for one named failed control, bound to the repository, PR, tested revision, evaluation and target policy. Reuse the decision request system with a distinct override name and explicit expiry. Specify the command or native review accepted for that request, who may act and which controls are waivable.
-3. Recommend keeping the required forge check failed and recording the accepted-without-verification waiver alongside it with no verified credit. If the Owner intends the waiver to permit merge directly, specify which forge check outcome represents it and which unavailable controls remain unwaivable.
+3. Keep the required forge check failed when a required control is unavailable. Recommend recording the waiver as `accepted-without-verification` in the signed evidence with no verified credit. Any change that lets this waiver satisfy a required check would need a separate change to R-217 and CI §10.
 4. After the contract is decided, add a regression for a valid waiver and rejected expired, unauthorized and mismatched waivers, obtain independent review, and prove the wiring on a further registry candidate.
 
 ## Completeness checklist
