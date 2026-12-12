@@ -14,6 +14,7 @@ sections:
 
 - Checked current main `e2c974caa739d7d9fed829f988ce866a62c2f3df` for the live override path. The Owner authorized a separately reviewed fix and another candidate if this path was missing.
 - `requiredOutcome` implements the historical classifier and labels an active override `accepted-without-verification`. The production recorder does not call that classifier. Its forge reply admission accepts `/tenet waive` only for an `accept-health-regression` request. The health waiver does not exercise the generic CI override.
+- The [sandbox admission replay](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/49008076104) installed published rc.3 using the target lock's registry integrity. Its otherwise eligible synthetic reply returned no decision for `override` and a waiver for `accept-health-regression`. This records the admission limitation. The replay issued no live waiver or signed receipt.
 
 ## Where it rubs
 
