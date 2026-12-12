@@ -1,0 +1,102 @@
+import path from "node:path";
+import {
+	type CoreApi,
+	CoreApiError,
+	type CoreStreams,
+	runRecord,
+} from "./core-api.js";
+import { configError } from "./errors.js";
+import { pathExists, readJson, safeSegment, writeJsonAtomic } from "./io.js";
+import type { RunRecord } from "./types.js";
+
+export async function recordOnce(
+	checkout: string,
+	core: CoreApi,
+	streams: CoreStreams,
+	request: RunRecord,
+): Promise<void> {
+	if ("transcript" in request.data) {
+		throw configError("run record", "transcript is not allowed");
+	}
+	const work = safeSegment(request.work);
+	const filename = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"requests",
+		work,
+		`${request.run_id}-${request.seq}.json`,
+	);
+	if (await pathExists(filename)) {
+		const existing = await readJson<RunRecord & { recorded?: boolean }>(
+			filename,
+		);
+		if (sameRecord(existing, request) && existing.recorded === true) return;
+		if (!sameRecord(existing, request)) {
+			throw configError(
+				filename,
+				"request content changed for the same retry key",
+			);
+		}
+	} else {
+		await writeJsonAtomic(filename, request, "exclusive");
+	}
+	try {
+		// TODO(CP-0020-RECHECK): verify parameter name `file` when CP-0020's recordRun lands.
+		await core.recordRun({ ...streams, file: filename });
+	} catch (error) {
+		if (!(error instanceof CoreApiError) || error.code !== "TN-WORK-DUPLICATE")
+			throw error;
+	}
+	const recorded = { ...request, recorded: true };
+	await writeJsonAtomic(filename, recorded);
+}
+
+export function startedRecord(
+	work: string,
+	runId: string,
+	adapter: string,
+	environment: Record<string, unknown>,
+	card = "unreported",
+): RunRecord {
+	return runRecord(work, "runner", runId, 0, "run.started", {
+		actor_chain: ["runner", adapter, card],
+		environment,
+	});
+}
+
+export function endedRecord(
+	work: string,
+	runId: string,
+	adapter: string,
+	seq: number,
+	state: string,
+	usage: unknown,
+	cost: unknown,
+	subruns: unknown[],
+	card = "unreported",
+): RunRecord {
+	return runRecord(work, "runner", runId, seq, "run.ended", {
+		actor_chain: ["runner", adapter, card],
+		state,
+		usage,
+		cost,
+		subrun_summaries: subruns,
+	});
+}
+
+function sameRecord(existing: RunRecord, expected: RunRecord): boolean {
+	return (
+		JSON.stringify(existing, Object.keys(existing).sort()) ===
+			JSON.stringify(expected, Object.keys(expected).sort()) ||
+		JSON.stringify({
+			schema_version: existing.schema_version,
+			type: existing.type,
+			work: existing.work,
+			by: existing.by,
+			run_id: existing.run_id,
+			seq: existing.seq,
+			data: existing.data,
+		}) === JSON.stringify(expected)
+	);
+}

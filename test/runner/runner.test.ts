@@ -1,0 +1,477 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "../..");
+const runner = path.join(root, "runner");
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+
+const build = spawnSync(npm, ["run", "build", "--workspace", "runner"], {
+	cwd: root,
+	encoding: "utf8",
+	shell: process.platform === "win32",
+});
+assert.equal(build.status, 0, build.stdout + build.stderr);
+
+const {
+	aggregateExit,
+	commandAdapter,
+	defaults,
+	recordOnce,
+	reserve,
+	saveReservation,
+	selectAdapter,
+	startedRecord,
+	validateConfig,
+} = await import("../../runner/dist/index.js");
+const { captureProcessIdentity, probeProcessIdentity, stopProcessIdentity } =
+	await import("../../runner/dist/index.js");
+
+test("runner package pins the exact core version and only the core at runtime", async () => {
+	const core = JSON.parse(
+		await readFile(path.join(root, "package.json"), "utf8"),
+	);
+	const manifest = JSON.parse(
+		await readFile(path.join(runner, "package.json"), "utf8"),
+	);
+	assert.equal(manifest.version, core.version);
+	assert.deepEqual(manifest.dependencies, {
+		"@vedprakash-m/tenet": core.version,
+	});
+	assert.deepEqual(manifest.files, ["dist", "schema", "adapters"]);
+	assert.equal(manifest.bin["tenet-runner"], "dist/cli.js");
+});
+
+test("runner config is strict and applies the documented defaults", async () => {
+	const config = validateConfig({
+		schema_version: 1,
+		default_adapter: "command",
+		adapters: { command: { argv: ["node", "host.mjs", "{assignment}"] } },
+		limits: { timeout_minutes: 15 },
+	});
+	assert.equal(config.default_adapter, "command");
+	assert.equal(config.limits.timeout_minutes, 15);
+	assert.equal(config.limits.ci_wait_minutes, 60);
+	assert.throws(() => validateConfig({ schema_version: 1, unknown: true }), {
+		code: "TN-RUNNER-CONFIG",
+	});
+	assert.throws(
+		() =>
+			validateConfig({
+				schema_version: 1,
+				default_adapter: "copilot-cli",
+				limits: { usd_per_step: 2 },
+			}),
+		/USD cap is not enforced/,
+	);
+});
+
+test("command adapter substitutes literally and returns structured output only", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-command-"),
+	);
+	try {
+		const script = path.join(here, "fixtures", "scripted-host", "host.mjs");
+		const assignment = path.join(
+			here,
+			"fixtures",
+			"scripted-host",
+			"assignment.json",
+		);
+		const adapter = commandAdapter({
+			argv: [process.execPath, script, "{card}", "{skill}", "{assignment}"],
+		});
+		const launch = await adapter.start({
+			attempt: 1,
+			workdir: temporary,
+			card: "card path",
+			skill: "skill path",
+			assignment_path: assignment,
+			timeout_minutes: 1,
+			keep_transcript: false,
+			log_path: path.join(temporary, "logs", "step.log"),
+		});
+		const final = await waitForTerminal(adapter, launch.run_id);
+		assert.equal(final.state, "done");
+		const result = await adapter.result(launch.run_id);
+		assert.match(
+			result.outputs[0] ?? "",
+			/^candidate\.txt@sha256:[0-9a-f]{64}$/,
+		);
+		assert.deepEqual(result.summary, {
+			card: "card path",
+			skill: "skill path",
+			assignment,
+			assignment_bytes: (await readFile(assignment, "utf8")).length,
+		});
+		await assert.rejects(
+			stat(path.join(temporary, "logs", "step.log")),
+			/ENOENT/,
+		);
+	} finally {
+		await rm(temporary, {
+			recursive: true,
+			force: true,
+			maxRetries: 5,
+			retryDelay: 250,
+		});
+	}
+});
+
+test("command adapter masks secret-valued environment input in opted-in logs", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-secret-"),
+	);
+	const script = path.join(here, "fixtures", "host-output", "secret-host.mjs");
+	const log = path.join(temporary, "logs", "secret.log");
+	try {
+		const adapter = commandAdapter({ argv: [process.execPath, script] });
+		const launch = await adapter.start({
+			attempt: 1,
+			workdir: temporary,
+			card: "card",
+			skill: "skill",
+			assignment_path: "assignment",
+			timeout_minutes: 1,
+			keep_transcript: true,
+			log_path: log,
+			environment: { TENET_RUNNER_TOKEN: "not-for-records" },
+		});
+		await waitForTerminal(adapter, launch.run_id);
+		await adapter.result(launch.run_id);
+		const source = await readFile(log, "utf8");
+		assert.doesNotMatch(source, /not-for-records/);
+		assert.match(source, /\[redacted\]/);
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("selection fails closed and never discovers command", async () => {
+	const commandConfig = {
+		...defaults(),
+		adapters: {
+			...defaults().adapters,
+			command: { argv: [process.execPath, "-e", "0"] },
+		},
+	};
+	await assert.rejects(selectAdapter(commandConfig, "copilot-cli", false), {
+		code: "TN-ENV-ADAPTER-UNTESTED",
+	});
+	const chosen = await selectAdapter(commandConfig, "command", false);
+	assert.equal(chosen.name, "command");
+	assert.equal(chosen.tested, false);
+	await assert.rejects(
+		selectAdapter(commandConfig, undefined, false),
+		/No installed and tested named adapter/,
+	);
+});
+
+test("run records retry one request and refuse transcripts", async () => {
+	const checkout = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-record-"),
+	);
+	let calls = 0;
+	const core = fakeCore({
+		recordRun: async () => {
+			calls += 1;
+			return mutation();
+		},
+	});
+	try {
+		const record = startedRecord("CP-0055", "run-1", "command", {
+			adapter: "command",
+			tested: false,
+		});
+		const streams = testStreams(checkout);
+		await recordOnce(checkout, core, streams, record);
+		await recordOnce(checkout, core, streams, record);
+		assert.equal(calls, 1);
+		await assert.rejects(
+			recordOnce(checkout, core, streams, {
+				schema_version: 1,
+				type: "run.ended",
+				work: "CP-0055",
+				by: "runner -> command",
+				run_id: "run-2",
+				seq: 1,
+				data: {
+					transcript: "secret.txt",
+				},
+			}),
+			{ code: "TN-RUNNER-CONFIG" },
+		);
+	} finally {
+		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("late result recovery retries an unrecorded request once", async () => {
+	const checkout = await mkdtemp(path.join(os.tmpdir(), "tenet-runner-late-"));
+	let calls = 0;
+	const core = fakeCore({
+		recordRun: async () => {
+			calls += 1;
+			if (calls === 1) throw new Error("simulated interruption");
+			return mutation();
+		},
+	});
+	const record = startedRecord("CP-0055", "late-run", "command", {});
+	const streams = testStreams(checkout);
+	try {
+		await assert.rejects(
+			recordOnce(checkout, core, streams, record),
+			/interruption/,
+		);
+		await recordOnce(checkout, core, streams, record);
+		assert.equal(calls, 2);
+	} finally {
+		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("expired absent holder is taken over as a new attempt", async () => {
+	const checkout = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-reserve-"),
+	);
+	const old = {
+		schema_version: 1,
+		work: "CP-0055",
+		host: os.hostname(),
+		boot_id: "old-boot",
+		identity: {
+			host: os.hostname(),
+			boot_id: "old-boot",
+			pid: 99999999,
+			started_at: "0",
+			command: "gone",
+		},
+		attempt: 3,
+		fence: "old-fence",
+		launched_at: "2026-01-01T00:00:00Z",
+		expires_at: "2026-01-01T00:00:00Z",
+		branch: "tenet/CP-0055-runner",
+		worktree: checkout,
+		adapter: null,
+		run_id: null,
+		phase: "running",
+		step: null,
+		recovery_action: null,
+		records_revision: null,
+		stop_state: "none",
+		lease_id: "old-fence",
+		receipts: {},
+	};
+	try {
+		await saveReservation(checkout, old);
+		const result = await reserve(
+			checkout,
+			"CP-0055",
+			checkout,
+			old.branch,
+			new Date(Date.now() + 1_800_000),
+		);
+		assert.equal(result.reservation.attempt, 4);
+		assert.equal(result.reservation.fence, null);
+	} finally {
+		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("process identity stops only the recorded live process", async () => {
+	const script = path.join(here, "fixtures", "stop-tree", "survivor.mjs");
+	const child = spawn(process.execPath, [script], {
+		detached: process.platform !== "win32",
+		stdio: "ignore",
+	});
+	assert.ok(child.pid);
+	const identity = await captureProcessIdentity(
+		child.pid,
+		process.execPath,
+		root,
+	);
+	try {
+		assert.equal(await probeProcessIdentity(identity, root), "live");
+		assert.equal(await stopProcessIdentity(identity, root), true);
+		assert.notEqual(await probeProcessIdentity(identity, root), "live");
+	} finally {
+		if (child.pid && (await probeProcessIdentity(identity, root)) === "live") {
+			await stopProcessIdentity(identity, root);
+		}
+	}
+});
+
+test("aggregate exit follows the C section 8 precedence", () => {
+	assert.equal(
+		aggregateExit({
+			works: [
+				{ work: "a", state: "waiting-ci", attempt: 1 },
+				{ work: "b", state: "refused", attempt: 1, code: "TN-USAGE-WORK" },
+			],
+		}),
+		2,
+	);
+	assert.equal(
+		aggregateExit({
+			works: [
+				{
+					work: "a",
+					state: "refused",
+					attempt: 1,
+					code: "TN-ENV-ADAPTER-MISSING",
+				},
+				{ work: "b", state: "refused", attempt: 1, code: "TN-RUNNER-BUSY" },
+			],
+		}),
+		3,
+	);
+});
+
+test("packed runner and core install together at the exact version", async () => {
+	const temporary = await mkdtemp(path.join(os.tmpdir(), "tenet-runner-pack-"));
+	try {
+		const [corePack, runnerPack] = packPair(root, temporary);
+		const coreFiles = corePack.files.map((item: { path: string }) => item.path);
+		assert.ok(coreFiles.includes("package.json"));
+		const runnerFiles = runnerPack.files.map(
+			(item: { path: string }) => item.path,
+		);
+		assert.ok(runnerFiles.some((name: string) => name.startsWith("dist/")));
+		assert.ok(runnerFiles.some((name: string) => name.startsWith("schema/")));
+		assert.ok(runnerFiles.some((name: string) => name.startsWith("adapters/")));
+		assert.equal(
+			runnerFiles.some((name: string) => name.startsWith("src/")),
+			false,
+		);
+		const project = path.join(temporary, "install");
+		await mkdir(project);
+		const coreDirectory = path.join(
+			project,
+			"node_modules",
+			"@vedprakash-m",
+			"tenet",
+		);
+		const runnerDirectory = path.join(
+			project,
+			"node_modules",
+			"@vedprakash-m",
+			"tenet-runner",
+		);
+		await mkdir(coreDirectory, { recursive: true });
+		await mkdir(runnerDirectory, { recursive: true });
+		extractTarball(path.join(temporary, corePack.filename), coreDirectory);
+		extractTarball(path.join(temporary, runnerPack.filename), runnerDirectory);
+		const installedCore = JSON.parse(
+			await readFile(path.join(coreDirectory, "package.json"), "utf8"),
+		);
+		const installedRunner = JSON.parse(
+			await readFile(path.join(runnerDirectory, "package.json"), "utf8"),
+		);
+		assert.equal(installedRunner.version, installedCore.version);
+		assert.deepEqual(installedRunner.dependencies, {
+			"@vedprakash-m/tenet": installedCore.version,
+		});
+		const version = spawnSync(
+			process.execPath,
+			[path.join(runnerDirectory, "dist", "cli.js"), "--version"],
+			{ cwd: project, encoding: "utf8" },
+		);
+		assert.equal(version.status, 0, version.stdout + version.stderr);
+		assert.equal(version.stdout.trim(), installedCore.version);
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+async function waitForTerminal(
+	adapter: { status: (runId: string) => Promise<{ state: string }> },
+	runId: string,
+) {
+	const deadline = Date.now() + 10_000;
+	while (Date.now() < deadline) {
+		const status = await adapter.status(runId);
+		if (status.state !== "running") return status;
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+	throw new Error("adapter did not finish");
+}
+
+function packPair(cwd: string, destination: string) {
+	const result = spawnSync(
+		npm,
+		[
+			"pack",
+			"--workspaces",
+			"--include-workspace-root",
+			"--json",
+			"--ignore-scripts",
+			"--pack-destination",
+			destination,
+		],
+		{ cwd, encoding: "utf8", shell: process.platform === "win32" },
+	);
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+	const rows = JSON.parse(result.stdout);
+	assert.equal(rows.length, 2);
+	return [
+		rows.find((row: { name: string }) => row.name === "@vedprakash-m/tenet"),
+		rows.find(
+			(row: { name: string }) => row.name === "@vedprakash-m/tenet-runner",
+		),
+	];
+}
+
+function extractTarball(filename: string, destination: string): void {
+	const result = spawnSync(
+		"tar",
+		["-xzf", filename, "--strip-components=1", "-C", destination],
+		{ encoding: "utf8" },
+	);
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+}
+
+function fakeCore(overrides: Record<string, (...args: unknown[]) => unknown>) {
+	const denied = async () => {
+		throw new Error("unexpected fake call");
+	};
+	return {
+		workNew: denied,
+		workNext: denied,
+		recordRun: denied,
+		workAssign: denied,
+		workResult: denied,
+		workLease: denied,
+		workRelease: denied,
+		workEscalate: denied,
+		...overrides,
+	};
+}
+
+function mutation() {
+	return {
+		work: {
+			alias: "CP-0055",
+			id: "01",
+			station: "build",
+			status: "active",
+			lane: "careful",
+			endpoint: null,
+		},
+		events: [],
+		next: null,
+	};
+}
+
+function testStreams(cwd: string) {
+	return {
+		cwd,
+		stdin: process.stdin,
+		stdout: process.stdout,
+		now: () => new Date("2026-12-11T23:00:00Z"),
+	};
+}

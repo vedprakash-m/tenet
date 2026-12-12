@@ -1,0 +1,210 @@
+import { mkdir, readdir, rm } from "node:fs/promises";
+import path from "node:path";
+import { configError, RunnerError } from "./errors.js";
+import { safeSegment } from "./io.js";
+import { gh, git } from "./tools.js";
+import type { WorkStartResult } from "./types.js";
+
+export type WorktreeEntry = {
+	path: string;
+	head: string;
+	branch: string | null;
+};
+
+export async function listWorktrees(cwd: string): Promise<WorktreeEntry[]> {
+	const result = await git(cwd, ["worktree", "list", "--porcelain"]);
+	const entries: WorktreeEntry[] = [];
+	let current: WorktreeEntry | null = null;
+	for (const line of result.stdout.split(/\r?\n/)) {
+		if (line.startsWith("worktree ")) {
+			if (current) entries.push(current);
+			current = { path: line.slice(9), head: "", branch: null };
+		} else if (line.startsWith("HEAD ") && current) {
+			current.head = line.slice(5);
+		} else if (line.startsWith("branch ") && current) {
+			current.branch = line.slice(7).replace(/^refs\/heads\//, "");
+		}
+	}
+	if (current) entries.push(current);
+	return entries;
+}
+
+export async function resolveBranch(
+	cwd: string,
+	work: string,
+): Promise<string> {
+	const match = /^pr-(\d+)$/.exec(work);
+	if (match) {
+		const result = await gh(cwd, [
+			"pr",
+			"view",
+			match[1] ?? "",
+			"--json",
+			"headRefName",
+			"--jq",
+			".headRefName",
+		]);
+		const branch = result.stdout.trim();
+		if (branch) return branch;
+	}
+	const result = await git(cwd, [
+		"for-each-ref",
+		"--format=%(refname:short)",
+		"refs/heads",
+		"refs/remotes/origin",
+	]);
+	const needle = `tenet/${work.toLowerCase()}-`;
+	const branches = [...new Set(result.stdout.split(/\r?\n/))]
+		.map((line) => line.replace(/^origin\//, ""))
+		.filter((line) => line.toLowerCase().startsWith(needle));
+	if (branches.length === 1) return branches[0] ?? "";
+	if (branches.length > 1) {
+		throw new RunnerError(
+			"TN-USAGE-WORK",
+			`${work} names more than one local or remote work branch.`,
+			{
+				exitCode: 2,
+				fix: "Name the work by its full alias or remove the stale duplicate branch.",
+			},
+		);
+	}
+	throw new RunnerError("TN-USAGE-WORK", `No branch found for ${work}.`, {
+		exitCode: 2,
+		fix: "Pass a work alias or pr-<number> that exists.",
+	});
+}
+
+export async function ensureWorktree(
+	checkout: string,
+	work: string,
+	branch: string,
+): Promise<{ path: string; waiting: WorkStartResult | null }> {
+	const owned = path.join(
+		checkout,
+		".tenet",
+		"runs",
+		safeSegment(work),
+		"worktree",
+	);
+	const entries = await listWorktrees(checkout);
+	const holder = entries.find((entry) => entry.branch === branch);
+	if (holder && path.resolve(holder.path) !== path.resolve(owned)) {
+		return {
+			path: holder.path,
+			waiting: {
+				work,
+				state: "waiting-human",
+				attempt: 0,
+				code: "TN-RUNNER-BUSY",
+			},
+		};
+	}
+	await mkdir(path.dirname(owned), { recursive: true });
+	if (
+		!entries.some((entry) => path.resolve(entry.path) === path.resolve(owned))
+	) {
+		await git(checkout, ["worktree", "add", owned, branch]);
+	}
+	const packet = await git(
+		owned,
+		["ls-tree", "-r", "--name-only", "HEAD", "tenet/packets"],
+		true,
+	);
+	if (
+		!work.startsWith("pr-") &&
+		!packet.stdout
+			.toLowerCase()
+			.includes(`/cp-${work.replace(/^CP-/i, "").toLowerCase()}-`)
+	) {
+		return {
+			path: owned,
+			waiting: {
+				work,
+				state: "waiting-human",
+				attempt: 0,
+				code: "TN-USAGE-WORK",
+			},
+		};
+	}
+	return { path: owned, waiting: null };
+}
+
+export async function newWorktree(
+	checkout: string,
+	base: string,
+): Promise<string> {
+	const directory = path.join(
+		checkout,
+		".tenet",
+		"runs",
+		"new",
+		`${process.pid}-${Date.now()}`,
+		"worktree",
+	);
+	await mkdir(path.dirname(directory), { recursive: true });
+	await git(checkout, ["worktree", "add", "--detach", directory, base]);
+	return directory;
+}
+
+export async function moveWorktree(
+	checkout: string,
+	oldPath: string,
+	work: string,
+): Promise<string> {
+	const target = path.join(
+		checkout,
+		".tenet",
+		"runs",
+		safeSegment(work),
+		"worktree",
+	);
+	await mkdir(path.dirname(target), { recursive: true });
+	await git(checkout, ["worktree", "move", oldPath, target]);
+	return target;
+}
+
+export async function pruneLogs(
+	checkout: string,
+	livePaths: Set<string>,
+	now = Date.now(),
+): Promise<void> {
+	const runs = path.join(checkout, ".tenet", "runs");
+	let works: string[];
+	try {
+		works = await readdir(runs);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+		throw error;
+	}
+	for (const work of works) {
+		const logs = path.join(runs, work, "logs");
+		let entries: string[];
+		try {
+			entries = await readdir(logs);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+			throw error;
+		}
+		if (livePaths.has(path.resolve(logs))) continue;
+		for (const name of entries) {
+			if (!name.endsWith(".log")) continue;
+			const filename = path.join(logs, name);
+			const stats = await import("node:fs/promises").then((fs) =>
+				fs.stat(filename),
+			);
+			if (now - stats.mtimeMs > 14 * 24 * 60 * 60 * 1000) {
+				if (!path.resolve(filename).startsWith(path.resolve(logs) + path.sep)) {
+					throw configError(filename, "log path escaped .tenet/runs");
+				}
+				await rm(filename, { force: true });
+			}
+		}
+	}
+}
+
+export function resultPath(value: string): string {
+	const match = /^(.*)@sha256:([0-9a-f]{64})$/.exec(value);
+	if (!match?.[1])
+		throw configError(value, "adapter output must be <path>@sha256:<hex>");
+	return match[1];
+}

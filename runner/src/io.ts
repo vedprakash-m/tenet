@@ -1,0 +1,83 @@
+import {
+	link,
+	mkdir,
+	open,
+	readFile,
+	rename,
+	rm,
+	stat,
+} from "node:fs/promises";
+import path from "node:path";
+
+export async function pathExists(filename: string): Promise<boolean> {
+	try {
+		await stat(filename);
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+		throw error;
+	}
+}
+
+export async function readJson<T>(filename: string): Promise<T> {
+	return JSON.parse(await readFile(filename, "utf8")) as T;
+}
+
+export async function writeJsonAtomic(
+	filename: string,
+	value: unknown,
+	mode: "replace" | "exclusive" = "replace",
+): Promise<void> {
+	await mkdir(path.dirname(filename), { recursive: true });
+	const temporary = `${filename}.${process.pid}.${Date.now()}.tmp`;
+	const flags = mode === "exclusive" ? "wx" : "w";
+	const file = await open(temporary, flags, 0o600);
+	try {
+		await file.writeFile(`${JSON.stringify(value, null, 2)}\n`, "utf8");
+		await file.sync();
+		await file.close();
+		await renameExclusive(temporary, filename, mode);
+	} catch (error) {
+		await file.close().catch(() => undefined);
+		await rm(temporary, { force: true });
+		throw error;
+	}
+}
+
+async function renameExclusive(
+	source: string,
+	destination: string,
+	mode: "replace" | "exclusive",
+): Promise<void> {
+	if (mode === "replace") {
+		await rename(source, destination);
+		return;
+	}
+	try {
+		await link(source, destination);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		const exists = new Error(`File already exists: ${destination}`);
+		(exists as NodeJS.ErrnoException).code = "EEXIST";
+		throw exists;
+	}
+	await rm(source, { force: true });
+}
+
+export function safeSegment(value: string): string {
+	const encoded = encodeURIComponent(value).replaceAll("%", "_");
+	if (encoded.length === 0 || encoded === "." || encoded === "..") {
+		throw new Error(`Unsafe runner work key: ${value}`);
+	}
+	return encoded;
+}
+
+export function inside(parent: string, child: string): boolean {
+	const relative = path.relative(path.resolve(parent), path.resolve(child));
+	return (
+		relative !== "" &&
+		!relative.startsWith(`..${path.sep}`) &&
+		relative !== ".." &&
+		!path.isAbsolute(relative)
+	);
+}

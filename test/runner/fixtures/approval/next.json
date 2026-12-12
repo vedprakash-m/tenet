@@ -1,0 +1,14 @@
+{
+	"records_revision": "2222222222222222222222222222222222222222",
+	"next_actions": [
+		{
+			"who": "person",
+			"action": "decide",
+			"command": "tenet decide --work CP-0055",
+			"request": {
+				"id": "01REQUEST",
+				"name": "approve-definition"
+			}
+		}
+	]
+}
