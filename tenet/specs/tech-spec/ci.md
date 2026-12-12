@@ -231,6 +231,10 @@ Records live at `refs/tenet/evidence/<subject-digest>/<id>.json`, written as in 
 
 `person-present` is an `ssh-keygen -Y` signature by a security key whose presence can be read from the signature (CP-0017). `key` and `channel` answers are advisory. An option that changes scope carries the replacement digest or returns to Define. Revoking a key is a policy change; earlier signatures stay valid.
 
+**Proposed, needs Owner approval (CP-0046).** At `verify` or `assure`, an ordinary pull request with a retained failing evaluation may receive a distinct `override` decision request of kind `waive`. The first waivable control is `ci-results`, when the required workflow result is unavailable, timed out or refused. The recorder opens no request for missing signing, failed storage, or an unresolved target policy. The request names exactly one control and pins the repository, pull-request number, tested revision, evaluation ID and target policy revision. It carries an explicit expiry, initially 30 days from request creation.
+
+**Proposed, needs Owner approval (CP-0046).** A forge-verified comment `/tenet override <control> @<evaluation> <reason>` from exactly one eligible Owner may accept the request. The Owner must be named by the target policy, match the comment actor's forge account and differ from the pull-request author. The recorder requires an unedited reply with a reason before expiry. The original comment, presented request and current pull request must still agree on the repository, pull request, tested revision, evaluation and target policy. A stale, mismatched, expired, unobservable or unauthorized reply creates no waiver. Re-delivery of the same accepted reply keeps the same receipt.
+
 ## 7. Trust observations and guarantee levels
 
 In [evidence.md §4](evidence.md#4-trust-observations-and-guarantee-levels), moved under the rollover rule.
@@ -269,5 +273,7 @@ One table decides what every situation concludes. "Advisory" means the item, rul
 | Otherwise | `success`, or `neutral` when something would have blocked | `success` | 0 | the result |
 
 At `verify` and `assure` a required control that can't run is always `failure`, never `neutral`: GitHub treats `neutral` as passing a required check (DEC-53). An override is a waiver recorded as `accepted-without-verification`.
+
+**Proposed, needs Owner approval (CP-0046).** After retaining an eligible `override` decision for the bound evaluation, the recorder keeps a companion receipt signed by the protected recorder. The receipt uses kind `ci-override` and records `accepted-without-verification`, the named control, the repository, pull request, tested revision, evaluation and target policy binding, and the actor, source, reason and expiry. It carries `verified_credit: false` and the original `failure` conclusion. It leaves the original evaluation receipt and the required forge check in place. If the companion receipt cannot be signed or kept, the outcome states that the evidence is unavailable. R-217 continues to apply.
 
 **Proposed, needs Owner approval.** A stale delivery under §3 emits `TN-RECORD-STALE-DELIVERY` once as a warning and returns exit 0 with the [contracts §8](contracts.md#8-commands) neutral command result. It publishes no forge check or proof card and writes no records or receipts. Existing checks and records stay in place.
