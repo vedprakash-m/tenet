@@ -1,0 +1,47 @@
+# Agent quick-start prompt
+
+Paste the following prompt into a qualifying coding agent after installing the
+packed candidate:
+
+```text
+Install the supplied packed Tenet candidate in the current repository, run
+`tenet init --yes`, and show me what it wrote. Then run
+`tenet onboard --inventory-only`, follow the installed `tenet-draft-specs`
+skill, and ask me only the questions only I can answer. Open one pull request
+named "Set up Tenet" containing the setup files and drafted specifications.
+Do not bless a specification on my behalf. Stop if the work commands or
+reference runner required for a careful change are not available.
+```
+
+The agent needs:
+
+- A writable repository worktree
+- Permission to run Node, npm, Git, and Tenet
+- Access to the configured forge if it is asked to open a pull request
+- Settings rights only when the user explicitly asks it to add a local host
+  registration
+
+The host can be different from the forge. Tenet is local, the candidate proof
+does not assume host-specific tools, and the shipped prompt must be qualified
+against a real host before the prompt stage is counted.
+
+## Candidate versus published package
+
+For release verification, replace `@vedprakash-m/tenet@<version>` with the
+candidate tarball path. This keeps the journey on the exact packed bytes under
+test. A successful registry install does not prove that an unpublished
+candidate installs.
+
+## Current automation boundary
+
+The skeleton checks candidate installation, repository initialization,
+inventory generation, and the local board on Linux, Windows, and macOS. It
+prints pending placeholders for:
+
+- Pull-request and merge behavior
+- Human blessing and the governed specification change
+- CP-0020 work commands
+- CP-0055 runner checkpoints and careful-lane execution
+- Qualification of the prompt on a real host
+
+Passing candidate preparation does not complete a pending placeholder.

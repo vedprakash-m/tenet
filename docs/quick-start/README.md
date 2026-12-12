@@ -1,0 +1,71 @@
+# Quick start with Tenet
+
+These pages describe the two ways to try the same packed Tenet candidate:
+
+- [Start in an existing repository](existing-repository.md)
+- [Start a new project](new-project.md)
+
+Before choosing a journey, read the [prerequisites and prompt](agent-prompt.md). The
+candidate copy intended for the README first screen is kept in
+[readme-first-screen.md](readme-first-screen.md) until CP-0055 lands.
+
+## What you need
+
+- Git 2.40 or later
+- Node.js 22 or later, including npm
+- GitHub and GitHub Actions for pull-request proof
+- A coding agent that can read repository files, edit files, run commands, and
+  open a pull request
+- Host or organization settings rights only when you want Tenet to register a
+  local MCP entry
+
+Tenet itself does not call a model. Its commands inspect and write local
+repository files; your coding agent provides drafting and host interaction.
+
+## Use a packed candidate
+
+The proof path uses a release candidate tarball, not the published package or a
+source checkout. Install it globally:
+
+```sh
+npm install --global ./vedprakash-m-tenet-<version>.tgz
+tenet --version
+```
+
+If a global install is not available, install the candidate in the temporary
+tool directory or call the package with `npm exec --package=<tarball>`.
+
+Do not pipe an install script into a shell. npm downloads the candidate's
+dependencies from its configured registry or mirror.
+
+## Proof status
+
+This groundwork currently proves:
+
+1. Install and identify the packed candidate.
+2. Run `init --yes --offline` in a temporary repository.
+3. Confirm the generated setup with `doctor`.
+4. Build an onboarding inventory.
+5. Read the local `board`.
+
+The temporary repository is never the Tenet source checkout.
+
+The following stages are present in the journey but are not claimed as passing
+yet:
+
+- Merge the setup change and inspect its proof card.
+- Complete and bless a governed specification change.
+- Run a careful change through the reference runner and CP-0020 work commands.
+- Run the shipped agent prompt on a qualifying host.
+
+The quick-start prover prints these as `PENDING`. A pending stage is not a pass
+and does not make CI pass it silently.
+
+## Prove a candidate
+
+```sh
+npm run prove:quick-start -- --candidate ./vedprakash-m-tenet-<version>.tgz
+```
+
+Use `--require-all` only after the pending runner and work-command stages have
+been implemented; before then it intentionally fails on pending stages.

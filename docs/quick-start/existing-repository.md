@@ -1,0 +1,92 @@
+# Existing repository journey
+
+Use this journey for a repository that already has at least one commit.
+
+## 1. Install the candidate
+
+From a directory containing the packed candidate:
+
+```sh
+npm install --global ./vedprakash-m-tenet-<version>.tgz
+tenet --version
+```
+
+For an install that must not write global or user settings, install the
+candidate as a project-local development dependency and replace `tenet` below
+with `npx tenet`.
+
+## 2. Preview and apply setup
+
+Run `init` at the repository root:
+
+```sh
+tenet init
+```
+
+Review every path and edit in the plan. `init` creates repository policy and
+integrity files, asks for a test command when it cannot detect one, and lists
+any workflow or host changes. Choose local host settings only when you have
+authorization to change them. With `--yes`, Tenet applies repository-local
+setup and does not request local settings changes.
+
+Commit the setup files on a branch, open a pull request, and merge that first
+change through the normal repository policy. CI should run on the merge
+candidate, not on an untested source checkout.
+
+## 3. Draft and bless the governed specification
+
+Build the onboarding inventory:
+
+```sh
+tenet onboard --inventory-only
+```
+
+Ask the coding agent to follow the installed `tenet-draft-specs` skill and ask
+only the questions that require your decision. Review every source citation,
+open conflict, and inferred statement. Commit the drafts, inspect
+`tenet onboard --card`, and bless the sections before setup becomes binding.
+
+This stage is journey content, but the automated groundwork stops before agent
+drafting and human blessing. It is reported as pending because a qualifying
+host and the governed approval step are not part of the local prover.
+
+## 4. Make the first governed change
+
+Merge the setup pull request before creating the next change. Ask the agent for
+a change the repository needed anyway, require numbered acceptance items, and
+tag the tests that demonstrate them. Review the proof card at the exact merge
+candidate and merge with the forge's normal approval controls.
+
+## 5. Exercise a careful change
+
+Pending CP-0020 and CP-0055:
+
+```text
+tenet new ...
+tenet-runner start ...
+```
+
+Do not treat the placeholders above as runnable commands. The work-command
+forms and reference runner must land before this step can be proved. The
+quick-start verifier reports this entire stage as `PENDING`.
+
+## 6. Inspect work and specification debt
+
+After setup:
+
+```sh
+tenet check
+tenet board
+```
+
+The board is a view of what remains, not a replacement for review. In observe
+mode it reports findings and pending work without making advisory evidence into
+authorization.
+
+## Expected outcomes
+
+The journey succeeds through the available groundwork when the packed candidate
+has the expected version, `init` completes, `doctor` reports the installation,
+onboarding writes an inventory, and `board` reads the temporary repository.
+The remaining card, governed-blessing, careful-lane, and host outcomes stay
+explicitly pending.
