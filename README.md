@@ -104,7 +104,7 @@ See the [0.2.0 release notes][notes] for details.
 - **Candidate binding:** fixed merge-candidate checks keep candidate ID, candidate ref and member work together.
 - **Hardened bundle handling:** wrong-run, partial, stale and unavailable evidence stays visible instead of becoming a passing result.
 
-The 0.3.0 gate is the private-sandbox Ed25519 signed path: a test run, a signed evidence record kept, and a verify-level `failure` when a required control is unavailable. Branch protection and live required-status behavior, live decision replay, the second-identity fork, public Sigstore and merge-queue behavior are 0.3.1 observations.
+The 0.3.0 gate is the private-sandbox Ed25519 signed path: a test run, a signed evidence record kept, and a verify-level `failure` when a required control is unavailable. Branch protection and live required-status behavior, live decision replay, the second-identity fork, public Sigstore and merge-queue behavior are pending 0.3.1 observations.
 
 ## Commands
 
