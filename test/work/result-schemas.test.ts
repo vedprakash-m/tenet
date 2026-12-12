@@ -10,7 +10,7 @@ const eventId = "01H00000000000000000000000";
 
 async function schemas() {
   const ajv = addFormats(new Ajv2020({ allErrors: true, strict: true }));
-  for (const name of ["event", "step-assignment", "proof-card", "bundle"]) {
+  for (const name of ["event", "step-assignment", "proof-card", "health-input", "bundle"]) {
     const schema = JSON.parse(await readFile(`kit/schemas/${name}.json`, "utf8"));
     ajv.addSchema(schema);
   }

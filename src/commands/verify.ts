@@ -415,7 +415,7 @@ async function verify(context: VerifyCommandContext) {
     ? modes.every((mode) => mode === "local" || mode === "run-checks") &&
       context.options["--bundle"] !== true && context.options["--record"] !== true
     : modes.length === 1;
-  if (!validModes || context.args.length) return usage("choose --local (optionally with --run-checks), --bundle, --record, or --run-checks");
+  if (!validModes || context.args.length) return usage("choose exactly one of --local (optionally with --run-checks), --bundle, --record, or standalone --run-checks");
   if (local) return runLocalVerify(context);
   let event: Record<string, unknown>;
   try {
