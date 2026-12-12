@@ -136,11 +136,8 @@ for (const name of names) {
   const options = conflicts[name] ? { todo: conflicts[name] } : {};
   test(`CP-0061 case ${name}`, options, () => {
     const input = json(path.join(root, name, "input.json")) as Case;
-    const corrected = name === "p04-sampled-runs-samples" && input.matrix
-      ? { ...input, matrix: { ...input.matrix, mode: "matrix-agree" } }
-      : input;
     const expected = json(path.join(root, name, "expected.json"));
-    assert.deepEqual(project(runCase(corrected), expected), expected);
+    assert.deepEqual(project(runCase(input), expected), expected);
   });
 }
 
@@ -197,20 +194,25 @@ test("CP-0061 #153 §5 canonicalizes equal-length matrix cycles and includes sel
 });
 
 test("CP-0061 #153 §4 still refuses equal matrix-distinct selectors as overlapping", () => {
-  const input = load("p04-sampled-runs-samples");
-  const actual = runCase(input) as { status: string; detail?: { reason: string } };
+  const published = load("p04-sampled-runs-samples");
+  const distinct = {
+    ...published,
+    matrix: published.matrix && { ...published.matrix, mode: "matrix-distinct" },
+  };
+  const actual = runCase(distinct) as { status: string; detail?: { reason: string } };
   assert.equal(actual.status, "refused");
   assert.equal(actual.detail?.reason, "overlapping-selector");
 });
 
 test("CP-0061 #153 §5 keeps equal sampled-run values at distinct positions", () => {
-  const input = load("p04-sampled-runs-samples");
-  const corrected = {
-    ...input,
-    matrix: input.matrix && { ...input.matrix, mode: "matrix-agree" },
-    bundles: input.bundles.map((bundle, index) => ({ ...bundle, samples: [{ sample: 1 }, ...(index ? [] : [{ sample: 1 }])] })),
+  const published = load("p04-sampled-runs-samples");
+  const repeatedValues = {
+    ...published,
+    bundles: published.bundles.map((bundle, index) => ({
+      ...bundle, samples: [{ sample: 1 }, ...(index ? [] : [{ sample: 1 }])],
+    })),
   };
-  const actual = runCase(corrected) as { samples?: unknown[] };
+  const actual = runCase(repeatedValues) as { samples?: unknown[] };
   assert.deepEqual(actual.samples, [{ sample: 1 }, { sample: 1 }, { sample: 1 }]);
 });
 
