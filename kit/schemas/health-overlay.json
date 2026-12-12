@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/health-overlay.json",
+  "description": "Active default-branch health baseline overlay at refs/tenet/records:health/baseline.json, and the signed snapshot payload that records it (CP-0062).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "main_commit": {
+      "$ref": "#/$defs/commit"
+    },
+    "floor_sha256": {
+      "$ref": "#/$defs/hex"
+    },
+    "health_basis_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "snapshot_sha256": {
+      "$ref": "#/$defs/digest"
+    },
+    "entries": {
+      "$ref": "#/$defs/entries"
+    }
+  },
+  "required": [
+    "schema_version",
+    "main_commit",
+    "floor_sha256",
+    "health_basis_digest",
+    "snapshot_sha256",
+    "entries"
+  ],
+  "$defs": {
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+    },
+    "hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "entries": {
+      "type": "object",
+      "additionalProperties": {
+        "allOf": [
+          {
+            "$ref": "https://vedprakash-m.github.io/tenet/schemas/0.1/health-baseline.json#/properties/entries/additionalProperties"
+          },
+          {
+            "type": "object",
+            "required": [
+              "reset_seq"
+            ]
+          }
+        ]
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "main_commit": {
+          "$ref": "#/$defs/commit"
+        },
+        "floor_sha256": {
+          "$ref": "#/$defs/hex"
+        },
+        "health_basis_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entries": {
+          "$ref": "#/$defs/entries"
+        },
+        "predecessor_sha256": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "main_commit",
+        "floor_sha256",
+        "health_basis_digest",
+        "repository",
+        "entries",
+        "predecessor_sha256"
+      ]
+    }
+  }
+}
