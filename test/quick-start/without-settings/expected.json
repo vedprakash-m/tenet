@@ -1,0 +1,29 @@
+{
+  "name": "without-settings",
+  "initArguments": ["--yes", "--offline"],
+  "required": [
+    "tenet.yaml",
+    "tenet.lock",
+    "AGENTS.md",
+    ".github/workflows/tenet.yml",
+    ".vscode/mcp.json"
+  ],
+  "preserve": ["README.md", ".vscode/settings.json"],
+  "pending": [
+    {
+      "id": "local-settings-registration",
+      "status": "pending",
+      "requires": "explicit local-settings authorization"
+    },
+    {
+      "id": "governed-spec-change",
+      "status": "pending",
+      "requires": "qualifying host and human blessing"
+    },
+    {
+      "id": "careful-change",
+      "status": "pending",
+      "requires": "CP-0020 work commands and CP-0055 runner"
+    }
+  ]
+}
