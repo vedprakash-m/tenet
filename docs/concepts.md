@@ -35,7 +35,7 @@ The card names the commit it evaluated, shows the relevant blessed requirements 
 
 ## Adoption levels and rule modes
 
-An adoption level describes the setup. A rule mode describes what happens on a finding. `observe` records findings, `advise` reports what would have blocked, and `enforce` blocks as the rule specifies. Tenet 0.1.0 starts in `observe`; npm 0.2.0 ships alpha.1 rule modes and pull-request decisions. Sealed verification and person-present activation remain later-boundary controls.
+An adoption level describes the setup. A rule mode describes what happens on a finding. `observe` records findings, `advise` reports what would have blocked, and `enforce` blocks as the rule specifies. Tenet 0.1.0 starts in `observe`; npm 0.2.0 ships alpha.1 rule modes and pull-request decisions. npm 0.3.0 adds signed evidence and the sealed-attest boundary; person-present activation remains later-boundary work.
 
 ## What each result can tell you
 
