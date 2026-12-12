@@ -1,4 +1,5 @@
 import { mkdir, readFile, readdir } from "node:fs/promises";
+import type { Dirent } from "node:fs";
 import path from "node:path";
 import { parseDocument, stringify } from "yaml";
 import { confine, writeAtomic } from "../core/fs.js";
@@ -9,6 +10,7 @@ import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy } from "../policy/index.js";
 import type { Event, Packet } from "../types/generated.js";
+import { projectWork as projectViewWork, type WorkProjectionInput } from "../views/next.js";
 
 export type WorkContext = {
   cwd?: string;
@@ -25,14 +27,7 @@ export type WorkIdentity = {
   records: string;
 };
 
-export type WorkProjection = {
-  alias: string;
-  id: string;
-  station: string | null;
-  status: string | null;
-  lane: string | null;
-  endpoint: string | null;
-};
+export type WorkProjection = WorkProjectionInput;
 
 export type MutationResult = {
   work: WorkProjection | null;
@@ -64,6 +59,24 @@ const stations = new Set([
   "observe",
   "close",
 ]);
+const canonicalStations = ["intake", "define", "build", "verify", "integrate", "close"];
+const forgeOwnedEdges = new Set(["define>build", "build>verify", "verify>integrate"]);
+
+async function hasPullRequest(identity: WorkIdentity): Promise<boolean> {
+  if (identity.packet.source?.startsWith("pr-")) return true;
+  const events = await packetEvents(identity);
+  if (events.some((event) =>
+    typeof event.data?.pull_request === "number" ||
+    typeof event.data?.pr === "number")) return true;
+  const receipts = path.join(identity.cwd, ".tenet", "runner", "works", identity.packet.id + ".json");
+  try {
+    const receipt = JSON.parse(await readFile(receipts, "utf8")) as { pull_request?: unknown; pr?: unknown };
+    return receipt.pull_request !== undefined || receipt.pr !== undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
 
 function utcSeconds(now: Date): string {
   return now.toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -104,7 +117,7 @@ export async function selectedWork(cwd: string, requested?: string): Promise<Wor
     });
     throw wordsFinding("TN-USAGE-WORK", words);
   }
-  let entries;
+  let entries: Dirent[];
   try {
     entries = await readdir(packets, { withFileTypes: true });
   } catch (error) {
@@ -124,7 +137,7 @@ export async function selectedWork(cwd: string, requested?: string): Promise<Wor
     if (document.errors.length) continue;
     const raw = document.toJS({ maxAliasCount: 100 }) as Record<string, unknown>;
     const packetAlias = raw.id ?? raw.alias;
-    const packetUlid = raw.ulid;
+    const packetUlid = raw.ulid ?? raw["x-ulid"];
     if (packetAlias !== selector && packetUlid !== selector) continue;
     if (!validPacket(raw)) {
       throw {
@@ -171,27 +184,13 @@ function validPacket(value: unknown): value is Packet {
     Array.isArray(packet.history);
 }
 
-function packetUlid(packet: Packet): string {
-  const raw = packet as Packet & { ulid?: unknown; "x-ulid"?: unknown };
-  if (typeof raw.ulid === "string") return raw.ulid;
-  if (typeof raw["x-ulid"] === "string") return raw["x-ulid"];
-  return packet.id;
-}
-
 export function projectWork(packet: Packet): WorkProjection {
-  return {
-    alias: packet.id,
-    id: packetUlid(packet),
-    station: packet.stage,
-    status: packet.status,
-    lane: packet.lane ?? null,
-    endpoint: packet.endpoint ?? null,
-  };
+  return projectViewWork(packet);
 }
 
 export async function packetEvents(identity: WorkIdentity): Promise<Event[]> {
   const directory = path.join(identity.directory, "events");
-  let entries;
+  let entries: Dirent[];
   try {
     entries = (await readdir(directory, { withFileTypes: true }))
       .filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
@@ -207,7 +206,7 @@ export async function packetEvents(identity: WorkIdentity): Promise<Event[]> {
   return events.sort((left, right) => left.id.localeCompare(right.id));
 }
 
-async function appendEvent(
+export async function appendWorkEvent(
   identity: WorkIdentity,
   type: string,
   data: Record<string, unknown>,
@@ -262,6 +261,26 @@ export async function workMove(
       "Choose a station from the packet's pack or a known holding status.",
     );
   }
+  if (stations.has(target) && canonicalStations.includes(packet.stage)) {
+    const fromIndex = canonicalStations.indexOf(packet.stage);
+    const toIndex = canonicalStations.indexOf(target);
+    const loopBack = packet.stage === "verify" && target === "build" ||
+      packet.stage === "integrate" && target === "build";
+    if (toIndex < 0 || toIndex !== fromIndex + 1 && !loopBack) {
+      throw fail(
+        "TN-WORK-EDGE",
+        `${packet.stage} → ${target} is not a legal local move for ${packet.id}: the pack does not list this edge.`,
+        "Move along a pack edge or a listed loop-back.",
+      );
+    }
+    if (forgeOwnedEdges.has(`${packet.stage}>${target}`) && await hasPullRequest(identity)) {
+      throw fail(
+        "TN-WORK-EDGE",
+        `${packet.stage} → ${target} is not a legal local move for ${packet.id}: the pull request owns this edge.`,
+        "Let the pull request action move the work, or use a pack loop-back.",
+      );
+    }
+  }
 
   const text = await readFile(identity.packetPath, "utf8");
   const document = parseDocument(text, { merge: false, uniqueKeys: true });
@@ -281,7 +300,7 @@ export async function workMove(
     document.setIn(["status"], target);
   }
   document.addIn(["history"], history);
-  const event = await appendEvent(
+  const event = await appendWorkEvent(
     identity,
     stations.has(target) ? "work.moved" : "work.status",
     stations.has(target) ? { station: target, ...(reason ? { reason } : {}) } : { status: target },
@@ -314,6 +333,20 @@ export async function readWork(
 
 export async function confinedRecordsPath(cwd: string, value: string): Promise<string> {
   return confine(value, cwd);
+}
+
+export async function updatePacket(
+  identity: WorkIdentity,
+  update: (document: ReturnType<typeof parseDocument>, packet: Packet) => void,
+): Promise<Packet> {
+  const text = await readFile(identity.packetPath, "utf8");
+  const document = parseDocument(text, { merge: false, uniqueKeys: true });
+  if (document.errors.length) throw document.errors[0] ?? new Error("Invalid packet.yaml");
+  update(document, identity.packet);
+  await writeAtomic(identity.packetPath, document.toString({ lineWidth: 0 }));
+  const updated = document.toJS({ maxAliasCount: 100 }) as unknown;
+  if (!validPacket(updated)) throw new Error("Invalid updated packet");
+  return updated;
 }
 
 export function packetYamls(value: Packet): string {

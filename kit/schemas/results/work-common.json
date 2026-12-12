@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/results/work-common.json",
+  "title": "Shared work command result shapes",
+  "$defs": {
+    "work": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alias": { "type": "string", "minLength": 1 },
+        "id": { "type": "string", "minLength": 1 },
+        "station": { "type": ["string", "null"] },
+        "status": { "type": ["string", "null"] },
+        "lane": { "type": ["string", "null"] },
+        "endpoint": { "type": ["string", "null"] }
+      },
+      "required": ["alias", "id", "station", "status", "lane", "endpoint"]
+    },
+    "nextSummary": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "who": { "type": "string", "minLength": 1 },
+        "action": { "type": "string", "minLength": 1 },
+        "command": { "type": ["string", "null"] }
+      },
+      "required": ["who", "action", "command"]
+    },
+    "nextAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "who": { "type": "string", "minLength": 1 },
+        "action": { "type": "string", "minLength": 1 },
+        "command": { "type": ["string", "null"] },
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "name": { "type": "string", "minLength": 1 },
+            "options": { "type": "array", "items": { "type": "string" } },
+            "evaluation": { "type": "string", "minLength": 1 },
+            "expires": { "type": "string", "format": "date-time" }
+          },
+          "required": ["id", "name", "options"]
+        },
+        "card": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "evaluation": { "type": "string", "minLength": 1 },
+            "tested_revision": { "type": "string", "minLength": 1 },
+            "run": { "type": "string", "minLength": 1 },
+            "attempt": { "type": "integer", "minimum": 1 },
+            "conclusion": { "type": "string", "minLength": 1 },
+            "locator": { "type": "string", "minLength": 1 }
+          },
+          "required": ["tested_revision", "run", "attempt", "conclusion", "locator"]
+        }
+      },
+      "required": ["who", "action", "command"]
+    },
+    "mutation": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "oneOf": [
+            { "$ref": "#/$defs/work" },
+            { "type": "null" }
+          ]
+        },
+        "events": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "next": { "$ref": "#/$defs/nextSummary" }
+      },
+      "required": ["work", "events", "next"]
+    },
+    "lease": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string", "minLength": 1 },
+        "by": { "type": "string", "minLength": 1 },
+        "paths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "strength": { "type": "string", "minLength": 1 }
+      },
+      "required": ["event_id", "expires_at"]
+    }
+  }
+}

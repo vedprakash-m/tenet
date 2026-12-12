@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/results/build.json",
+  "title": "Build host bindings result",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "wrote": { "type": "array", "items": { "type": "string" } },
+    "unchanged": { "type": "array", "items": { "type": "string" } },
+    "collisions": { "type": "array", "items": { "type": "string" } },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "host": { "type": "string", "minLength": 1 },
+          "capability": {
+            "enum": ["instructions", "skills", "mcp", "protected-write-refusal"]
+          },
+          "level": { "enum": ["enforced", "declared", "none"] }
+        },
+        "required": ["host", "capability", "level"]
+      }
+    }
+  },
+  "required": ["wrote", "unchanged", "collisions", "capabilities"]
+}

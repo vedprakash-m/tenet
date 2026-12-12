@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
@@ -97,6 +97,50 @@ test("move is idempotent and links a later station event to the status head", as
     assert.equal(events.length, 2);
     const moved = events.find((event) => event.type === "work.moved");
     assert.equal(moved?.prev[0], first.result.events[0]);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("local move refuses forge-owned edges only while a pull request owns them", async () => {
+  const repo = await packetRepository();
+  try {
+    await repo.write("tenet/packets/CP-1234-test/packet.yaml", [
+      "id: CP-1234",
+      'title: "Test work"',
+      "type: feature",
+      "lane: careful",
+      "stage: define",
+      "status: active",
+      "history: [{at: 2026-12-01T00:00Z, to: define, by: Owner}]",
+      "",
+    ].join("\n"));
+    const prEvent = "01JDF000000000000000000031";
+    await repo.write(`tenet/packets/CP-1234-test/events/${prEvent}.json`, JSON.stringify({
+      id: prEvent,
+      prev: [],
+      type: "work.changed",
+      work: "CP-1234",
+      by: "Owner",
+      data: { pull_request: 123 },
+    }));
+    await assert.rejects(
+      workMove("CP-1234", "build", "ready", { cwd: repo.path }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-EDGE",
+    );
+    await repo.write("tenet/packets/CP-1234-test/packet.yaml", [
+      "id: CP-1234",
+      'title: "Off-forge work"',
+      "type: feature",
+      "lane: careful",
+      "stage: define",
+      "status: active",
+      "history: [{at: 2026-12-01T00:00Z, to: define, by: Owner}]",
+      "",
+    ].join("\n"));
+    await rm(path.join(repo.path, `tenet/packets/CP-1234-test/events/${prEvent}.json`));
+    const moved = await workMove("CP-1234", "build", "ready", { cwd: repo.path });
+    assert.equal(moved.result.work?.station, "build");
   } finally {
     await repo.cleanup();
   }

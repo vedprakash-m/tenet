@@ -1,5 +1,5 @@
 import { commandHelp } from "../core/cli-help.js";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseDocument } from "yaml";
@@ -28,6 +28,8 @@ import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/recor
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 import { GitEvidence } from "../verify/evidence.js";
+import { subject } from "../kernel/subjects.js";
+import { latestAcceptedResult } from "../work/assignments.js";
 
 const deps: VerifyDeps = { check, touched, deltas, parseDoc, sectionDigest };
 
@@ -217,7 +219,24 @@ async function runLocalVerify(context: VerifyCommandContext) {
   const base = await gitOptional(["merge-base", head, branch], cwd)
     ?? await gitOptional(["rev-parse", "--verify", `${branch}^{commit}`], cwd)
     ?? head;
-  const previewCommit = await workingTreePreviewCommit(cwd, head, context.now);
+  const work = typeof context.options["--work"] === "string" ? context.options["--work"] : undefined;
+  if (context.options["--work"] !== undefined && !work) return usage("--work needs a value");
+  if (work) {
+    const tracked = await git(["status", "--porcelain=v1", "-z", "--untracked-files=no"], { cwd });
+    if (tracked) {
+      const words = message("TN-WORK-STALE", {
+        what: "Tracked files",
+        when: "HEAD",
+        expected: "clean",
+        actual: "modified",
+      });
+      return {
+        findings: [{ code: "TN-WORK-STALE", severity: "error", rule: null, file: null, line: null, ...words }],
+        exitCode: 4,
+      };
+    }
+  }
+  const previewCommit = work ? head : await workingTreePreviewCommit(cwd, head, context.now);
   const workingPolicy = await loadPolicy({ cwd });
   await verifyLock({ cwd });
   const hasBasePolicy = await git(["cat-file", "-e", `${base}:tenet.yaml`], { cwd }).then(() => true, () => false);
@@ -270,8 +289,28 @@ async function runLocalVerify(context: VerifyCommandContext) {
     const cardText = renderCard(card);
     const findings = checkFindings(bundleData.bundle, checksPolicy);
     const exitCode = bundleData.bundle.checks.some((entry) => entry.outcome !== "success") ? 1 : 0;
+    const written: string[] = [];
+    if (work) {
+      const accepted = await latestAcceptedResult(work, { cwd, now: context.now });
+      const policy = await loadPolicy({ cwd });
+      const cardPath = `.tenet/runs/${work}/card.json`;
+      const absoluteCard = path.join(cwd, ...cardPath.split("/"));
+      await mkdir(path.dirname(absoluteCard), { recursive: true });
+      await writeFile(absoluteCard, JSON.stringify({
+        schema_version: 1,
+        work,
+        result: { id: accepted.id, digest: accepted.digest },
+        tested_revision: head,
+        subject: await subject(head, { records_dir: policy.paths.records }, { cwd }),
+        card,
+      }, null, 2) + "\n");
+      written.push(cardPath);
+    }
     if (context.json) {
-      return { result: { card, markdown: cardText, conclusion: evaluated.conclusion, bundle: bundleData.bundle }, findings, exitCode };
+      return {
+        result: { card, markdown: cardText, conclusion: evaluated.conclusion, bundle: bundleData.bundle, written },
+        findings, exitCode,
+      };
     }
     return { value: cardText.trimEnd(), findings, exitCode };
   } finally {
@@ -371,8 +410,13 @@ async function verify(context: VerifyCommandContext) {
   const modes = ["run-checks", "bundle", "record", "local"].filter(
     (flag) => context.options[`--${flag}`] === true,
   );
-  if (modes.length !== 1 || context.args.length) return usage("choose exactly one of --run-checks, --bundle, --record, or --local");
-  if (modes[0] === "local") return runLocalVerify(context);
+  const local = context.options["--local"] === true;
+  const validModes = local
+    ? modes.every((mode) => mode === "local" || mode === "run-checks") &&
+      context.options["--bundle"] !== true && context.options["--record"] !== true
+    : modes.length === 1;
+  if (!validModes || context.args.length) return usage("choose --local (optionally with --run-checks), --bundle, --record, or --run-checks");
+  if (local) return runLocalVerify(context);
   let event: Record<string, unknown>;
   try {
     event = object(JSON.parse(await readFile(required(process.env.GITHUB_EVENT_PATH), "utf8")));

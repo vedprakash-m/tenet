@@ -45,3 +45,20 @@ export {
 } from "./verify/attest.js";
 export { workMove } from "./work/records.js";
 export type { MutationResult, WorkProjection } from "./work/records.js";
+export {
+  recordRun,
+  taskDone,
+  workClose,
+  workDecide,
+  workEscalate,
+  workInspect,
+  workLease,
+  workNew,
+  workNext,
+  workRelease,
+  workResolve,
+  workResume,
+  workStatus,
+} from "./work/operations.js";
+export { recordPinTests, workAssign, workResult } from "./work/assignments.js";
+export { buildAgentsMd, skillList } from "./bindings/agents-md.js";

@@ -1,0 +1,848 @@
+import { mkdir, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";
+import path from "node:path";
+import { parse, parseDocument, stringify } from "yaml";
+import { confine, writeAtomic } from "../core/fs.js";
+import { git } from "../core/git.js";
+import { jcs, sha256, ulid } from "../core/hash.js";
+import { message } from "../core/messages.js";
+import { fail, type Finding } from "../core/output.js";
+import { activeLeases } from "../kernel/leases.js";
+import { replay } from "../kernel/replay.js";
+import { loadPolicy } from "../policy/index.js";
+import type { Event, Packet } from "../types/generated.js";
+import { projectNextActions, projectWorkNext } from "../views/next.js";
+import {
+  actorFor,
+  appendWorkEvent,
+  packetEvents,
+  projectWork,
+  readWork,
+  selectedWork,
+  updatePacket,
+  type MutationResult,
+  type WorkContext,
+  type WorkIdentity,
+} from "./records.js";
+
+type OperationResult<T> = { result: T; findings: Finding[] };
+type SharedOperation = OperationResult<MutationResult>;
+
+const packetTypes = new Set(["feature", "defect", "risk", "debt", "spec", "experiment", "ops", "agent"]);
+const lanes = new Set(["quick", "careful", "deep"]);
+
+function utcSeconds(now: Date): string {
+  return now.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+function utcMinute(now: Date): string {
+  return now.toISOString().slice(0, 16) + "Z";
+}
+
+function issue(code: string, words: string, fix: string): Finding {
+  return fail(code, words, fix);
+}
+
+function duplicate(event: string, result: MutationResult): OperationResult<MutationResult> {
+  return {
+    result,
+    findings: [{
+      ...issue("TN-WORK-DUPLICATE", `Already recorded as ${event}; nothing new was written.`, "None needed."),
+      severity: "warning",
+    }],
+  };
+}
+
+function shared(identity: WorkIdentity, events: string[] = []): MutationResult {
+  return {
+    work: projectWork(identity.packet),
+    events,
+    next: null,
+  };
+}
+
+function nextSummary(identity: WorkIdentity, events: Event[]): MutationResult["next"] {
+  const action = projectNextActions(projectWork(identity.packet), events)[0];
+  return action ? { who: action.who, action: action.action, command: action.command } : null;
+}
+
+async function packetHistory(
+  identity: WorkIdentity,
+  target: Packet["history"][number]["to"],
+  now: Date,
+  actor: string,
+  reason?: string,
+): Promise<Packet> {
+  return updatePacket(identity, (document, packet) => {
+    document.addIn(["history"], {
+      at: utcMinute(now),
+      ...(target === "build" || target === "verify" || target === "integrate" || target === "close"
+        ? { from: packet.stage } : {}),
+      to: target,
+      by: actor,
+      ...(reason ? { reason } : {}),
+    });
+  });
+}
+
+async function optionalGit(args: string[], cwd: string): Promise<string | null> {
+  return git(args, { cwd }).then((value) => value.trim() || null, () => null);
+}
+
+async function dirtyTracked(cwd: string): Promise<string[]> {
+  const output = await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd });
+  return output.split("\0").filter(Boolean).map((entry) => entry.slice(3).replaceAll("\\", "/"));
+}
+
+type CreationIntent = {
+  ulid: string;
+  alias: string;
+  slug: string;
+  title: string;
+  type: string;
+  work_type: string;
+  lane: string;
+  base: string;
+  base_commit: string;
+  branch: string;
+};
+
+async function matchingCreationIntent(
+  cwd: string,
+  input: { title: string; type: string; workType: string; lane: string },
+): Promise<{ filename: string; value: CreationIntent } | undefined> {
+  const directory = path.join(cwd, ".tenet", "runs", "new");
+  try {
+    const names = (await readdir(directory)).filter((name) => name.endsWith(".json")).sort();
+    for (const name of [...names].reverse()) {
+      const filename = path.join(directory, name);
+      const value = JSON.parse(await readFile(filename, "utf8")) as CreationIntent;
+      if (value.title === input.title && value.type === input.type &&
+          value.work_type === input.workType && value.lane === input.lane) {
+        return { filename, value };
+      }
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return undefined;
+}
+
+async function nextAlias(cwd: string, records: string): Promise<string> {
+  const prefix = "CP";
+  const occupied = new Set<string>();
+  const packets = path.join(cwd, ...records.split("/"), "packets");
+  try {
+    for (const entry of await readdir(packets, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        const match = /^(CP-\d{4})(?:-|$)/.exec(entry.name);
+        if (match?.[1]) occupied.add(match[1]);
+      }
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const listed = await optionalGit(["ls-tree", "-r", "--name-only", "refs/tenet/records"], cwd);
+  if (listed) {
+    for (const filename of listed.split(/\r?\n/)) {
+      const match = /^works\/(CP-\d{4})\//.exec(filename);
+      if (match?.[1]) occupied.add(match[1]);
+    }
+  }
+  for (let index = 1; index <= 9999; index += 1) {
+    const alias = `CP-${String(index).padStart(4, "0")}`;
+    if (!occupied.has(alias)) return alias;
+  }
+  throw issue("TN-WORK-EXISTS", "No CP-xxxx work alias is available.", "Compact or retire completed packets.");
+}
+
+function slugFor(title: string): string {
+  const slug = title.toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\p{ASCII}]/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+  if (!slug) throw issue("TN-USAGE-WORK", "A work title must contain ASCII letters or numbers.", "Choose a plain work title.");
+  return slug;
+}
+
+export async function workNew(
+  input: {
+    title: string;
+    type: string;
+    workType: string;
+    lane?: string;
+    base?: string;
+    parent?: string;
+  },
+  options: WorkContext = {},
+): Promise<SharedOperation & { result: MutationResult & { branch: string } }> {
+  const cwd = path.resolve(options.cwd ?? process.cwd());
+  const lane = input.lane ?? "careful";
+  if (!packetTypes.has(input.type) || !input.workType || !lanes.has(lane)) {
+    throw issue(
+      "TN-USAGE-WORK",
+      "new needs a packet type, pack work type, and quick, careful, or deep lane",
+      "Pass --type, --work-type, and a supported --lane.",
+    );
+  }
+  if (lane === "quick") {
+    return {
+      result: {
+        work: null,
+        events: [],
+        next: { who: "person", action: "open-pull-request", command: null },
+        branch: "",
+      },
+      findings: [],
+    };
+  }
+  const policy = await loadPolicy({ cwd });
+  const records = policy.paths.records.replaceAll("\\", "/").replace(/\/+$/, "");
+  const packetsRoot = path.join(cwd, ...records.split("/"), "packets");
+  try {
+    for (const entry of await readdir(packetsRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".staging-")) continue;
+      const match = /^(CP-\d{4})-(.+)$/.exec(entry.name);
+      if (!match?.[1]) continue;
+      const packetPath = path.join(packetsRoot, entry.name, "packet.yaml");
+      const existing = parse(await readFile(packetPath, "utf8")) as Packet & {
+        "x-work-type"?: string;
+      };
+      if (existing.title === input.title && existing.type === input.type &&
+          existing.lane === lane && existing["x-work-type"] === input.workType) {
+        const branch = `tenet/${entry.name}`;
+        await git(["switch", branch], { cwd });
+        const identity = await selectedWork(cwd, existing.id);
+        return {
+          result: {
+            ...shared(identity),
+            branch,
+          },
+          findings: [{
+            ...issue("TN-WORK-DUPLICATE", `Branch ${branch} already contains ${existing.id}.`, "None needed."),
+            severity: "warning",
+          }],
+        };
+      }
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const recovery = await matchingCreationIntent(cwd, {
+    title: input.title,
+    type: input.type,
+    workType: input.workType,
+    lane,
+  });
+  const dirty = await dirtyTracked(cwd);
+  const recoveryRelative = recovery
+    ? path.relative(cwd, recovery.filename).replaceAll("\\", "/")
+    : undefined;
+  const recoveryStaging = recovery
+    ? `${records}/packets/.staging-${recovery.value.ulid}`
+    : undefined;
+  const unexpectedDirty = dirty.filter((entry) =>
+    entry !== recoveryRelative && (!recoveryStaging || !entry.startsWith(recoveryStaging + "/")));
+  if (unexpectedDirty.length > 0) {
+    throw issue(
+      "TN-WORK-STALE",
+      `Working tree has uncommitted changes: ${unexpectedDirty.join(", ")}.`,
+      "Commit or stash the changes, then run tenet new.",
+    );
+  }
+  const alias = recovery?.value.alias ?? await nextAlias(cwd, records);
+  const slug = recovery?.value.slug ?? slugFor(input.title);
+  const branch = recovery?.value.branch ?? `tenet/${alias}-${slug}`;
+  const baseRef = recovery?.value.base ??
+    input.base ??
+    await optionalGit(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd);
+  if (!baseRef) {
+    throw issue("TN-USAGE-WORK", "No default base branch is available.", "Pass --base <branch>.");
+  }
+  const baseCommit = recovery?.value.base_commit ??
+    await git(["rev-parse", "--verify", `${baseRef}^{commit}`], { cwd }).then((value) => value.trim());
+  if (!baseCommit) {
+    throw issue("TN-USAGE-WORK", "The requested base commit is missing.", "Pass a valid --base <branch>.");
+  }
+  const id = recovery?.value.ulid ?? ulid(options.now?.() ?? new Date());
+  const intentPath = path.join(cwd, ".tenet", "runs", "new", `${id}.json`);
+  const intent: CreationIntent = recovery?.value ?? {
+    ulid: id, alias, slug, title: input.title, type: input.type, work_type: input.workType,
+    lane, base: baseRef, base_commit: baseCommit, branch,
+  };
+  if (!recovery) await writeAtomic(intentPath, JSON.stringify(intent, null, 2) + "\n");
+  const branchExists = await optionalGit(["show-ref", "--verify", `refs/heads/${branch}`], cwd);
+  if (branchExists && !recovery) {
+    throw issue("TN-WORK-EXISTS", `Branch ${branch} exists.`, "Choose another title.");
+  }
+  const switchArgs: string[] = branchExists
+    ? ["switch", branch]
+    : ["switch", "-c", branch, baseCommit];
+  await git(switchArgs, { cwd });
+
+  const target = path.join(cwd, ...records.split("/"), "packets", `${alias}-${slug}`);
+  const staging = path.join(cwd, ...records.split("/"), "packets", `.staging-${id}`);
+  if (recovery) {
+    await rm(staging, { recursive: true, force: true });
+    const recoveredPacket = await readFile(path.join(target, "packet.yaml"), "utf8").catch((error) => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    });
+    if (recoveredPacket !== undefined) {
+      const packet = parse(recoveredPacket) as Packet & { "x-ulid"?: string; "x-work-type"?: string };
+      if (packet.id === alias && packet["x-ulid"] === id &&
+          packet.title === input.title && packet["x-work-type"] === input.workType) {
+        await rm(intentPath, { force: true });
+        const identity = await selectedWork(cwd, id);
+        return {
+          result: { ...shared(identity), branch },
+          findings: [{
+            ...issue("TN-WORK-DUPLICATE", `Branch ${branch} already contains ${id}.`, "None needed."),
+            severity: "warning",
+          }],
+        };
+      }
+    }
+  }
+  const now = options.now?.() ?? new Date();
+  const actor = options.actor ?? await actorFor(cwd);
+  try {
+    await mkdir(path.join(staging, "events"), { recursive: true });
+    const packet: Packet & { "x-ulid": string; "x-work-type": string } = {
+      id: alias,
+      "x-ulid": id,
+      "x-work-type": input.workType,
+      title: input.title,
+      type: input.type as Packet["type"],
+      lane: lane as Exclude<Packet["lane"], null | undefined>,
+      priority: "standard",
+      stage: "intake",
+      status: "active",
+      levels: ["L3", "L4"],
+      source: null,
+      ...(input.parent ? { blocked_by: [input.parent] } : {}),
+      appetite: { agent_hours: 0, sessions: 0, owner_minutes: 0 },
+      spent: { agent_hours: 0, sessions: 0, owner_minutes: 0 },
+      history: [{ at: utcMinute(now), to: "intake", by: actor, reason: "created by tenet new" }],
+    };
+    await writeAtomic(path.join(staging, "packet.yaml"), stringify(packet, { lineWidth: 0 }));
+    await writeAtomic(path.join(staging, "definition.md"), `# ${alias} definition · ${input.title}\n\n## Intent\n\nDefine the approved work here.\n`);
+    await writeAtomic(path.join(staging, "tasks.yaml"), "tasks: []\n");
+    await writeAtomic(path.join(staging, "log.md"), `# ${alias} log\n\n- Created ${utcSeconds(now)}.\n`);
+    const event: Event = {
+      id,
+      prev: [],
+      type: "work.created",
+      work: alias,
+      time: utcSeconds(now),
+      by: actor,
+      data: { station: "intake", lane, type: input.type, work_type: input.workType },
+    };
+    await writeAtomic(path.join(staging, "events", id + ".json"), JSON.stringify(event, null, 2) + "\n");
+    await rename(staging, target);
+    await rm(intentPath, { force: true });
+  } catch (error) {
+    await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+  const identity = await selectedWork(cwd, alias);
+  return {
+    result: {
+      ...shared(identity, [id]),
+      branch,
+    },
+    findings: [],
+  };
+}
+
+export async function workStatus(
+  selector: string | undefined,
+  options: WorkContext = {},
+): Promise<{ work: ReturnType<typeof projectWork>; next: unknown; open_requests: unknown[]; leases: unknown[]; conflicts: unknown[] }> {
+  const { identity, events } = await readWork(selector, options);
+  const now = (options.now?.() ?? new Date()).toISOString();
+  const answered = new Set(events
+    .filter((event) => event.type === "decision.made")
+    .map((event) => event.data?.request).filter((value): value is string => typeof value === "string"));
+  const openRequests = events
+    .filter((event) => event.type === "decision.requested" && !answered.has(event.id))
+    .map((event) => ({
+      id: event.id,
+      name: event.data?.name ?? "decision",
+      options: event.data?.options ?? [],
+    }));
+  const next = projectNextActions(projectWork(identity.packet), events);
+  return {
+    work: projectWork(identity.packet),
+    next,
+    open_requests: openRequests,
+    leases: activeLeases(events, now),
+    conflicts: [],
+  };
+}
+
+export async function workNext(
+  selector: string | undefined,
+  options: WorkContext = {},
+): Promise<{ records_revision: string | null; work: ReturnType<typeof projectWork>; next_actions: ReturnType<typeof projectNextActions> }> {
+  const { identity, events } = await readWork(selector, options);
+  let card: Record<string, unknown> | undefined;
+  try {
+    card = JSON.parse(await readFile(path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "card.json"), "utf8")) as Record<string, unknown>;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return projectWorkNext(
+    identity.packet,
+    events,
+    await optionalGit(["rev-parse", "--verify", "refs/tenet/records^{commit}"], identity.cwd),
+    card,
+  );
+}
+
+export async function taskDone(
+  selector: string | undefined,
+  taskId: string,
+  options: WorkContext = {},
+): Promise<SharedOperation> {
+  const { identity, events } = await readWork(selector, options);
+  const tasksPath = path.join(identity.directory, "tasks.yaml");
+  const raw = parse(await readFile(tasksPath, "utf8")) as { tasks?: Array<{ id?: unknown }> };
+  const ids = raw.tasks?.map((task) => task.id);
+  if (!ids?.includes(taskId)) {
+    throw issue("TN-USAGE-WORK", `Unknown task ${taskId}.`, "Choose an id from tasks.yaml.");
+  }
+  const existing = events.find((event) =>
+    event.type === "work.changed" && Array.isArray(event.data?.tasks_done) &&
+    event.data.tasks_done.includes(taskId));
+  if (existing) return duplicate(existing.id, { ...shared(identity), next: nextSummary(identity, events) });
+  const event = await appendWorkEvent(identity, "work.changed", { tasks_done: [taskId] }, options);
+  return {
+    result: { ...shared(identity, [event.id]), next: nextSummary(identity, [...events, event]) },
+    findings: [],
+  };
+}
+
+export async function workClose(
+  selector: string | undefined,
+  input: { cancel?: boolean; supersede?: string; reason?: string },
+  options: WorkContext = {},
+): Promise<SharedOperation> {
+  const { identity, events } = await readWork(selector, options);
+  const replayed = replay(events, { work: identity.packet.id }, (options.now?.() ?? new Date()).toISOString());
+  const existing = replayed.state?.endpoint
+    ? events.find((event) => event.type === "work.closed")
+    : undefined;
+  if (existing) return duplicate(existing.id, shared(identity));
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const actor = options.actor ?? await actorFor(identity.cwd);
+  let endpoint: Packet["endpoint"];
+  let status: Packet["status"];
+  const stationBoundary = [...events].reduce((latest, event) => {
+    if ((event.type !== "work.created" && event.type !== "work.moved") ||
+        event.data?.station !== identity.packet.stage) return latest;
+    const time = Date.parse(event.time ?? "");
+    return Number.isFinite(time) ? Math.max(latest, time) : latest;
+  }, Number.NEGATIVE_INFINITY);
+  const decidingGate = events
+    .filter((event) => event.type === "gate" &&
+      (event.data?.station === undefined || event.data.station === identity.packet.stage) &&
+      Date.parse(event.time ?? "invalid") >= stationBoundary)
+    .sort((left, right) => (Date.parse(left.time ?? "") - Date.parse(right.time ?? "")) ||
+      left.id.localeCompare(right.id))
+    .at(-1);
+  const closeDecision = events.find((event) =>
+    event.type === "decision.made" && event.data?.name === "close-work" &&
+    event.data?.option === "implemented-unverified");
+  if (input.cancel) {
+    endpoint = "cancelled";
+    status = "cancelled";
+  } else if (input.supersede) {
+    endpoint = "superseded";
+    status = "superseded";
+  } else if (decidingGate?.data?.verdict === "human gate") {
+    throw issue(
+      "TN-WORK-STALE",
+      "The deciding evaluation is still pending.",
+      "Wait for the gate to finish before closing the work.",
+    );
+  } else if (identity.packet.stage === "integrate" && decidingGate?.data?.verdict === "advance") {
+    endpoint = "integrated";
+    status = "done";
+  } else if (identity.packet.stage === "verify" && decidingGate?.data?.verdict === "advance") {
+    endpoint = "checked";
+    status = "done";
+  } else if (closeDecision) {
+    endpoint = "implemented-unverified";
+    status = "done";
+  } else {
+    throw issue(
+      "TN-WORK-STALE",
+      "No close decision or current gate makes this evaluation terminal.",
+      "Wait for verify/integrate proof, or record an authorized close-work decision.",
+    );
+  }
+  if (input.cancel || input.supersede) {
+    if ((policy.level === "verify" || policy.level === "assure") && actor !== policy.owners?.[0]?.name) {
+      throw issue("TN-WORK-AUTHORITY", `${actor} cannot close work without a decision.`, "Ask the Owner to decide.");
+    }
+  }
+  if (input.cancel || input.supersede) {
+    await appendWorkEvent(identity, "decision.made", {
+      kind: "choose",
+      name: "close-work",
+      target: identity.packet.id,
+      option: input.cancel ? "cancelled" : "superseded",
+      ...(input.supersede ? { supersedes: input.supersede } : {}),
+    }, { ...options, actor });
+  }
+  const closure = await appendWorkEvent(identity, "work.closed", {
+    station: "close",
+    endpoint,
+    ...(input.reason ? { reason: input.reason } : {}),
+  }, { ...options, actor });
+  const updated = await updatePacket(identity, (document) => {
+    document.setIn(["stage"], "close");
+    document.setIn(["status"], status);
+    document.setIn(["endpoint"], endpoint);
+    document.addIn(["history"], {
+      at: utcMinute(options.now?.() ?? new Date()),
+      from: identity.packet.stage,
+      to: "close",
+      by: actor,
+      ...(input.reason ? { reason: input.reason } : {}),
+      endpoint,
+    });
+    if (input.supersede) document.setIn(["superseded_by"], input.supersede);
+  });
+  return {
+    result: { work: projectWork(updated), events: [closure.id], next: null },
+    findings: [],
+  };
+}
+
+export async function workLease(
+  selector: string | undefined,
+  input: { paths?: string[]; minutes?: number },
+  options: WorkContext = {},
+): Promise<SharedOperation & { result: MutationResult & { lease: { id: string; expires: string } } }> {
+  const { identity, events } = await readWork(selector, options);
+  const minutes = input.minutes ?? 30;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
+    throw issue("TN-USAGE-WORK", "Lease minutes must be an integer from 1 to 240.", "Pass --minutes between 1 and 240.");
+  }
+  const now = options.now?.() ?? new Date();
+  const actor = options.actor ?? await actorFor(identity.cwd);
+  const active = activeLeases(events, now.toISOString());
+  const own = active.findLast((lease) => lease.by === actor);
+  const paths = input.paths?.map((entry) => entry.replaceAll("\\", "/"));
+  const fence = own
+    ? events.find((event) => event.id === own.event_id)?.data?.fence ?? own.event_id
+    : null;
+  const event = await appendWorkEvent(identity, "lease.taken", {
+    owner: actor,
+    expires_at: new Date(now.getTime() + minutes * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    strength: "advisory",
+    ...(paths ? { paths } : {}),
+    ...(own ? { renews: own.event_id } : {}),
+    fence,
+  }, { ...options, actor });
+  const resultEvents = [event.id];
+  if (own) {
+    const released = await appendWorkEvent(identity, "lease.released", { lease_event: own.event_id }, { ...options, actor });
+    resultEvents.push(released.id);
+  }
+  const warnings: Finding[] = [];
+  for (const lease of active.filter((item) => item.by !== actor)) {
+    warnings.push({
+      ...issue(
+        "TN-WORK-LEASE",
+        `${lease.by ?? "another actor"} holds a lease on ${lease.paths?.join(", ") ?? "the whole work"} until ${lease.expires_at}.`,
+        "Coordinate with the lease owner, or wait for expiry.",
+      ),
+      severity: "warning",
+    });
+  }
+  return {
+    result: {
+      ...shared(identity, resultEvents),
+      lease: { id: event.id, expires: String(event.data?.expires_at) },
+    },
+    findings: warnings,
+  };
+}
+
+export async function workRelease(
+  selector: string | undefined,
+  leaseId: string,
+  options: WorkContext = {},
+): Promise<SharedOperation> {
+  const { identity, events } = await readWork(selector, options);
+  const take = events.find((event) => event.id === leaseId && event.type === "lease.taken");
+  if (!take) throw issue("TN-WORK-STALE", `Lease ${leaseId} was not found.`, "Pass the lease take ID.");
+  const actor = options.actor ?? await actorFor(identity.cwd);
+  if (take.by !== actor && take.data?.owner !== actor) {
+    throw issue("TN-WORK-AUTHORITY", `${actor} cannot release another actor's lease.`, "Ask the lease owner to release it.");
+  }
+  const existing = events.find((event) =>
+    event.type === "lease.released" && event.data?.lease_event === leaseId);
+  if (existing) return duplicate(existing.id, shared(identity));
+  const event = await appendWorkEvent(identity, "lease.released", { lease_event: leaseId }, { ...options, actor });
+  return { result: shared(identity, [event.id]), findings: [] };
+}
+
+export async function workDecide(
+  selector: string | undefined,
+  requestId: string,
+  option: string,
+  reason: string | undefined,
+  options: WorkContext = {},
+): Promise<SharedOperation> {
+  const { identity, events } = await readWork(selector, options);
+  const request = events.find((event) => event.id === requestId && event.type === "decision.requested");
+  if (!request) throw issue("TN-WORK-STALE", `Decision request ${requestId} is open nowhere.`, "Choose an open request from tenet status.");
+  const answered = events.find((event) =>
+    event.type === "decision.made" && event.data?.request === requestId);
+  if (answered) return duplicate(answered.id, shared(identity));
+  const choices = Array.isArray(request.data?.options) ? request.data.options : [];
+  if (!choices.includes(option)) {
+    throw issue("TN-WORK-AUTHORITY", `${option} is not one of this request's options.`, "Choose a listed option.");
+  }
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const actor = options.actor ?? await actorFor(identity.cwd);
+  if (policy.level === "verify" || policy.level === "assure" || request.data?.proof === "forge-verified") {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `${actor} cannot decide this request locally at level ${policy.level}.`,
+      "Post the request's forge reply.",
+    );
+  }
+  const event = await appendWorkEvent(identity, "decision.made", {
+    kind: "approve",
+    name: request.data?.name ?? "decision",
+    request: request.id,
+    option,
+    ...(reason ? { reason } : {}),
+    proof: { strength: "local", via: "cli", policy_revision: "HEAD", self_accepted: true },
+  }, { ...options, actor });
+  return { result: shared(identity, [event.id]), findings: [] };
+}
+
+export async function workResolve(
+  selector: string | undefined,
+  keep: string,
+  reason: string | undefined,
+  options: WorkContext = {},
+): Promise<SharedOperation> {
+  const { identity, events } = await readWork(selector, options);
+  const heads = events.filter((event) => !events.some((other) => other.prev.includes(event.id))).map((event) => event.id);
+  if (!heads.includes(keep)) throw issue("TN-WORK-STALE", `${keep} is not a competing head.`, "Pass --keep <event-id> from the conflict.");
+  const conflict = "sha256:" + sha256(jcs([...heads].sort()));
+  const answered = events.find((event) =>
+    event.type === "decision.requested" &&
+    event.data?.name === "resolve-conflict" &&
+    event.data?.conflict_key === conflict &&
+    event.data?.keep === keep);
+  if (answered) return duplicate(answered.id, shared(identity));
+  const event = await appendWorkEvent(identity, "decision.requested", {
+    name: "resolve-conflict",
+    options: ["keep", "revise", "stop"],
+    conflict_key: conflict,
+    keep,
+    ...(reason ? { reason } : {}),
+    proof: "forge-verified",
+    reply: "/tenet pick 1",
+  }, options);
+  return {
+    result: shared(identity, [event.id]),
+    findings: [{
+      ...issue("TN-WORK-AUTHORITY", "Conflict resolution is not decided locally.", "Post /tenet pick 1 on the forge request."),
+      severity: "advise",
+    }],
+  };
+}
+
+export async function workEscalate(
+  selector: string | undefined,
+  reason: string,
+  trigger: string | undefined,
+  options: WorkContext = {},
+): Promise<SharedOperation & { result: MutationResult & { report: string } }> {
+  const { identity, events } = await readWork(selector, options);
+  const key = `escalation:${identity.packet.id}:${identity.packet.stage}:${trigger ?? "manual:" + ulid(options.now?.() ?? new Date())}`;
+  const existing = events.find((event) =>
+    event.type === "decision.requested" && event.data?.key === key);
+  if (existing) {
+    return {
+      ...duplicate(existing.id, shared(identity)),
+      result: { ...shared(identity), report: "" },
+    };
+  }
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const kitPath = policy.kit_path
+    ? path.join(identity.cwd, ...policy.kit_path.split("/"))
+    : path.join(identity.cwd, "kit");
+  const template = await readFile(path.join(kitPath, "templates", "escalation.md"), "utf8");
+  const filename = path.join(identity.directory, "escalations", "escalation-" + sha256(key).slice(0, 16) + ".md");
+  const report = template
+    .replaceAll("{{work}}", identity.packet.id)
+    .replaceAll("{{reason}}", reason)
+    .replaceAll("{{station}}", identity.packet.stage);
+  await mkdir(path.dirname(filename), { recursive: true });
+  await writeAtomic(filename, report.endsWith("\n") ? report : report + "\n");
+  const actor = options.actor ?? await actorFor(identity.cwd);
+  const status = await appendWorkEvent(identity, "work.status", { status: "blocked", key }, { ...options, actor });
+  const request = await appendWorkEvent(identity, "decision.requested", {
+    name: "escalation",
+    options: ["stop", "resume", "revise"],
+    report: path.relative(identity.cwd, filename).replaceAll("\\", "/"),
+    key,
+  }, { ...options, actor });
+  const packet = await updatePacket(identity, (document) => {
+    document.setIn(["status"], "blocked");
+    document.addIn(["history"], {
+      at: utcMinute(options.now?.() ?? new Date()), to: "blocked", by: actor, reason,
+    });
+  });
+  return {
+    result: {
+      work: projectWork(packet),
+      events: [status.id, request.id],
+      next: { who: "Owner", action: "decide", command: `tenet decide --work ${packet.id}` },
+      report: path.relative(identity.cwd, filename).replaceAll("\\", "/"),
+    },
+    findings: [],
+  };
+}
+
+export async function workResume(
+  selector: string | undefined,
+  options: WorkContext = {},
+): Promise<SharedOperation & { result: MutationResult & { actions: Array<{ effect: string; state: string; action: string }> } }> {
+  const { identity, events } = await readWork(selector, options);
+  const actions: Array<{ effect: string; state: string; action: string }> = [];
+  const appended: string[] = [];
+  const journalDirectory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "journal");
+  let journals: string[] = [];
+  try {
+    journals = (await readdir(journalDirectory)).filter((name) => name.endsWith(".json")).sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  for (const filename of journals) {
+    const content = JSON.parse(await readFile(path.join(journalDirectory, filename), "utf8")) as { events?: Event[] };
+    for (const event of content.events ?? []) {
+      const target = path.join(identity.directory, "events", event.id + ".json");
+      try {
+        await stat(target);
+        continue;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeAtomic(target, JSON.stringify(event, null, 2) + "\n");
+      appended.push(event.id);
+    }
+    actions.push({ effect: "accepted-result", state: "journal", action: "finish-appending" });
+  }
+  const now = options.now?.() ?? new Date();
+  for (const lease of activeLeases(events, now.toISOString())) {
+    if (Date.parse(lease.expires_at) <= now.getTime()) {
+      actions.push({ effect: "lease", state: "expired", action: "take-a-lease" });
+    }
+  }
+  if (events.some((event) => event.type === "decision.requested" &&
+      !events.some((other) => other.type === "decision.made" && other.data?.request === event.id))) {
+    actions.push({ effect: "request", state: "open", action: "decide" });
+  }
+  actions.push({ effect: "host", state: "not-launched", action: "none" });
+  return {
+    result: {
+      ...shared(identity, appended),
+      actions,
+    },
+    findings: [],
+  };
+}
+
+export async function workInspect(
+  selector: string | undefined,
+  options: WorkContext = {},
+): Promise<Record<string, unknown>> {
+  const { identity, events } = await readWork(selector, options);
+  const claims = events.filter((event) => event.type === "claim.stated").map((event) => event.data);
+  const decisions = events.filter((event) => event.type === "decision.made" || event.type === "decision.requested");
+  const runs = events.filter((event) => event.type.startsWith("run."));
+  let pins: unknown[] = [];
+  try {
+    pins = await Promise.all((await readdir(path.join(identity.directory, "pins")))
+      .filter((name) => name.endsWith(".json"))
+      .map(async (name) => JSON.parse(await readFile(path.join(identity.directory, "pins", name), "utf8"))));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return {
+    work: projectWork(identity.packet),
+    events,
+    claims,
+    decisions,
+    leases: activeLeases(events, (options.now?.() ?? new Date()).toISOString()),
+    runs,
+    pins,
+  };
+}
+
+export async function recordRun(
+  selector: string | undefined,
+  requestFile: string,
+  options: WorkContext = {},
+): Promise<SharedOperation> {
+  const { identity, events } = await readWork(selector, options);
+  const requestPath = await confine(requestFile, identity.cwd);
+  const request = JSON.parse(await readFile(requestPath, "utf8")) as Record<string, unknown>;
+  if (request.schema_version !== 1 ||
+      !["run.started", "run.steered", "run.ended"].includes(String(request.type)) ||
+      request.work !== identity.packet.id ||
+      typeof request.by !== "string" ||
+      typeof request.run_id !== "string" ||
+      !Number.isInteger(request.seq) ||
+      !request.data || typeof request.data !== "object" || Array.isArray(request.data)) {
+    throw issue("TN-SCHEMA", "The run request does not match the record-run schema.", "Correct the request and retry.");
+  }
+  const data = request.data as Record<string, unknown>;
+  if ("transcript" in data) {
+    throw issue("TN-WORK-AUTHORITY", "Run events cannot store transcripts.", "Keep transcript pointers in runner metadata.");
+  }
+  const duplicateEvent = events.find((event) =>
+    event.type === request.type && event.data?.run_id === request.run_id && event.data?.seq === request.seq);
+  if (duplicateEvent) return duplicate(duplicateEvent.id, shared(identity));
+  const event = await appendWorkEvent(identity, String(request.type), {
+    run_id: request.run_id,
+    seq: request.seq,
+    ...data,
+  }, options);
+  return { result: shared(identity, [event.id]), findings: [] };
+}
+
+export async function withWorkLock<T>(
+  identity: WorkIdentity,
+  work: () => Promise<T>,
+): Promise<T> {
+  const directory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id);
+  await mkdir(directory, { recursive: true });
+  const filename = path.join(directory, "lock");
+  const handle = await open(filename, "wx").catch((error) => {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      throw issue("TN-WORK-ATTEMPT", "Another Tenet command holds the work lock.", "Wait, then retry.");
+    }
+    throw error;
+  });
+  try {
+    await handle.close();
+    return await work();
+  } finally {
+    await rm(filename, { force: true });
+  }
+}
