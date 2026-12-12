@@ -419,7 +419,12 @@ export function publicationPlan(pair, state) {
 export async function extractPackage(directory, record) {
 	const target = path.join(directory, `${record.role}-extract`);
 	await mkdir(target, { recursive: true });
-	run("tar", ["-xzf", path.join(directory, record.filename), "-C", target]);
+	run("tar", [
+		"-xzf",
+		record.filename,
+		"-C",
+		path.basename(target),
+	], { cwd: directory });
 	const packageRoot = path.join(target, "package");
 	await access(path.join(packageRoot, "package.json"));
 	return packageRoot;
