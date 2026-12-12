@@ -1,0 +1,56 @@
+name: Quick start
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pack the candidate once
+        run: |
+          mkdir -p "$RUNNER_TEMP/tenet-candidate"
+          npm pack --json --pack-destination "$RUNNER_TEMP/tenet-candidate" > "$RUNNER_TEMP/tenet-candidate/pack.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tenet-quick-start-candidate
+          path: ${{ runner.temp }}/tenet-candidate/
+          if-no-files-found: error
+
+  prove:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: tenet-quick-start-candidate
+          path: ${{ runner.temp }}/tenet-candidate
+      - name: Prove the downloaded packed candidate
+        shell: bash
+        run: |
+          candidate="$(find "$RUNNER_TEMP/tenet-candidate" -maxdepth 1 -name '*.tgz' -print -quit)"
+          test -n "$candidate"
+          npm run prove:quick-start -- --candidate "$candidate"

@@ -1,0 +1,33 @@
+{
+  "name": "new",
+  "initArguments": ["--yes", "--offline"],
+  "required": [
+    "tenet.yaml",
+    "tenet.lock",
+    "AGENTS.md",
+    ".github/workflows/tenet.yml"
+  ],
+  "preserve": ["README.md"],
+  "pending": [
+    {
+      "id": "merge-or-initial-commit",
+      "status": "pending",
+      "requires": "forge or local first-commit policy"
+    },
+    {
+      "id": "governed-first-spec",
+      "status": "pending",
+      "requires": "qualifying host and human blessing"
+    },
+    {
+      "id": "careful-first-slice",
+      "status": "pending",
+      "requires": "CP-0020 work commands and CP-0055 runner"
+    },
+    {
+      "id": "shipped-prompt",
+      "status": "pending",
+      "requires": "qualifying real host"
+    }
+  ]
+}

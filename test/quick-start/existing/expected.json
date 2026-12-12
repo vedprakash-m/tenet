@@ -1,0 +1,36 @@
+{
+  "name": "existing",
+  "initArguments": ["--yes", "--offline"],
+  "required": [
+    "tenet.yaml",
+    "tenet.lock",
+    "AGENTS.md",
+    ".github/workflows/tenet.yml"
+  ],
+  "preserve": ["README.md"],
+  "contains": {
+    ".github/workflows/ci.yml": ["npm test"]
+  },
+  "pending": [
+    {
+      "id": "merge-setup",
+      "status": "pending",
+      "requires": "forge pull-request and merge proof"
+    },
+    {
+      "id": "governed-spec-change",
+      "status": "pending",
+      "requires": "qualifying host and human blessing"
+    },
+    {
+      "id": "careful-change",
+      "status": "pending",
+      "requires": "CP-0020 work commands and CP-0055 runner"
+    },
+    {
+      "id": "shipped-prompt",
+      "status": "pending",
+      "requires": "qualifying real host"
+    }
+  ]
+}
