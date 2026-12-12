@@ -64,6 +64,22 @@ The CI §10 rule and `requiredOutcome` helper also describe unavailable controls
 
 The boundary does not make self-testing infallible. Independent tests, distinguishing evidence, review and external holdout cover that honest limit.
 
+## Override and unavailable outcomes
+
+An unavailable required control has a different outcome from a valid override. At `verify` or `assure`, an unavailable required control remains `failure`; it is not changed to `neutral` and is not silently treated as passing. A valid override is an accepted waiver recorded as `accepted-without-verification`, with no verified credit. It does not replace the missing control's evidence or make the unavailable control less visible.
+
+The recorded waiver must be a usable decision for the target repository, work, evaluation and failed control. The live override contract and recorder wiring are separate from this outcome rule. Until that wiring exists, the shipped `verify --record` path must not infer or publish an override from unbound input.
+
+## Sigstore unavailable outcome
+
+Public Sigstore/GitHub attestations are an observed 0.3.1 path, not an automatic signing fallback in the shipped 0.3.0 recorder. A Sigstore probe distinguishes three outcomes:
+
+- `signed` means the exact receipt has verified attestations and replay remains consistent;
+- `unsigned` means the verifier returned the explicit no-attestations result for the exact receipt being tested;
+- `unavailable` means the verifier could not run or verify, including launch failure, non-zero operational errors such as HTTP 403, network or authentication failure, invalid output, replay mismatch or process termination.
+
+An unavailable Sigstore verifier records `unavailable` with the exact command error and stops the gate. It does not write tamper evidence or become a successful unsigned result. HTTP and other operational failures must not be relabelled as an attested absence.
+
 ## Related pages
 
 - [Signed evidence](signed-evidence.md)
