@@ -12,6 +12,7 @@ test("the suite runner reports and fails an active test timeout", {
 	await writeFile(
 		path.join(root, "test", "never-finishes.test.js"),
 		`import test from "node:test";
+setInterval(() => {}, 10_000);
 test("never finishes", async () => new Promise(() => {}));
 `,
 	);
