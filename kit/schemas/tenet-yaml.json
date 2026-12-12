@@ -259,6 +259,93 @@
                 "type": "string",
                 "minLength": 1
               }
+            },
+            "matrix": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "matrix-agree",
+                    "matrix-distinct"
+                  ]
+                },
+                "shards": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[!-~]+$"
+                      },
+                      "job": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "index": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "scope_globs": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "job"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "mode",
+                "shards"
+              ]
+            },
+            "health_reports": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[!-~]+$"
+                  },
+                  "format": {
+                    "enum": [
+                      "tenet-health-json",
+                      "sarif",
+                      "lcov",
+                      "cobertura"
+                    ]
+                  },
+                  "indicators": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "format",
+                  "indicators"
+                ]
+              }
             }
           },
           "required": [
