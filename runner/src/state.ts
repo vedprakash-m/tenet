@@ -89,15 +89,20 @@ export async function reserve(
 	const filename = await reservationPath(checkout, work);
 	const existing = await readExisting(filename);
 	if (existing) {
-		const holder = await probeProcessIdentity(existing.identity, checkout);
-		if (holder !== "absent" && holder !== "reused") {
-			throw busy(work, existing, holder);
-		}
-		if (Date.parse(existing.expires_at) > Date.now()) {
-			throw busy(work, existing, holder);
-		}
 		if (existing.stop_state === "uncertain")
 			throw busy(work, existing, "ambiguous");
+		if (
+			existing.stop_state !== "stopped" &&
+			existing.stop_state !== "released"
+		) {
+			const holder = await probeProcessIdentity(existing.identity, checkout);
+			if (holder !== "absent" && holder !== "reused") {
+				throw busy(work, existing, holder);
+			}
+			if (Date.parse(existing.expires_at) > Date.now()) {
+				throw busy(work, existing, holder);
+			}
+		}
 	}
 	const identity = await captureProcessIdentity(
 		process.pid,
@@ -124,7 +129,7 @@ export async function reserve(
 		records_revision: null,
 		stop_state: "none",
 		lease_id: null,
-		receipts: {},
+		receipts: existing?.receipts ?? {},
 	};
 	await writeJsonAtomic(filename, reservation);
 	return { reservation, created: true };

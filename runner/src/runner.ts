@@ -5,6 +5,7 @@ import { selectAdapter } from "./adapters/index.js";
 import { loadConfig } from "./config.js";
 import { type CoreApi, type CoreStreams, loadCoreApi } from "./core-api.js";
 import { asRunnerError, configError, RunnerError } from "./errors.js";
+import { commandForge, type Forge } from "./forge.js";
 import { inside, safeSegment, writeJsonAtomic } from "./io.js";
 import { endedRecord, recordOnce, startedRecord } from "./run-records.js";
 import {
@@ -14,7 +15,7 @@ import {
 	statusReservation,
 	stopReservation,
 } from "./state.js";
-import { gh, git, runTool } from "./tools.js";
+import { git, runTool } from "./tools.js";
 import type {
 	Adapter,
 	AdapterName,
@@ -52,6 +53,7 @@ export type StartOptions = {
 		base?: string;
 	};
 	core?: CoreApi;
+	forge?: Forge;
 };
 
 export async function start(options: StartOptions): Promise<StartResult> {
@@ -97,6 +99,7 @@ export async function start(options: StartOptions): Promise<StartResult> {
 					selected: selected.adapter,
 					selectedName: selected.name,
 					selectedTested: selected.tested,
+					forge: options.forge ?? commandForge,
 				});
 			}
 			return await startExisting(work, {
@@ -107,6 +110,7 @@ export async function start(options: StartOptions): Promise<StartResult> {
 				selected: selected.adapter,
 				selectedName: selected.name,
 				selectedTested: selected.tested,
+				forge: options.forge ?? commandForge,
 			});
 		} catch (error) {
 			const finding = asRunnerError(error);
@@ -128,13 +132,14 @@ type StartContext = StartOptions & {
 	selected: Adapter;
 	selectedName: AdapterName;
 	selectedTested: boolean;
+	forge: Forge;
 };
 
 async function startExisting(
 	work: string,
 	context: StartContext,
 ): Promise<WorkStartResult> {
-	const branch = await resolveBranch(context.checkout, work);
+	const branch = await resolveBranch(context.checkout, work, context.forge);
 	const worktree = await ensureWorktree(context.checkout, work, branch);
 	if (worktree.waiting) return worktree.waiting;
 	const leaseExpiry = new Date(
@@ -168,6 +173,7 @@ type NewStartContext = StartOptions & {
 	selected: Adapter;
 	selectedName: AdapterName;
 	selectedTested: boolean;
+	forge: Forge;
 };
 
 async function startNew(context: NewStartContext): Promise<WorkStartResult> {
@@ -239,7 +245,7 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 	);
 	reservation.receipts.commit = commit;
 	await saveReservation(context.worktreeRoot, reservation);
-	await pushAndDraft(context.worktreeRoot, reservation, true);
+	await pushAndDraft(context.worktreeRoot, reservation, true, context.forge);
 	const lease = await context.core.workLease({
 		...coreStreams(context, reservation.worktree),
 		work,
@@ -268,12 +274,15 @@ async function drive(
 		const next = await pinnedNext(work, reservation, context);
 		reservation.phase = "reading-state";
 		await saveReservation(context.checkout, reservation);
-		if (isClosed(next.work)) return reached(work, reservation);
+		if (isClosed(next.work))
+			return await reachedAndReleased(work, reservation, context);
 		const human = next.next_actions.find(
 			(action) => action.who === "person" || action.request !== undefined,
 		);
 		if (human) {
-			if (context.until === "approval") return reached(work, reservation);
+			if (context.until === "approval") {
+				return await reachedAndReleased(work, reservation, context);
+			}
 			if (Date.now() >= limit) {
 				reservation.phase = "waiting-human";
 				reservation.recovery_action = human.command ?? human.action;
@@ -303,15 +312,15 @@ async function drive(
 			continue;
 		}
 		const action = next.next_actions[0];
-		if (!action) return reached(work, reservation);
+		if (!action) return await reachedAndReleased(work, reservation, context);
 		if (action.who === "agent" || action.action.startsWith("agent/")) {
 			await executeAgentStep(work, reservation, action.command, context);
 			if (
 				context.until === "pull-request" &&
 				reservation.receipts.pull_request
 			) {
-				await readyPullRequest(reservation);
-				return reached(work, reservation);
+				await readyPullRequest(reservation, context.forge);
+				return await reachedAndReleased(work, reservation, context);
 			}
 			continue;
 		}
@@ -320,8 +329,8 @@ async function drive(
 			continue;
 		}
 		if (context.until === "pull-request" && reservation.receipts.pull_request) {
-			await readyPullRequest(reservation);
-			return reached(work, reservation);
+			await readyPullRequest(reservation, context.forge);
+			return await reachedAndReleased(work, reservation, context);
 		}
 		if (action.action === "stop/escalate" || action.action === "escalate") {
 			await context.core.workEscalate({
@@ -513,7 +522,7 @@ async function executeAgentStep(
 			actor,
 		),
 	);
-	await pushAndDraft(context.checkout, reservation, false);
+	await pushAndDraft(context.checkout, reservation, false, context.forge);
 }
 
 async function pinnedNext(
@@ -603,6 +612,7 @@ async function pushAndDraft(
 	checkout: string,
 	reservation: Reservation,
 	forceDraft: boolean,
+	forge: Forge,
 ): Promise<void> {
 	if (!reservation.branch)
 		throw configError("push", "reservation has no branch");
@@ -628,54 +638,26 @@ async function pushAndDraft(
 		sha,
 	};
 	const base = await defaultBranch(checkout);
-	const existing = await gh(reservation.worktree, [
-		"pr",
-		"list",
-		"--head",
-		reservation.branch,
-		"--base",
+	const rows = await forge.findPullRequests({
+		cwd: reservation.worktree,
+		head: reservation.branch,
 		base,
-		"--state",
-		"open",
-		"--limit",
-		"10",
-		"--json",
-		"number,headRefName,baseRefName",
-	]);
-	const rows: unknown = JSON.parse(existing.stdout);
-	if (Array.isArray(rows) && rows.length === 1 && isRecord(rows[0])) {
-		const number = rows[0].number;
-		if (typeof number === "number") {
-			reservation.receipts.pull_request = {
-				number,
-				head: reservation.branch,
-				base,
-			};
-		}
-	} else if (Array.isArray(rows) && rows.length > 1) {
+	});
+	if (rows.length === 1) {
+		const receipt = rows[0];
+		if (!receipt) throw configError("pull request", "missing matching receipt");
+		reservation.receipts.pull_request = receipt;
+	} else if (rows.length > 1) {
 		throw configError(
 			"pull request",
 			"more than one open pull request matches the branch",
 		);
 	} else if (forceDraft || reservation.receipts.pull_request === undefined) {
-		const created = await gh(reservation.worktree, [
-			"pr",
-			"create",
-			"--draft",
-			"--base",
-			base,
-			"--head",
-			reservation.branch,
-			"--fill",
-		]);
-		const numberMatch = /\/pull\/(\d+)/.exec(created.stdout);
-		if (!numberMatch?.[1])
-			throw new Error("gh did not return the created pull request");
-		reservation.receipts.pull_request = {
-			number: Number(numberMatch[1]),
+		reservation.receipts.pull_request = await forge.createDraft({
+			cwd: reservation.worktree,
 			head: reservation.branch,
 			base,
-		};
+		});
 	}
 	reservation.receipts.commit = {
 		commit: sha,
@@ -686,10 +668,13 @@ async function pushAndDraft(
 	void push;
 }
 
-async function readyPullRequest(reservation: Reservation): Promise<void> {
+async function readyPullRequest(
+	reservation: Reservation,
+	forge: Forge,
+): Promise<void> {
 	const pull = reservation.receipts.pull_request;
 	if (!pull) throw configError("pull request", "no draft receipt exists");
-	await gh(reservation.worktree, ["pr", "ready", String(pull.number)]);
+	await forge.ready({ cwd: reservation.worktree, number: pull.number });
 }
 
 async function commitAcceptedOutput(
@@ -800,9 +785,24 @@ function withCliOptions(
 	return copy;
 }
 
-function reached(work: string, reservation: Reservation): WorkStartResult {
+async function reachedAndReleased(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<WorkStartResult> {
+	if (reservation.lease_id !== null) {
+		await context.core.workRelease({
+			...coreStreams(context, reservation.worktree),
+			work,
+			lease: reservation.lease_id,
+		});
+	}
 	reservation.phase = "reached";
 	reservation.recovery_action = null;
+	reservation.stop_state = "stopped";
+	reservation.lease_id = null;
+	reservation.fence = null;
+	await saveReservation(context.checkout, reservation);
 	return { work, state: "reached", attempt: reservation.attempt };
 }
 
@@ -881,10 +881,6 @@ async function pool<T, R>(
 		}),
 	);
 	return results;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function sleep(milliseconds: number): Promise<void> {

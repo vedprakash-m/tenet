@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { executableExists, runTool } from "../tools.js";
 import type {
 	Adapter,
@@ -42,23 +45,31 @@ export function copilotCliAdapter(executable = "copilot"): Adapter {
 			return extractVersion(result.stdout + result.stderr);
 		},
 		async start(input: AdapterLaunch): Promise<AdapterStart> {
+			const disabledMcps = await configuredMcpServers(
+				executable,
+				input.workdir,
+			);
 			return await startManaged(
 				executable,
 				[
 					"-p",
 					prompt(input),
 					"--allow-tool",
-					"Read",
+					"read",
 					"--allow-tool",
-					"Edit",
+					"write",
 					"--allow-tool",
-					"Bash",
+					"shell",
+					"--disable-builtin-mcps",
+					...disabledMcps.flatMap((name) => ["--disable-mcp-server", name]),
 					"--output-format",
 					"json",
+					"--no-ask-user",
+					"--trust-folder",
 					"-s",
 				],
 				input,
-				parseOutput,
+				(stdout, exitCode) => parseOutput(stdout, exitCode, input.workdir),
 			);
 		},
 		async status(runId: string): Promise<AdapterStatus> {
@@ -96,36 +107,77 @@ function prompt(input: AdapterLaunch): string {
 	].join("\n");
 }
 
-function parseOutput(stdout: string, exitCode: number) {
+function parseOutput(stdout: string, exitCode: number, workdir: string) {
 	const events = stdout
 		.split(/\r?\n/)
 		.map((line) => line.trim())
 		.filter(Boolean)
 		.map((line) => JSON.parse(line) as unknown);
-	const final = [...events]
+	const result = [...events]
 		.reverse()
 		.find((event) => isRecord(event) && event.type === "result");
-	if (!isRecord(final))
+	const finalMessage = [...events]
+		.reverse()
+		.find(
+			(event) =>
+				isRecord(event) &&
+				event.type === "assistant.message" &&
+				isRecord(event.data) &&
+				event.data.phase === "final_answer",
+		);
+	if (!isRecord(result))
 		throw new Error("Copilot CLI output has no result event");
+	const usage = isRecord(result.usage) ? result.usage : {};
+	const changes = isRecord(usage.codeChanges) ? usage.codeChanges : {};
 	const cost: Cost =
-		typeof final.premiumRequests === "number"
+		typeof usage.premiumRequests === "number"
 			? {
-					amount: final.premiumRequests,
+					amount: usage.premiumRequests,
 					unit: "premium-request",
 					status: "known",
 				}
 			: { amount: null, unit: null, status: "unknown" };
-	const files = Array.isArray(final.files_changed)
-		? final.files_changed.filter(
+	const files = Array.isArray(changes.filesModified)
+		? changes.filesModified.filter(
 				(item): item is string => typeof item === "string",
 			)
 		: [];
+	const outputs = files.map((filename) => {
+		const absolute = path.resolve(workdir, filename);
+		const relative = path.relative(path.resolve(workdir), absolute);
+		if (
+			relative === "" ||
+			relative === ".." ||
+			relative.startsWith(`..${path.sep}`) ||
+			path.isAbsolute(relative)
+		) {
+			throw new Error(
+				`Copilot CLI changed a path outside its worktree: ${filename}`,
+			);
+		}
+		const digest = createHash("sha256")
+			.update(readFileSync(absolute))
+			.digest("hex");
+		return `${relative.split(path.sep).join("/")}@sha256:${digest}`;
+	});
+	const finalData =
+		isRecord(finalMessage) && isRecord(finalMessage.data)
+			? finalMessage.data
+			: null;
+	const message =
+		finalData && typeof finalData.content === "string" ? finalData.content : "";
+	let summary: unknown = message;
+	try {
+		summary = JSON.parse(message);
+	} catch {
+		// Keep the host's final human-readable message as the summary.
+	}
 	const reported =
-		typeof final.exitCode === "number" ? final.exitCode : exitCode;
+		typeof result.exitCode === "number" ? result.exitCode : exitCode;
 	return {
 		output: {
-			outputs: files,
-			summary: final.result ?? final,
+			outputs,
+			summary,
 		},
 		status: {
 			state: reported === 0 ? ("done" as const) : ("failed" as const),
@@ -133,6 +185,30 @@ function parseOutput(stdout: string, exitCode: number) {
 			usage: { cost },
 		},
 	};
+}
+
+async function configuredMcpServers(
+	executable: string,
+	cwd: string,
+): Promise<string[]> {
+	const result = await runTool({
+		command: executable,
+		args: ["mcp", "list", "--json"],
+		cwd,
+		allowFailure: true,
+	});
+	if (result.code !== 0) return [];
+	const raw: unknown = JSON.parse(result.stdout);
+	if (
+		typeof raw !== "object" ||
+		raw === null ||
+		!("mcpServers" in raw) ||
+		typeof raw.mcpServers !== "object" ||
+		raw.mcpServers === null
+	) {
+		return [];
+	}
+	return Object.keys(raw.mcpServers);
 }
 
 function extractVersion(value: string): string | null {

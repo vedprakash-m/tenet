@@ -1,0 +1,358 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const { start } = await import("../../runner/dist/index.js");
+
+type AdapterName = "command" | "copilot-cli";
+
+export async function runLocalLoop(
+	adapter: AdapterName,
+): Promise<Record<string, unknown>> {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), `tenet-runner-${adapter}-e2e-`),
+	);
+	const checkout = path.join(temporary, "checkout");
+	const remote = path.join(temporary, "origin.git");
+	const alias = `CP-E2E-${adapter === "command" ? "COMMAND" : "COPILOT"}`;
+	const branch = `tenet/${alias.toLowerCase()}-careful`;
+	try {
+		await mkdir(checkout);
+		git(temporary, ["init", "--bare", remote]);
+		git(checkout, ["init", "--initial-branch=main"]);
+		git(checkout, ["config", "user.name", "Tenet E2E"]);
+		git(checkout, ["config", "user.email", "tenet-e2e@example.invalid"]);
+		await writeFile(path.join(checkout, "README.md"), "local runner proof\n");
+		git(checkout, ["add", "README.md"]);
+		git(checkout, ["commit", "-m", "Initialize local proof"]);
+		git(checkout, ["remote", "add", "origin", remote]);
+		git(checkout, ["push", "-u", "origin", "main"]);
+		git(temporary, [
+			`--git-dir=${remote}`,
+			"symbolic-ref",
+			"HEAD",
+			"refs/heads/main",
+		]);
+		git(checkout, ["remote", "set-head", "origin", "main"]);
+		const host = path.join(here, "fixtures", "e2e-host", "host.mjs");
+		const config = {
+			schema_version: 1,
+			default_adapter: adapter,
+			adapters:
+				adapter === "command"
+					? {
+							command: {
+								argv: [
+									process.execPath,
+									host,
+									"{card}",
+									"{skill}",
+									"{assignment}",
+								],
+							},
+						}
+					: { "copilot-cli": { executable: "copilot" } },
+			limits: { timeout_minutes: 10, ci_wait_minutes: 5 },
+			transcripts: "keep",
+		};
+		await mkdir(path.join(checkout, ".tenet"), { recursive: true });
+		await writeFile(
+			path.join(checkout, ".tenet", "runner.yaml"),
+			`${JSON.stringify(config)}\n`,
+		);
+
+		let approved = false;
+		let accepted = false;
+		let ready = false;
+		let released = 0;
+		const records: unknown[] = [];
+		const pullRequest = { number: 1, head: branch, base: "main" };
+		const core = {
+			async workNew(input: { cwd: string }) {
+				git(input.cwd, ["switch", "-c", branch]);
+				const packet = path.join(
+					input.cwd,
+					"tenet",
+					"packets",
+					`${alias}-local-loop`,
+				);
+				await mkdir(packet, { recursive: true });
+				await writeFile(
+					path.join(packet, "packet.yaml"),
+					`id: ${alias}\ntitle: Local runner proof\n`,
+				);
+				await writeFile(
+					path.join(packet, "agent.md"),
+					"Complete the assigned work only. Return the required output path.\n",
+				);
+				await writeFile(
+					path.join(packet, "skill.md"),
+					"Use read and write tools. Do not inspect unrelated files.\n",
+				);
+				await writeFile(
+					path.join(packet, "assignment.json"),
+					`${JSON.stringify(
+						{
+							assignment:
+								"Create candidate.txt with the exact content 'runner proof'.",
+							allowed_paths: ["candidate.txt"],
+						},
+						null,
+						2,
+					)}\n`,
+				);
+				return {
+					work: work(alias),
+					branch,
+					written: [
+						`tenet/packets/${alias}-local-loop/packet.yaml`,
+						`tenet/packets/${alias}-local-loop/agent.md`,
+						`tenet/packets/${alias}-local-loop/skill.md`,
+						`tenet/packets/${alias}-local-loop/assignment.json`,
+					],
+					events: [],
+					next: null,
+				};
+			},
+			async workNext() {
+				return {
+					records_revision: null,
+					work: work(alias),
+					next_actions: accepted
+						? []
+						: approved
+							? [
+									{
+										who: "agent",
+										action: "agent/build",
+										command: `tenet run --step build --work ${alias}`,
+									},
+								]
+							: [
+									{
+										who: "person",
+										action: "approve",
+										command: `tenet decide --work ${alias}`,
+										request: {
+											id: "approve-local-proof",
+											name: "approve-definition",
+										},
+									},
+								],
+				};
+			},
+			async recordRun(input: { file: string }) {
+				records.push(JSON.parse(await readFile(input.file, "utf8")));
+				return { work: work(alias), events: [], next: null };
+			},
+			async workAssign() {
+				const packet = `tenet/packets/${alias}-local-loop`;
+				return {
+					assignment: {
+						schema_version: 1,
+						work: alias,
+						station: "build",
+						step: "build",
+						attempt: 1,
+						card: `${packet}/agent.md`,
+						skill: `${packet}/skill.md`,
+						allowed_paths: ["candidate.txt"],
+					},
+					digest: createHash("sha256")
+						.update(`assignment-${alias}`)
+						.digest("hex"),
+					path: `${packet}/assignment.json`,
+				};
+			},
+			async workResult(input: { file: string }) {
+				const result = JSON.parse(await readFile(input.file, "utf8"));
+				assert.equal(result.work, alias);
+				assert.equal(result.step, "build");
+				assert.deepEqual(result.outputs, [
+					`candidate.txt@sha256:${createHash("sha256")
+						.update("runner proof", "utf8")
+						.digest("hex")}`,
+				]);
+				accepted = true;
+				return { accepted: true, work: work(alias), events: [], next: null };
+			},
+			async workLease() {
+				return {
+					lease: {
+						id: `lease-${released + 1}`,
+						expires: new Date(Date.now() + 30 * 60_000).toISOString(),
+					},
+					work: work(alias),
+					events: [],
+					next: null,
+				};
+			},
+			async workRelease() {
+				released += 1;
+				return { work: work(alias), events: [], next: null };
+			},
+			async workEscalate() {
+				throw new Error("unexpected escalation");
+			},
+		};
+		const forge = {
+			async findPullRequests() {
+				return ready || created ? [pullRequest] : [];
+			},
+			async createDraft() {
+				created = true;
+				return pullRequest;
+			},
+			async ready() {
+				ready = true;
+			},
+			async headForPullRequest() {
+				return branch;
+			},
+		};
+		let created = false;
+
+		const before = await start({
+			cwd: checkout,
+			adapter,
+			allowUntested: true,
+			until: "approval",
+			keepTranscripts: true,
+			newWork: {
+				title: "Local runner proof",
+				type: "feature",
+				workType: "code",
+				lane: "careful",
+				base: "main",
+			},
+			core,
+			forge,
+		});
+		assert.deepEqual(before.works, [
+			{ work: alias, state: "reached", attempt: 1 },
+		]);
+		assert.equal(created, true);
+		assert.equal(ready, false);
+		assert.equal(released, 1);
+		const reservationName = path.join(
+			checkout,
+			".tenet",
+			"runner",
+			"works",
+			`${alias}.json`,
+		);
+		const approvalReservation = JSON.parse(
+			await readFile(reservationName, "utf8"),
+		);
+		assert.equal(approvalReservation.stop_state, "stopped");
+		assert.equal(approvalReservation.lease_id, null);
+
+		approved = true;
+		const after = await start({
+			cwd: checkout,
+			works: [alias],
+			adapter,
+			allowUntested: true,
+			until: "pull-request",
+			keepTranscripts: true,
+			core,
+			forge,
+		});
+		if (after.works[0]?.state === "refused") {
+			const worktree = path.join(checkout, ".tenet", "runs", alias, "worktree");
+			throw new Error(
+				`${JSON.stringify(after)}\nrefs:\n${git(checkout, [
+					"for-each-ref",
+					"--format=%(refname:short)",
+					"refs/heads",
+					"refs/remotes/origin",
+				])}\npacket paths:\n${git(worktree, [
+					"ls-tree",
+					"-r",
+					"--name-only",
+					"HEAD",
+					"tenet/packets",
+				])}\nworktrees:\n${git(checkout, ["worktree", "list", "--porcelain"])}`,
+			);
+		}
+		assert.deepEqual(after.works, [
+			{ work: alias, state: "reached", attempt: 2 },
+		]);
+		assert.equal(ready, true);
+		assert.equal(released, 2);
+		assert.deepEqual(
+			records.map((record) => (record as { type: string }).type),
+			["run.started", "run.ended"],
+		);
+		const reservation = JSON.parse(await readFile(reservationName, "utf8"));
+		assert.equal(reservation.stop_state, "stopped");
+		assert.equal(reservation.receipts.push.ref, `refs/heads/${branch}`);
+		assert.equal(reservation.receipts.pull_request.number, 1);
+		assert.ok(reservation.receipts.transcript.sha256);
+		const remoteHead = git(checkout, ["ls-remote", "origin", branch]).split(
+			"\t",
+		)[0];
+		assert.equal(remoteHead, reservation.receipts.push.sha);
+		const candidate = git(reservation.worktree, ["show", "HEAD:candidate.txt"]);
+		assert.equal(candidate, "runner proof");
+		return {
+			adapter,
+			alias,
+			branch,
+			commit: reservation.receipts.push.sha,
+			pull_request: pullRequest.number,
+			records: records.length,
+			transcript: reservation.receipts.transcript,
+		};
+	} finally {
+		await rm(temporary, {
+			recursive: true,
+			force: true,
+			maxRetries: 5,
+			retryDelay: 250,
+		});
+	}
+}
+
+function work(alias: string) {
+	return {
+		alias,
+		id: "01",
+		station: "build",
+		status: "active",
+		lane: "careful",
+		endpoint: null,
+	};
+}
+
+function git(cwd: string, args: string[]): string {
+	const result = spawnSync("git", args, {
+		cwd,
+		encoding: "utf8",
+		windowsHide: true,
+	});
+	assert.equal(
+		result.status,
+		0,
+		`git ${args.join(" ")}\n${result.stdout}${result.stderr}`,
+	);
+	return result.stdout.trim();
+}
+
+if (
+	process.argv[1] &&
+	import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
+	const adapter = process.argv[2];
+	if (adapter !== "command" && adapter !== "copilot-cli") {
+		throw new Error("usage: node test/runner/e2e-loop.ts command|copilot-cli");
+	}
+	process.stdout.write(
+		`${JSON.stringify(await runLocalLoop(adapter), null, 2)}\n`,
+	);
+}

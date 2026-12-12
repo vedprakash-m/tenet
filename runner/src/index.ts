@@ -15,6 +15,11 @@ export {
 } from "./core-api.js";
 export { doctor } from "./doctor.js";
 export {
+	commandForge,
+	type Forge,
+	type PullRequestReceipt,
+} from "./forge.js";
+export {
 	captureProcessIdentity,
 	probeProcessIdentity,
 	stopProcessIdentity,

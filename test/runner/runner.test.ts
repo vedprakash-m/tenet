@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runLocalLoop } from "./e2e-loop.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -152,11 +153,18 @@ test("command adapter masks secret-valued environment input in opted-in logs", a
 	}
 });
 
+test("command adapter proves the local approval-to-ready-pull-request loop", async () => {
+	const proof = await runLocalLoop("command");
+	assert.equal(proof.adapter, "command");
+	assert.equal(proof.records, 2);
+});
+
 test("selection fails closed and never discovers command", async () => {
 	const commandConfig = {
 		...defaults(),
 		adapters: {
 			...defaults().adapters,
+			"copilot-cli": { executable: process.execPath },
 			command: { argv: [process.execPath, "-e", "0"] },
 		},
 	};

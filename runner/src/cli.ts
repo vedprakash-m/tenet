@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { asRunnerError, RunnerError } from "./errors.js";
@@ -302,7 +302,8 @@ export function help(): string {
 
 const isEntrypoint =
 	process.argv[1] &&
-	path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+	realpathSync(path.resolve(process.argv[1])) ===
+		realpathSync(fileURLToPath(import.meta.url));
 if (isEntrypoint) {
 	process.exitCode = await runCli({ argv: process.argv.slice(2) });
 }

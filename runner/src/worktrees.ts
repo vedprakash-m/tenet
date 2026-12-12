@@ -1,8 +1,9 @@
 import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { configError, RunnerError } from "./errors.js";
+import { commandForge, type Forge } from "./forge.js";
 import { safeSegment } from "./io.js";
-import { gh, git } from "./tools.js";
+import { git } from "./tools.js";
 import type { WorkStartResult } from "./types.js";
 
 export type WorktreeEntry = {
@@ -32,19 +33,14 @@ export async function listWorktrees(cwd: string): Promise<WorktreeEntry[]> {
 export async function resolveBranch(
 	cwd: string,
 	work: string,
+	forge: Forge = commandForge,
 ): Promise<string> {
 	const match = /^pr-(\d+)$/.exec(work);
 	if (match) {
-		const result = await gh(cwd, [
-			"pr",
-			"view",
-			match[1] ?? "",
-			"--json",
-			"headRefName",
-			"--jq",
-			".headRefName",
-		]);
-		const branch = result.stdout.trim();
+		const branch = await forge.headForPullRequest({
+			cwd,
+			number: Number(match[1]),
+		});
 		if (branch) return branch;
 	}
 	const result = await git(cwd, [
@@ -54,9 +50,14 @@ export async function resolveBranch(
 		"refs/remotes/origin",
 	]);
 	const needle = `tenet/${work.toLowerCase()}-`;
-	const branches = [...new Set(result.stdout.split(/\r?\n/))]
-		.map((line) => line.replace(/^origin\//, ""))
-		.filter((line) => line.toLowerCase().startsWith(needle));
+	const branches = [
+		...new Set(
+			result.stdout
+				.split(/\r?\n/)
+				.map((line) => line.replace(/^origin\//, ""))
+				.filter((line) => line.toLowerCase().startsWith(needle)),
+		),
+	];
 	if (branches.length === 1) return branches[0] ?? "";
 	if (branches.length > 1) {
 		throw new RunnerError(
