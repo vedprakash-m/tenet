@@ -39,6 +39,8 @@ The ordinary #41 delivery separately exposed a recorder crash on a newly added w
 
 The original rc.1 fixture PRs kept their older event base on redelivery. The rc.3 rows use fresh fixtures from the published rc.3 base, including the scoped #43 and #42 bases. The standalone #56 replay also used the published rc.3 default-base lock. Its ordinary delivery hit the workflow-addition crash fixed in #191.
 
+The live override proof also needs a [distinct fixture PR author](escalations/rc4-live-override-fixture-author.md) so Ved can reply as the eligible Owner. This applies when the live override ships, whether in 0.3.0 or 0.3.1.
+
 ## Replay and receipt verification
 
 After the Captain updates the sandbox default branch and the two isolated bases to the published candidate, run this command from a Tenet checkout with Node and GitHub CLI. The health base keeps the existing optional advisory indicator. The kit base keeps the zero kit checksum. Both must use the same release tarball integrity as default main. Omit `--execute` to verify all fixture sources and bases before opening any draft.
