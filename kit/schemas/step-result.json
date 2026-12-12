@@ -42,18 +42,25 @@
     "proposed_events": {
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "enum": ["claim.stated", "work.changed", "evidence.recorded"]
+        "oneOf": [
+          {
+            "$ref": "https://vedprakash-m.github.io/tenet/schemas/0.1/event.json"
           },
-          "data": {
+          {
             "type": "object",
-            "additionalProperties": {}
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": ["claim.stated", "work.changed", "evidence.recorded"]
+              },
+              "data": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": ["type", "data"]
           }
-        },
-        "required": ["type", "data"]
+        ]
       }
     }
   },

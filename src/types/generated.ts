@@ -963,6 +963,15 @@ export type StepResult = {
   outputs: Array<string>;
   evidence?: Array<string>;
   proposed_events: Array<{
+  id: string;
+  prev: Array<string>;
+  type: string;
+  work: string;
+  time?: string;
+  by?: string;
+  data?: Record<string, unknown>;
+  sig?: string;
+} | {
   type: "claim.stated" | "work.changed" | "evidence.recorded";
   data: Record<string, unknown>;
 }>;
