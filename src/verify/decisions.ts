@@ -8,7 +8,7 @@ export interface DecisionRequestInput {
   target: string;
   subject: Subject;
   decision_kind: Decision["kind"];
-  decision_name?: "accept-health-regression";
+  decision_name?: "accept-health-regression" | "override";
   question: string;
   choices: readonly { id: string; label: string }[];
   evaluation_id: string;
@@ -43,15 +43,18 @@ export function makeRequest(input: DecisionRequestInput): DecisionRequest {
 
 export function renderRequest(request: DecisionRequest): string {
   const evaluation = request.evaluation_id;
+  const reply = request.decision_name === "override"
+    ? `Reply \`/tenet override ${request.target} @${evaluation} <reason>\` (expires ${request.expires_at}).`
+    : request.decision_name === "accept-health-regression"
+      ? `Reply \`/tenet waive ${request.target} @${evaluation} <reason>\` (expires ${request.expires_at}).`
+      : `Reply \`/tenet approve @${evaluation}\` or \`/tenet pick <n> @${evaluation}\` (expires ${request.expires_at}).`;
   return [
     `### Tenet decision · ${request.work} · ${request.decision_kind}`,
     "",
     request.question,
     ...request.choices.map(({ id, label }) => `- ${id}. ${label}`),
     "",
-    request.decision_name === "accept-health-regression"
-      ? `Reply \`/tenet waive ${request.target} @${evaluation} <reason>\` (expires ${request.expires_at}).`
-      : `Reply \`/tenet approve @${evaluation}\` or \`/tenet pick <n> @${evaluation}\` (expires ${request.expires_at}).`,
+    reply,
     "",
   ].join("\n").replace(/\r\n?/gu, "\n");
 }
@@ -83,11 +86,16 @@ export type DecisionReply =
   | { kind: "pick"; choice_id: string; evaluation_id?: string }
   | { kind: "bless"; doc: string; section: string; evaluation_id?: string }
   | { kind: "waive"; indicator: string; evaluation_id: string; reason: string }
+  | { kind: "override"; control: string; evaluation_id: string; reason: string }
   | { kind: "not-useful"; finding_id: string; reason: string };
 
 export function parseDecisionReply(body: string): DecisionReply | null {
   const line = body.trim();
   if (/[\r\n]/u.test(line)) return null;
+  const override = /^\/tenet[ \t]+override[ \t]+(\S+)[ \t]+@(\S+)[ \t]+(.+)$/u.exec(line);
+  if (override?.[1] && override[2] && override[3]) {
+    return { kind: "override", control: override[1], evaluation_id: override[2], reason: override[3] };
+  }
   const notUseful = /^\/tenet[ \t]+not-useful[ \t]+(\S+)[ \t]+(.+)$/u.exec(line);
   if (notUseful?.[1] && notUseful[2]) {
     return { kind: "not-useful", finding_id: notUseful[1], reason: notUseful[2] };
@@ -139,6 +147,7 @@ export type DecisionPresentation = {
 export type DecisionSnapshot = {
   current_evaluation_id: string;
   current_tested_commit: string;
+  current_policy_revision?: string;
   presentation: DecisionPresentation | null;
   eligible_count: number;
 };
@@ -201,6 +210,10 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
       presentation.evaluation_id !== request.evaluation_id) return result;
   const reply = review ? { kind: "approve" as const } : parseDecisionReply(event.kind === "issue_comment" ? event.body : "");
   if (!reply) return result;
+  if (reply.kind === "override" && (request.decision_name !== "override" || reply.control !== request.target)) return result;
+  if (request.decision_name === "override" && (reply.kind !== "override" || request.decision_kind !== "waive" ||
+      request.target !== "ci-results" || request.subject.base !== request.policy_revision ||
+      snapshot.current_policy_revision !== request.policy_revision)) return result;
   if (reply.kind === "waive" && (request.decision_name !== "accept-health-regression" || reply.indicator !== request.target)) return result;
   if (request.decision_name === "accept-health-regression" && reply.kind !== "waive" && reply.kind !== "not-useful") return result;
   const requestedEval = "evaluation_id" in reply ? reply.evaluation_id : undefined;
@@ -276,9 +289,11 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
       data: { ...pinned, signer: actor } };
   } else if (request.decision_kind === "waive") {
     const waiver = proof.waiver;
-    const reason = (reply.kind === "waive" ? reply.reason : event.kind === "issue_comment" ? event.reason : undefined) ?? waiver?.reason;
+    const reason = (reply.kind === "waive" || reply.kind === "override" ? reply.reason :
+      event.kind === "issue_comment" ? event.reason : undefined) ?? waiver?.reason;
     if (!reason?.trim() || !waiver || waiver.scope === undefined || waiver.scope === null ||
         !(Date.parse(waiver.expiry) > time) || (self && high)) return result;
+    if (reply.kind === "override" && (!high || waiver.expiry !== request.expires_at)) return result;
     result.decision = { ...base, kind: "waive", scope: waiver.scope, expiry: waiver.expiry, reason,
       ...(request.decision_name ? { name: request.decision_name } : {}) };
     if (request.decision_name === "accept-health-regression") Object.assign(observation, { forge_actor: event.actor_login });

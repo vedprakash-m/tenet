@@ -25,7 +25,8 @@ import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, 
 import { requiredHealthChecks } from "../verify/health.js";
 import { laneHealthChecks } from "../verify/health-record.js";
 import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/record.js";
-import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
+import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, recordsRef, reportRecorderStorageError, type LifecyclePack, type RecordsStore, type RunLocator } from "../verify/records.js";
+import { keepCiOverride } from "../verify/overrides.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 import { GitEvidence } from "../verify/evidence.js";
 
@@ -339,13 +340,10 @@ async function decisionRecorder(
   const pr = await forge.getPullRequest(captured.number);
   const latestPath = "proof/pr-" + pr.number + "/latest";
   const { files } = await records.read([latestPath]);
-  let evaluation_id = "";
-  if (files[latestPath]) {
-    const latest = readProofRecord(latestPath, Buffer.from(files[latestPath]));
-    evaluation_id = required(object(latest.data).evaluation_id);
-  }
+  const latest = files[latestPath] ? readProofRecord(latestPath, Buffer.from(files[latestPath])).data as RunLocator : null;
   const outcome = await persistDecisionAnswer({
-    pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
+    pr: pr.number, event: captured.event,
+    current: { evaluation_id: latest?.evaluation_id ?? "", commit: pr.head, policy_revision: pr.base }, store: records,
   });
   const { decision, findings } = outcome.result;
   if (!outcome.kept) {
@@ -360,6 +358,26 @@ async function decisionRecorder(
     await record({ kind: "edited", repository: parsed.repository, number: pr.number }, deps, {
       cwd: context.cwd, now: context.now, version, render: renderCheckSummary, forge, records,
     });
+  }
+  if (decision?.kind === "waive" && decision.name === "override") {
+    let receipt = null;
+    try {
+      const current = await forge.getPullRequest(pr.number);
+      const snapshot = await records.read([latestPath]);
+      const signingKey = signingKeyFromEnvironment(process.env);
+      if (latest && snapshot.files[latestPath] === files[latestPath] && current.head === pr.head && current.base === pr.base) {
+        receipt = await keepCiOverride({ decision, event: captured.event, pr: current, latest, evidence: new GitEvidence(context.cwd),
+          ...(signingKey ? { key: signingKey } : {}) });
+      }
+    } catch (error) {
+      reportRecorderStorageError(recordsRef, "override delivery unavailable", error);
+    }
+    return {
+      value: { decision: receipt ? decision : null, wrote: !!receipt, conclusion: "failure",
+        ...(receipt ? { disposition: "accepted-without-verification", receipt } : { degraded: ["override evidence unavailable"] }) },
+      findings,
+      exitCode: receipt ? 0 : 1,
+    };
   }
   return {
     value: { decision, observation: outcome.result.observation, wrote: true },

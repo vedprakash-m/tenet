@@ -601,7 +601,7 @@ export type DecisionStore = Pick<RecordsStore, "write"> & {
 
 export async function persistDecisionAnswer(input: {
   pr: number; event: DecisionAnswerEvent; store: DecisionStore; current: {
-    evaluation_id: string; commit: string;
+    evaluation_id: string; commit: string; policy_revision?: string;
   }; wait?: () => Promise<unknown>;
 }): Promise<{ kept: boolean; result: DecisionAnswer; filename: string }> {
   const { pr, event, store, current } = input;
@@ -651,6 +651,8 @@ export async function persistDecisionAnswer(input: {
       const explicit = reply && "evaluation_id" in reply ? reply.evaluation_id : undefined;
       const matching = bindings.filter(({ request, presentation }) =>
         (explicit === undefined ? presentation.evaluation_id === currentEvaluation : presentation.evaluation_id === explicit) &&
+        (request.decision_name !== "override" || reply?.kind === "override") &&
+        (reply?.kind !== "override" || request.target === reply.control && request.decision_name === "override") &&
         (reply?.kind !== "bless" || request.target === reply.doc + "#" + reply.section) &&
         (reply?.kind !== "waive" || request.target === reply.indicator && request.decision_name === "accept-health-regression") &&
         (reply?.kind !== "not-useful" || presentation.proof.finding_ids?.includes(reply.finding_id)));
@@ -666,6 +668,7 @@ export async function persistDecisionAnswer(input: {
       };
       result = binding ? recordAnswer(binding.request, event, {
         current_evaluation_id: currentEvaluation, current_tested_commit: current.commit,
+        ...(current.policy_revision ? { current_policy_revision: current.policy_revision } : {}),
         presentation: binding.presentation, eligible_count: eligible.length,
       }) : { decision: null, observation, findings: [] };
       filename = binding ? stem + answerRecorderKey(binding.request, event) + ".json" : fallback;

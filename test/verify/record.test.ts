@@ -373,6 +373,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   before?: Record<string, string>; after: Record<string, string>;
   remove?: string[];
   xml?: string; level?: string; realSpecs?: boolean; bareDigest?: boolean; loseRecords?: boolean;
+  override?: { keepEvidence: boolean };
   check?: import("../../src/verify/bundle.ts").VerifyDeps["check"];
 }) {
   const repo = await tmpRepo("verify-regression");
@@ -397,14 +398,17 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   repo.git(["commit", "-qm", "test subject"]);
   const head = repo.git(["rev-parse", "HEAD"]).trim();
   const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at };
-  const pull = { number: 1, head, base, body: body.replace("C-1", "R-1") };
+  const pull = { number: 1, head, base, body: body.replace("C-1", "R-1"), author: "contributor" };
   const store = memoryStore();
   const order: string[] = [];
   const checkRuns: Array<{ summary: string; conclusion: string }> = [];
+  const requests: string[] = [];
   const deps = {
     ...emptyDeps,
     ...(options.check ? { check: options.check } : {}),
-    policy: async (ref: string, cwd: string) => ({ ...await loadPolicy({ ref, cwd }), level: options.level ?? "observe" }),
+    policy: async (ref: string, cwd: string) => ({ ...await loadPolicy({ ref, cwd }), level: options.level ?? "observe",
+      ...(options.override ? { owners: [{ id: "owner", forge_accounts: ["maintainer"] }] } : {}),
+    }),
     verifyLock: async () => {},
     touched: async () => [{ id: "R-1", why: "implements" }],
     ...(options.realSpecs ? {
@@ -424,23 +428,48 @@ async function recordFixture(t: import("node:test").TestContext, options: {
     signingKey: { key_id: "fixture-key", private_key: signingPair.privateKey },
     evidence: {
       read: async () => ({ tip: null, files: {} }),
-      write: async () => true,
+      write: async () => {
+        if (!options.override) return true;
+        order.push("evidence");
+        return options.override.keepEvidence;
+      },
     },
     forge: {
       getPullRequest: async () => pull, findPullRequests: async () => [pull], latestRun: async () => run,
-      downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, base, "pass", options.xml)] }),
+      downloadBundles: async () => options.override ? { total: 1, missing: 1, bundles: [] }
+        : { total: 1, missing: 0, bundles: [bundle(head, base, "pass", options.xml)] },
       upsertCheckRun: async (request) => { order.push("publish"); checkRuns.push(request); },
+      ...(options.override ? { postDecisionRequest: async (_number: number, markdown: string) => {
+        order.push("request"); requests.push(markdown);
+        return { visible_source_id: "50", presented_at: at };
+      } } : {}),
     },
     records: {
       ...store,
+      ...(options.override ? { readDecisions: store.read } : {}),
       write: async (snapshot, files) => {
         order.push("record");
         return options.loseRecords ? false : store.write(snapshot, files);
       },
     },
   });
-  return { result, order, store, checkRuns };
+  return { result, order, store, checkRuns, requests };
 }
+
+test("the signed recorder requests an override only after retaining the failed evaluation", async (t) => {
+  const after = { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' };
+  const kept = await recordFixture(t, { after, level: "verify", override: { keepEvidence: true } });
+  assert.equal(kept.result.conclusion, "failure");
+  assert.equal(kept.checkRuns.at(-1)?.conclusion, "failure");
+  assert.equal(kept.requests.length, 1);
+  assert.match(kept.requests[0], /\/tenet override ci-results @/);
+  assert.ok(kept.order.indexOf("evidence") < kept.order.indexOf("request"));
+  assert.ok(kept.order.indexOf("record") < kept.order.indexOf("request"));
+
+  const refused = await recordFixture(t, { after, level: "verify", override: { keepEvidence: false } });
+  assert.equal(refused.result.conclusion, "failure");
+  assert.equal(refused.requests.length, 0);
+});
 
 test("the signed recorder handles workflows present on only one side of the diff", async (t) => {
   const policy = "standard: ~0.1\nlevel: verify\nkit_path: kit\nspecs: {id_prefix: R, documents: [{path: intent.md, level: L1}]}\nchecks: {unit: {run: npm test, report: junit}}\nci: {mode: tenet-workflow, test_workflow: Tenet tests}\n";
