@@ -43,3 +43,5 @@ export {
   type PersonPresentRecord,
   type PersonPresentResult,
 } from "./verify/attest.js";
+export { workMove } from "./work/records.js";
+export type { MutationResult, WorkProjection } from "./work/records.js";

@@ -71,6 +71,12 @@ export const commandHelp = {
     description: "Read or change the project policy level",
     usage: "tenet level <observe|protect|verify|assure>",
   },
+  move: {
+    name: "move",
+    description: "Move a work item to a station or holding status",
+    usage: "tenet move --work <work> --to <station|status> [--reason <text>]",
+    options: ["--work <work>", "--to <station>", "--reason <text>"],
+  },
   onboard: {
     name: "onboard",
     description: "Inspect your project and prepare a specification drafting assignment",

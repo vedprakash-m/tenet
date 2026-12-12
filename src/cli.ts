@@ -142,7 +142,7 @@ async function loadCommands(): Promise<void> {
   if (loadedCommands) return;
   for (const spec of [
     commands.agentCommand, commands.blessCommand, commands.boardCommand, commands.checkCommand, commands.contextCommand, commands.doctorCommand,
-    commands.fixCommand, commands.initCommand, commands.levelCommand, commands.onboardCommand, commands.removeCommand,
+    commands.fixCommand, commands.initCommand, commands.levelCommand, commands.moveCommand, commands.onboardCommand, commands.removeCommand,
     commands.rulesCommand, commands.splitCommand, commands.upgradeCommand, commands.verifyCommand,
   ]) registerCommand(spec as CommandSpec);
   registerCommand({

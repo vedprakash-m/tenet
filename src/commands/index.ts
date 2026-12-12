@@ -8,6 +8,7 @@ export { fixCommand } from "./fix.js";
 export { initCommand } from "./init.js";
 export { levelCommand } from "./level.js";
 export { onboardCommand } from "./onboard.js";
+export { moveCommand } from "./move.js";
 export { removeCommand } from "./remove.js";
 export { rulesCommand } from "./rules.js";
 export { splitCommand } from "./split.js";

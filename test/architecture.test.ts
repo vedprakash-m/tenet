@@ -43,9 +43,11 @@ const allowedImports = new Map<string, string[]>([
   ["verify", ["types", "core", "policy", "specs", "onboard", "context", "reports", "kernel"]],
   ["views", ["types", "core", "policy", "specs", "reports", "kernel"]],
   ["mcp", ["types", "core", "policy", "specs", "context", "views"]],
-  ["install", ["types", "core", "policy", "specs", "onboard", "context", "reports", "kernel", "views", "mcp"]],
-  ["commands", ["types", "core", "policy", "specs", "onboard", "context", "reports", "kernel", "verify", "views", "install"]],
-  ["all", ["types", "core", "policy", "specs", "onboard", "context", "reports", "kernel", "verify", "views", "mcp", "install", "commands"]],
+  ["bindings", ["types", "core", "policy"]],
+  ["install", ["types", "core", "policy", "specs", "onboard", "context", "reports", "kernel", "views", "mcp", "bindings"]],
+  ["work", ["types", "core", "policy", "specs", "context", "reports", "kernel", "verify", "views"]],
+  ["commands", ["types", "core", "policy", "specs", "onboard", "context", "reports", "kernel", "verify", "views", "install", "bindings", "work"]],
+  ["all", ["types", "core", "policy", "specs", "onboard", "context", "reports", "kernel", "verify", "views", "mcp", "bindings", "install", "work", "commands"]],
 ]);
 
 type PackageManifest = {

@@ -1,0 +1,321 @@
+import { mkdir, readFile, readdir } from "node:fs/promises";
+import path from "node:path";
+import { parseDocument, stringify } from "yaml";
+import { confine, writeAtomic } from "../core/fs.js";
+import { git } from "../core/git.js";
+import { ulid } from "../core/hash.js";
+import { message } from "../core/messages.js";
+import { fail, type Finding } from "../core/output.js";
+import { validate } from "../core/schema.js";
+import { loadPolicy } from "../policy/index.js";
+import type { Event, Packet } from "../types/generated.js";
+
+export type WorkContext = {
+  cwd?: string;
+  now?: () => Date;
+  actor?: string;
+};
+
+export type WorkIdentity = {
+  cwd: string;
+  directory: string;
+  relative: string;
+  packet: Packet;
+  packetPath: string;
+  records: string;
+};
+
+export type WorkProjection = {
+  alias: string;
+  id: string;
+  station: string | null;
+  status: string | null;
+  lane: string | null;
+  endpoint: string | null;
+};
+
+export type MutationResult = {
+  work: WorkProjection | null;
+  events: string[];
+  next: { who: string; action: string; command: string | null } | null;
+};
+
+const statusTargets = new Set([
+  "active",
+  "blocked",
+  "waiting-owner",
+  "parked",
+  "cancelled",
+  "superseded",
+]);
+const stations = new Set([
+  "intake",
+  "triage",
+  "shape",
+  "commit",
+  "design",
+  "plan",
+  "build",
+  "verify",
+  "review",
+  "validate",
+  "integrate",
+  "release",
+  "observe",
+  "close",
+]);
+
+function utcSeconds(now: Date): string {
+  return now.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+function utcMinute(now: Date): string {
+  return now.toISOString().slice(0, 16) + "Z";
+}
+
+function policyFinding(error: unknown, fallback: string): Finding {
+  if (error && typeof error === "object" && "code" in error &&
+      "severity" in error && "message" in error && "fix" in error) return error as Finding;
+  return fail("TN-USAGE-WORK", fallback, "Pass --work <alias>, or switch to a packet branch.");
+}
+
+export async function actorFor(cwd: string): Promise<string> {
+  const configured = (await git(["config", "user.name"], { cwd }).catch(() => "")).trim();
+  const policy = await loadPolicy({ cwd });
+  const owner = (policy.owners ?? []).find((entry) =>
+    configured === entry.name || configured.startsWith(entry.name + " "));
+  return owner?.name ?? (configured || "agent");
+}
+
+export async function selectedWork(cwd: string, requested?: string): Promise<WorkIdentity> {
+  const policy = await loadPolicy({ cwd });
+  const records = policy.paths.records.replaceAll("\\", "/").replace(/\/+$/, "");
+  const packets = path.join(cwd, ...records.split("/"), "packets");
+  let selector = requested;
+  if (selector === undefined) {
+    const branch = (await git(["branch", "--show-current"], { cwd })).trim();
+    const match = /^tenet\/((?:CP-(?:\d{4}|[0-9A-HJKMNP-TV-Z]{6,52})))(?:-|$)/.exec(branch);
+    selector = match?.[1];
+  }
+  if (!selector) {
+    const words = message("TN-USAGE-WORK", {
+      command: "work",
+      detail: "no work selected and the current branch is not a work branch",
+    });
+    throw wordsFinding("TN-USAGE-WORK", words);
+  }
+  let entries;
+  try {
+    entries = await readdir(packets, { withFileTypes: true });
+  } catch (error) {
+    throw policyFinding(error, `No packet records were found for ${selector}.`);
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const packetPath = path.join(packets, entry.name, "packet.yaml");
+    let text: string;
+    try {
+      text = await readFile(packetPath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    const document = parseDocument(text, { merge: false, uniqueKeys: true });
+    if (document.errors.length) continue;
+    const raw = document.toJS({ maxAliasCount: 100 }) as Record<string, unknown>;
+    const packetAlias = raw.id ?? raw.alias;
+    const packetUlid = raw.ulid;
+    if (packetAlias !== selector && packetUlid !== selector) continue;
+    if (!validPacket(raw)) {
+      throw {
+        ...fail(
+          "TN-SCHEMA",
+          message("TN-SCHEMA", {
+            path: path.relative(cwd, packetPath).replaceAll("\\", "/"),
+            schema: "packet",
+            pointer: "/",
+          }).message,
+          "Repair packet.yaml, then retry the work command.",
+        ),
+        file: path.relative(cwd, packetPath).replaceAll("\\", "/"),
+      } satisfies Finding;
+    }
+    return {
+      cwd,
+      directory: path.dirname(packetPath),
+      relative: path.relative(cwd, packetPath).replaceAll("\\", "/"),
+      packet: raw as Packet,
+      packetPath,
+      records,
+    };
+  }
+  const words = message("TN-USAGE-WORK", {
+    command: "work",
+    detail: `unknown work item ${selector}`,
+  });
+  throw wordsFinding("TN-USAGE-WORK", words);
+}
+
+function wordsFinding(code: string, words: { message: string; fix: string }): Finding {
+  return { code, severity: "error", rule: null, file: null, line: null, ...words };
+}
+
+function validPacket(value: unknown): value is Packet {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const packet = value as Record<string, unknown>;
+  return typeof packet.id === "string" &&
+    typeof packet.title === "string" &&
+    typeof packet.type === "string" &&
+    typeof packet.stage === "string" &&
+    typeof packet.status === "string" &&
+    Array.isArray(packet.history);
+}
+
+function packetUlid(packet: Packet): string {
+  const raw = packet as Packet & { ulid?: unknown; "x-ulid"?: unknown };
+  if (typeof raw.ulid === "string") return raw.ulid;
+  if (typeof raw["x-ulid"] === "string") return raw["x-ulid"];
+  return packet.id;
+}
+
+export function projectWork(packet: Packet): WorkProjection {
+  return {
+    alias: packet.id,
+    id: packetUlid(packet),
+    station: packet.stage,
+    status: packet.status,
+    lane: packet.lane ?? null,
+    endpoint: packet.endpoint ?? null,
+  };
+}
+
+export async function packetEvents(identity: WorkIdentity): Promise<Event[]> {
+  const directory = path.join(identity.directory, "events");
+  let entries;
+  try {
+    entries = (await readdir(directory, { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const events: Event[] = [];
+  for (const entry of entries) {
+    const value = JSON.parse(await readFile(path.join(directory, entry.name), "utf8")) as unknown;
+    if (validate("event", value).ok) events.push(value as Event);
+  }
+  return events.sort((left, right) => left.id.localeCompare(right.id));
+}
+
+async function appendEvent(
+  identity: WorkIdentity,
+  type: string,
+  data: Record<string, unknown>,
+  options: WorkContext,
+): Promise<Event> {
+  const now = options.now?.() ?? new Date();
+  const existing = await packetEvents(identity);
+  const referenced = new Set(existing.flatMap((event) => event.prev));
+  const previous = existing.filter((event) => !referenced.has(event.id)).map((event) => event.id).sort();
+  const event: Event = {
+    id: ulid(now),
+    prev: previous,
+    type,
+    work: identity.packet.id,
+    time: utcSeconds(now),
+    by: options.actor ?? await actorFor(identity.cwd),
+    data,
+  };
+  const directory = path.join(identity.directory, "events");
+  await mkdir(directory, { recursive: true });
+  await writeAtomic(path.join(directory, event.id + ".json"), JSON.stringify(event, null, 2) + "\n");
+  return event;
+}
+
+export async function workMove(
+  selector: string | undefined,
+  target: string,
+  reason: string | undefined,
+  options: WorkContext = {},
+): Promise<{ result: MutationResult; findings: Finding[] }> {
+  const cwd = path.resolve(options.cwd ?? process.cwd());
+  const identity = await selectedWork(cwd, selector);
+  const { packet } = identity;
+  if (packet.stage === target || packet.status === target) {
+    const duplicate = packet.history.findLast((entry) => entry.to === target);
+    return {
+      result: { work: projectWork(packet), events: [], next: nextFor(packet) },
+      findings: [{
+        ...fail(
+          "TN-WORK-DUPLICATE",
+          `Already recorded as ${duplicate?.at ?? target}; nothing new was written.`,
+          "None needed.",
+        ),
+        severity: "warning",
+      }],
+    };
+  }
+  if (!stations.has(target) && !statusTargets.has(target)) {
+    throw fail(
+      "TN-WORK-EDGE",
+      `${packet.stage} → ${target} is not a station or holding status for ${packet.id}.`,
+      "Choose a station from the packet's pack or a known holding status.",
+    );
+  }
+
+  const text = await readFile(identity.packetPath, "utf8");
+  const document = parseDocument(text, { merge: false, uniqueKeys: true });
+  if (document.errors.length) throw document.errors[0] ?? new Error("Invalid packet.yaml");
+  const now = options.now?.() ?? new Date();
+  const actor = options.actor ?? await actorFor(cwd);
+  const history: NonNullable<Packet["history"]>[number] = {
+    at: utcMinute(now),
+    to: target as Packet["history"][number]["to"],
+    by: actor,
+    ...(reason ? { reason } : {}),
+  };
+  if (stations.has(target)) {
+    history.from = packet.stage;
+    document.setIn(["stage"], target);
+  } else {
+    document.setIn(["status"], target);
+  }
+  document.addIn(["history"], history);
+  const event = await appendEvent(
+    identity,
+    stations.has(target) ? "work.moved" : "work.status",
+    stations.has(target) ? { station: target, ...(reason ? { reason } : {}) } : { status: target },
+    { ...options, actor },
+  );
+  await writeAtomic(identity.packetPath, document.toString({ lineWidth: 0 }));
+  const updated = document.toJS({ maxAliasCount: 100 }) as Packet;
+  return { result: { work: projectWork(updated), events: [event.id], next: nextFor(updated) }, findings: [] };
+}
+
+function nextFor(packet: Packet): MutationResult["next"] {
+  if (packet.status === "done" || packet.status === "cancelled" || packet.status === "superseded") return null;
+  if (packet.status === "blocked" || packet.status === "waiting-owner") {
+    return { who: "Owner", action: "decide", command: `tenet decide --work ${packet.id}` };
+  }
+  return { who: "agent", action: packet.stage, command: `tenet status --work ${packet.id}` };
+}
+
+export async function readWork(
+  selector: string | undefined,
+  options: WorkContext = {},
+): Promise<{
+  identity: WorkIdentity;
+  projection: WorkProjection;
+  events: Event[];
+}> {
+  const identity = await selectedWork(path.resolve(options.cwd ?? process.cwd()), selector);
+  return { identity, projection: projectWork(identity.packet), events: await packetEvents(identity) };
+}
+
+export async function confinedRecordsPath(cwd: string, value: string): Promise<string> {
+  return confine(value, cwd);
+}
+
+export function packetYamls(value: Packet): string {
+  return stringify(value, { lineWidth: 0 });
+}
