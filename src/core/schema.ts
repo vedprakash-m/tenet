@@ -18,6 +18,7 @@ const schemaNames = [
   "finding",
   "health-baseline",
   "health-input",
+  "health-overlay",
   "interview",
   "inventory",
   "lock",

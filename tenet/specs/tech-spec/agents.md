@@ -227,7 +227,7 @@ A loop ends after its last step; the executor then runs the loop for the work's 
 
 ## 6. Adapters and the reference runner (0.1.0)
 
-**Adapter contract** (**Proposed, needs Owner approval**: the 0.1.0 slice of R-041). An adapter is a module of the runner package exporting:
+**Adapter contract**: the 0.1.0 slice of R-041. An adapter is a module of the runner package exporting:
 
 | Function | Returns |
 |---|---|

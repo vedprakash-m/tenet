@@ -63,7 +63,7 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   }
   if (env.GITHUB_EVENT_NAME !== "workflow_run" || event.action !== "completed") throw new Error("expected a completed workflow or edited pull request");
   const raw = object(event.workflow_run);
-  const run = workflowRun({ ...raw, repository: raw.repository ?? event.repository });
+  const run = workflowRun({ ...raw, repository: { ...object(event.repository), ...object(raw.repository) } });
   const pulls = Array.isArray(raw.pull_requests) ? raw.pull_requests.map((item) => number(object(item).number, 1)) : [];
   return { kind: "workflow_run", repository, run, pulls };
 }
