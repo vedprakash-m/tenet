@@ -24,6 +24,8 @@ sections:
 
 ## Resolution
 
+Ved's 2026-12-11 decisions, relayed by the Captain, authorize the three s13 hash updates for later candidates and the optional advisory indicator on an isolated sandbox base. They accept the recorded unobservable-decision replay as the 0.3.0 proof, with the live re-request deferred to 0.3.1 under L-0058 D2. The trusted public key is to be supplied at `.tenet/keys/sandbox-2026-12.pub`. The generic live override remains required and its recorder contract gap is recorded in the adjacent rc.3 escalation.
+
 1. Keep the affected rows open while the available rc.2 checks run.
 2. Recommend that the Owner supply an isolated sandbox base with an optional advisory indicator. Keep the default policy out of the fixture.
 3. Recommend that the Owner confirm the live re-request and override acceptance boundaries. A missing override integration should be fixed with a contract-bound regression before its live result is counted. An isolated classifier result can be recorded separately.

@@ -4,6 +4,8 @@
 
 The expected outcomes are for level `verify` under [CI §10](../../specs/tech-spec/ci.md#10-outcomes). L-0058 D1 requires an end-to-end private Ed25519 run with a retained record and a verify-level failure when a required control is unavailable. L-0058 D2 defers the CP-0019 live approval replay, second-identity fork, branch protection, Sigstore, and merge-queue observations.
 
+On 2026-12-11, Ved authorized one sandbox bootstrap, relayed by the Captain. [Sandbox #21](https://github.com/vedprakash-m/tenet-sandbox/pull/21) may merge once it pins published rc.3 despite the [known failed rc.1 recorder check](https://github.com/vedprakash-m/tenet-sandbox/runs/149825805683). The live override remains required. The Owner accepts the unobservable-decision replay for 0.3.0 and retains the live re-request in 0.3.1 under L-0058 D2.
+
 | CI §10 outcome | Expected at verify | Actual on rc.2 | Run | Receipt verified |
 | --- | --- | --- | --- | --- |
 | No or empty acceptance | Failure except `explore`. Card says “no acceptance items”. | Failure and `no acceptance items`. The proof record is kept. | [#26 run](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/48740902816) · [card](https://github.com/vedprakash-m/tenet-sandbox/runs/149832975319) | No. Stored. |

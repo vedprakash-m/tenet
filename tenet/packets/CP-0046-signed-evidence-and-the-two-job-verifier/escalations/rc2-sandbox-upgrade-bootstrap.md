@@ -21,6 +21,8 @@ sections:
 
 ## Resolution
 
+Ved authorized one bootstrap merge on 2026-12-11, as relayed by the Captain. The exception applies to sandbox #21 once it pins the published rc.3 artifact, despite the known [failed rc.1 check](https://github.com/vedprakash-m/tenet-sandbox/runs/149825805683). The normal merge requirement applies after the bootstrap.
+
 1. Leave #21 open until the Owner decides how to bootstrap the new default-branch recorder.
 2. Recommend collecting explicitly isolated proofs with #21's registry-pinned head as the base while the default branch stays on rc.1. Keep the fixture PRs open and record which base and recorder version each run used.
 3. If the Owner requires the sandbox upgrade on the default branch, ask them to explicitly authorize that one merge with its known rc.1 failure, or supply a green upgrade path using the existing policy and registry.
