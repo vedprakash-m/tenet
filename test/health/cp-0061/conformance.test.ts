@@ -20,16 +20,19 @@ const json = (filename: string) => JSON.parse(readFileSync(filename, "utf8"));
 const conflicts: Record<string, string> = {
   "n07-nonadditive-scalar": "case expects the prior Owner question; merged #153 §5 Q3/Q12 refuse with TN-HEALTH-INCOMPATIBLE",
   "p08-shard-order-invariance": "case retains the old CP-0061 Q7 dependency; merged #153 §5 Q7 makes arrival order canonical",
-  "p04-sampled-runs-samples": "Owner hold: #153 §5 Q8 permits samples only in matrix-agree, while Q11 refuses equal matrix-distinct selectors",
 };
 
 type Bundle = {
   check?: string; shard_id: string; kind: "finding_set" | "scalar" | "architecture" | "sarif";
   findings?: string[]; numerator?: number; denominator?: number; additive?: boolean; value?: number;
+  samples?: Record<string, unknown>[];
   scope_globs?: string[]; health_report_slot?: number; modules?: string[];
   edges?: { from_module: string; to_module: string }[]; runs?: { results: string[] }[];
 };
-type Case = { matrix: { mode: string; shards: { id: string; job: string; scope_globs?: string[] }[] } | null; bundles: Bundle[]; mode?: string };
+type Case = {
+  matrix: { mode: string; shards: { id: string; job: string; scope_globs?: string[] }[] } | null;
+  bundles: Bundle[]; mode?: string; reduction?: string;
+};
 
 const check = "check-health";
 const scope = "sha256:" + "a".repeat(64);
@@ -49,7 +52,9 @@ function report(bundle: Bundle) {
   if (bundle.kind === "sarif") return readHealthReport("sarif", sarifBytes(bundle));
   const base = { area: "a", indicator: indicatorOf(bundle) };
   const entry = bundle.kind === "scalar"
-    ? { ...base, kind: "scalar", population: "area", unit: "ratio", direction: "up",
+    ? { ...base, kind: "scalar", population: bundle.samples === undefined ? "area" : "sampled_runs",
+        unit: "ratio", direction: "up",
+        ...(bundle.samples === undefined ? {} : { samples: bundle.samples }),
         ...(bundle.additive === false ? { value: bundle.value } : { numerator: bundle.numerator, denominator: bundle.denominator }) }
     : bundle.kind === "architecture"
       ? { ...base, kind: "finding_set", findings: [], architecture_graph: { modules: bundle.modules ?? [], edges: bundle.edges ?? [] } }
@@ -83,6 +88,7 @@ function view(input: Case, pinned: ReturnType<typeof pinnedCheck>, result: Pass)
   if (bundle?.kind === "sarif") return { kind: "sarif", findings: keys(reduced) };
   const [entry] = reduced.entries;
   if (bundle?.kind === "scalar") {
+    if (input.reduction === "sampled_runs") return { kind: "scalar", samples: entry.samples };
     return { kind: "scalar", numerator: entry.numerator, denominator: entry.denominator, ratio: entry.numerator / entry.denominator };
   }
   if (bundle?.kind === "architecture") {
@@ -130,8 +136,11 @@ for (const name of names) {
   const options = conflicts[name] ? { todo: conflicts[name] } : {};
   test(`CP-0061 case ${name}`, options, () => {
     const input = json(path.join(root, name, "input.json")) as Case;
+    const corrected = name === "p04-sampled-runs-samples" && input.matrix
+      ? { ...input, matrix: { ...input.matrix, mode: "matrix-agree" } }
+      : input;
     const expected = json(path.join(root, name, "expected.json"));
-    assert.deepEqual(project(runCase(input), expected), expected);
+    assert.deepEqual(project(runCase(corrected), expected), expected);
   });
 }
 
@@ -187,10 +196,22 @@ test("CP-0061 #153 §5 canonicalizes equal-length matrix cycles and includes sel
   assert.equal(selfLoop[0]?.hint, "B → B");
 });
 
-test("CP-0061 #153 §4 refuses equal matrix-distinct selectors as overlapping (p04 input)", () => {
-  const actual = runCase(load("p04-sampled-runs-samples")) as { status: string; detail?: { reason: string } };
+test("CP-0061 #153 §4 still refuses equal matrix-distinct selectors as overlapping", () => {
+  const input = load("p04-sampled-runs-samples");
+  const actual = runCase(input) as { status: string; detail?: { reason: string } };
   assert.equal(actual.status, "refused");
   assert.equal(actual.detail?.reason, "overlapping-selector");
+});
+
+test("CP-0061 #153 §5 keeps equal sampled-run values at distinct positions", () => {
+  const input = load("p04-sampled-runs-samples");
+  const corrected = {
+    ...input,
+    matrix: input.matrix && { ...input.matrix, mode: "matrix-agree" },
+    bundles: input.bundles.map((bundle, index) => ({ ...bundle, samples: [{ sample: 1 }, ...(index ? [] : [{ sample: 1 }])] })),
+  };
+  const actual = runCase(corrected) as { samples?: unknown[] };
+  assert.deepEqual(actual.samples, [{ sample: 1 }, { sample: 1 }, { sample: 1 }]);
 });
 
 test("CP-0061 reductions and refusals do not depend on shard arrival order", () => {
