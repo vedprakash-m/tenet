@@ -1,7 +1,8 @@
 # README first-screen draft
 
-> Draft for CP-0055 integration. Do not copy this into `README.md` until the
-> runner-dependent quick start is available and the Owner accepts the update.
+The candidate-install and setup portion is synchronized with the `README.md`
+first screen. The careful-change and qualifying-host portions remain pending
+until CP-0020 and CP-0055 provide the required commands and runner.
 
 # Tenet
 

@@ -43,10 +43,12 @@ dependencies from its configured registry or mirror.
 This groundwork currently proves:
 
 1. Install and identify the packed candidate.
-2. Run `init --yes --offline` in a temporary repository.
-3. Confirm the generated setup with `doctor`.
-4. Build an onboarding inventory.
+2. Run `init --yes --offline` in four temporary repository fixtures.
+3. Confirm the generated setup and the shipped `examples/starter` payload with
+   `doctor`.
+4. Build onboarding inventories.
 5. Read the local `board`.
+6. Run `check` in the shipped starter.
 
 The temporary repository is never the Tenet source checkout.
 
@@ -67,5 +69,6 @@ and does not make CI pass it silently.
 npm run prove:quick-start -- --candidate ./vedprakash-m-tenet-<version>.tgz
 ```
 
+The command proves the shipped starter after the selected temporary fixtures.
 Use `--require-all` only after the pending runner and work-command stages have
 been implemented; before then it intentionally fails on pending stages.

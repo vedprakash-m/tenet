@@ -242,6 +242,53 @@ async function proveFixture(fixture, installedCli, scratch) {
 	}
 }
 
+async function proveStarter(installedCli, scratch) {
+	const repository = path.join(scratch, "repositories", "starter");
+	await mkdir(path.dirname(repository), { recursive: true });
+	await cp(path.join(projectRoot, "examples", "starter"), repository, {
+		recursive: true,
+	});
+	git(repository, "init", "--quiet");
+	git(repository, "config", "user.name", "Tenet Quick Start");
+	git(repository, "config", "user.email", "quick-start@example.invalid");
+	git(
+		repository,
+		"remote",
+		"add",
+		"origin",
+		"https://github.com/tenet-quick-start/starter.git",
+	);
+	git(repository, "add", ".");
+	git(repository, "commit", "-qm", "Create starter proof repository");
+
+	const doctor = tenetJson(installedCli, repository, "doctor");
+	if (doctor.command !== "doctor") fail("starter: doctor command mismatch");
+
+	const onboard = tenetJson(
+		installedCli,
+		repository,
+		"onboard",
+		"--inventory-only",
+	);
+	if (onboard.command !== "onboard") fail("starter: onboard command mismatch");
+	await access(path.join(repository, ".tenet", "onboard", "assignment.json"));
+
+	const board = tenetJson(installedCli, repository, "board");
+	if (
+		board.command !== "board" ||
+		board.result?.read?.main !== git(repository, "rev-parse", "HEAD")
+	) {
+		fail("starter: board did not read the starter repository");
+	}
+
+	const check = tenetJson(installedCli, repository, "check");
+	if (check.command !== "check") fail("starter: check command mismatch");
+	if ((check.result?.errors?.length ?? check.errors?.length) !== 0) {
+		fail("starter: check reported findings");
+	}
+	console.log("PASS starter: shipped payload works with the packed candidate");
+}
+
 async function main() {
 	const options = parseArguments(process.argv.slice(2));
 	const candidate = await realpath(path.resolve(options.candidate));
@@ -299,12 +346,13 @@ async function main() {
 		for (const name of selected) {
 			await proveFixture(await readFixture(name), installedCli, scratch);
 		}
+		await proveStarter(installedCli, scratch);
 		completed = true;
 		if (options.requireAll) {
 			fail("--require-all failed: runner and CP-0020 stages are still pending");
 		}
 		console.log(
-			`Quick-start groundwork passed for ${selected.length} fixtures; pending stages were not counted as passes.`,
+			`Quick-start groundwork passed for ${selected.length} fixtures and the shipped starter; pending stages were not counted as passes.`,
 		);
 	} finally {
 		if (options.keepTemporary || !completed) {
