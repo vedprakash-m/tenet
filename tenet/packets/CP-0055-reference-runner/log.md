@@ -12,3 +12,4 @@
   - `runner/src/state.ts`: reservation path compatibility with CP-0020 `resume`, fence identity and lease-owner diagnostics.
   - `runner/src/worktrees.ts`: the committed packet test and work selector/branch resolver once work aliases and quick selectors are implemented.
   - `runner/src/cli.ts`: error precedence and standard envelope compatibility with the merged core.
+- 2026-12-12 `tenet move` is now available from the parallel CP-0020 build. It was run for `CP-0055 --to build` with the Owner-exception reason and returned the idempotent `TN-WORK-DUPLICATE` warning for the existing history entry; no history text changed.
