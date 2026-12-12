@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "core": {
+    "role": "core",
+    "name": "@vedprakash-m/tenet",
+    "version": "0.2.0",
+    "filename": "core.tgz",
+    "integrity": "sha512-core",
+    "license": "Apache-2.0",
+    "dependencies": {},
+    "manifestFiles": ["dist"],
+    "files": ["LICENSE", "package.json", "dist/cli.js"]
+  },
+  "runner": {
+    "role": "runner",
+    "name": "@vedprakash-m/tenet-runner",
+    "version": "0.2.1",
+    "filename": "runner.tgz",
+    "integrity": "sha512-runner",
+    "license": "Apache-2.0",
+    "dependencies": {
+      "@vedprakash-m/tenet": "0.2.0"
+    },
+    "manifestFiles": ["dist"],
+    "files": ["LICENSE", "package.json", "dist/cli.js"]
+  }
+}

@@ -54,7 +54,10 @@
     "health:snapshot": "node scripts/health-snapshot.mjs",
     "scenarios": "npm test -- test/onboard/scenarios.test.ts",
     "eval:onboarding": "node pkg/evals/onboarding/run.mjs",
-    "check:examples": "node scripts/check-examples.mjs"
+    "check:examples": "node scripts/check-examples.mjs",
+    "pack:release": "node scripts/release/pack-pair.mjs",
+    "prove:release": "node scripts/release/prove-pair.mjs",
+    "verify:release-publication": "node scripts/release/verify-publication.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",

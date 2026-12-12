@@ -1,0 +1,14 @@
+{
+  "@vedprakash-m/tenet": {
+    "version": "0.2.0",
+    "dist": {
+      "integrity": "sha512-wrong"
+    }
+  },
+  "@vedprakash-m/tenet-runner": {
+    "version": "0.2.0",
+    "dist": {
+      "integrity": "sha512-runner"
+    }
+  }
+}
