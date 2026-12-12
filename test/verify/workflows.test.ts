@@ -54,6 +54,14 @@ test("verify is registered with mutually exclusive flags and reads only the CI e
   assert.deepEqual(recorderEvent({ action: "edited", repository: { full_name: "fixture/project" }, number: 3 },
     { GITHUB_REPOSITORY: "fixture/project", GITHUB_EVENT_NAME: "pull_request_target" }),
   { kind: "edited", repository: "fixture/project", number: 3 });
+  const completed = recorderEvent({ action: "completed",
+    repository: { full_name: "fixture/project", default_branch: "main" },
+    workflow_run: { id: 42, run_attempt: 1, name: "Tenet tests", head_sha: "a".repeat(40),
+      head_branch: "main", run_started_at: "2026-12-11T12:00:00Z", repository: { full_name: "fixture/project" },
+      pull_requests: [] } },
+    { GITHUB_REPOSITORY: "fixture/project", GITHUB_EVENT_NAME: "workflow_run" });
+  assert.equal(completed.kind === "workflow_run" && completed.run.branch, "main");
+  assert.equal(completed.kind === "workflow_run" && completed.run.default_branch, "main");
   assert.throws(() => recorderEvent({ repository: { full_name: "elsewhere/project" } },
     { GITHUB_REPOSITORY: "fixture/project" }), /repository differs/);
 });
