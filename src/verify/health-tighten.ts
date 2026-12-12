@@ -184,11 +184,10 @@ export function tightenHealthBaseline(committedFloor: { sha256: string; baseline
   for (const [key, entry] of sorted(floor)) {
     const floorSeq = entry.reset_seq ?? 0;
     const prior = active?.entries[key];
-    // An authorized change-policy floor advances one key's epoch by exactly one (#153 CP-0062 §2).
+    // A higher authorized floor epoch replaces the lagging overlay entry; the overlay may miss eligible runs.
     if (!prior) {
       entries[key] = { ...entry, reset_seq: floorSeq };
     } else if (prior.reset_seq < floorSeq) {
-      if (floorSeq !== prior.reset_seq + 1) return refuse(admitted, "epoch-not-bumped", key);
       entries[key] = { ...entry, reset_seq: floorSeq };
       resets.push(key);
     } else {
@@ -224,9 +223,9 @@ export type SignedSnapshot = { snapshot: Snapshot; snapshot_sha256: string };
 export type RecoveryResult =
   | { status: "recovered"; overlay: Overlay | null; chain: string[] }
   | { status: "unknown"; code: "TN-HEALTH-PROVENANCE"; reason: string;
-      detail: { reason: "missing-predecessor"; anchor: string | null; snapshot_sha256s: string[] } }
+      detail: { reason: "invalid-snapshot" | "missing-predecessor"; anchor: string | null; snapshot_sha256s: string[] } }
   | { status: "refuse"; code: "TN-HEALTH-PROVENANCE" | null; reason: string;
-      detail: { reason: "invalid-predecessor" | "missing-predecessor" | "invalid-snapshot" | "recovery-conflict";
+      detail: { reason: "invalid-predecessor" | "recovery-conflict";
         anchor: string | null; snapshot_sha256s: string[] } };
 
 /** Every limit in `next` is at least as tight as in `previous`, epoch by epoch. */
@@ -234,7 +233,7 @@ function monotonic(previous: Record<string, OverlayEntry>, next: Record<string, 
   return Object.entries(previous).every(([key, entry]) => {
     const later = next[key];
     if (!later) return false;
-    if (later.reset_seq !== entry.reset_seq) return later.reset_seq === entry.reset_seq + 1;
+    if (later.reset_seq !== entry.reset_seq) return later.reset_seq > entry.reset_seq;
     if (entry.kind === "finding_set" && later.kind === "finding_set") {
       return Object.entries(later.allowed_counts).every(([fp, count]) => count <= (entry.allowed_counts[fp] ?? 0));
     }
@@ -259,18 +258,19 @@ export function recoverHealthBaseline(committedFloor: { sha256: string; baseline
   const malformed = signedSnapshots.filter(({ snapshot }) => snapshot.predecessor_sha256 !== null && !digest.test(snapshot.predecessor_sha256));
   if (malformed.length) return fail("invalid-predecessor", malformed.map(({ snapshot_sha256 }) => snapshot_sha256), "invalid-predecessor");
   const forged = signedSnapshots.filter((item) => item.snapshot_sha256 !== snapshotDigest(item.snapshot) || !verify(item));
-  if (forged.length) return fail("invalid-snapshot", forged.map(({ snapshot_sha256 }) => snapshot_sha256), "snapshot is not verified");
+  if (forged.length) return {
+    status: "unknown", code: "TN-HEALTH-PROVENANCE", reason: "snapshot is not verified",
+    detail: { reason: "invalid-snapshot", anchor: anchor?.snapshot_sha256 ?? null,
+      snapshot_sha256s: forged.map(({ snapshot_sha256 }) => snapshot_sha256).sort(ascii) },
+  };
   const known = new Set(signedSnapshots.map(({ snapshot_sha256 }) => snapshot_sha256));
   const dangling = signedSnapshots.filter(({ snapshot }) => snapshot.predecessor_sha256 !== null &&
     snapshot.predecessor_sha256 !== anchor?.snapshot_sha256 && !known.has(snapshot.predecessor_sha256));
-  if (dangling.length) {
-    const ids = dangling.map(({ snapshot_sha256 }) => snapshot_sha256).sort(ascii);
-    if (!anchor) return {
-      status: "unknown", code: "TN-HEALTH-PROVENANCE", reason: "missing predecessor",
-      detail: { reason: "missing-predecessor", anchor: null, snapshot_sha256s: ids },
-    };
-    return fail("missing-predecessor", ids, "missing predecessor");
-  }
+  if (dangling.length) return {
+    status: "unknown", code: "TN-HEALTH-PROVENANCE", reason: "missing predecessor",
+    detail: { reason: "missing-predecessor", anchor: anchor?.snapshot_sha256 ?? null,
+      snapshot_sha256s: dangling.map(({ snapshot_sha256 }) => snapshot_sha256).sort(ascii) },
+  };
   let tip: string | null = anchor?.snapshot_sha256 ?? null;
   let entries: Record<string, OverlayEntry> = anchor?.entries ?? Object.fromEntries(sorted(committedFloor.baseline.entries as Record<string, FloorEntry>)
     .map(([key, entry]) => [key, { ...entry, reset_seq: entry.reset_seq ?? 0 }]));

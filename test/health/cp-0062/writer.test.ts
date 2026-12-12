@@ -90,6 +90,20 @@ test("[R-175] a lost swap re-reads and recomputes, so parallel runs never loosen
   assert.equal(overlay.entries["payments::payment-health"].allowed_counts[fp(1)], 1);
 });
 
+test("[R-175] the writer catches an overlay up after two reset epochs before one eligible run", async () => {
+  const records = memoryStore();
+  const evidence = memoryStore();
+  const firstFloor = floorOf({ [fp(1)]: 4 }, 1);
+  const first = await keep(records, evidence, firstFloor, "a", { [fp(1)]: 3 });
+  assert.equal(first.status, "applied");
+  const jumpedFloor = floorOf({ [fp(1)]: 4 }, 3);
+  const applied = await keep(records, evidence, jumpedFloor, "b", { [fp(1)]: 2 });
+  assert.equal(applied.status, "applied");
+  if (applied.status !== "applied") return;
+  assert.equal(applied.overlay.entries["payments::payment-health"]?.reset_seq, 3);
+  assert.deepEqual(applied.overlay.entries["payments::payment-health"]?.allowed_counts, { [fp(1)]: 2 });
+});
+
 test("[R-175] ineligible runs, unsigned snapshots, lost evidence and exhausted retries keep the overlay", async () => {
   const floor = floorOf({ [fp(1)]: 4 });
   const ineligible = await keepHealthBaseline({ records: memoryStore(), evidence: memoryStore(), key, repository, floor,
@@ -135,11 +149,35 @@ test("[R-175] the overlay is recovered from the signed snapshots kept in the evi
   assert.equal(recovered.status === "recovered" && recovered.chain.length, 2);
   // Another key, another repository or an edited payload does not verify.
   const other = generateKeyPairSync("ed25519");
-  assert.equal(recoverHealthBaseline(floor, null, snapshots, verifySnapshotReceipt({ key_id: "health-key", public_key: other.publicKey }, repository)).status, "refuse");
-  assert.equal(recoverHealthBaseline(floor, null, snapshots, verifySnapshotReceipt(key, "other/repo")).status, "refuse");
+  assert.equal(recoverHealthBaseline(floor, null, snapshots, verifySnapshotReceipt({ key_id: "health-key", public_key: other.publicKey }, repository)).status, "unknown");
+  assert.equal(recoverHealthBaseline(floor, null, snapshots, verifySnapshotReceipt(key, "other/repo")).status, "unknown");
   const [first] = snapshots;
   assert.ok(first);
   const edited = { ...first, snapshot: { ...first.snapshot, main_commit: commit("f") } };
   edited.snapshot_sha256 = snapshotDigest(edited.snapshot);
-  assert.equal(recoverHealthBaseline(floor, null, [edited, ...snapshots.slice(1)], verify).status, "refuse");
+  assert.equal(recoverHealthBaseline(floor, null, [edited, ...snapshots.slice(1)], verify).status, "unknown");
+});
+
+test("[R-175] recovery applies a verified snapshot across two reset epochs", async () => {
+  const records = memoryStore();
+  const evidence = memoryStore();
+  const firstFloor = floorOf({ [fp(1)]: 4 }, 1);
+  const first = await keep(records, evidence, firstFloor, "a", { [fp(1)]: 3 });
+  assert.equal(first.status, "applied");
+  if (first.status !== "applied") return;
+  const jumpedFloor = floorOf({ [fp(1)]: 4 }, 3);
+  const last = await keep(records, evidence, jumpedFloor, "b", { [fp(1)]: 2 });
+  assert.equal(last.status, "applied");
+  if (last.status !== "applied") return;
+  const signed = Object.values(evidence.files).map((raw) => JSON.parse(raw)).at(-1);
+  assert.ok(signed);
+  const { id: _id, subject_digest: _subject, ...snapshot } = signed.receipt;
+  const recovered = recoverHealthBaseline(jumpedFloor, first.overlay, [{
+    snapshot,
+    snapshot_sha256: snapshotDigest(snapshot),
+    signed,
+  }], verifySnapshotReceipt(key, repository));
+  assert.equal(recovered.status, "recovered");
+  assert.deepEqual(recovered.status === "recovered" && recovered.overlay, last.overlay);
+  assert.equal(recovered.status === "recovered" && recovered.overlay?.entries["payments::payment-health"]?.reset_seq, 3);
 });

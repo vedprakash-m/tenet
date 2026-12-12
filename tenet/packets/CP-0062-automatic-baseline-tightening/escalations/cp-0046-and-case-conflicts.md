@@ -26,14 +26,14 @@ sections:
 
    | Case | Merged #153 §6 answer — Needs Owner approval |
    |---|---|
-   | `n04-signed-orphan-recovery` | Q3 returns `unknown` with `TN-HEALTH-PROVENANCE` for unverifiable or unanchored recovery; `TN-HEALTH-RECOVERY-CONFLICT` is reserved for multiple verified children of one predecessor. |
+   | `n04-signed-orphan-recovery` | Q3 returns `unknown` with `TN-HEALTH-PROVENANCE` when a snapshot digest or signature cannot be verified, or when a snapshot does not connect to the anchor or a known signed predecessor; malformed predecessor formats still refuse, and `TN-HEALTH-RECOVERY-CONFLICT` is reserved for multiple verified children of one predecessor. |
    | `p05-semantic-basis-digest` | Q4 hashes only the exact `{limits, expiries}` projection; Q9 keeps run, attempt, epoch and predecessor fields out of the digest. |
    | `p10-ineligible-same-commit-retry` | Q6 and Q10 apply all tightening gates before retry metadata. An ineligible retry leaves the overlay unchanged and earns no evidence credit. |
    | `p11-invalid-predecessor` | Q7 refuses a non-null predecessor outside `^sha256:[0-9a-f]{64}$` with `TN-HEALTH-PROVENANCE` and reason `invalid-predecessor`. |
 
 2. **The proposed diagnostic codes remain unapproved.** #153 §6 Q3 and Q5 propose `TN-HEALTH-RECOVERY-CONFLICT` and `TN-HEALTH-CAS-STALE`. `health.md` §6 says both registrations still need Owner approval under contracts §13. This PR therefore keeps their result `code` as `null` with reason tokens `recovery-conflict` and `cas-stale`; it does not add an unapproved diagnostic.
 3. **CP-0046 is now on main.** The build uses its existing record, signing and evidence flow. `keepHealthBaseline` signs the complete canonical unsigned receipt, whose ID is `health-baseline-` plus the SHA-256 of its RFC 8785 body, whose digest includes the ID and `subject_digest`, and whose body includes `repository`. It keeps that receipt through `keepEvidence`, and only then activates `refs/tenet/records:health/baseline.json` by compare-and-swap. `record.ts` calls it only after the signed run record is kept. No new store is introduced.
-4. **The gate strength is implemented but still proposed.** #153 §6 Q5 requires the protected default-branch tip, exact policy and subject, valid CP-0046 proof, complete eligible holding-or-improved evidence, no waiver and a compatible epoch on every write and retry. The recorder now fails closed unless the forge-reported branch equals the repository default branch and the run head equals the pinned policy base. A reset advances an existing key by exactly one epoch. These rules remain **Needs Owner approval for CP-0062**.
+4. **The gate strength is implemented but still proposed.** #153 §6 Q5 requires the protected default-branch tip, exact policy and subject, valid CP-0046 proof, complete eligible holding-or-improved evidence, no waiver and a compatible epoch on every write and retry. The recorder now fails closed unless the forge-reported branch equals the repository default branch and the run head equals the pinned policy base. An eligible run accepts any higher authorized floor epoch, including when the overlay missed consecutive reviewed-floor resets; Q2's one-step rule belongs to verification of consecutive reviewed floors. These rules remain **Needs Owner approval for CP-0062**.
 
 Interpretations the cases need:
 

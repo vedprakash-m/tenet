@@ -316,6 +316,9 @@ export type Bundle = {
   config_digest?: string;
   complete?: boolean | null;
   missing_metadata?: Array<string>;
+  shard_id?: string;
+  slot?: string;
+  scope_globs?: Array<string>;
 }>;
 };
 
@@ -1034,6 +1037,21 @@ export type TenetYaml = {
   config_digest: string;
 };
   suppression_patterns?: Array<string>;
+  matrix?: {
+  mode: "matrix-agree" | "matrix-distinct";
+  shards: Array<{
+  id: string;
+  job: string;
+  index?: number;
+  scope_globs?: Array<string>;
+  required?: boolean;
+}>;
+};
+  health_reports?: Array<{
+  id: string;
+  format: "tenet-health-json" | "sarif" | "lcov" | "cobertura";
+  indicators: Array<string>;
+}>;
 };
 };
   ci?: {

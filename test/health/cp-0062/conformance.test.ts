@@ -207,9 +207,15 @@ test("CP-0062 two verified children of one predecessor refuse recovery and keep 
   bare.snapshot_sha256 = snapshotDigest(bare.snapshot);
   const malformed = recoverHealthBaseline(floor, anchor, [bare], () => true);
   assert.equal(malformed.status === "refuse" && malformed.detail.reason, "invalid-predecessor");
-  // An unverified signature or a payload that does not hash to its ID is refused.
-  assert.equal(recoverHealthBaseline(floor, anchor, [child(3)], () => false).status, "refuse");
-  assert.equal(recoverHealthBaseline(floor, anchor, [{ ...child(3), snapshot_sha256: "sha256:" + "0".repeat(64) }], () => true).status, "refuse");
+  const disconnected = child(3);
+  disconnected.snapshot = { ...disconnected.snapshot, predecessor_sha256: "sha256:" + "f".repeat(64) };
+  disconnected.snapshot_sha256 = snapshotDigest(disconnected.snapshot);
+  const orphaned = recoverHealthBaseline(floor, anchor, [disconnected], () => true);
+  assert.equal(orphaned.status, "unknown");
+  assert.equal(orphaned.status === "unknown" && orphaned.detail.reason, "missing-predecessor");
+  // An unverified signature or a payload that does not hash to its ID is unverifiable recovery.
+  assert.equal(recoverHealthBaseline(floor, anchor, [child(3)], () => false).status, "unknown");
+  assert.equal(recoverHealthBaseline(floor, anchor, [{ ...child(3), snapshot_sha256: "sha256:" + "0".repeat(64) }], () => true).status, "unknown");
 });
 
 test("CP-0062 health_basis_digest hashes only limits and expiries", () => {
@@ -290,7 +296,7 @@ test("CP-0062 accepts a prefixed predecessor and refuses a bare hash", () => {
   assert.equal(refused.status === "refuse" && refused.reason, "invalid-predecessor");
 });
 
-test("CP-0062 resets advance one key epoch by exactly one", () => {
+test("CP-0062 the next eligible run catches an overlay up by multiple reset epochs", () => {
   const old = floorOf({ payments: { K1: 2 } }, 1);
   const overlay = overlayOf(old, { payments: { K1: 2 } }, 1, commit("a"));
   const jumped = floorOf({ payments: { K1: 2 } }, 3);
@@ -298,5 +304,22 @@ test("CP-0062 resets advance one key epoch by exactly one", () => {
     records_tip: overlay.snapshot_sha256, predecessor_sha256: overlay.snapshot_sha256,
     gates: gates({ main_commit: "b", reset_seq: 3 }),
     observations: observations({ main_commit: "b", reset_seq: 3 }, { payments: { K1: 2 } }) });
-  assert.equal(result.status === "refuse" && result.detail.reason, "epoch-not-bumped");
+  assert.equal(result.status, "apply");
+  if (result.status !== "apply") return;
+  assert.equal(result.overlay.entries.payments?.reset_seq, 3);
+  assert.deepEqual(result.resets, ["payments"]);
+});
+
+test("CP-0062 recovery accepts a signed chain across multiple reset epochs", () => {
+  const old = floorOf({ payments: { K1: 2 } }, 1);
+  const anchor = overlayOf(old, { payments: { K1: 2 } }, 1, commit("a"));
+  const jumped = floorOf({ payments: { K1: 2 } }, 3);
+  const snapshot = { schema_version: 1 as const, repository, main_commit: commit("b"),
+    floor_sha256: jumped.sha256, predecessor_sha256: anchor.snapshot_sha256,
+    health_basis_digest: healthBasisDigest(entries({ payments: { K1: 2 } }, 3)),
+    entries: entries({ payments: { K1: 2 } }, 3) };
+  const result = recoverHealthBaseline(jumped, anchor,
+    [{ snapshot, snapshot_sha256: snapshotDigest(snapshot) }], () => true);
+  assert.equal(result.status, "recovered");
+  assert.equal(result.status === "recovered" && result.overlay?.entries.payments?.reset_seq, 3);
 });
