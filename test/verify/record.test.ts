@@ -358,6 +358,7 @@ test("default-branch recorder finds the merge base from a depth-one checkout", a
 
 async function recordFixture(t: import("node:test").TestContext, options: {
   before?: Record<string, string>; after: Record<string, string>;
+  remove?: string[];
   xml?: string; level?: string; realSpecs?: boolean; bareDigest?: boolean; loseRecords?: boolean;
   check?: import("../../src/verify/bundle.ts").VerifyDeps["check"];
 }) {
@@ -377,6 +378,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   repo.git(["add", "-A"]);
   repo.git(["commit", "-qm", "base"]);
   const base = repo.git(["rev-parse", "HEAD"]).trim();
+  if (options.remove?.length) repo.git(["rm", "--", ...options.remove]);
   for (const [file, content] of Object.entries(options.after)) await repo.write(file, content);
   repo.git(["add", "-A"]);
   repo.git(["commit", "-qm", "test subject"]);
@@ -426,6 +428,33 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   });
   return { result, order, store, checkRuns };
 }
+
+test("the signed recorder handles workflows present on only one side of the diff", async (t) => {
+  const policy = "standard: ~0.1\nlevel: verify\nkit_path: kit\nspecs: {id_prefix: R, documents: [{path: intent.md, level: L1}]}\nchecks: {unit: {run: npm test, report: junit}}\nci: {mode: tenet-workflow, test_workflow: Tenet tests}\n";
+  const added = ".github/workflows/unrelated.yml";
+  const removed = ".github/workflows/named.yml";
+  const after = { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' };
+
+  await t.test("an unrelated addition keeps the successful proof", async (t) => {
+    const { result } = await recordFixture(t, {
+      level: "verify", before: { "tenet.yaml": policy },
+      after: { ...after, [added]: "name: Unrelated\n" },
+    });
+    assert.equal(result.conclusion, "success");
+    assert.equal(result.wrote, true);
+    assert.deepEqual(result.card.protected, []);
+  });
+
+  await t.test("deleting the named producer still fails the protected check", async (t) => {
+    const { result } = await recordFixture(t, {
+      level: "verify", before: { "tenet.yaml": policy, [removed]: "name: Tenet tests\n" },
+      remove: [removed], after,
+    });
+    assert.equal(result.conclusion, "failure");
+    assert.equal(result.wrote, true);
+    assert.deepEqual(result.card.protected, [removed]);
+  });
+});
 
 test("the signed recorder keeps a citation mode cap advisory at verify", async (t) => {
   const fixture = {
