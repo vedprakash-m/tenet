@@ -65,14 +65,7 @@ test("the Sigstore probe distinguishes an unavailable API from an unattested dig
   assert.match(unrelated.stderr, /unavailable: gh attestation verify failed/);
   assert.equal(existsSync(output), false);
 
-  writeFileSync(script, [
-    'const { createHash } = require("node:crypto");',
-    'const { readFileSync } = require("node:fs");',
-    'const digest = createHash("sha256").update(readFileSync(process.argv[3])).digest("hex");',
-    'console.error("✗ No attestations found for subject sha256:" + digest);',
-    'console.error("\\nError: no attestations found");',
-    'process.exitCode = 1;',
-  ].join("\n"));
+  writeFileSync(script, 'console.error("\\nError: no attestations found"); process.exitCode = 1;\n');
   const unsigned = verify();
   assert.equal(unsigned.status, 0, unsigned.stderr);
   assert.equal(JSON.parse(readFileSync(output, "utf8")).verification.evidence_state, "unsigned");

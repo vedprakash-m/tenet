@@ -76,17 +76,19 @@ if (mode === "build") {
   if (signed) {
     observed = verifiedAttestations(first);
     const replay = verifiedAttestations(verifyArtifact(repository, filename));
-    if (jcs(replay) !== jcs(observed) || readFileSync(filename, "utf8") !== receiptText) {
+    if (jcs(replay) !== jcs(observed)) {
       fail("unavailable: attestation verification changed during replay");
     }
   } else {
-    // The absent-attestation response names the digest of the exact file gh looked up.
+    // The CLI prints only the terminal error when its progress logger is disabled.
     const lines = first.stderr.trim().split(/\r?\n/);
+    const subject = lines.find((line) => line.startsWith("✗ No attestations found for subject "));
     const absent = first.status === 1 &&
-      lines.includes(`✗ No attestations found for subject sha256:${sha256(receiptText)}`) &&
+      (subject === undefined || subject === `✗ No attestations found for subject sha256:${sha256(receiptText)}`) &&
       lines.at(-1)?.replace(/^Error: /, "") === "no attestations found";
     if (expected !== "unsigned" || !absent) verificationUnavailable(first);
   }
+  if (readFileSync(filename, "utf8") !== receiptText) fail("unavailable: receipt changed during verification");
   const attestationDigest = `sha256:${sha256(jcs(observed))}`;
   const envelope = {
     algorithm: "sigstore",
