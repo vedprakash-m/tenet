@@ -101,6 +101,9 @@ export function decodeBundle(files: BundleFiles): BundleData {
     }
     const report = files.get(safeEntry(check.report));
     if (!report || sha256(report) !== check.report_sha256) throw new Error("report digest differs or file is missing");
+    if (check.base_report === undefined && check.base_report_sha256 === undefined) continue;
+    const base = check.base_report && files.get(safeEntry(check.base_report));
+    if (!base || sha256(base) !== check.base_report_sha256) throw new Error("base report digest differs or file is missing");
   }
   return { bundle, files };
 }
