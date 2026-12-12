@@ -6,7 +6,7 @@ This release adds signed evidence and a two-job verifier. It is not a published 
 
 - **Signed evidence:** evaluation receipts bind the subject, repository, work, evaluation, proof card and conclusion. The signing envelope carries the algorithm, key ID, signature and evidence-store path.
 - **Two-job verification:** the test job creates a bundle, and the recorder job validates, signs and publishes the result.
-- **Red-team coverage:** `test:red-team` checks adversarial cases from `pkg/conformance/red-team/`. The suite separates cases that pass now from cases that remain future or unavailable.
+- **Red-team coverage:** `test:red-team` checks that adversarial fixture inputs and expected results bind to the same catalog cases, declared levels and delivery milestones. It validates catalog and declaration consistency; it does not execute adversarial cases against a live host.
 - **Recorder fixes:**
   - #172 fixes the test-workflow name/file mismatch that refused bundles.
   - #173 fixes proof and evidence writes for blob-filtered checkouts and shallow-runner merge-base cases.
@@ -52,11 +52,16 @@ Use the project troubleshooting and recorder diagnostics for these fixes.
 
 - [ ] Private `tenet-sandbox` Ed25519 signed path completes end to end.
 - [ ] A `verify`-level unavailable required control produces `failure` in the sandbox.
+- [ ] Sealed network denial and `TN-SEALED-DIRTY` paths pass on the supported hosted runner.
+
+## 0.3.1 pending observations
+
+These observations are not 0.3.0 release gates:
+
 - [ ] Fork and second-identity replay pass.
 - [ ] Branch protection records `neutral` as satisfied and `failure` as merge-blocking.
 - [ ] Merge-queue candidate and supersession behavior pass.
-- [ ] Sealed network denial and `TN-SEALED-DIRTY` paths pass on the supported hosted runner.
-- [ ] Public signing or another approved backend is observed if public Sigstore is part of the release claim.
+- [ ] Public signing or another approved backend is observed.
 - [ ] Hardware person-presence observations are retained if `assure` person-present activation is part of the release claim.
 
 When sandbox evidence is supplied, replace this placeholder with the evidence links and observed outcomes. Do not infer success from fixture tests or a local run.
