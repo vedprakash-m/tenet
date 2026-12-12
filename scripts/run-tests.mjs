@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   readFileSync,
@@ -87,21 +87,13 @@ if (coverage) {
 nodeArgs.push(...files);
 
 const started = performance.now();
-const child = spawnSync(process.execPath, nodeArgs, {
-  cwd: root,
-  stdio: "inherit",
-  timeout: suiteTimeoutMs,
-  killSignal: "SIGTERM",
-});
+const childResult = await runTestProcess(nodeArgs);
 const suiteTimeMs = Math.round(performance.now() - started);
-if (child.error) {
-  if (child.error.code === "ETIMEDOUT") {
-    console.error(
-      `Tenet test suite timed out after ${suiteTimeoutMs} ms on ${process.platform}; the last TENET TEST START/END lines identify the active file.`,
-    );
-    process.exit(1);
-  }
-  throw child.error;
+if (childResult.timedOut) {
+  console.error(
+    `Tenet test suite timed out after ${suiteTimeoutMs} ms on ${process.platform}; any recent TENET TEST START/END lines identify the affected tests.`,
+  );
+  process.exit(1);
 }
 
 if (!coverage && process.env.GITHUB_STEP_SUMMARY) {
@@ -122,4 +114,61 @@ if (coverage) {
   rmSync(rawCoverage, { force: true });
 }
 
-process.exit(child.status ?? 1);
+process.exit(childResult.status ?? 1);
+
+async function runTestProcess(args) {
+  const child = spawn(process.execPath, args, {
+    cwd: root,
+    stdio: "inherit",
+    detached: process.platform !== "win32",
+    windowsHide: true,
+  });
+  let timedOut = false;
+  let terminationError;
+  const result = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (status, signal) => resolve({ status, signal }));
+  });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      terminateProcessTree(child);
+    } catch (error) {
+      terminationError = error;
+      child.kill("SIGKILL");
+    }
+  }, suiteTimeoutMs);
+  let outcome;
+  try {
+    outcome = await result;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (terminationError) throw terminationError;
+  return { ...outcome, timedOut };
+}
+
+function terminateProcessTree(child) {
+  if (!child.pid) throw new Error("cannot terminate test process without a pid");
+  if (process.platform !== "win32") {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+      return;
+    } catch (error) {
+      if (error?.code !== "ESRCH") throw error;
+      return;
+    }
+  }
+
+  const killed = spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (killed.error) throw killed.error;
+  if (killed.status !== 0) {
+    const detail = `${killed.stdout}${killed.stderr}`.trim();
+    throw new Error(
+      `taskkill exited ${killed.status ?? "without status"} while terminating test process ${child.pid}${detail ? `: ${detail}` : ""}`,
+    );
+  }
+}
