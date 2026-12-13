@@ -3,6 +3,7 @@
 Status: 0.2.0 shipped. Signed evidence and the two-job verifier are planned for 0.3.0.
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
+- [Quick start drafts](quick-start/README.md) - CP-0013 candidate journeys and prompt, marked draft until it merges
 - [Commands](commands.md) - command options and output
 - [Concepts](concepts.md) - specifications, blessing and proof cards
 - [FAQ](faq.md) - common questions
