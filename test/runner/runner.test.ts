@@ -422,8 +422,11 @@ test("cancelled managed adapter retains terminal usage", async () => {
 		path.join(os.tmpdir(), "tenet-runner-cancelled-"),
 	);
 	const script = path.join(here, "fixtures", "cancellable-host", "host.mjs");
+	const ready = path.join(temporary, "usage-ready");
 	try {
-		const adapter = commandAdapter({ argv: [process.execPath, script] });
+		const adapter = commandAdapter({
+			argv: [process.execPath, script, ready],
+		});
 		const launch = await adapter.start({
 			attempt: 1,
 			workdir: temporary,
@@ -434,6 +437,7 @@ test("cancelled managed adapter retains terminal usage", async () => {
 			keep_transcript: false,
 			log_path: path.join(temporary, "logs", "step.log"),
 		});
+		await waitForPath(ready);
 		await adapter.cancel(launch.run_id);
 		const final = await waitForTerminal(adapter, launch.run_id);
 		assert.equal(final.state, "cancelled");
@@ -586,6 +590,20 @@ async function waitForTerminal(
 		await new Promise((resolve) => setTimeout(resolve, 25));
 	}
 	throw new Error("adapter did not finish");
+}
+
+async function waitForPath(filename: string): Promise<void> {
+	const deadline = Date.now() + 10_000;
+	while (Date.now() < deadline) {
+		try {
+			await stat(filename);
+			return;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			await new Promise((resolve) => setTimeout(resolve, 25));
+		}
+	}
+	throw new Error(`path did not appear: ${filename}`);
 }
 
 function packPair(cwd: string, destination: string) {
