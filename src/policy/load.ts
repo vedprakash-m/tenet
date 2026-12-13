@@ -270,29 +270,45 @@ function frontMatterOwner(text: string): string | undefined {
   return typeof owner === "string" && owner.length > 0 ? owner : undefined;
 }
 
+async function readFrontMatterOwner(
+  policy: Policy,
+  ref: string | undefined,
+  cwd: string,
+  document: Policy["specs"]["documents"][number],
+): Promise<readonly [string, string] | null> {
+  const filename = `${policy.paths.records}/${document.path}`.replaceAll("\\", "/");
+  let text: string | undefined;
+  if (ref) {
+    try {
+      text = await git(["show", `${ref}:${filename}`], { cwd });
+    } catch {}
+  } else {
+    try {
+      text = await readFile(path.join(cwd, ...filename.split("/")), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  const owner = text ? frontMatterOwner(text) : undefined;
+  return owner ? [filename, owner] : null;
+}
+
 async function readFrontMatterOwners(
   policy: Policy,
   ref: string | undefined,
   cwd: string,
 ): Promise<Map<string, string>> {
   const owners = new Map<string, string>();
-  for (const document of policy.specs.documents) {
-    const filename = `${policy.paths.records}/${document.path}`.replaceAll("\\", "/");
-    let text: string | undefined;
-    if (ref) {
-      try {
-        text = await git(["show", `${ref}:${filename}`], { cwd });
-      } catch {}
-    } else {
-      try {
-        text = await readFile(path.join(cwd, ...filename.split("/")), "utf8");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      }
+  if (ref) {
+    for (const document of policy.specs.documents) {
+      const owner = await readFrontMatterOwner(policy, ref, cwd, document);
+      if (owner) owners.set(...owner);
     }
-    if (text) {
-      const owner = frontMatterOwner(text);
-      if (owner) owners.set(filename, owner);
+  } else {
+    const found = await Promise.all(policy.specs.documents.map((document) =>
+      readFrontMatterOwner(policy, ref, cwd, document)));
+    for (const owner of found) {
+      if (owner) owners.set(...owner);
     }
   }
   return owners;
