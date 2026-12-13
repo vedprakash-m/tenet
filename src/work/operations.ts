@@ -1242,15 +1242,21 @@ function runMetadataEnum(type: string, field: string, value: unknown, values: re
 }
 
 function runMetadataRunId(type: string, field: string, value: unknown): string {
-  return runMetadataValue(type, field, value, runIdentifier);
+  return runMetadataValue(type, field, value, runIdentifier, true);
 }
 
-function runMetadataText(type: string, field: string, value: unknown): string {
-  if (typeof value !== "string" || value.length === 0 || value.length > 256 ||
+function runMetadataText(
+  type: string,
+  field: string,
+  value: unknown,
+  allowOpaque = false,
+): string {
+  if (typeof value !== "string" || [...value].length === 0 || [...value].length > 256 ||
       [...value].some((character) =>
-        character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127) ||
+        (character.codePointAt(0) ?? 0) < 32 ||
+        (character.codePointAt(0) ?? 0) >= 127 && (character.codePointAt(0) ?? 0) <= 159) ||
       secretMarker.test(value) ||
-      value.split(/[-_.:@/ ]/).some((part) =>
+      !allowOpaque && value.split(/[-_.:@/ ]/).some((part) =>
         part.length >= 16 && /^[A-Za-z0-9]+$/.test(part))) {
     throw issue(
       "TN-WORK-AUTHORITY",
@@ -1369,14 +1375,14 @@ function sanitizeRunActorChain(type: string, value: unknown): string[] {
     );
   }
   const adapter = runMetadataEnum(type, "actor_chain[1]", value[1], adapters);
-  const card = runMetadataValue(type, "actor_chain[2]", value[2], runIdentifier);
+  const card = runMetadataValue(type, "actor_chain[2]", value[2], runIdentifier, true);
   return ["runner", adapter, card];
 }
 
 function sanitizeRunEnvironment(
   type: string,
   value: unknown,
-): Record<string, string | boolean> {
+): Record<string, string | boolean | null> {
   const environment = runMetadataObject(type, "environment", value, [
     "adapter",
     "host_version",
@@ -1385,16 +1391,18 @@ function sanitizeRunEnvironment(
     "allow_untested",
     "usd_cap",
   ]);
-  const sanitized: Record<string, string | boolean> = {
+  const sanitized: Record<string, string | boolean | null> = {
     adapter: runMetadataEnum(type, "environment.adapter", environment.adapter, adapters),
     host_version: runMetadataValue(type, "environment.host_version", environment.host_version, hostVersion),
     platform: runMetadataEnum(type, "environment.platform", environment.platform, platforms),
-    usd_cap: runMetadataEnum(
-      type,
-      "environment.usd_cap",
-      environment.usd_cap,
-      ["declared", "unenforced"],
-    ),
+    usd_cap: environment.usd_cap === null
+      ? null
+      : runMetadataEnum(
+          type,
+          "environment.usd_cap",
+          environment.usd_cap,
+          ["declared", "unenforced"],
+        ),
   };
   for (const key of ["tested", "allow_untested"] as const) {
     if (typeof environment[key] !== "boolean") {
@@ -1452,7 +1460,7 @@ function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknow
     if (key === "actor_chain") sanitized[key] = sanitizeRunActorChain(type, value);
     else if (key === "environment") sanitized[key] = sanitizeRunEnvironment(type, value);
     else if (key === "recovery_action") {
-      sanitized[key] = runMetadataValue(type, key, value, runIdentifier);
+      sanitized[key] = runMetadataText(type, key, value, true);
     }
     else if (key === "usage") sanitized[key] = sanitizeRunUsage(type, value);
     else if (key === "cost") sanitized[key] = sanitizeRunCost(type, value);

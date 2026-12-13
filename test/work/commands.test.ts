@@ -260,6 +260,108 @@ test("task, lease, run, status and next commands are idempotent projections", as
     const duplicateRun = await recordRun("CP-1234", "run.json", { cwd: repo.path, now, actor: "Builder" });
     assert.equal(run.result.events.length, 1);
     assert.equal(duplicateRun.findings[0]?.code, "TN-WORK-DUPLICATE");
+    const runnerDefaultRunId = "runner-default-no-cap";
+    await repo.write("run-default-no-cap.json", JSON.stringify({
+      schema_version: 1,
+      type: "run.started",
+      work: "CP-1234",
+      by: "runner",
+      run_id: runnerDefaultRunId,
+      seq: 0,
+      data: {
+        actor_chain: ["runner", "copilot-cli", "builder"],
+        environment: {
+          adapter: "copilot-cli",
+          host_version: "1.2.3",
+          platform: "win32",
+          tested: true,
+          allow_untested: false,
+          usd_cap: null,
+        },
+      },
+    }));
+    const defaultRun = await recordRun(
+      "CP-1234",
+      "run-default-no-cap.json",
+      { cwd: repo.path, now, actor: "Builder" },
+    );
+    const defaultEvent = JSON.parse(await readFile(path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/events",
+      `${defaultRun.result.events[0]}.json`,
+    ), "utf8")) as { data: { run_id: string; environment: Record<string, unknown> } };
+    assert.equal(defaultEvent.data.run_id, runnerDefaultRunId);
+    assert.equal(defaultEvent.data.environment.usd_cap, null);
+
+    const persistedRunId = "01JDF000000000000000000099";
+    await repo.write("run-approved-defaults.json", JSON.stringify({
+      schema_version: 1,
+      type: "run.started",
+      work: "CP-1234",
+      by: "runner",
+      run_id: persistedRunId,
+      seq: 0,
+      data: {
+        actor_chain: ["runner", "command", "builder-card-0000000000000000"],
+        environment: {
+          adapter: "command",
+          host_version: "unknown",
+          platform: "win32",
+          tested: false,
+          allow_untested: true,
+          usd_cap: null,
+        },
+      },
+    }));
+    const defaultsRun = await recordRun(
+      "CP-1234",
+      "run-approved-defaults.json",
+      { cwd: repo.path, now, actor: "Builder" },
+    );
+    const defaultsEvent = JSON.parse(await readFile(path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/events",
+      `${defaultsRun.result.events[0]}.json`,
+    ), "utf8")) as { data: Record<string, unknown> };
+    assert.deepEqual(defaultsEvent.data, {
+      run_id: persistedRunId,
+      seq: 0,
+      actor_chain: ["runner", "command", "builder-card-0000000000000000"],
+      environment: {
+        adapter: "command",
+        host_version: "unknown",
+        platform: "win32",
+        tested: false,
+        allow_untested: true,
+        usd_cap: null,
+      },
+    });
+    await repo.write("run-steered.json", JSON.stringify({
+      schema_version: 1,
+      type: "run.steered",
+      work: "CP-1234",
+      by: "runner",
+      run_id: persistedRunId,
+      seq: 1,
+      data: {
+        recovery_action: `Retry adapter start for ${persistedRunId} after lease recovery.`,
+      },
+    }));
+    const steeredRun = await recordRun(
+      "CP-1234",
+      "run-steered.json",
+      { cwd: repo.path, now, actor: "Builder" },
+    );
+    const steeredEvent = JSON.parse(await readFile(path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/events",
+      `${steeredRun.result.events[0]}.json`,
+    ), "utf8")) as { data: Record<string, unknown> };
+    assert.deepEqual(steeredEvent.data, {
+      run_id: persistedRunId,
+      seq: 1,
+      recovery_action: `Retry adapter start for ${persistedRunId} after lease recovery.`,
+    });
     await repo.write("run-unknown-field.json", JSON.stringify({
       schema_version: 1,
       type: "run.started",
@@ -320,6 +422,37 @@ test("task, lease, run, status and next commands are idempotent projections", as
       recordRun("CP-1234", "run-nested-env.json", { cwd: repo.path, now, actor: "Builder" }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
     );
+    for (const [name, environment] of [
+      ["run-null-host-version.json", {
+        adapter: "command",
+        host_version: null,
+        platform: "win32",
+        tested: false,
+        allow_untested: true,
+        usd_cap: null,
+      }],
+      ["run-invalid-recovery-action.json", {
+        recovery_action: "Restart with control\u0085character",
+      }],
+    ] as const) {
+      const isStarted = name.endsWith("host-version.json");
+      await repo.write(name, JSON.stringify({
+        schema_version: 1,
+        type: isStarted ? "run.started" : "run.steered",
+        work: "CP-1234",
+        by: "runner",
+        run_id: runnerRunId(isStarted ? 5 : 6),
+        seq: isStarted ? 0 : 1,
+        data: isStarted ? {
+          actor_chain: ["runner", "command", "builder"],
+          environment,
+        } : environment,
+      }));
+      await assert.rejects(
+        recordRun("CP-1234", name, { cwd: repo.path, now, actor: "Builder" }),
+        (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+      );
+    }
     const malformedEnd = {
       state: "done",
       usage: { input_tokens: 4, cost: { amount: 1, unit: "premium-request", status: "known" } },
