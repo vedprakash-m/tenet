@@ -1547,10 +1547,10 @@ export async function recordRun(
       "Record every fixed field for this event type.",
     );
   }
+  const sanitized = sanitizeRunData(runType, data);
   const duplicateEvent = events.find((event) =>
     event.type === request.type && event.data?.run_id === runIdValue && event.data?.seq === request.seq);
   if (duplicateEvent) return duplicate(duplicateEvent.id, shared(identity));
-  const sanitized = sanitizeRunData(runType, data);
   const event = await appendWorkEvent(identity, String(request.type), {
     run_id: runIdValue,
     seq: request.seq,

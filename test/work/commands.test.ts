@@ -588,6 +588,44 @@ test("task, lease, run, status and next commands are idempotent projections", as
       status: "unknown",
     });
     assert.deepEqual(endedEvent.data.subrun_summaries, []);
+    for (const [name, data] of [
+      ["unit", {
+        ...malformedEnd,
+        cost: { amount: 1, unit: "USD", status: "known" },
+      }],
+      ["basis", {
+        ...malformedEnd,
+        cost: {
+          amount: null,
+          unit: null,
+          status: "unknown",
+          basis: "adapter-rates@2026-12-11",
+        },
+      }],
+      ["subruns", {
+        ...malformedEnd,
+        subrun_summaries: [{
+          step: "work",
+          attempt: 1,
+          assignment_digest: `sha256:${"c".repeat(64)}`,
+        }],
+      }],
+    ] as const) {
+      const file = `run-ended-duplicate-${name}.json`;
+      await repo.write(file, JSON.stringify({
+        schema_version: 1,
+        type: "run.ended",
+        work: "CP-1234",
+        by: "runner",
+        run_id: runnerRunId(40),
+        seq: 1,
+        data,
+      }));
+      await assert.rejects(
+        recordRun("CP-1234", file, { cwd: repo.path, now, actor: "Builder" }),
+        (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+      );
+    }
     await repo.write("run-ended-e3.json", JSON.stringify({
       schema_version: 1,
       type: "run.ended",
