@@ -19,7 +19,7 @@ You need Node.js 22 or later, Git 2.40 or later, GitHub Actions, and a coding
 agent. Install a release:
 
 ```sh
-npm install --global @vedprakash-m/tenet@0.1.0-alpha.0
+npm install --global @vedprakash-m/tenet@<version>
 ```
 
 In an existing repository:
@@ -38,7 +38,7 @@ commit, and use the same `init` command. A starter repository is the shortest
 alternative when it is available.
 
 If a global install fails on permissions, use the versioned package with
-`npx -y @vedprakash-m/tenet@0.1.0-alpha.0` in place of `tenet`.
+`npx -y @vedprakash-m/tenet@<version>` in place of `tenet`.
 
 Paste this into your coding agent:
 
