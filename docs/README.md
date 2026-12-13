@@ -1,6 +1,6 @@
 # Tenet documentation
 
-Status: 0.2.0 shipped. Signed evidence and the two-job verifier are planned for 0.3.0.
+Status: 0.2.0 shipped. 0.3.0 work is in progress and is not yet published on npm.
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
 - [Commands](commands.md) - command options and output
