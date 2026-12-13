@@ -34,8 +34,6 @@ In 0.3.0, setting `TENET_SIGNING_BACKEND=sigstore` or `oidc` does not activate a
 
 Write access to the evidence store alone does not make an unsigned record trusted. At `verify` or `assure`, missing or unusable signing material is reported as `unsigned` with `failure`; it produces no signed receipt. Lower levels do not add this signing result.
 
-For a public Sigstore probe, `unavailable` is distinct from `unsigned`. Missing `gh`, an HTTP or authentication error, invalid verifier output, replay mismatch or process termination makes the probe unavailable and writes no tamper evidence. The explicit no-attestations result for the exact receipt is the only operational result that the tamper probe reports as `unsigned`; all other verifier failures stop the gate.
-
 ## Checking a receipt
 
 The SDK exports `verifyReceipt`. Pass the stored `{receipt, envelope}` value and the public key used to verify it:

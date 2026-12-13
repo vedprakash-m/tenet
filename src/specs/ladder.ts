@@ -8,7 +8,6 @@ type LadderOptions = {
   specs_dir?: string;
   files?: string[];
   includeNonSpecifications?: boolean;
-  texts?: Map<string, string>;
 };
 export type LadderEntry = { path: string; level: string | null; doc: ParsedDoc };
 
@@ -73,30 +72,6 @@ function reportProjectDuplicates(entries: LadderEntry[]): void {
   }
 }
 
-async function readEntry(
-  cwd: string,
-  filename: string,
-  options: LadderOptions,
-): Promise<LadderEntry | null> {
-  try {
-    const stat = await lstat(filename);
-    if (!stat.isFile() || !filename.endsWith(".md")) return null;
-    const text = await readFile(filename, "utf8");
-    const pathname = relative(cwd, filename);
-    options.texts?.set(pathname, text);
-    const document = parseDoc(pathname, text);
-    if (!document.front || typeof document.front.tenet !== "object") return null;
-    const tenet = document.front.tenet as Record<string, unknown>;
-    if (tenet.spec === undefined) return null;
-    if (!options.includeNonSpecifications && !isSpecificationDocument(document)) return null;
-    const level = typeof tenet.level === "string" ? tenet.level : null;
-    return { path: pathname, level, doc: document };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
-}
-
 export async function ladder(options: LadderOptions = {}): Promise<LadderEntry[]> {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const root = options.specs_dir === undefined
@@ -110,9 +85,24 @@ export async function ladder(options: LadderOptions = {}): Promise<LadderEntry[]
   } else {
     filenames = await walk(root, true);
   }
-  const result = (await Promise.all(filenames.map((filename) =>
-    readEntry(cwd, filename, options))))
-    .filter((entry): entry is LadderEntry => entry !== null);
+  const result: LadderEntry[] = [];
+  for (const filename of filenames) {
+    try {
+      const stat = await lstat(filename);
+      if (!stat.isFile() || !filename.endsWith(".md")) continue;
+      const text = await readFile(filename, "utf8");
+      const document = parseDoc(relative(cwd, filename), text);
+      if (!document.front || typeof document.front.tenet !== "object") continue;
+      const tenet = document.front.tenet as Record<string, unknown>;
+      if (tenet.spec === undefined) continue;
+      if (!options.includeNonSpecifications && !isSpecificationDocument(document)) continue;
+      const level = typeof tenet.level === "string" ? tenet.level : null;
+      result.push({ path: relative(cwd, filename), level, doc: document });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+  }
   const sorted = result.sort((left, right) =>
     levelOrder(left.level) - levelOrder(right.level) ||
     (left.path < right.path ? -1 : left.path > right.path ? 1 : 0)

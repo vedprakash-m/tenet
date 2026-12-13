@@ -97,23 +97,6 @@ async function readOptional(filename: string): Promise<string | null> {
   }
 }
 
-async function readDocument(
-  cwd: string,
-  filename: string,
-  texts: Map<string, string>,
-  confined = false,
-): Promise<string | null> {
-  const portableFilename = portable(filename);
-  const cached = texts.get(portableFilename);
-  if (cached !== undefined) return cached;
-  const pathname = confined
-    ? await confine(portableFilename, cwd)
-    : path.join(cwd, ...portableFilename.split("/"));
-  const text = await readOptional(pathname);
-  if (text !== null) texts.set(portableFilename, text);
-  return text;
-}
-
 function parseYaml(text: string): unknown {
   const document = parseDocument(text, { merge: false, prettyErrors: true, uniqueKeys: true });
   if (document.errors.length > 0) throw document.errors[0] ?? new Error("invalid YAML");
@@ -513,18 +496,16 @@ async function configuredEntries(
   filenames: string[],
   draftPaths: string[],
   includeNonSpecifications: boolean,
-  texts: Map<string, string>,
 ): Promise<LadderEntry[]> {
   const selected = new Set(filenames.map(portable));
   const entries = new Map(
-    (await ladder({ cwd, files: filenames, includeNonSpecifications, texts }))
-      .map((entry) => [entry.path, entry]),
+    (await ladder({ cwd, files: filenames, includeNonSpecifications })).map((entry) => [entry.path, entry]),
   );
   for (const document of policy.specs.documents) {
     const filename = portable(path.posix.join(policy.paths.records, document.path));
     if (!selected.has(filename)) continue;
     if (entries.has(filename)) continue;
-    const text = await readDocument(cwd, filename, texts);
+    const text = await readOptional(path.join(cwd, ...filename.split("/")));
     if (text === null) continue;
     const doc = parseDoc(filename, text, { prefix: policy.specs.id_prefix });
     if (!includeNonSpecifications && !isSpecificationDocument(doc)) continue;
@@ -532,7 +513,7 @@ async function configuredEntries(
   }
   for (const filename of draftPaths) {
     if (!selected.has(filename) || entries.has(filename)) continue;
-    const text = await readDocument(cwd, filename, texts, true);
+    const text = await readOptional(await confine(filename, cwd));
     if (text !== null) {
       const doc = parseDoc(filename, text, { prefix: policy.specs.id_prefix });
       if (!includeNonSpecifications && !isSpecificationDocument(doc)) continue;
@@ -558,9 +539,8 @@ async function activeDocumentPaths(
       portable(path.posix.join(policy.paths.records, document.path)));
   const roots = base.map((filename) => filename.replace(/\.md$/, ""));
   const files = [...base];
-  for (const discovered of await Promise.all(roots.map((root) =>
-    markdownBelow(cwd, root)))) {
-    files.push(...discovered);
+  for (const root of roots) {
+    files.push(...await markdownBelow(cwd, root));
   }
   return { files: [...new Set(files)], roots: [...new Set([...base, ...roots])] };
 }
@@ -587,7 +567,6 @@ async function requiredDocumentFindings(
   cwd: string,
   policy: Policy,
   hasConfiguredLadder: boolean,
-  texts: Map<string, string>,
 ): Promise<Finding[]> {
   const intent = portable(path.posix.join(policy.paths.records, "intent.md"));
   const oneFile = !hasConfiguredLadder &&
@@ -595,18 +574,13 @@ async function requiredDocumentFindings(
   const required = oneFile ? [intent] : policy.specs.documents.map((document) =>
     portable(path.posix.join(policy.paths.records, document.path)));
   const findings: Finding[] = [];
-  const existing = await Promise.all(required.map((filename) =>
-    readDocument(cwd, filename, texts)));
-  for (const [index, text] of existing.entries()) {
-    if (text !== null) continue;
-    const filename = required[index];
-    if (filename) {
-      findings.push(makeFinding("TN-SCHEMA", "error", filename, null, {
-        path: filename,
-        schema: "spec-ladder",
-        pointer: "/specs/documents",
-      }));
-    }
+  for (const filename of required) {
+    if (await readOptional(path.join(cwd, ...filename.split("/"))) !== null) continue;
+    findings.push(makeFinding("TN-SCHEMA", "error", filename, null, {
+      path: filename,
+      schema: "spec-ladder",
+      pointer: "/specs/documents",
+    }));
   }
   return findings;
 }
@@ -726,7 +700,6 @@ export async function check(options: CheckOptions = {}): Promise<CheckResult> {
     }
   }
   const policy = await loadPolicy({ cwd });
-  const documentTexts = new Map<string, string>();
   const activePaths = await activeDocumentPaths(cwd, policy, hasConfiguredLadder);
   const draftPaths = await draftOutputPaths(
     cwd,
@@ -742,7 +715,6 @@ export async function check(options: CheckOptions = {}): Promise<CheckResult> {
     selectedPaths,
     draftPaths,
     true,
-    documentTexts,
   );
   const entries = selectedEntries(allEntries, options.paths);
   const findings: Finding[] = [...policy.findings];
@@ -752,12 +724,7 @@ export async function check(options: CheckOptions = {}): Promise<CheckResult> {
     return updated ? [updated] : [];
   }) : sectionFindings));
   if (!scoped) {
-    findings.push(...await requiredDocumentFindings(
-      cwd,
-      policy,
-      hasConfiguredLadder,
-      documentTexts,
-    ));
+    findings.push(...await requiredDocumentFindings(cwd, policy, hasConfiguredLadder));
     findings.push(...duplicateIdFindings(allEntries));
     findings.push(...await duplicateIdsOnOtherBranches(cwd, allEntries, activePaths.roots));
     findings.push(...visionCoverage(allEntries));
@@ -777,10 +744,8 @@ export async function check(options: CheckOptions = {}): Promise<CheckResult> {
   const selectedBudgets = budgetDocuments.filter((document) =>
     !scoped || (options.paths ?? []).map(portable).includes(document.path));
   const prior = await baseTexts(cwd, options.base, selectedBudgets.map((document) => document.path));
-  const budgetTexts = await Promise.all(selectedBudgets.map((document) =>
-    readDocument(cwd, document.path, documentTexts)));
-  for (const [index, document] of selectedBudgets.entries()) {
-    const text = budgetTexts[index] ?? null;
+  for (const document of selectedBudgets) {
+    const text = await readOptional(path.join(cwd, ...document.path.split("/")));
     if (text === null) continue;
     const limit = "budget" in document && typeof document.budget === "number"
       ? document.budget
