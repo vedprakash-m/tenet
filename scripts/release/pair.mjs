@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { X509Certificate, createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
 	access,
@@ -11,12 +11,19 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 export const schemaSite = "https://vedprakash-m.github.io/tenet/schemas/";
 export const corePackage = "@vedprakash-m/tenet";
 export const runnerPackage = "@vedprakash-m/tenet-runner";
 export const provenancePredicate = "https://slsa.dev/provenance/v1";
+const inTotoStatement = "https://in-toto.io/Statement/v1";
+const inTotoPayload = "application/vnd.in-toto+json";
+const githubBuildType = "https://actions.github.io/buildtypes/workflow/v1";
+const githubHostedBuilder = "https://github.com/actions/runner/github-hosted";
+const releaseRepository = "https://github.com/vedprakash-m/tenet";
+const releaseWorkflow = ".github/workflows/release.yml";
 
 export function fail(message) {
 	throw new Error(message);
@@ -422,7 +429,12 @@ export async function verifyPublishedSchemas(
 	return problems;
 }
 
-async function fetchRegistryVersion(record, fetcher, attempts) {
+async function fetchRegistryVersion(
+	record,
+	fetcher,
+	attempts,
+	verifier = npmProvenanceVerifier,
+) {
 	const encoded = encodeURIComponent(record.name);
 	const url = `https://registry.npmjs.org/${encoded}/${record.version}`;
 	for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -445,7 +457,7 @@ async function fetchRegistryVersion(record, fetcher, attempts) {
 			published.tenet_provenance = await fetchProvenance(
 				record,
 				published,
-				fetcher,
+				verifier,
 			);
 		}
 		return published;
@@ -481,48 +493,397 @@ function provenanceMetadataProblems(record, published) {
 	return problems;
 }
 
-async function fetchProvenance(record, published, fetcher) {
-	const problems = provenanceMetadataProblems(record, published);
-	if (problems.length > 0) return { verified: false, problems };
+function npmPackagePurl(record) {
+	const packageName = record.name
+		.split("/")
+		.map((part) => encodeURIComponent(part))
+		.join("/");
+	return `pkg:npm/${packageName}@${encodeURIComponent(record.version)}`;
+}
+
+function integritySha512(record) {
+	const prefix = "sha512-";
+	if (typeof record.integrity !== "string" || !record.integrity.startsWith(prefix))
+		fail(
+			`${record.name}@${record.version}: tested integrity is not a SHA-512 SRI value`,
+		);
+	const encoded = record.integrity.slice(prefix.length);
+	const digest = Buffer.from(encoded, "base64");
+	if (
+		digest.length !== 64 ||
+		digest.toString("base64").replace(/=+$/, "") !== encoded.replace(/=+$/, "")
+	) {
+		fail(
+			`${record.name}@${record.version}: tested integrity is not a valid SHA-512 SRI value`,
+		);
+	}
+	return digest.toString("hex");
+}
+
+function packageLockLocation(record) {
+	return `node_modules/${record.name}`;
+}
+
+export function packageLockProvenanceProblems(record, lock) {
+	const problems = [];
+	const location = packageLockLocation(record);
+	const installed = lock?.packages?.[location];
+	const directVersion = lock?.packages?.[""]?.dependencies?.[record.name];
+	if (directVersion !== record.version) {
+		problems.push(
+			`${record.name}@${record.version}: installed consumer did not pin the exact direct dependency`,
+		);
+	}
+	if (installed?.version !== record.version) {
+		problems.push(
+			`${record.name}@${record.version}: installed lock version does not match the tested package`,
+		);
+	}
+	if (installed?.integrity !== record.integrity) {
+		problems.push(
+			`${record.name}@${record.version}: installed lock integrity does not match the tested tarball`,
+		);
+	}
+	return problems;
+}
+
+export async function npmProvenanceVerifier(record) {
+	const consumer = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-provenance-consumer-"),
+	);
 	try {
-		const response = await fetcher(published.dist.attestations.url, {
-			headers: { accept: "application/json" },
-			redirect: "error",
-			signal: AbortSignal.timeout(30_000),
+		await writeFile(
+			path.join(consumer, "package.json"),
+			`${JSON.stringify({ name: "tenet-provenance-consumer", private: true }, null, 2)}\n`,
+		);
+		const packageSpec = `${record.name}@${record.version}`;
+		const registry = "https://registry.npmjs.org";
+		run(
+			process.execPath,
+			[
+				npmCli(),
+				"install",
+				packageSpec,
+				"--ignore-scripts",
+				"--save-exact",
+				"--package-lock=true",
+				"--no-audit",
+				"--no-fund",
+				`--registry=${registry}`,
+			],
+			{ cwd: consumer },
+		);
+		const lock = JSON.parse(
+			await readFile(path.join(consumer, "package-lock.json"), "utf8"),
+		);
+		const lockProblems = packageLockProvenanceProblems(record, lock);
+		if (lockProblems.length > 0) fail(lockProblems.join("\n"));
+		const output = run(
+			process.execPath,
+			[
+				npmCli(),
+				"audit",
+				"signatures",
+				"--json",
+				"--include-attestations",
+				`--registry=${registry}`,
+			],
+			{ cwd: consumer },
+		);
+		return JSON.parse(output);
+	} finally {
+		await rm(consumer, {
+			recursive: true,
+			force: true,
+			maxRetries: 10,
+			retryDelay: 100,
 		});
-		if (!response.ok) {
-			return {
-				verified: false,
-				problems: [
-					`${record.name}@${record.version}: registry provenance returned HTTP ${response.status}`,
-				],
-			};
+	}
+}
+
+function decodeBase64(value) {
+	if (typeof value !== "string" || value.length === 0) fail("Missing base64 data");
+	const bytes = Buffer.from(value, "base64");
+	if (
+		bytes.length === 0 ||
+		bytes.toString("base64").replace(/=+$/, "") !== value.replace(/=+$/, "")
+	) {
+		fail("Malformed base64 data");
+	}
+	return bytes;
+}
+
+function releaseWorkflowSan(record) {
+	return `${releaseRepository}/${releaseWorkflow}@refs/tags/v${record.version}`;
+}
+
+function npmAuditReportProblems(label, report) {
+	const problems = [];
+	if (!report || typeof report !== "object" || Array.isArray(report)) {
+		return [`${label}: npm provenance verifier returned malformed JSON`];
+	}
+	if (!Array.isArray(report.invalid) || !Array.isArray(report.missing)) {
+		problems.push(
+			`${label}: npm provenance verifier report is missing invalid or missing arrays`,
+		);
+	} else {
+		if (report.invalid.length > 0)
+			problems.push(
+				`${label}: npm provenance verifier reported invalid package records`,
+			);
+		if (report.missing.length > 0)
+			problems.push(
+				`${label}: npm provenance verifier reported missing package signatures`,
+			);
+	}
+	if (!Array.isArray(report.verified) || report.verified.length === 0) {
+		problems.push(
+			`${label}: npm provenance verifier returned no verified package records`,
+		);
+	}
+	return problems;
+}
+
+function matchingDirectAuditRecord(record, report) {
+	const direct = report.verified.filter(
+		(candidate) =>
+			candidate?.name === record.name &&
+			candidate?.version === record.version &&
+			candidate?.location === packageLockLocation(record),
+	);
+	return direct.length === 1 ? direct[0] : null;
+}
+
+function directAuditRecordProblems(record, verified) {
+	const label = `${record.name}@${record.version}`;
+	const problems = [];
+	if (
+		verified.attestations?.provenance?.predicateType !== provenancePredicate
+	) {
+		problems.push(
+			`${label}: verified registry metadata does not advertise the SLSA v1 predicate`,
+		);
+	}
+	return problems;
+}
+
+function matchingSlsaBundle(verified) {
+	const matching = Array.isArray(verified.attestationBundles)
+		? verified.attestationBundles.filter(
+				(candidate) => candidate?.predicateType === provenancePredicate,
+			)
+		: [];
+	return matching.length === 1 ? matching[0]?.bundle : null;
+}
+
+function certificateProblems(record, bundle) {
+	const label = `${record.name}@${record.version}`;
+	const rawBytes = bundle?.verificationMaterial?.certificate?.rawBytes;
+	if (typeof rawBytes !== "string" || rawBytes.length === 0) {
+		return [`${label}: SLSA v1 attestation is missing its Fulcio certificate`];
+	}
+	try {
+		const certificate = new X509Certificate(decodeBase64(rawBytes));
+		const expectedSan = `URI:${releaseWorkflowSan(record)}`;
+		if (certificate.subjectAltName !== expectedSan) {
+			return [
+				`${label}: Fulcio certificate workflow SAN must be ${releaseWorkflowSan(record)}`,
+			];
 		}
-		const body = await response.json();
-		const entries = Array.isArray(body) ? body : body?.attestations;
-		if (!Array.isArray(entries) || entries.length === 0) {
-			return {
-				verified: false,
-				problems: [
-					`${record.name}@${record.version}: registry provenance contains no attestations`,
-				],
-			};
-		}
-		return { verified: true, problems: [] };
+	} catch (error) {
+		return [
+			`${label}: SLSA v1 attestation Fulcio certificate is malformed: ${error.message}`,
+		];
+	}
+	return [];
+}
+
+function dsseEnvelopeProblems(record, envelope) {
+	const label = `${record.name}@${record.version}`;
+	const problems = [];
+	if (envelope.payloadType !== inTotoPayload) {
+		problems.push(`${label}: DSSE payload type must be ${inTotoPayload}`);
+	}
+	if (
+		!Array.isArray(envelope.signatures) ||
+		envelope.signatures.length !== 1 ||
+		typeof envelope.signatures[0]?.sig !== "string" ||
+		envelope.signatures[0].sig.trim().length === 0
+	) {
+		problems.push(
+			`${label}: DSSE envelope must contain exactly one nonempty signature`,
+		);
+	}
+	return problems;
+}
+
+function parseInTotoStatement(label, envelope) {
+	try {
+		return {
+			statement: JSON.parse(decodeBase64(envelope.payload).toString("utf8")),
+			problems: [],
+		};
 	} catch (error) {
 		return {
-			verified: false,
+			statement: null,
 			problems: [
-				`${record.name}@${record.version}: registry provenance is unavailable: ${error.message}`,
+				`${label}: SLSA v1 DSSE payload is not a valid in-toto JSON statement: ${error.message}`,
 			],
 		};
 	}
 }
 
-export async function registryState(pair, fetcher = fetch, attempts = 1) {
+function subjectProblems(record, statement) {
+	const label = `${record.name}@${record.version}`;
+	if (statement?._type !== inTotoStatement) {
+		return [`${label}: in-toto statement type must be ${inTotoStatement}`];
+	}
+	const problems = [];
+	if (statement?.predicateType !== provenancePredicate) {
+		problems.push(
+			`${label}: in-toto predicate type must be ${provenancePredicate}`,
+		);
+	}
+	if (!Array.isArray(statement?.subject) || statement.subject.length !== 1) {
+		problems.push(`${label}: in-toto statement must contain exactly one subject`);
+		return problems;
+	}
+	const subject = statement.subject[0];
+	if (subject?.name !== npmPackagePurl(record)) {
+		problems.push(
+			`${label}: in-toto subject must be the tested npm PURL ${npmPackagePurl(record)}`,
+		);
+	}
+	try {
+		if (subject?.digest?.sha512 !== integritySha512(record)) {
+			problems.push(
+				`${label}: in-toto subject SHA-512 digest does not match the tested integrity`,
+			);
+		}
+	} catch (error) {
+		problems.push(error.message);
+	}
+	return problems;
+}
+
+function predicateProblems(record, statement) {
+	const label = `${record.name}@${record.version}`;
+	const problems = [];
+	const predicate = statement?.predicate;
+	const buildDefinition = predicate?.buildDefinition;
+	const workflow = buildDefinition?.externalParameters?.workflow;
+	const runDetails = predicate?.runDetails;
+	if (
+		!predicate ||
+		typeof predicate !== "object" ||
+		!buildDefinition ||
+		typeof buildDefinition !== "object" ||
+		!buildDefinition.externalParameters ||
+		typeof buildDefinition.externalParameters !== "object" ||
+		!buildDefinition.internalParameters ||
+		typeof buildDefinition.internalParameters !== "object" ||
+		!Array.isArray(buildDefinition.resolvedDependencies) ||
+		!runDetails ||
+		typeof runDetails !== "object"
+	) {
+		problems.push(`${label}: SLSA v1 predicate is malformed`);
+	}
+	if (buildDefinition?.buildType !== githubBuildType) {
+		problems.push(`${label}: SLSA build must use the GitHub workflow build type`);
+	}
+	if (workflow?.repository !== releaseRepository) {
+		problems.push(`${label}: SLSA workflow repository must be ${releaseRepository}`);
+	}
+	if (workflow?.path !== releaseWorkflow) {
+		problems.push(`${label}: SLSA workflow path must be ${releaseWorkflow}`);
+	}
+	const expectedRef = `refs/tags/v${record.version}`;
+	if (workflow?.ref !== expectedRef) {
+		problems.push(`${label}: SLSA workflow ref must be ${expectedRef}`);
+	}
+	if (runDetails?.builder?.id !== githubHostedBuilder) {
+		problems.push(
+			`${label}: SLSA builder must be the GitHub hosted runner`,
+		);
+	}
+	return problems;
+}
+
+export function provenanceAuditProblems(record, report) {
+	const label = `${record.name}@${record.version}`;
+	const reportProblems = npmAuditReportProblems(label, report);
+	if (!Array.isArray(report?.verified) || report.verified.length === 0) {
+		return reportProblems;
+	}
+	const verified = matchingDirectAuditRecord(record, report);
+	if (!verified) {
+		return [
+			...reportProblems,
+			`${label}: npm provenance verifier did not return exactly one matching direct package record`,
+		];
+	}
+	const bundle = matchingSlsaBundle(verified);
+	const problems = [...reportProblems, ...directAuditRecordProblems(record, verified)];
+	if (!bundle) {
+		return [
+			...problems,
+			`${label}: verified package record must contain exactly one SLSA v1 attestation bundle`,
+		];
+	}
+	const envelope = bundle.dsseEnvelope;
+	if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) {
+		return [
+			...problems,
+			`${label}: SLSA v1 attestation is missing its DSSE envelope`,
+		];
+	}
+	problems.push(
+		...certificateProblems(record, bundle),
+		...dsseEnvelopeProblems(record, envelope),
+	);
+	const parsed = parseInTotoStatement(label, envelope);
+	if (!parsed.statement) return [...problems, ...parsed.problems];
+	return [
+		...problems,
+		...subjectProblems(record, parsed.statement),
+		...predicateProblems(record, parsed.statement),
+	];
+}
+
+export async function fetchProvenance(
+	record,
+	published,
+	verifier = npmProvenanceVerifier,
+) {
+	const problems = provenanceMetadataProblems(record, published);
+	if (problems.length > 0) return { verified: false, problems };
+	try {
+		const auditProblems = provenanceAuditProblems(record, await verifier(record));
+		return { verified: auditProblems.length === 0, problems: auditProblems };
+	} catch (error) {
+		return {
+			verified: false,
+			problems: [
+				`${record.name}@${record.version}: npm provenance verification failed: ${error.message}`,
+			],
+		};
+	}
+}
+
+export async function registryState(
+	pair,
+	fetcher = fetch,
+	attempts = 1,
+	verifier = npmProvenanceVerifier,
+) {
 	const state = {};
 	for (const record of [pair.core, pair.runner]) {
-		state[record.name] = await fetchRegistryVersion(record, fetcher, attempts);
+		state[record.name] = await fetchRegistryVersion(
+			record,
+			fetcher,
+			attempts,
+			verifier,
+		);
 	}
 	return state;
 }
