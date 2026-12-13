@@ -11,7 +11,7 @@ import { activeLeases } from "../kernel/leases.js";
 import { subject } from "../kernel/subjects.js";
 import { loadKit, loadPolicy, match } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
-import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
+import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
 
 type JsonObject = Record<string, unknown>;
@@ -55,6 +55,10 @@ function portable(cwd: string, filename: string): string {
 
 function isObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeJsonNewlines(text: string): string {
+  return text.replaceAll("\r\n", "\n");
 }
 
 function validateAssignmentCard(text: string, step: LoopStep): AgentCard {
@@ -382,6 +386,7 @@ export async function workAssign(
   options: WorkContext = {},
 ): Promise<{ result: AssignmentOperation; findings: Finding[] }> {
   const { identity } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "assign");
   return withWorkLock(identity, async () => {
     const events = await packetEvents(identity);
     const step = await loopStep(identity, input.step);
@@ -590,6 +595,7 @@ export async function workResult(
   options: WorkContext = {},
 ): Promise<Shared> {
   const { identity } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "result");
   return withWorkLock(identity, async () => {
     const filename = await confine(resultFile, identity.cwd);
     const parsed = await readJson(filename);
@@ -774,7 +780,7 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
         value.id !== sha256(value.assignment_digest + value.definition_digest) ||
         typeof value.digest !== "string" ||
         !Array.isArray(value.tests) ||
-        text !== `${JSON.stringify(value, null, 2)}\n`) continue;
+        normalizeJsonNewlines(text) !== `${JSON.stringify(value, null, 2)}\n`) continue;
     const withoutDigest = { ...value };
     delete withoutDigest.digest;
     const digest = "sha256:" + sha256(jcs(withoutDigest));
@@ -806,6 +812,7 @@ export async function recordPinTests(
   options: WorkContext = {},
 ): Promise<{ result: MutationResult & { pin: { id: string; digest: string } }; findings: Finding[] }> {
   const { identity } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "record --pin-tests");
   const assignmentDirectory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "assignments");
   const assignmentNames = await listJson(assignmentDirectory);
   const writerNames = assignmentNames.filter((name) => !name.endsWith(".receipt.json")).sort();
@@ -909,7 +916,7 @@ export async function recordPinTests(
     throw error;
   });
   if (existing !== undefined) {
-    if (existing !== canonical) {
+    if (normalizeJsonNewlines(existing) !== canonical) {
       throw problem(
         "TN-WORK-PIN",
         `Independent pin ${pin.id} has conflicting bytes.`,
