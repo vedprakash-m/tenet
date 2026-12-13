@@ -82,18 +82,22 @@ export function endedRecord(
 	});
 }
 
-function sameRecord(existing: RunRecord, expected: RunRecord): boolean {
-	return (
-		JSON.stringify(existing, Object.keys(existing).sort()) ===
-			JSON.stringify(expected, Object.keys(expected).sort()) ||
-		JSON.stringify({
-			schema_version: existing.schema_version,
-			type: existing.type,
-			work: existing.work,
-			by: existing.by,
-			run_id: existing.run_id,
-			seq: existing.seq,
-			data: existing.data,
-		}) === JSON.stringify(expected)
-	);
+function sameRecord(
+	existing: RunRecord & { recorded?: boolean },
+	expected: RunRecord,
+): boolean {
+	const { recorded: _recorded, ...request } = existing;
+	return JSON.stringify(canonical(request)) === JSON.stringify(canonical(expected));
+}
+
+function canonical(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(canonical);
+	if (value !== null && typeof value === "object") {
+		return Object.fromEntries(
+			Object.entries(value)
+				.sort(([left], [right]) => left.localeCompare(right))
+				.map(([key, entry]) => [key, canonical(entry)]),
+		);
+	}
+	return value;
 }

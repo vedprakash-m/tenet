@@ -270,6 +270,17 @@ test("late result recovery retries an unrecorded request once", async () => {
 			recordOnce(checkout, core, streams, record),
 			/interruption/,
 		);
+		await assert.rejects(
+			recordOnce(
+				checkout,
+				core,
+				streams,
+				startedRecord("CP-0055", "late-run", "command", {
+					adapter: "changed",
+				}),
+			),
+			{ code: "TN-RUNNER-CONFIG" },
+		);
 		await recordOnce(checkout, core, streams, record);
 		assert.equal(calls, 2);
 	} finally {
