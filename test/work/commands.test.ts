@@ -455,9 +455,13 @@ test("task, lease, run, status and next commands are idempotent projections", as
     }
     const malformedEnd = {
       state: "done",
-      usage: { input_tokens: 4, cost: { amount: null, unit: null, status: "unknown" } },
-      cost: { amount: null, unit: null, status: "unknown" },
-      subrun_summaries: [],
+      usage: { input_tokens: 4, cost: { amount: 1, unit: "premium-request", status: "known" } },
+      cost: { amount: 1, unit: "premium-request", status: "known" },
+      subrun_summaries: [{
+        step: "work",
+        attempt: 1,
+        assignment_digest: `sha256:${"a".repeat(64)}`,
+      }],
     };
     for (const [index, data] of [
       [0, { ...malformedEnd, subruns: malformedEnd.subrun_summaries }],
@@ -478,34 +482,6 @@ test("task, lease, run, status and next commands are idempotent projections", as
       [5, {
         ...malformedEnd,
         actor_chain: ["runner", "copilot-cli", "builder"],
-      }],
-      [6, {
-        ...malformedEnd,
-        cost: { amount: 1, unit: "premium-request", status: "known" },
-      }],
-      [7, {
-        ...malformedEnd,
-        cost: {
-          amount: null,
-          unit: null,
-          status: "unknown",
-          basis: "adapter-rates@2026-12-11",
-        },
-      }],
-      [8, {
-        ...malformedEnd,
-        subrun_summaries: [{
-          step: "work",
-          attempt: 1,
-          assignment_digest: `sha256:${"a".repeat(64)}`,
-        }],
-      }],
-      [9, {
-        ...malformedEnd,
-        usage: {
-          ...malformedEnd.usage,
-          cost: { amount: 1, unit: "premium-request", status: "known" },
-        },
       }],
     ] as const) {
       const file = `run-malformed-${index}.json`;
@@ -566,14 +542,19 @@ test("task, lease, run, status and next commands are idempotent projections", as
         usage: {
           input_tokens: 4,
           output_tokens: 2,
-          cost: { amount: null, unit: null, status: "unknown" },
+          cost: { amount: 1, unit: "premium-request", status: "known" },
         },
         cost: {
-          amount: null,
-          unit: null,
-          status: "unknown",
+          amount: 0.01,
+          unit: "USD",
+          status: "estimated",
+          basis: "adapter-rates@2026-12-11",
         },
-        subrun_summaries: [],
+        subrun_summaries: [{
+          step: "work",
+          attempt: 1,
+          assignment_digest: `sha256:${"b".repeat(64)}`,
+        }],
       },
     }));
     const ended = await recordRun("CP-1234", "run-ended.json", { cwd: repo.path, now, actor: "Builder" });
@@ -583,29 +564,34 @@ test("task, lease, run, status and next commands are idempotent projections", as
       `${ended.result.events[0]}.json`,
     ), "utf8")) as { data: { cost: unknown; subrun_summaries: unknown } };
     assert.deepEqual(endedEvent.data.cost, {
-      amount: null,
-      unit: null,
-      status: "unknown",
+      amount: 0.01,
+      unit: "USD",
+      status: "estimated",
+      basis: "adapter-rates@2026-12-11",
     });
-    assert.deepEqual(endedEvent.data.subrun_summaries, []);
+    assert.deepEqual(endedEvent.data.subrun_summaries, [{
+      step: "work",
+      attempt: 1,
+      assignment_digest: `sha256:${"b".repeat(64)}`,
+    }]);
     for (const [name, data] of [
       ["unit", {
         ...malformedEnd,
-        cost: { amount: 1, unit: "USD", status: "known" },
+        cost: { amount: 1, unit: "API_TOKEN=secret", status: "known" },
       }],
       ["basis", {
         ...malformedEnd,
         cost: {
-          amount: null,
-          unit: null,
-          status: "unknown",
-          basis: "adapter-rates@2026-12-11",
+          amount: 0.01,
+          unit: "USD",
+          status: "estimated",
+          basis: "API_TOKEN=secret",
         },
       }],
       ["subruns", {
         ...malformedEnd,
         subrun_summaries: [{
-          step: "work",
+          step: "API_TOKEN=secret",
           attempt: 1,
           assignment_digest: `sha256:${"c".repeat(64)}`,
         }],

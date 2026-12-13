@@ -1190,6 +1190,7 @@ export async function workInspect(
 }
 
 const runIdentifier = /^[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})$/;
+const digestReference = /^sha256:[a-f0-9]{64}$/;
 const hostVersion = /^(?:unknown|[0-9]+\.[0-9]+\.[0-9]+)$/;
 const secretMarker = /api[-_]?key|token|secret|password|passwd|credential|authorization|bearer|gh[pousr]_|github_pat_|xox[baprs]-|sk-[A-Za-z0-9]|npm_|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\./i;
 const runStates = ["running", "done", "failed", "cancelled"] as const;
@@ -1329,19 +1330,9 @@ function sanitizeRunCost(type: string, value: unknown): Record<string, string | 
   if (cost.amount === null) sanitized.amount = null;
   else sanitized.amount = runMetadataNumber(type, "cost.amount", cost.amount);
   if (cost.unit === null) sanitized.unit = null;
-  else {
-    throw issue(
-      "TN-WORK-AUTHORITY",
-      `Run event ${type} cost.unit has no settled persisted format.`,
-      "Use null until the Owner approves the exact cost unit format.",
-    );
-  }
+  else sanitized.unit = runMetadataText(type, "cost.unit", cost.unit);
   if (cost.basis !== undefined) {
-    throw issue(
-      "TN-WORK-AUTHORITY",
-      `Run event ${type} cost.basis has no settled persisted format.`,
-      "Omit cost.basis until the Owner approves its exact reference format.",
-    );
+    sanitized.basis = runMetadataValue(type, "cost.basis", cost.basis, runIdentifier);
   }
   if (status === "unknown") {
     if (sanitized.amount !== null || sanitized.unit !== null) {
@@ -1434,14 +1425,33 @@ function sanitizeRunSubruns(type: string, value: unknown): Array<Record<string, 
       "Record at most 64 bounded subrun summaries.",
     );
   }
-  if (value.length > 0) {
-    throw issue(
-      "TN-WORK-AUTHORITY",
-      `Run event ${type} subrun summary step has no settled persisted format.`,
-      "Use an empty array until the Owner approves the exact subrun step format.",
-    );
-  }
-  return [];
+  return value.map((entry, index) => {
+    const field = `subrun_summaries[${index}]`;
+    const subrun = runMetadataObject(type, field, entry, [
+      "step",
+      "attempt",
+      "assignment_digest",
+    ]);
+    const attempt = runMetadataNumber(type, `${field}.attempt`, subrun.attempt, true);
+    if (attempt < 1) {
+      throw issue(
+        "TN-WORK-AUTHORITY",
+        `Run event ${type} ${field}.attempt is not positive.`,
+        "Record the positive assignment attempt.",
+      );
+    }
+    return {
+      step: runMetadataValue(type, `${field}.step`, subrun.step, runIdentifier),
+      attempt,
+      assignment_digest: runMetadataValue(
+        type,
+        `${field}.assignment_digest`,
+        subrun.assignment_digest,
+        digestReference,
+        true,
+      ),
+    };
+  });
 }
 
 function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknown>): Record<string, unknown> {

@@ -22,23 +22,20 @@ sections:
 - CP-0055 R2-E6 says an adapter version with no `MAJOR.MINOR.PATCH` match is `unknown`, while the runner currently emits `null`.
 - CP-0055 R2-E7 says an enforced cap records `usd_cap: declared` and an unenforced cap records `usd_cap: unenforced`, while the runner currently emits `null` when no cap is configured.
 - CP-0020's R2-D13 recorder could not safely choose or normalize one of these encodings without adding semantics absent from the shared specification.
-- R2-D13 also leaves exact persisted formats unspecified for `run_id`, the actor chain's card entry, `recovery_action`, subrun `step`, cost `unit` and cost `basis`. The runner's runtime choices do not amend the public contract, and CP-0020 must not invent regexes or opaque-token heuristics for them.
+- R2-D13 also leaves exact persisted formats unspecified for `run_id`, the actor chain's card entry and `recovery_action`. The runner's runtime choices do not amend the public contract. CP-0055 R2-E3 and R2-E5 already require cost and subrun values, so CP-0020 retains bounded validation for those values rather than refusing the required representations.
 
 ## Resolution
 
-The Owner resolved PR #189 review discussion 7668438909:
+The Owner resolved PR #194 review discussion 7668438645 and PR #189 review discussion 7668438909:
 
 1. Use `usd_cap: null` when no cap is configured; retain `declared` and `unenforced` for configured caps.
 2. Use `host_version: "unknown"` for every adapter, including `command`, when no version is available. Do not persist `null`.
-3. Persist `run_id` and actor-chain `card` as 1-256 character ASCII identifiers matching `[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})`.
-4. Persist `recovery_action` as 1-256 Unicode code points with no C0, DEL or C1 control codes.
-5. Keep R-107 secret-marker refusal and the recorder's other fixed field rules.
-6. Continue to refuse the still-unsettled `cost.unit` when non-null, every `cost.basis`, and every non-empty subrun summary. `cost.unit: null` and `subrun_summaries: []` remain representable.
-7. Implement the settled decisions in the L2 runner contract and CP-0020 recorder with paired tests; MAI-2 applies the matching encoding on PR #189.
+
+The Owner also instructed the implementation to define persisted formats for `run_id`, actor-chain `card` and `recovery_action`. The implementation uses 1-256 character ASCII identifiers matching `[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})` for the first two and 1-256 Unicode code points with no C0, DEL or C1 control codes for the recovery action. It keeps R-107 secret-marker refusal and the existing bounded cost and subrun validation; the Owner did not approve refusing valid `cost.unit`, `cost.basis` or non-empty subrun summaries. The L2 runner contract and recorder carry paired tests, and MAI-2 applies the matching environment encoding on PR #189.
 
 ## Completeness checklist
 
 - [x] Quotes the conflicting CP-0055 R2-E3, R2-E6 and R2-E7 rules.
 - [x] Names the stop signal and exact review, revisions and payload evidence.
 - [x] Names the Owner as the lowest level that can resolve the shared contract.
-- [x] Records the Owner's exact decision and the formats that replace the temporary recorder heuristics.
+- [x] Records the Owner's exact two-part decision and distinguishes the delegated string formats from that decision.
