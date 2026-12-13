@@ -349,7 +349,9 @@ async function main() {
 		await proveStarter(installedCli, scratch);
 		completed = true;
 		if (options.requireAll) {
-			fail("--require-all failed: runner and CP-0020 stages are still pending");
+			fail(
+				"--require-all failed: runner and qualifying-host stages are still pending",
+			);
 		}
 		console.log(
 			`Quick-start groundwork passed for ${selected.length} fixtures and the shipped starter; pending stages were not counted as passes.`,

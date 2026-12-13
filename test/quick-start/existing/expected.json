@@ -25,7 +25,7 @@
     {
       "id": "careful-change",
       "status": "pending",
-      "requires": "CP-0020 work commands and CP-0055 runner"
+      "requires": "CP-0055 runner"
     },
     {
       "id": "shipped-prompt",

@@ -8,7 +8,7 @@ These pages describe the two ways to try the same packed Tenet candidate:
 Before choosing a journey, read the [prerequisites and prompt](agent-prompt.md).
 The published README quick start is mirrored in
 [readme-first-screen.md](readme-first-screen.md); runner and qualifying-host
-stages remain pending until CP-0020 and CP-0055 land.
+stages remain pending until CP-0055 lands and the host is qualified.
 
 ## What you need
 
@@ -58,7 +58,7 @@ yet:
 
 - Merge the setup change and inspect its proof card.
 - Complete and bless a governed specification change.
-- Run a careful change through the reference runner and CP-0020 work commands.
+- Run a careful change through the reference runner and work commands.
 - Run the shipped agent prompt on a qualifying host.
 
 The quick-start prover prints these as `PENDING`. A pending stage is not a pass

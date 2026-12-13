@@ -51,8 +51,8 @@ Use the blessed requirements for the first change and keep its acceptance
 block in the pull request. The change should add the test command that belongs
 in `tenet.yaml`; the proof card makes any proposed policy change visible.
 
-Pending CP-0020 and CP-0055: the careful lane, including `tenet new` and
-`tenet-runner start`, is not runnable in this groundwork. The prover records
+The CP-0020 work commands are available. Pending CP-0055: the careful lane's
+reference-runner step is not runnable in this groundwork. The prover records
 that stage as pending instead of claiming a successful host run.
 
 ## 5. Check the board

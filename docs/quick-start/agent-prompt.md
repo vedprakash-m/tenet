@@ -5,12 +5,13 @@ packed candidate:
 
 ```text
 Install the supplied packed Tenet candidate in the current repository, run
-`tenet init --yes`, and show me what it wrote. Then run
-`tenet onboard --inventory-only`, follow the installed `tenet-draft-specs`
-skill, and ask me only the questions only I can answer. Open one pull request
-named "Set up Tenet" containing the setup files and drafted specifications.
-Do not bless a specification on my behalf. Stop if the work commands or
-reference runner required for a careful change are not available.
+`tenet init --yes --offline`, and show me what it wrote. Open one pull request
+named "Set up Tenet" containing only the setup files, then wait for that pull
+request to merge. After it merges, run `tenet onboard --inventory-only`, follow
+the installed `tenet-draft-specs` skill, and ask me only the questions only I
+can answer. Open a separate governed-specification pull request containing
+the drafted specifications. Do not bless a specification on my behalf. Stop
+if the reference runner required for a careful change is not available.
 ```
 
 The agent needs:
@@ -40,7 +41,6 @@ prints pending placeholders for:
 
 - Pull-request and merge behavior
 - Human blessing and the governed specification change
-- CP-0020 work commands
 - CP-0055 runner checkpoints and careful-lane execution
 - Qualification of the prompt on a real host
 
