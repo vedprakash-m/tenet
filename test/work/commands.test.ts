@@ -248,17 +248,17 @@ test("task, lease, run, status and next commands are idempotent projections", as
     const duplicateRun = await recordRun("CP-1234", "run.json", { cwd: repo.path, now, actor: "Builder" });
     assert.equal(run.result.events.length, 1);
     assert.equal(duplicateRun.findings[0]?.code, "TN-WORK-DUPLICATE");
-    await repo.write("run-secret.json", JSON.stringify({
+    await repo.write("run-unknown-field.json", JSON.stringify({
       schema_version: 1,
       type: "run.started",
       work: "CP-1234",
       by: "Builder",
-      run_id: "run-secret",
+      run_id: "run-unknown-field",
       seq: 0,
       data: { environment: "test", api_token: "secret" },
     }));
     await assert.rejects(
-      recordRun("CP-1234", "run-secret.json", { cwd: repo.path, now, actor: "Builder" }),
+      recordRun("CP-1234", "run-unknown-field.json", { cwd: repo.path, now, actor: "Builder" }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
     );
     await repo.write("run-transcript.json", JSON.stringify({
@@ -274,23 +274,29 @@ test("task, lease, run, status and next commands are idempotent projections", as
       recordRun("CP-1234", "run-transcript.json", { cwd: repo.path, now, actor: "Builder" }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
     );
-    await repo.write("run-nested-secret.json", JSON.stringify({
+    await repo.write("run-nested-env.json", JSON.stringify({
       schema_version: 1,
       type: "run.started",
       work: "CP-1234",
       by: "Builder",
-      run_id: "run-nested-secret",
+      run_id: "run-nested-env",
       seq: 0,
       data: { environment: { API_TOKEN: "secret" } },
     }));
     await assert.rejects(
-      recordRun("CP-1234", "run-nested-secret.json", { cwd: repo.path, now, actor: "Builder" }),
+      recordRun("CP-1234", "run-nested-env.json", { cwd: repo.path, now, actor: "Builder" }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
     );
     for (const [runId, type, data] of [
-      ["run-actor-secret", "run.started", { actor_chain: [{ actor: "Builder", api_token: "secret" }] }],
-      ["run-subrun-secret", "run.ended", { subruns: [{ run_id: "subrun", metadata: "secret" }] }],
+      ["run-actor-metadata", "run.started", { actor_chain: [{ actor: "Builder", api_token: "secret" }] }],
+      ["run-subrun-metadata", "run.ended", { subruns: [{ run_id: "subrun", metadata: "secret" }] }],
       ["run-incomplete-cost", "run.ended", { cost: { value: 1 } }],
+      ["run-environment-text", "run.started", { environment: "API_TOKEN=secret" }],
+      ["run-actor-text", "run.started", { actor_chain: ["API_TOKEN=secret"] }],
+      ["run-recovery-text", "run.steered", { recovery_action: "Bearer secret" }],
+      ["run-state-text", "run.ended", { state: "password=secret" }],
+      ["run-subrun-id-text", "run.ended", { subruns: [{ run_id: "API_TOKEN=secret" }] }],
+      ["run-credential-format", "run.started", { environment: "ghp_abcdefghijklmnopqrstuvwxyz" }],
     ] as const) {
       const file = `${runId}.json`;
       await repo.write(file, JSON.stringify({
@@ -301,6 +307,26 @@ test("task, lease, run, status and next commands are idempotent projections", as
         run_id: runId,
         seq: 0,
         data,
+      }));
+      await assert.rejects(
+        recordRun("CP-1234", file, { cwd: repo.path, now, actor: "Builder" }),
+        (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+      );
+    }
+    for (const [field, value] of [
+      ["by", "API_TOKEN"],
+      ["run_id", "API_TOKEN=secret"],
+    ] as const) {
+      const file = `run-${field}.json`;
+      await repo.write(file, JSON.stringify({
+        schema_version: 1,
+        type: "run.started",
+        work: "CP-1234",
+        by: "Builder",
+        run_id: `run-${field}`,
+        seq: 0,
+        data: { environment: "test" },
+        [field]: value,
       }));
       await assert.rejects(
         recordRun("CP-1234", file, { cwd: repo.path, now, actor: "Builder" }),
@@ -333,17 +359,17 @@ test("task, lease, run, status and next commands are idempotent projections", as
     assert.deepEqual(endedEvent.data.subruns, [{
       run_id: "subrun-1", state: "success", duration_ms: 25,
     }]);
-    await repo.write("run-nested-usage-secret.json", JSON.stringify({
+    await repo.write("run-nested-usage.json", JSON.stringify({
       schema_version: 1,
       type: "run.ended",
       work: "CP-1234",
       by: "Builder",
-      run_id: "run-nested-usage-secret",
+      run_id: "run-nested-usage",
       seq: 0,
       data: { usage: { input_tokens: 1, api_token: "secret" } },
     }));
     await assert.rejects(
-      recordRun("CP-1234", "run-nested-usage-secret.json", { cwd: repo.path, now, actor: "Builder" }),
+      recordRun("CP-1234", "run-nested-usage.json", { cwd: repo.path, now, actor: "Builder" }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
     );
     await repo.write("run-sdk.json", JSON.stringify({
