@@ -182,11 +182,15 @@ export function projectWorkNext(
   if (trigger && projected.next_actions.length > 0 &&
       !events.some((event) =>
         event.type === "decision.requested" && event.data?.key === escalationKey)) {
-    projected.next_actions = [{
+    const escalation = {
       who: "agent",
       action: "escalate",
       command: `tenet escalate --work ${packet.id} --reason "${failingEvaluations} blocking evaluations" --trigger ${trigger.id}`,
-    }];
+    };
+    if (!projected.next_actions.some((action) =>
+      action.action === "decide" || action.action === "resolve")) {
+      projected.next_actions = [escalation];
+    }
   }
   return projected;
 }

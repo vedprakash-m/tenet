@@ -24,6 +24,8 @@ import {
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const now = () => new Date("2026-12-11T10:00:00Z");
+const runnerRunId = (index: number) =>
+  `00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`;
 
 async function workFixture<T>(name: string): Promise<T> {
   return JSON.parse(await readFile(path.join("test", "work", name, "fixture.json"), "utf8")) as T;
@@ -239,10 +241,20 @@ test("task, lease, run, status and next commands are idempotent projections", as
       schema_version: 1,
       type: "run.started",
       work: "CP-1234",
-      by: "Builder",
-      run_id: "run-1",
-      seq: 1,
-      data: { environment: "test" },
+      by: "runner",
+      run_id: runnerRunId(1),
+      seq: 0,
+      data: {
+        actor_chain: ["runner", "copilot-cli", "builder"],
+        environment: {
+          adapter: "copilot-cli",
+          host_version: "1.2.3",
+          platform: "win32",
+          tested: true,
+          allow_untested: false,
+          usd_cap: 5,
+        },
+      },
     }));
     const run = await recordRun("CP-1234", "run.json", { cwd: repo.path, now, actor: "Builder" });
     const duplicateRun = await recordRun("CP-1234", "run.json", { cwd: repo.path, now, actor: "Builder" });
@@ -252,10 +264,21 @@ test("task, lease, run, status and next commands are idempotent projections", as
       schema_version: 1,
       type: "run.started",
       work: "CP-1234",
-      by: "Builder",
-      run_id: "run-unknown-field",
+      by: "runner",
+      run_id: runnerRunId(2),
       seq: 0,
-      data: { environment: "test", api_token: "secret" },
+      data: {
+        actor_chain: ["runner", "copilot-cli", "builder"],
+        environment: {
+          adapter: "copilot-cli",
+          host_version: "1.2.3",
+          platform: "win32",
+          tested: true,
+          allow_untested: false,
+          usd_cap: 5,
+          api_token: "secret",
+        },
+      },
     }));
     await assert.rejects(
       recordRun("CP-1234", "run-unknown-field.json", { cwd: repo.path, now, actor: "Builder" }),
@@ -265,8 +288,8 @@ test("task, lease, run, status and next commands are idempotent projections", as
       schema_version: 1,
       type: "run.ended",
       work: "CP-1234",
-      by: "Builder",
-      run_id: "run-2",
+      by: "runner",
+      run_id: runnerRunId(3),
       seq: 2,
       data: { transcript: "secret" },
     }));
@@ -278,34 +301,61 @@ test("task, lease, run, status and next commands are idempotent projections", as
       schema_version: 1,
       type: "run.started",
       work: "CP-1234",
-      by: "Builder",
-      run_id: "run-nested-env",
+      by: "runner",
+      run_id: runnerRunId(4),
       seq: 0,
-      data: { environment: { API_TOKEN: "secret" } },
+      data: {
+        actor_chain: ["runner", "copilot-cli", "builder"],
+        environment: {
+          adapter: "copilot-cli",
+          host_version: "1.2.3",
+          platform: "win32",
+          tested: true,
+          allow_untested: false,
+          usd_cap: "unenforced",
+        },
+      },
     }));
     await assert.rejects(
       recordRun("CP-1234", "run-nested-env.json", { cwd: repo.path, now, actor: "Builder" }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
     );
-    for (const [runId, type, data] of [
-      ["run-actor-metadata", "run.started", { actor_chain: [{ actor: "Builder", api_token: "secret" }] }],
-      ["run-subrun-metadata", "run.ended", { subruns: [{ run_id: "subrun", metadata: "secret" }] }],
-      ["run-incomplete-cost", "run.ended", { cost: { value: 1 } }],
-      ["run-environment-text", "run.started", { environment: "API_TOKEN=secret" }],
-      ["run-actor-text", "run.started", { actor_chain: ["API_TOKEN=secret"] }],
-      ["run-recovery-text", "run.steered", { recovery_action: "Bearer secret" }],
-      ["run-state-text", "run.ended", { state: "password=secret" }],
-      ["run-subrun-id-text", "run.ended", { subruns: [{ run_id: "API_TOKEN=secret" }] }],
-      ["run-credential-format", "run.started", { environment: "ghp_abcdefghijklmnopqrstuvwxyz" }],
+    const malformedEnd = {
+      actor_chain: ["runner", "copilot-cli", "builder"],
+      state: "done",
+      usage: { input_tokens: 4, cost: { amount: 1, unit: "premium-request", status: "known" } },
+      cost: { amount: 1, unit: "premium-request", status: "known" },
+      subrun_summaries: [{
+        step: "work",
+        attempt: 1,
+        assignment_digest: `sha256:${"a".repeat(64)}`,
+      }],
+    };
+    for (const [index, data] of [
+      [0, { ...malformedEnd, subruns: malformedEnd.subrun_summaries }],
+      [1, { ...malformedEnd, cost: { value: 1 } }],
+      [2, { ...malformedEnd, state: "password=secret" }],
+      [3, {
+        ...malformedEnd,
+        subrun_summaries: [{
+          step: "work",
+          attempt: 1,
+          assignment_digest: "API_TOKEN=secret",
+        }],
+      }],
+      [4, {
+        ...malformedEnd,
+        usage: { ...malformedEnd.usage, api_token: "secret" },
+      }],
     ] as const) {
-      const file = `${runId}.json`;
+      const file = `run-malformed-${index}.json`;
       await repo.write(file, JSON.stringify({
         schema_version: 1,
-        type,
+        type: "run.ended",
         work: "CP-1234",
-        by: "Builder",
-        run_id: runId,
-        seq: 0,
+        by: "runner",
+        run_id: runnerRunId(20 + index),
+        seq: 1,
         data,
       }));
       await assert.rejects(
@@ -322,29 +372,54 @@ test("task, lease, run, status and next commands are idempotent projections", as
         schema_version: 1,
         type: "run.started",
         work: "CP-1234",
-        by: "Builder",
-        run_id: `run-${field}`,
+        by: "runner",
+        run_id: runnerRunId(30),
         seq: 0,
-        data: { environment: "test" },
+        data: {
+          actor_chain: ["runner", "copilot-cli", "builder"],
+          environment: {
+            adapter: "copilot-cli",
+            host_version: "1.2.3",
+            platform: "win32",
+            tested: true,
+            allow_untested: false,
+            usd_cap: 5,
+          },
+        },
         [field]: value,
       }));
       await assert.rejects(
         recordRun("CP-1234", file, { cwd: repo.path, now, actor: "Builder" }),
-        (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+        (error: unknown) => (error as { code?: string }).code ===
+          (field === "by" ? "TN-SCHEMA" : "TN-WORK-AUTHORITY"),
       );
     }
     await repo.write("run-ended.json", JSON.stringify({
       schema_version: 1,
       type: "run.ended",
       work: "CP-1234",
-      by: "Builder",
-      run_id: "run-ended",
+      by: "runner",
+      run_id: runnerRunId(40),
       seq: 1,
       data: {
-        state: "success",
-        usage: { input_tokens: 4, output_tokens: 2, turns: 1, tool_calls: 3 },
-        cost: { value: 0.01, unit: "USD", source: "estimated", status: "estimated" },
-        subruns: [{ run_id: "subrun-1", state: "success", duration_ms: 25 }],
+        actor_chain: ["runner", "copilot-cli", "builder"],
+        state: "done",
+        usage: {
+          input_tokens: 4,
+          output_tokens: 2,
+          cost: { amount: 1, unit: "premium-request", status: "known" },
+        },
+        cost: {
+          amount: 0.01,
+          unit: "USD",
+          status: "estimated",
+          basis: "adapter-rates@2026-12-11",
+        },
+        subrun_summaries: [{
+          step: "work",
+          attempt: 1,
+          assignment_digest: `sha256:${"b".repeat(64)}`,
+        }],
       },
     }));
     const ended = await recordRun("CP-1234", "run-ended.json", { cwd: repo.path, now, actor: "Builder" });
@@ -352,21 +427,29 @@ test("task, lease, run, status and next commands are idempotent projections", as
       repo.path,
       "tenet/packets/CP-1234-test/events",
       `${ended.result.events[0]}.json`,
-    ), "utf8")) as { data: { cost: unknown; subruns: unknown } };
+    ), "utf8")) as { data: { cost: unknown; subrun_summaries: unknown } };
     assert.deepEqual(endedEvent.data.cost, {
-      value: 0.01, unit: "USD", source: "estimated", status: "estimated",
+      amount: 0.01,
+      unit: "USD",
+      status: "estimated",
+      basis: "adapter-rates@2026-12-11",
     });
-    assert.deepEqual(endedEvent.data.subruns, [{
-      run_id: "subrun-1", state: "success", duration_ms: 25,
+    assert.deepEqual(endedEvent.data.subrun_summaries, [{
+      step: "work",
+      attempt: 1,
+      assignment_digest: `sha256:${"b".repeat(64)}`,
     }]);
     await repo.write("run-nested-usage.json", JSON.stringify({
       schema_version: 1,
       type: "run.ended",
       work: "CP-1234",
-      by: "Builder",
-      run_id: "run-nested-usage",
-      seq: 0,
-      data: { usage: { input_tokens: 1, api_token: "secret" } },
+      by: "runner",
+      run_id: runnerRunId(41),
+      seq: 1,
+      data: {
+        ...malformedEnd,
+        usage: { ...malformedEnd.usage, api_token: "secret" },
+      },
     }));
     await assert.rejects(
       recordRun("CP-1234", "run-nested-usage.json", { cwd: repo.path, now, actor: "Builder" }),
@@ -376,10 +459,20 @@ test("task, lease, run, status and next commands are idempotent projections", as
       schema_version: 1,
       type: "run.started",
       work: "CP-1234",
-      by: "Builder",
-      run_id: "run-sdk",
-      seq: 1,
-      data: { environment: "sdk" },
+      by: "runner",
+      run_id: runnerRunId(42),
+      seq: 0,
+      data: {
+        actor_chain: ["runner", "command", "builder"],
+        environment: {
+          adapter: "command",
+          host_version: null,
+          platform: "linux",
+          tested: false,
+          allow_untested: true,
+          usd_cap: 0,
+        },
+      },
     }));
     const sdkRun = await sdkRecordRun({
       cwd: repo.path,
@@ -395,7 +488,7 @@ test("task, lease, run, status and next commands are idempotent projections", as
       "tenet/packets/CP-1234-test/events",
       `${sdkRun.result.events[0]}.json`,
     ), "utf8")) as { by: string };
-    assert.equal(sdkEvent.by, "Builder");
+    assert.equal(sdkEvent.by, "runner");
     const repeatedSdkRun = await sdkRecordRun({
       cwd: repo.path,
       now,
@@ -733,8 +826,7 @@ test("failure thresholds count each station and route only its exact threshold g
       },
     }, null, 2) + "\n");
     const next = await workNext("CP-1234", { cwd: repo.path, now });
-    assert.equal(next.next_actions[0]?.action, threshold.next_action);
-    assert.match(next.next_actions[0]?.command ?? "", new RegExp(`${threshold.failing_evaluations} blocking evaluations`));
+    assert.deepEqual(next.next_actions.map((action) => action.action), ["decide"]);
     const escalated = await workEscalate(
       "CP-1234",
       "three consecutive build failures",

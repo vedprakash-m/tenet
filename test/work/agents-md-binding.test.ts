@@ -209,26 +209,58 @@ test("skill list shows a project override and honors host filtering", async () =
 	}
 });
 
-test("agents-md uses a pinned project skill and falls back when its pin is invalid", async () => {
+test("agents-md always uses the kit skill and reports an unused project override", async () => {
 	const repo = await bindingRepository();
 	try {
 		const override = "# Project draft specs\n\nUse the project definition.\n";
 		await repo.write(".tenet/skills/draft-specs/SKILL.md", override);
+		const manifestPath = path.join(repo.path, ".tenet/manifest.json");
+		const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+			created: Array<{ path: string; sha256: string }>;
+		};
+		const skill = manifest.created.find((entry) => entry.path === skillPath);
+		assert.ok(skill);
+		skill.sha256 = sha256Text(Buffer.from(override, "utf8"));
+		await repo.write(
+			".tenet/manifest.json",
+			`${JSON.stringify(manifest, null, 2)}\n`,
+		);
 		const built = await buildAgentsMd({ cwd: repo.path, kitPath });
-		assert.ok(built.wrote.includes(skillPath));
-		assert.equal(await readFile(path.join(repo.path, skillPath), "utf8"), override);
-
-		const missing = await buildAgentsMd({ cwd: repo.path, kitPath, check: true });
-		assert.deepEqual(missing.collisions, []);
-
-		const projectSkill = path.join(repo.path, ".tenet/skills/draft-specs/SKILL.md");
-		await rm(projectSkill);
-		const invalid = await buildAgentsMd({ cwd: repo.path, kitPath, check: true });
-		assert.ok(invalid.collisions.includes(".tenet/skills/draft-specs/SKILL.md"));
+		const kitContent = `${(
+			await readFile(path.join(kitPath, "skills/draft-specs/SKILL.md"), "utf8")
+		)
+			.replace(/\r\n/g, "\n")
+			.replace(/\n+$/, "")}\n`;
 		assert.equal(
 			await readFile(path.join(repo.path, skillPath), "utf8"),
-			override,
+			kitContent,
 		);
+		assert.ok(built.collisions.includes(".tenet/skills/draft-specs/SKILL.md"));
+
+		const missing = await buildAgentsMd({
+			cwd: repo.path,
+			kitPath,
+			check: true,
+		});
+		assert.ok(
+			missing.collisions.includes(".tenet/skills/draft-specs/SKILL.md"),
+		);
+		assert.equal(
+			await readFile(path.join(repo.path, skillPath), "utf8"),
+			kitContent,
+		);
+
+		const projectSkill = path.join(
+			repo.path,
+			".tenet/skills/draft-specs/SKILL.md",
+		);
+		await rm(path.dirname(projectSkill), { recursive: true });
+		const noOverride = await buildAgentsMd({
+			cwd: repo.path,
+			kitPath,
+			check: true,
+		});
+		assert.deepEqual(noOverride.collisions, []);
 	} finally {
 		await repo.cleanup();
 	}
