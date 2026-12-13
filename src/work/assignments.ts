@@ -11,7 +11,7 @@ import { activeLeases } from "../kernel/leases.js";
 import { subject } from "../kernel/subjects.js";
 import { loadKit, loadPolicy, match } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
-import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
+import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
 
 type JsonObject = Record<string, unknown>;
@@ -386,6 +386,7 @@ export async function workAssign(
   options: WorkContext = {},
 ): Promise<{ result: AssignmentOperation; findings: Finding[] }> {
   const { identity } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "assign");
   return withWorkLock(identity, async () => {
     const events = await packetEvents(identity);
     const step = await loopStep(identity, input.step);
@@ -594,6 +595,7 @@ export async function workResult(
   options: WorkContext = {},
 ): Promise<Shared> {
   const { identity } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "result");
   return withWorkLock(identity, async () => {
     const filename = await confine(resultFile, identity.cwd);
     const parsed = await readJson(filename);
@@ -810,6 +812,7 @@ export async function recordPinTests(
   options: WorkContext = {},
 ): Promise<{ result: MutationResult & { pin: { id: string; digest: string } }; findings: Finding[] }> {
   const { identity } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "record --pin-tests");
   const assignmentDirectory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "assignments");
   const assignmentNames = await listJson(assignmentDirectory);
   const writerNames = assignmentNames.filter((name) => !name.endsWith(".receipt.json")).sort();

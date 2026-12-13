@@ -37,6 +37,20 @@ export type MutationResult = {
   next: { who: string; action: string; command: string | null } | null;
 };
 
+export function refuseQuickPullRequestMutation(
+  identity: WorkIdentity,
+  command: string,
+  fix = "Perform this action on the pull request so its participants can see and answer it.",
+): void {
+  if (identity.packet.lane === "quick" && /^pr-[1-9]\d*$/.test(identity.packet.id)) {
+    throw fail(
+      "TN-USAGE-WORK",
+      `${command} is not a local operation for quick pull-request work ${identity.packet.id}.`,
+      fix,
+    );
+  }
+}
+
 const statusTargets = new Set([
   "active",
   "blocked",
@@ -264,6 +278,7 @@ export async function workMove(
 ): Promise<{ result: MutationResult; findings: Finding[] }> {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const identity = await selectedWork(cwd, selector);
+  refuseQuickPullRequestMutation(identity, "move");
   const { packet } = identity;
   if (packet.stage === target || packet.status === target) {
     const duplicate = packet.history.findLast((entry) => entry.to === target);
