@@ -8,6 +8,12 @@ export const commandHelp = {
     description: "Check reference agent cards, permissions, and references",
     usage: "tenet agent check [card] [--json]",
   },
+  assign: {
+    name: "assign",
+    description: "Create a bound agent step assignment",
+    usage: "tenet assign --step <step> [--work <work>] [--attempt <n>]",
+    options: ["--work <work>", "--step <step>", "--attempt <n>"],
+  },
   bless: {
     name: "bless",
     description: "Read and bless specification sections in your terminal",
@@ -24,6 +30,12 @@ export const commandHelp = {
       { flags: "--fetch", description: "Fetch the records ref before reading" },
       { flags: "--open", description: "Publish now.md and now.html, then open it" },
     ],
+  },
+  build: {
+    name: "build",
+    description: "Regenerate managed host bindings",
+    usage: "tenet build --target agents-md [--check]",
+    options: ["--target <target>", "--check"],
   },
   check: {
     name: "check",
@@ -48,11 +60,29 @@ export const commandHelp = {
       { flags: "--budget-tokens <n>" },
     ],
   },
+  close: {
+    name: "close",
+    description: "Compute and close a work item's endpoint",
+    usage: "tenet close [--work <work>] [--cancel | --supersede <work>] [--reason <text>]",
+    options: ["--work <work>", "--cancel", "--supersede <work>", "--reason <text>"],
+  },
+  decide: {
+    name: "decide",
+    description: "Answer a locally provable work decision",
+    usage: "tenet decide <request-id> --option <option> [--work <work>] [--reason <text>]",
+    options: ["--work <work>", "--option <option>", "--reason <text>"],
+  },
   doctor: {
     name: "doctor",
     description: "Check the Tenet installation and required tools",
     usage: "tenet doctor",
     checkEnvironment: false,
+  },
+  escalate: {
+    name: "escalate",
+    description: "Block a work item and request a decision",
+    usage: "tenet escalate --reason <text> [--work <work>] [--trigger <event>]",
+    options: ["--work <work>", "--reason <text>", "--trigger <event>"],
   },
   fix: {
     name: "fix",
@@ -66,10 +96,40 @@ export const commandHelp = {
     usage: "tenet init [--yes] [--host <name>] [--local-hosts] [--vendor] [--force]",
     options: ["--yes", "--host <name>", "--local-hosts", "--vendor", "--force"],
   },
+  inspect: {
+    name: "inspect",
+    description: "Inspect work events, decisions, leases, runs, and pins",
+    usage: "tenet inspect [--work <work>]",
+    options: ["--work <work>"],
+  },
+  lease: {
+    name: "lease",
+    description: "Take or renew an advisory work lease",
+    usage: "tenet lease [--work <work>] [--paths <paths...>] [--minutes <n>]",
+    options: ["--work <work>", "--paths <paths...>", "--minutes <n>"],
+  },
   level: {
     name: "level",
     description: "Read or change the project policy level",
     usage: "tenet level <observe|protect|verify|assure>",
+  },
+  move: {
+    name: "move",
+    description: "Move a work item to a station or holding status",
+    usage: "tenet move --work <work> --to <station|status> [--reason <text>]",
+    options: ["--work <work>", "--to <station>", "--reason <text>"],
+  },
+  new: {
+    name: "new",
+    description: "Create a work packet and branch",
+    usage: "tenet new --title <text> --type <type> --work-type <type> [--lane <lane>] [--base <branch>] [--parent <work>]",
+    options: ["--title <text>", "--type <type>", "--work-type <type>", "--lane <lane>", "--base <branch>", "--parent <work>"],
+  },
+  next: {
+    name: "next",
+    description: "Show a work item's next actions",
+    usage: "tenet next [--work <work>]",
+    options: ["--work <work>"],
   },
   onboard: {
     name: "onboard",
@@ -82,15 +142,63 @@ export const commandHelp = {
     usage: "tenet remove [--yes]",
     options: ["--yes"],
   },
+  record: {
+    name: "record",
+    description: "Record a run event or independent test pin",
+    usage: "tenet record [--work <work>] (--pin-tests | --run <file>)",
+    options: ["--work <work>", "--pin-tests", "--run <file>"],
+  },
+  release: {
+    name: "release",
+    description: "Release an advisory work lease",
+    usage: "tenet release <lease-id> [--work <work>]",
+    options: ["--work <work>"],
+  },
+  resolve: {
+    name: "resolve",
+    description: "Request forge resolution of an event conflict",
+    usage: "tenet resolve --keep <event-id> [--work <work>] [--reason <text>]",
+    options: ["--work <work>", "--keep <event-id>", "--reason <text>"],
+  },
+  result: {
+    name: "result",
+    description: "Accept a step result and append its proposed events",
+    usage: "tenet result <result-file> [--work <work>]",
+    options: ["--work <work>"],
+  },
+  resume: {
+    name: "resume",
+    description: "Finish partly appended local effects and report next actions",
+    usage: "tenet resume [--work <work>]",
+    options: ["--work <work>"],
+  },
   rules: {
     name: "rules",
     description: "Read rule modes or change one rule",
     usage: "tenet rules [rule] [observe|advise|enforce]",
   },
+  skill: {
+    name: "skill",
+    description: "List kit and project skills used by host bindings",
+    usage: "tenet skill list [--host <host>]",
+    options: ["--host <host>"],
+  },
   split: {
     name: "split",
     description: "Move a specification section into a part",
     usage: "tenet split <document> <section>",
+  },
+  status: {
+    name: "status",
+    description: "Show current work state, requests, leases, and conflicts",
+    usage: "tenet status [--work <work>]",
+    options: ["--work <work>"],
+  },
+  task: {
+    name: "task",
+    description: "Complete a work task",
+    usage: "tenet task done <task-id> [--work <work>]",
+    options: ["--work <work>"],
   },
   upgrade: {
     name: "upgrade",
@@ -100,7 +208,7 @@ export const commandHelp = {
   verify: {
     name: "verify",
     description: "Run checks, collect a bundle, or record CI proof",
-    options: ["--run-checks", "--bundle", "--record", "--local"],
+    options: ["--run-checks", "--bundle", "--record", "--local", "--work <work>"],
   },
   mcp: { name: "mcp", description: "Serve the Tenet MCP tools over stdio", usage: "tenet mcp" },
 } satisfies Record<string, CommandHelp>;

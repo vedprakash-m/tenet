@@ -110,6 +110,15 @@ sections:
 | `TN-USAGE-*` | Invalid usage for `tenet {command}`: {detail}. | Run `tenet {command} --help` for valid arguments and flags. |
 | `TN-USAGE-BUDGET` | Context token budget {budget} must be a positive integer. | Pass a positive integer to `--budget-tokens` or `budget_tokens`. |
 | `TN-USAGE-REF` | The git ref is invalid. | Pass a repository ref. |
+| `TN-USAGE-WORK` | No work selected or the work request is invalid: {detail}. | Pass `--work <alias>`, or switch to the work's `tenet/<alias>-<slug>` branch. |
+| `TN-WORK-ATTEMPT` | Result is for attempt {actual} of {station}/{step}; the newest is {expected}. | Discard this result; the newer attempt owns the step. |
+| `TN-WORK-AUTHORITY` | {actor} cannot {action} here: {reason}. | Ask {who} to post {reply}. |
+| `TN-WORK-DUPLICATE` | Already recorded as {event}; nothing new was written. | None needed. |
+| `TN-WORK-EDGE` | {from} → {to} is not a legal local move for {work}: {reason}. | {action}. |
+| `TN-WORK-EXISTS` | Branch {branch} exists but holds no creation intent or packet for {alias}. | Choose another title, or remove the stray branch. |
+| `TN-WORK-LEASE` | {owner} holds a lease on {paths} until {expires}. | Coordinate with {owner}, or wait for the lease to end. |
+| `TN-WORK-PIN` | Independent test pin for {work}: {reason}. | Have the test writer pin again before build, or escalate. |
+| `TN-WORK-STALE` | {what} changed since {when}: expected {expected}, found {actual}. | Re-run `tenet assign` (or the named step) on the current state. |
 | `TN-WAIVER-EXPIRED` | Waiver {id} expired at {expiry}. | Fix the underlying regression or obtain a fresh forge-verified waiver. |
 | `TN-WEAK-*` | Possible test weakening ({finding}) in {file}: {names}. | Restore removed tests or remove skip markers in {file}, or ask for a waiver. |
 

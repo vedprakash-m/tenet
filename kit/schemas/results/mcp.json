@@ -115,6 +115,27 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "records_revision": {
+          "type": ["string", "null"]
+        },
+        "work": {
+          "anyOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "alias": {"type": "string"},
+                "id": {"type": "string"},
+                "station": {"type": ["string", "null"]},
+                "status": {"type": ["string", "null"]},
+                "lane": {"type": ["string", "null"]},
+                "endpoint": {"type": ["string", "null"]}
+              },
+              "required": ["alias", "id", "station", "status", "lane", "endpoint"]
+            }
+          ]
+        },
         "next_actions": {
           "type": "array",
           "items": {
@@ -131,22 +152,44 @@
                 "type": "string"
               },
               "command": {
-                "type": "string"
+                "type": ["string", "null"]
               },
               "path": {
                 "type": "string"
               },
               "section": {
                 "type": "string"
+              },
+              "request": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {"type": "string"},
+                  "name": {"type": "string"},
+                  "options": {"type": "array", "items": {"type": "string"}},
+                  "evaluation": {"type": "string"},
+                  "expires": {"type": "string"}
+                },
+                "required": ["id", "name", "options"]
+              },
+              "card": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "evaluation": {"type": "string"},
+                  "tested_revision": {"type": "string"},
+                  "run": {"type": "string"},
+                  "attempt": {"type": "number"},
+                  "conclusion": {"type": "string"},
+                  "locator": {"type": "string"}
+                },
+                "required": ["tested_revision", "run", "attempt", "conclusion", "locator"]
               }
             },
             "required": [
               "who",
               "action",
-              "reason",
-              "command",
-              "path",
-              "section"
+              "command"
             ]
           }
         }
