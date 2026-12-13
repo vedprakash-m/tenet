@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "yaml";
 import { confine, writeAtomic } from "../core/fs.js";
@@ -745,19 +745,37 @@ type PinRecord = {
 
 async function currentPin(identity: WorkIdentity): Promise<{ filename: string; pin: PinRecord } | undefined> {
   const directory = path.join(identity.directory, "pins");
-  const names = await listJson(directory);
   const events = await packetEvents(identity);
-  const recorded = [...events].reverse().filter((event) =>
+  const records = [...events].reverse().filter((event) =>
     event.type === "evidence.recorded" && event.data?.kind === "pin" &&
-    typeof event.data?.pin === "string").map((event) => event.data?.pin as string);
-  const candidates = [...recorded, ...names.map((name) => name.replace(/\.json$/, ""))];
+    typeof event.data?.pin === "string" &&
+    typeof event.data?.digest === "string").map((event) => ({
+      id: event.data?.pin as string,
+      digest: event.data?.digest as string,
+    }));
   const seen = new Set<string>();
-  for (const id of candidates) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const filename = path.join(directory, id + ".json");
-    const value = await readJson(filename).catch(() => undefined);
-    if (!isObject(value) || typeof value.id !== "string" || typeof value.digest !== "string") continue;
+  for (const record of records) {
+    if (seen.has(record.id)) continue;
+    seen.add(record.id);
+    const filename = path.join(directory, record.id + ".json");
+    const text = await readFile(filename, "utf8").catch(() => undefined);
+    if (text === undefined) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      continue;
+    }
+    if (!isObject(value) ||
+        value.id !== record.id ||
+        value.work !== identity.packet.id ||
+        typeof value.digest !== "string" ||
+        !Array.isArray(value.tests) ||
+        text !== `${JSON.stringify(value, null, 2)}\n`) continue;
+    const withoutDigest = { ...value };
+    delete withoutDigest.digest;
+    const digest = "sha256:" + sha256(jcs(withoutDigest));
+    if (value.digest !== digest || record.digest !== digest) continue;
     const pin = value as unknown as PinRecord;
     const approval = [...events].reverse().find((event) =>
       event.type === "decision.made" && event.data?.name === "approve-definition");
@@ -882,17 +900,49 @@ export async function recordPinTests(
   const pin = { ...withoutDigest, digest: "sha256:" + sha256(jcs(withoutDigest)) };
   const directory = path.join(identity.directory, "pins");
   const filename = path.join(directory, pinId + ".json");
-  if (await stat(filename).then(() => true, () => false)) {
+  const canonical = `${JSON.stringify(pin, null, 2)}\n`;
+  const existing = await readFile(filename, "utf8").catch((error) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (existing !== undefined) {
+    if (existing !== canonical) {
+      throw problem(
+        "TN-WORK-PIN",
+        `Independent pin ${pin.id} has conflicting bytes.`,
+        "Restore the pin from its recorded evidence or record it again with the independent writer.",
+      );
+    }
+    const recorded = (await packetEvents(identity)).find((event) =>
+      event.type === "evidence.recorded" &&
+      event.data?.kind === "pin" &&
+      event.data?.pin === pin.id &&
+      event.data?.digest === pin.digest);
+    if (recorded) {
+      return {
+        result: {
+          work: projectWork(identity.packet), events: [], next: null,
+          pin: { id: pin.id, digest: pin.digest },
+        },
+        findings: [duplicate("TN-WORK-DUPLICATE", pin.id)],
+      };
+    }
+    const event = await appendWorkEvent(identity, "evidence.recorded", {
+      kind: "pin",
+      pin: pin.id,
+      digest: pin.digest,
+      producer: { source: "local" },
+    }, options);
     return {
       result: {
-        work: projectWork(identity.packet), events: [], next: null,
+        work: projectWork(identity.packet), events: [event.id], next: null,
         pin: { id: pin.id, digest: pin.digest },
       },
-      findings: [duplicate("TN-WORK-DUPLICATE", pin.id)],
+      findings: [],
     };
   }
 
-  await writeAtomic(filename, JSON.stringify(pin, null, 2) + "\n");
+  await writeAtomic(filename, canonical);
   const event = await appendWorkEvent(identity, "evidence.recorded", {
     kind: "pin",
     pin: pin.id,

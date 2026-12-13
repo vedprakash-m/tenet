@@ -106,6 +106,28 @@ export async function actorFor(cwd: string): Promise<string> {
 export async function selectedWork(cwd: string, requested?: string): Promise<WorkIdentity> {
   const policy = await loadPolicy({ cwd });
   const records = policy.paths.records.replaceAll("\\", "/").replace(/\/+$/, "");
+  const quickPullRequest = /^pr-[1-9]\d*$/.exec(requested ?? "");
+  if (quickPullRequest?.[0]) {
+    const alias = quickPullRequest[0];
+    const directory = path.join(cwd, ".tenet", "runs", alias);
+    return {
+      cwd,
+      directory,
+      relative: path.relative(cwd, directory).replaceAll("\\", "/"),
+      packet: {
+        id: alias,
+        title: `Pull request ${alias.slice("pr-".length)}`,
+        type: "feature",
+        lane: "quick",
+        source: alias,
+        stage: "build",
+        status: "active",
+        history: [],
+      },
+      packetPath: path.join(directory, "work.yaml"),
+      records,
+    };
+  }
   const packets = path.join(cwd, ...records.split("/"), "packets");
   let selector = requested;
   if (selector === undefined) {

@@ -1285,6 +1285,55 @@ test("decide requires a complete binding for proof-local decisions", async () =>
   }
 });
 
+test("quick pull-request work records local runs and projects next actions", async () => {
+  const repo = await repository();
+  try {
+    await repo.write("quick-run.json", JSON.stringify({
+      schema_version: 1,
+      type: "run.started",
+      work: "pr-194",
+      by: "runner",
+      run_id: runnerRunId(41),
+      seq: 0,
+      data: {
+        actor_chain: ["runner", "copilot-cli", "builder"],
+        environment: {
+          adapter: "copilot-cli",
+          host_version: "1.2.3",
+          platform: "win32",
+          tested: true,
+          allow_untested: false,
+          usd_cap: "declared",
+        },
+      },
+    }, null, 2) + "\n");
+    const run = await recordRun("pr-194", "quick-run.json", {
+      cwd: repo.path,
+      now,
+      actor: "Builder",
+    });
+    assert.equal(run.result.work?.alias, "pr-194");
+    assert.equal(run.result.events.length, 1);
+    const event = JSON.parse(await readFile(path.join(
+      repo.path,
+      ".tenet/runs/pr-194/events",
+      `${run.result.events[0]}.json`,
+    ), "utf8")) as { work: string };
+    assert.equal(event.work, "pr-194");
+    const next = await sdkWorkNext({
+      work: "pr-194",
+      cwd: repo.path,
+      stdin: process.stdin,
+      stdout: process.stdout,
+      now,
+    });
+    assert.equal(next.work.alias, "pr-194");
+    assert.equal(next.work.lane, "quick");
+  } finally {
+    await repo.cleanup();
+  }
+});
+
 test("careful build refuses a missing or inconclusive independent pin", async () => {
   const repo = await repository("careful");
   try {
@@ -1456,6 +1505,31 @@ test("independent pin uses the work's configured base and is idempotent", async 
     });
     assert.deepEqual(repeated.result.events, []);
     assert.equal(repeated.findings[0]?.code, "TN-WORK-DUPLICATE");
+    const pinPath = path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/pins",
+      `${pinned.result.pin.id}.json`,
+    );
+    const tampered = JSON.parse(await readFile(pinPath, "utf8")) as {
+      baseline: { result: string };
+    };
+    tampered.baseline.result = "inconclusive";
+    await repo.write(
+      pinPath.replace(repo.path + path.sep, "").replaceAll("\\", "/"),
+      `${JSON.stringify(tampered, null, 2)}\n`,
+    );
+    await assert.rejects(
+      recordPinTests("CP-1234", { cwd: repo.path, now }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-PIN",
+    );
+    await repo.write(
+      "tenet/packets/CP-1234-test/packet.yaml",
+      (await readFile(packetPath, "utf8")).replace("stage: define", "stage: build"),
+    );
+    await assert.rejects(
+      workAssign("CP-1234", { step: "work" }, { cwd: repo.path, now, actor: "Builder" }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-PIN",
+    );
   } finally {
     await repo.cleanup();
   }
