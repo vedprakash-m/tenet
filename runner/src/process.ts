@@ -12,7 +12,7 @@ export type HolderState =
 
 export async function captureProcessIdentity(
 	pid: number,
-	command: string,
+	commandHint: string,
 	cwd: string,
 	ownsGroup = false,
 ): Promise<ProcessIdentity> {
@@ -32,6 +32,10 @@ export async function captureProcessIdentity(
 		started_at = `absent:${new Date().toISOString()}`;
 	}
 	const boot_id = await bootPromise;
+	const command =
+		process.platform === "darwin" && !started_at.startsWith("absent:")
+			? ((await readCommand(pid, cwd)) ?? commandHint)
+			: commandHint;
 	const identity: ProcessIdentity = {
 		host: os.hostname(),
 		boot_id,
@@ -58,14 +62,9 @@ export async function probeProcessIdentity(
 			return "reused";
 		}
 		if (process.platform === "darwin") {
-			const command = await runTool({
-				command: "ps",
-				args: ["-o", "comm=", "-p", String(expected.pid)],
-				cwd,
-				allowFailure: true,
-			});
-			if (command.code !== 0) return "absent";
-			if (command.stdout.trim() !== expected.command) return "reused";
+			const command = await readCommand(expected.pid, cwd, true);
+			if (command === null) return "absent";
+			if (command !== expected.command) return "reused";
 		}
 		return "live";
 	} catch (error) {
@@ -402,5 +401,24 @@ async function readStartedAt(pid: number, cwd: string): Promise<string> {
 		],
 		cwd,
 	});
+	return result.stdout.trim();
+}
+
+async function readCommand(
+	pid: number,
+	cwd: string,
+	allowAbsent = false,
+): Promise<string | null> {
+	const result = await runTool({
+		command: "ps",
+		args: ["-o", "comm=", "-p", String(pid)],
+		cwd,
+		allowFailure: true,
+	});
+	if (result.code !== 0) {
+		if (allowAbsent) return null;
+		const detail = result.stderr.trim() || `exited with ${result.code}`;
+		throw new Error(`ps -o comm= -p ${pid} ${detail}`);
+	}
 	return result.stdout.trim();
 }
