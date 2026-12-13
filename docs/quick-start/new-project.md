@@ -1,6 +1,6 @@
 # New project journey
 
-> **Draft.** This journey remains draft until CP-0013 merges.
+> **Draft.** This journey tracks CP-0013 and remains draft until CP-0013 merges.
 
 Use this journey when the project is not governed yet. A starter repository can
 save setup time, but this local journey also works from an empty Git

@@ -1,6 +1,6 @@
 # Agent quick-start prompt
 
-> **Draft.** This prompt remains draft until CP-0013 merges.
+> **Draft.** This prompt tracks CP-0013 and remains draft until CP-0013 merges.
 
 Paste the following prompt into a qualifying coding agent after installing the
 packed candidate:

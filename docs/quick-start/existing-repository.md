@@ -1,6 +1,6 @@
 # Existing repository journey
 
-> **Draft.** This journey remains draft until CP-0013 merges.
+> **Draft.** This journey tracks CP-0013 and remains draft until CP-0013 merges.
 
 Use this journey for a repository that already has at least one commit.
 

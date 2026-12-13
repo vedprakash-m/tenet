@@ -1,59 +1,42 @@
 # README first-screen draft
 
-> **Draft.** This copy remains draft until CP-0013 and CP-0055 merge.
+> **Draft.** This copy tracks CP-0013 and remains draft until CP-0013 merges.
 
-The candidate-install and setup portion is synchronized with the `README.md`
-first screen. The careful-change and qualifying-host portions remain pending
-until CP-0020 and CP-0055 provide the required commands and runner.
-
-# Tenet
-
-Tenet keeps software intent, decisions, tests, and proof traceable without
-putting a model inside the command. It installs a small set of repository files
-and a deterministic CLI; your coding agent drafts and builds, while you review
-and bless.
+The candidate first screen below uses the same quick-start copy as the
+`README.md` quick-start section. The careful-change and qualifying-host
+portions of the complete journey remain pending until CP-0020 and CP-0055
+provide the required commands and runner.
 
 ## Quick start
 
-You need Node.js 22 or later, Git 2.40 or later, GitHub Actions, and a coding
-agent. Install a release:
+You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
-```sh
-npm install --global @vedprakash-m/tenet@<version>
-```
+~~~sh
+npm install --global @vedprakash-m/tenet
+tenet --version
+~~~
 
-In an existing repository:
+In an existing repository, preview and apply the setup, then take stock:
 
-```sh
+~~~sh
 tenet init
 tenet onboard --inventory-only
-```
+~~~
 
-Review the setup plan, commit it on a branch, and open a pull request. Have your
-agent draft specifications from the inventory, then read and bless each
-section. Merge setup before asking for the first governed change.
+Tenet shows every setup write before applying it. Review the setup plan, commit
+it on a branch, and open a pull request. Ask your agent to follow the installed
+`tenet-draft-specs` skill, review every citation and conflict, then bless the
+sections yourself. Never ask the agent to bless on your behalf.
 
-To start from an empty repository, run `git init -b main`, create the first
-commit, and use the same `init` command. A starter repository is the shortest
-alternative when it is available.
+For a new project, create its first commit and use the same `init` command, or
+copy [the starter repository][starter]. If a global install is unavailable,
+use the same version with `npx -y @vedprakash-m/tenet@<version>`.
 
-If a global install fails on permissions, use the versioned package with
-`npx -y @vedprakash-m/tenet@<version>` in place of `tenet`.
+The [quick-start journeys][quick-start] cover existing repositories, new
+projects, existing CI, local settings, agent prompts, and packed candidates.
+The candidate proof runs the shipped starter and all four temporary-repository
+fixtures on Linux, macOS, and Windows. Runner and qualifying-host steps remain
+explicitly pending until CP-0020 and CP-0055 land.
 
-Paste this into your coding agent:
-
-```text
-Install the supplied Tenet candidate, run `tenet init --yes`, and show me what
-it wrote. Run `tenet onboard --inventory-only`, follow `tenet-draft-specs`,
-ask me only the questions I must answer, and open one pull request named
-"Set up Tenet". Do not bless specifications for me.
-```
-
-The complete quick start has two candidate-install journeys and records which
-steps are pending until the reference runner and work commands land:
-
-- [Existing repository](existing-repository.md)
-- [New project](new-project.md)
-
-When setup is merged, ask for the next real change. Tenet gathers the applicable
-intent and evidence; the forge's normal approval still decides the merge.
+[quick-start]: https://github.com/vedprakash-m/tenet/blob/main/docs/quick-start/README.md
+[starter]: https://github.com/vedprakash-m/tenet/tree/main/examples/starter
