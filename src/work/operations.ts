@@ -6,6 +6,7 @@ import { git } from "../core/git.js";
 import { jcs, sha256, ulid } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { fail, type Finding } from "../core/output.js";
+import { validate } from "../core/schema.js";
 import { activeLeases } from "../kernel/leases.js";
 import { replay } from "../kernel/replay.js";
 import { subject } from "../kernel/subjects.js";
@@ -689,9 +690,10 @@ export async function workDecide(
   const owners = new Set((policy.owners ?? []).flatMap((owner) => [owner.name, owner.id]));
   const packAllowsLocal = request.data?.proof === "local";
   const rawAllowedActors = request.data?.allowed_actors;
+  const requestedEvaluation = request.data?.evaluation ?? request.data?.evaluation_id;
   if (rawAllowedActors !== undefined &&
       (!Array.isArray(rawAllowedActors) ||
-       rawAllowedActors.some((entry) => typeof entry !== "string"))) {
+       rawAllowedActors.some((entry) => typeof entry !== "string" || entry.length === 0))) {
     throw issue(
       "TN-WORK-STALE",
       `Decision request ${request.id} has invalid actor rights.`,
@@ -718,6 +720,19 @@ export async function workDecide(
       "Have an Owner submit this decision.",
     );
   }
+  if (packAllowsLocal &&
+      (!Array.isArray(rawAllowedActors) || rawAllowedActors.length === 0 ||
+       typeof request.data?.expires !== "string" && typeof request.data?.expires_at !== "string" ||
+       request.data?.work !== identity.packet.id ||
+       request.data?.station !== identity.packet.stage ||
+       !validate("subject", request.data?.subject).ok ||
+       typeof requestedEvaluation !== "string")) {
+    throw issue(
+      "TN-WORK-STALE",
+      `Local decision request ${request.id} lacks complete work bindings.`,
+      "Regenerate it with allowed actors, expiry, work, station, subject and evaluation.",
+    );
+  }
   if (packAllowsLocal && !["approve", "waive"].includes(kind) && !allowedActors) {
     throw issue(
       "TN-WORK-AUTHORITY",
@@ -731,6 +746,33 @@ export async function workDecide(
       `${actor} cannot decide this request locally at level ${policy.level}.`,
       "Post the request's forge reply.",
     );
+  }
+  let localSubject: Record<string, unknown> | undefined;
+  let localEvaluation: string | undefined;
+  if (packAllowsLocal) {
+    let card: Record<string, unknown> | undefined;
+    try {
+      card = JSON.parse(await readFile(
+        path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "card.json"),
+        "utf8",
+      )) as Record<string, unknown>;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const nested = isObject(card?.card) ? card.card : undefined;
+    localSubject = isObject(card?.subject) ? card.subject : undefined;
+    localEvaluation = [card?.evaluation, card?.evaluation_id, nested?.evaluation, nested?.evaluation_id]
+      .find((value): value is string => typeof value === "string");
+    if (!localSubject || !validate("subject", localSubject).ok || !localEvaluation ||
+        card?.work !== identity.packet.id ||
+        jcs(request.data?.subject) !== jcs(localSubject) ||
+        requestedEvaluation !== localEvaluation) {
+      throw issue(
+        "TN-WORK-STALE",
+        `Decision request ${request.id} does not bind the current local proof card.`,
+        "Open a fresh request from the current subject and evaluation.",
+      );
+    }
   }
   const now = options.now?.() ?? new Date();
   const expires = request.data?.expires ?? request.data?.expires_at;
@@ -763,8 +805,8 @@ export async function workDecide(
       "Reopen the approval request for the current definition and criteria.",
     );
   }
-  const evaluation = request.data?.evaluation ?? request.data?.evaluation_id;
-  if (evaluation !== undefined) {
+  const evaluation = requestedEvaluation;
+  if (evaluation !== undefined && !packAllowsLocal) {
     let card: Record<string, unknown> | undefined;
     try {
       card = JSON.parse(await readFile(
@@ -774,7 +816,8 @@ export async function workDecide(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    const current = card?.evaluation ?? card?.evaluation_id;
+    const nested = isObject(card?.card) ? card.card : undefined;
+    const current = card?.evaluation ?? card?.evaluation_id ?? nested?.evaluation ?? nested?.evaluation_id;
     if (typeof evaluation !== "string" || evaluation !== current) {
       throw issue(
         "TN-WORK-STALE",
@@ -788,6 +831,13 @@ export async function workDecide(
     name,
     request: request.id,
     option,
+    ...(packAllowsLocal ? {
+      work: identity.packet.id,
+      station: identity.packet.stage,
+      subject: localSubject,
+      evaluation: localEvaluation,
+      expires,
+    } : {}),
     ...(binding ? {
       definition_digest: binding.definition_digest,
       criteria_digest: binding.criteria_digest,
@@ -1139,6 +1189,208 @@ export async function workInspect(
   };
 }
 
+function runMetadataString(type: string, field: string, value: unknown, max = 512): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > max) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} field ${field} is not a bounded string.`,
+      "Keep only bounded run metadata in this field.",
+    );
+  }
+  return value;
+}
+
+function runMetadataNumber(type: string, field: string, value: unknown, integer = false): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || integer && !Number.isInteger(value)) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} field ${field} is not a valid non-negative number.`,
+      "Keep only bounded numeric run metadata in this field.",
+    );
+  }
+  return value;
+}
+
+function runMetadataObject(
+  type: string,
+  field: string,
+  value: unknown,
+  allowed: readonly string[],
+): Record<string, unknown> {
+  if (!isObject(value)) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} field ${field} is not an object.`,
+      "Keep only the documented run metadata object.",
+    );
+  }
+  const keys = Object.keys(value);
+  const unexpected = keys.filter((key) => !allowed.includes(key));
+  if (unexpected.length > 0) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} field ${field} contains unsupported keys: ${unexpected.sort().join(", ")}.`,
+      "Keep only the fixed, non-sensitive run metadata fields.",
+    );
+  }
+  return value;
+}
+
+function sanitizeRunUsage(type: string, value: unknown): Record<string, number> {
+  const usage = runMetadataObject(type, "usage", value, [
+    "input_tokens",
+    "cached_tokens",
+    "output_tokens",
+    "reasoning_tokens",
+    "turns",
+    "tool_calls",
+  ]);
+  const sanitized: Record<string, number> = {};
+  for (const [key, item] of Object.entries(usage)) {
+    sanitized[key] = runMetadataNumber(type, `usage.${key}`, item, true);
+  }
+  return sanitized;
+}
+
+function sanitizeRunCost(type: string, value: unknown): Record<string, string | number> {
+  const cost = runMetadataObject(type, "cost", value, ["value", "amount", "unit", "source", "status"]);
+  const sanitized: Record<string, string | number> = {};
+  if (cost.value !== undefined) sanitized.value = runMetadataNumber(type, "cost.value", cost.value);
+  if (cost.amount !== undefined) sanitized.amount = runMetadataNumber(type, "cost.amount", cost.amount);
+  for (const key of ["unit", "source", "status"]) {
+    if (cost[key] !== undefined) {
+      sanitized[key] = runMetadataString(type, `cost.${key}`, cost[key], 128);
+    }
+  }
+  if (sanitized.source !== "measured" &&
+      sanitized.source !== "estimated" &&
+      sanitized.source !== "seat" &&
+      sanitized.source !== "unknown") {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} cost.source is unsupported.`,
+      "Use measured, estimated, seat, or unknown.",
+    );
+  }
+  if (sanitized.status !== "known" &&
+      sanitized.status !== "estimated" &&
+      sanitized.status !== "unavailable") {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} cost.status is unsupported.`,
+      "Use known, estimated, or unavailable.",
+    );
+  }
+  if (sanitized.status !== "unavailable" &&
+      (sanitized.value === undefined && sanitized.amount === undefined ||
+       sanitized.unit === undefined)) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} cost is incomplete.`,
+      "Record a value and unit, or mark the cost unavailable.",
+    );
+  }
+  return sanitized;
+}
+
+function sanitizeRunActorChain(type: string, value: unknown): unknown[] {
+  if (!Array.isArray(value) || value.length > 64) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} actor_chain is not a bounded array.`,
+      "Record at most 64 actors using fixed metadata fields.",
+    );
+  }
+  return value.map((entry, index) => {
+    const field = `actor_chain[${index}]`;
+    if (typeof entry === "string") return runMetadataString(type, field, entry, 256);
+    const actor = runMetadataObject(type, field, entry, ["actor", "role", "scope", "expires_at"]);
+    const sanitized: Record<string, string> = {};
+    for (const key of ["actor", "role", "scope", "expires_at"]) {
+      if (actor[key] !== undefined) {
+        sanitized[key] = runMetadataString(type, `${field}.${key}`, actor[key], 256);
+      }
+    }
+    if (!sanitized.actor) {
+      throw issue("TN-WORK-AUTHORITY", `Run event ${type} ${field} has no actor.`, "Name every actor in the chain.");
+    }
+    return sanitized;
+  });
+}
+
+function sanitizeRunEnvironment(type: string, value: unknown): string | Record<string, string> {
+  if (typeof value === "string") return runMetadataString(type, "environment", value);
+  const environment = runMetadataObject(type, "environment", value, [
+    "platform",
+    "image",
+    "image_digest",
+    "network_policy",
+    "boot_time",
+    "harness",
+    "model",
+    "runner",
+  ]);
+  const sanitized: Record<string, string> = {};
+  for (const [key, item] of Object.entries(environment)) {
+    sanitized[key] = runMetadataString(type, `environment.${key}`, item, 512);
+  }
+  return sanitized;
+}
+
+function sanitizeRunSubruns(type: string, value: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(value) || value.length > 64) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} subruns is not a bounded array.`,
+      "Record at most 64 bounded subrun summaries.",
+    );
+  }
+  return value.map((entry, index) => {
+    const field = `subruns[${index}]`;
+    const subrun = runMetadataObject(type, field, entry, [
+      "run_id",
+      "state",
+      "attempt",
+      "duration_ms",
+      "usage",
+      "cost",
+    ]);
+    const sanitized: Record<string, unknown> = {};
+    if (subrun.run_id !== undefined) sanitized.run_id = runMetadataString(type, `${field}.run_id`, subrun.run_id, 256);
+    if (subrun.state !== undefined) sanitized.state = runMetadataString(type, `${field}.state`, subrun.state, 128);
+    if (subrun.attempt !== undefined) sanitized.attempt = runMetadataNumber(type, `${field}.attempt`, subrun.attempt, true);
+    if (subrun.duration_ms !== undefined) {
+      sanitized.duration_ms = runMetadataNumber(type, `${field}.duration_ms`, subrun.duration_ms);
+    }
+    if (subrun.usage !== undefined) sanitized.usage = sanitizeRunUsage(type, subrun.usage);
+    if (subrun.cost !== undefined) sanitized.cost = sanitizeRunCost(type, subrun.cost);
+    if (sanitized.run_id === undefined) {
+      throw issue("TN-WORK-AUTHORITY", `Run event ${type} ${field} has no run_id.`, "Name every subrun summary.");
+    }
+    return sanitized;
+  });
+}
+
+function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknown>): Record<string, unknown> {
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (key === "actor_chain") sanitized[key] = sanitizeRunActorChain(type, value);
+    else if (key === "environment") sanitized[key] = sanitizeRunEnvironment(type, value);
+    else if (key === "recovery_action") sanitized[key] = runMetadataString(type, key, value, 256);
+    else if (key === "usage") sanitized[key] = sanitizeRunUsage(type, value);
+    else if (key === "cost") sanitized[key] = sanitizeRunCost(type, value);
+    else if (key === "state") sanitized[key] = runMetadataString(type, key, value, 128);
+    else if (key === "subruns") sanitized[key] = sanitizeRunSubruns(type, value);
+  }
+  return sanitized;
+}
+
+const runKeys = {
+  "run.started": new Set(["actor_chain", "environment"]),
+  "run.steered": new Set(["recovery_action"]),
+  "run.ended": new Set(["usage", "cost", "state", "subruns"]),
+} as const;
+
 export function recordRun(input: RecordRunInput): Promise<SharedOperation>;
 export function recordRun(
   selector: string | undefined,
@@ -1175,11 +1427,6 @@ export async function recordRun(
   if ("transcript" in data) {
     throw issue("TN-WORK-AUTHORITY", "Run events cannot store transcripts.", "Keep transcript pointers in runner metadata.");
   }
-  const runKeys = {
-    "run.started": new Set(["actor_chain", "environment"]),
-    "run.steered": new Set(["recovery_action"]),
-    "run.ended": new Set(["usage", "cost", "state", "subruns"]),
-  } as const;
   const allowed = runKeys[request.type as keyof typeof runKeys];
   const unexpected = Object.keys(data).filter((key) => !allowed.has(key as never));
   if (unexpected.length > 0) {
@@ -1192,10 +1439,11 @@ export async function recordRun(
   const duplicateEvent = events.find((event) =>
     event.type === request.type && event.data?.run_id === request.run_id && event.data?.seq === request.seq);
   if (duplicateEvent) return duplicate(duplicateEvent.id, shared(identity));
+  const sanitized = sanitizeRunData(request.type as keyof typeof runKeys, data);
   const event = await appendWorkEvent(identity, String(request.type), {
     run_id: request.run_id,
     seq: request.seq,
-    ...data,
+    ...sanitized,
   }, { ...effectiveOptions, actor: request.by });
   return { result: shared(identity, [event.id]), findings: [] };
 }

@@ -111,12 +111,53 @@ async function acceptedResultFor(identity: WorkIdentity) {
   const directory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "results");
   const candidates = await Promise.all((await listJson(directory)).map(async (name) => {
     const filename = path.join(directory, name);
-    const value = await readJson(filename) as StepResult & { accepted_at?: string; digest?: string };
-    if (typeof value.accepted_at !== "string" || !Number.isFinite(Date.parse(value.accepted_at))) {
+    const text = await readFile(filename, "utf8");
+    const value = JSON.parse(text) as StepResult & { accepted_at?: string; digest?: string };
+    const acceptedAt = value.accepted_at;
+    const storedDigest = value.digest;
+    if (typeof acceptedAt !== "string" || !Number.isFinite(Date.parse(acceptedAt))) {
       throw problem("TN-WORK-STALE", `Accepted result ${name} has no acceptance time.`, "Re-accept the current result.");
     }
-    const digest = value.digest ?? "sha256:" + sha256(jcs(value));
-    return { name, filename, value, digest, acceptedAt: Date.parse(value.accepted_at) };
+    if (typeof storedDigest !== "string") {
+      throw problem("TN-WORK-STALE", `Accepted result ${name} has no digest.`, "Re-accept the current result.");
+    }
+    const canonical = { ...value };
+    delete canonical.accepted_at;
+    delete canonical.digest;
+    if (!validate("step-result", canonical).ok) {
+      throw problem("TN-SCHEMA", `Accepted result ${name} has invalid canonical bytes.`, "Re-accept the current result.");
+    }
+    const digest = "sha256:" + sha256(jcs(canonical));
+    if (digest !== storedDigest) {
+      throw problem("TN-WORK-STALE", `Accepted result ${name} changed after acceptance.`, "Restore the canonical accepted result.");
+    }
+    const journalPath = path.join(
+      identity.cwd,
+      ".tenet",
+      "runs",
+      identity.packet.id,
+      "journal",
+      `${sha256(digest)}.json`,
+    );
+    const journal = await readJson(journalPath).catch((error) => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    }) as { result?: unknown; result_path?: unknown; events?: unknown } | undefined;
+    const canonicalText = `${JSON.stringify(value, null, 2)}\n`;
+    if (!isObject(journal) || !isObject(journal.result) ||
+        journal.result.digest !== digest ||
+        journal.result_path !== portable(identity.cwd, filename) ||
+        !Array.isArray(journal.events) ||
+        journal.events.some((event) => !validate("event", event).ok) ||
+        jcs(journal.result) !== jcs(value) ||
+        text !== canonicalText) {
+      throw problem(
+        "TN-WORK-STALE",
+        `Accepted result ${name} does not match its acceptance journal.`,
+        "Resume or restore the canonical accepted result from its journal.",
+      );
+    }
+    return { name, filename, value, digest, acceptedAt: Date.parse(acceptedAt) };
   }));
   const selected = candidates.sort((left, right) =>
     right.acceptedAt - left.acceptedAt || right.name.localeCompare(left.name))[0];
