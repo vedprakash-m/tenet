@@ -1,10 +1,10 @@
 # CP-0046 sandbox evidence for rc.2 and rc.3
 
-**0.3.0 gate status: unmet.** The rc.3 clean control and optional-health evaluations kept their receipts. The live override and verification with the trusted public key are outstanding. The earlier rc.2 results below came from isolated fixtures. The [reviewed rc.2 candidate](https://github.com/vedprakash-m/tenet/pull/177) published to npm `next` in the [tagged release run](https://github.com/vedprakash-m/tenet/actions/runs/48737873429).
+**0.3.0 gate status: unmet.** The rc.3 clean control and optional-health evaluations kept their receipts. The rc.4 replay and verification with the trusted public key remain outstanding. Ved chose Path B, moving the live override to 0.3.1. The earlier rc.2 results below came from isolated fixtures. The [reviewed rc.2 candidate](https://github.com/vedprakash-m/tenet/pull/177) published to npm `next` in the [tagged release run](https://github.com/vedprakash-m/tenet/actions/runs/48737873429).
 
 The expected outcomes are for level `verify` under [CI §10](../../specs/tech-spec/ci.md#10-outcomes). L-0058 D1 requires an end-to-end private Ed25519 run with a retained record and a verify-level failure when a required control is unavailable. L-0058 D2 defers the CP-0019 live approval replay, second-identity fork, branch protection, Sigstore, and merge-queue observations.
 
-On 2026-12-11, Ved authorized one sandbox bootstrap, relayed by the Captain. [Sandbox #21](https://github.com/vedprakash-m/tenet-sandbox/pull/21) may merge once it pins published rc.3 despite the [known failed rc.1 recorder check](https://github.com/vedprakash-m/tenet-sandbox/runs/149825805683). The live override remains required. The Owner accepts the unobservable-decision replay for 0.3.0 and retains the live re-request in 0.3.1 under L-0058 D2.
+On 2026-12-11, Ved authorized one sandbox bootstrap, relayed by the Captain. [Sandbox #21](https://github.com/vedprakash-m/tenet-sandbox/pull/21) may merge once it pins published rc.3 despite the [known failed rc.1 recorder check](https://github.com/vedprakash-m/tenet-sandbox/runs/149825805683). The Owner accepts the unobservable-decision replay for 0.3.0 and retains the live re-request in 0.3.1 under L-0058 D2.
 
 ## Sandbox bootstrap
 
@@ -39,7 +39,11 @@ The ordinary #41 delivery separately exposed a recorder crash on a newly added w
 
 The original rc.1 fixture PRs kept their older event base on redelivery. The rc.3 rows use fresh fixtures from the published rc.3 base, including the scoped #43 and #42 bases. The standalone #56 replay also used the published rc.3 default-base lock. Its ordinary delivery hit the workflow-addition crash fixed in #191.
 
-The live override proof also needs a [distinct fixture PR author](escalations/rc4-live-override-fixture-author.md) so Ved can reply as the eligible Owner. This applies when the live override ships, whether in 0.3.0 or 0.3.1.
+The 0.3.1 live override proof needs a [distinct fixture PR author](escalations/rc4-live-override-fixture-author.md) so Ved can reply as the eligible Owner.
+
+## rc.4 replay status
+
+The [tagged Linux release run](https://github.com/vedprakash-m/tenet/actions/runs/49049885856) published `0.3.0-rc.4` to npm `next` at `f87eaf1fa0624d41fa62721165127b0a0be71f93`. The downloaded workflow artifact matched `SHA256SUMS`. [Sandbox #57](https://github.com/vedprakash-m/tenet-sandbox/pull/57) and both isolated bases pin the exact Linux tarball. The dry run validated all eighteen fixture sources against those pins. The live pass awaits the [sandbox default-base pin decision](escalations/rc4-sandbox-pin-protected-paths.md).
 
 ## Replay and receipt verification
 
