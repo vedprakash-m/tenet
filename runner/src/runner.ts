@@ -483,13 +483,6 @@ async function executeAgentStep(
 			});
 		}
 	}
-	const subruns = [
-		{
-			step,
-			attempt: assignment.assignment.attempt,
-			assignment_digest: assignment.digest,
-		},
-	];
 	if (state.state === "failed" || state.state === "cancelled") {
 		const terminalState = { ...state, state: state.state };
 		return await terminalAdapterResult(
@@ -497,7 +490,6 @@ async function executeAgentStep(
 			reservation,
 			actor,
 			terminalState,
-			subruns,
 			context,
 		);
 	}
@@ -583,7 +575,7 @@ async function executeAgentStep(
 		context.checkout,
 		context.core,
 		streams,
-		terminalEndRecord(work, runId, state, subruns),
+		terminalEndRecord(work, runId, state),
 	);
 	await pushAndDraft(context.checkout, reservation, false, context.forge);
 	return null;
@@ -594,7 +586,6 @@ async function terminalAdapterResult(
 	reservation: Reservation,
 	actor: string,
 	state: AdapterStatus & { state: "failed" | "cancelled" },
-	subruns: unknown[],
 	context: StartContext,
 ): Promise<WorkStartResult> {
 	if (!reservation.run_id)
@@ -610,7 +601,7 @@ async function terminalAdapterResult(
 		context.checkout,
 		context.core,
 		coreStreams(context, reservation.worktree),
-		terminalEndRecord(work, reservation.run_id, state, subruns),
+		terminalEndRecord(work, reservation.run_id, state),
 	);
 	return {
 		work,
@@ -623,12 +614,22 @@ function terminalEndRecord(
 	work: string,
 	runId: string,
 	state: AdapterStatus,
-	subruns: unknown[],
 ) {
-	const usage: Usage = state.usage ?? {
-		cost: { amount: null, unit: null, status: "unknown" },
+	const unknownCost = {
+		amount: null,
+		unit: null,
+		status: "unknown" as const,
 	};
-	return endedRecord(work, runId, 1, state.state, usage, usage.cost, subruns);
+	const usage: Usage = {
+		...(state.usage?.input_tokens !== undefined
+			? { input_tokens: state.usage.input_tokens }
+			: {}),
+		...(state.usage?.output_tokens !== undefined
+			? { output_tokens: state.usage.output_tokens }
+			: {}),
+		cost: unknownCost,
+	};
+	return endedRecord(work, runId, 1, state.state, usage, unknownCost, []);
 }
 
 async function pinnedNext(

@@ -36,8 +36,15 @@ process.stdout.write(
 	`${JSON.stringify({
 		outputs: [`candidate.txt@sha256:${digest}`],
 		summary: { card, skill, assignment },
+		input_tokens: 5,
+		output_tokens: 2,
 		cost: request.fail
-			? { amount: 3, unit: "premium-request", status: "known" }
+			? {
+					amount: 3,
+					unit: "premium-request",
+					status: "known",
+					basis: "local adapter estimate",
+				}
 			: { amount: null, unit: null, status: "unknown" },
 	})}\n`,
 );

@@ -176,10 +176,11 @@ test("runner records failed adapters as terminal without reading a result", asyn
 	const proof = await runLocalLoop("command", "failed");
 	assert.equal(proof.state, "failed");
 	assert.equal(proof.records, 2);
-	assert.equal(
-		(proof.usage as { cost: { amount: number } }).cost.amount,
-		3,
-	);
+	assert.deepEqual(proof.usage, {
+		input_tokens: 5,
+		output_tokens: 2,
+		cost: { amount: null, unit: null, status: "unknown" },
+	});
 });
 
 test("runner records cancelled adapters as terminal without reading a result", async () => {
@@ -187,10 +188,11 @@ test("runner records cancelled adapters as terminal without reading a result", a
 	const proof = await runLocalLoop("command", "cancelled");
 	assert.equal(proof.state, "stopped");
 	assert.equal(proof.records, 2);
-	assert.equal(
-		(proof.usage as { cost: { status: string } }).cost.status,
-		"unknown",
-	);
+	assert.deepEqual(proof.usage, {
+		input_tokens: 5,
+		output_tokens: 2,
+		cost: { amount: null, unit: null, status: "unknown" },
+	});
 });
 
 test("selection fails closed and never discovers command", async () => {

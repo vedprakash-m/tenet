@@ -316,15 +316,21 @@ export async function runLocalLoop(
 					usage: {
 						input_tokens?: number;
 						output_tokens?: number;
-						cost: { amount: number; unit: string; status: string };
+						cost: { amount: null; unit: null; status: string };
 					};
+					cost: { amount: null; unit: null; status: string };
+					subrun_summaries: unknown[];
 				};
 			};
-			assert.equal(ended.data.state, "failed");
-			assert.deepEqual(ended.data.usage.cost, {
-				amount: 3,
-				unit: "premium-request",
-				status: "known",
+			assert.deepEqual(ended.data, {
+				state: "failed",
+				usage: {
+					input_tokens: 5,
+					output_tokens: 2,
+					cost: { amount: null, unit: null, status: "unknown" },
+				},
+				cost: { amount: null, unit: null, status: "unknown" },
+				subrun_summaries: [],
 			});
 			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 			assert.equal(reservation.phase, "failed");
@@ -348,11 +354,25 @@ export async function runLocalLoop(
 			const ended = records[1] as {
 				data: {
 					state: string;
-					usage: { cost: { amount: number | null; status: string } };
+					usage: {
+						input_tokens?: number;
+						output_tokens?: number;
+						cost: { amount: null; unit: null; status: string };
+					};
+					cost: { amount: null; unit: null; status: string };
+					subrun_summaries: unknown[];
 				};
 			};
-			assert.equal(ended.data.state, "cancelled");
-			assert.equal(ended.data.usage.cost.status, "unknown");
+			assert.deepEqual(ended.data, {
+				state: "cancelled",
+				usage: {
+					input_tokens: 5,
+					output_tokens: 2,
+					cost: { amount: null, unit: null, status: "unknown" },
+				},
+				cost: { amount: null, unit: null, status: "unknown" },
+				subrun_summaries: [],
+			});
 			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 			assert.equal(reservation.phase, "stopped");
 			assert.equal(reservation.stop_state, "stopped");
@@ -397,6 +417,16 @@ export async function runLocalLoop(
 		const ended = records[1] as { data: Record<string, unknown> };
 		assert.equal(started.data.environment.host_version, "unknown");
 		assert.equal("actor_chain" in ended.data, false);
+		assert.deepEqual(ended.data, {
+			state: "done",
+			usage: {
+				input_tokens: 5,
+				output_tokens: 2,
+				cost: { amount: null, unit: null, status: "unknown" },
+			},
+			cost: { amount: null, unit: null, status: "unknown" },
+			subrun_summaries: [],
+		});
 		const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 		assert.equal(reservation.stop_state, "stopped");
 		assert.notEqual(reservation.identity.pid, reservation.host_identity.pid);
