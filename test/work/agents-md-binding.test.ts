@@ -241,7 +241,7 @@ test("agents-md always uses the kit skill and reports an unused project override
 			await readFile(path.join(repo.path, skillPath), "utf8"),
 			kitContent,
 		);
-		assert.ok(built.collisions.includes(".tenet/skills/draft-specs/SKILL.md"));
+		assert.deepEqual(built.collisions, []);
 		let stdout = "";
 		let stderr = "";
 		const exit = await run(
@@ -271,9 +271,7 @@ test("agents-md always uses the kit skill and reports an unused project override
 			kitPath,
 			check: true,
 		});
-		assert.ok(
-			missing.collisions.includes(".tenet/skills/draft-specs/SKILL.md"),
-		);
+		assert.deepEqual(missing.collisions, []);
 		assert.equal(
 			await readFile(path.join(repo.path, skillPath), "utf8"),
 			kitContent,

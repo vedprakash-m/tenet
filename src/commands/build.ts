@@ -1,7 +1,23 @@
+import { readdir } from "node:fs/promises";
+import path from "node:path";
 import { buildAgentsMd } from "../bindings/agents-md.js";
 import { commandHelp } from "../core/cli-help.js";
 import type { CommandSpec } from "../core/commands.js";
 import { stringOption, usageFinding, workOutcome } from "./work-command.js";
+
+async function projectSkillFallbacks(cwd: string): Promise<string[]> {
+  const directory = path.join(cwd, ".tenet", "skills");
+  try {
+    const entries = await readdir(directory, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+      .map((entry) => `.tenet/skills/${entry.name}/SKILL.md`)
+      .sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
 
 export const buildCommand: CommandSpec = {
   ...commandHelp.build,
@@ -14,8 +30,7 @@ export const buildCommand: CommandSpec = {
         cwd: context.cwd,
         check: context.options["--check"] === true,
       });
-      const fallbackFindings = result.collisions
-        .filter((file) => /^\.tenet\/skills\/[^/]+\/SKILL\.md$/.test(file))
+      const fallbackFindings = (await projectSkillFallbacks(context.cwd))
         .map((file) => ({
           code: "TN-KIT-EDITED",
           severity: "advise" as const,

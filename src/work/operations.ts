@@ -1191,7 +1191,7 @@ export async function workInspect(
 
 const runIdentifier = /^[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})$/;
 const digestReference = /^sha256:[a-f0-9]{64}$/;
-const hostVersion = /^(?:unknown|[0-9]+(?:\.[0-9]+){2}(?:[-+][0-9A-Za-z.-]+)?)$/;
+const hostVersion = /^(?:unknown|[0-9]+\.[0-9]+\.[0-9]+)$/;
 const secretMarker = /api[-_]?key|token|secret|password|passwd|credential|authorization|bearer|gh[pousr]_|github_pat_|xox[baprs]-|sk-[A-Za-z0-9]|npm_|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\./i;
 const runStates = ["running", "done", "failed", "cancelled"] as const;
 const adapters = ["claude-code", "copilot-cli", "command"] as const;
@@ -1474,7 +1474,7 @@ function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknow
 const runKeys = {
   "run.started": new Set(["actor_chain", "environment"]),
   "run.steered": new Set(["recovery_action"]),
-  "run.ended": new Set(["actor_chain", "usage", "cost", "state", "subrun_summaries"]),
+  "run.ended": new Set(["usage", "cost", "state", "subrun_summaries"]),
 } as const;
 const requiredRunKeys = {
   "run.started": runKeys["run.started"],

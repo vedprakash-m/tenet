@@ -700,12 +700,6 @@ export async function buildAgentsMd(
 		if (!skill) continue;
 		const skillName = skill[2] ?? "";
 		const filename = await confine(created.path, cwd);
-		const projectDirectory = path.join(cwd, ".tenet", "skills", skillName);
-		const hasProjectOverride = (
-			await directoryNames(path.dirname(projectDirectory))
-		).includes(skillName);
-		if (hasProjectOverride)
-			collisions.push(`.tenet/skills/${skillName}/SKILL.md`);
 		const content = `${(
 			await readFile(
 				path.join(kitPath, "skills", skillName, "SKILL.md"),

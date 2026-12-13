@@ -321,7 +321,6 @@ test("task, lease, run, status and next commands are idempotent projections", as
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
     );
     const malformedEnd = {
-      actor_chain: ["runner", "copilot-cli", "builder"],
       state: "done",
       usage: { input_tokens: 4, cost: { amount: 1, unit: "premium-request", status: "known" } },
       cost: { amount: 1, unit: "premium-request", status: "known" },
@@ -346,6 +345,10 @@ test("task, lease, run, status and next commands are idempotent projections", as
       [4, {
         ...malformedEnd,
         usage: { ...malformedEnd.usage, api_token: "secret" },
+      }],
+      [5, {
+        ...malformedEnd,
+        actor_chain: ["runner", "copilot-cli", "builder"],
       }],
     ] as const) {
       const file = `run-malformed-${index}.json`;
@@ -402,7 +405,6 @@ test("task, lease, run, status and next commands are idempotent projections", as
       run_id: runnerRunId(40),
       seq: 1,
       data: {
-        actor_chain: ["runner", "copilot-cli", "builder"],
         state: "done",
         usage: {
           input_tokens: 4,
