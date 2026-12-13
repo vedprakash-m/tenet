@@ -86,18 +86,20 @@ function sameRecord(
 	existing: RunRecord & { recorded?: boolean },
 	expected: RunRecord,
 ): boolean {
-	const { recorded: _recorded, ...request } = existing;
-	return JSON.stringify(canonical(request)) === JSON.stringify(canonical(expected));
+	const { recorded: _recorded, ...persisted } = existing;
+	return canonicalJson(persisted) === canonicalJson(expected);
 }
 
-function canonical(value: unknown): unknown {
-	if (Array.isArray(value)) return value.map(canonical);
-	if (value !== null && typeof value === "object") {
-		return Object.fromEntries(
-			Object.entries(value)
-				.sort(([left], [right]) => left.localeCompare(right))
-				.map(([key, entry]) => [key, canonical(entry)]),
-		);
+function canonicalJson(value: unknown): string {
+	return JSON.stringify(sortJson(value));
+}
+
+function sortJson(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(sortJson);
+	if (typeof value !== "object" || value === null) return value;
+	const sorted: Record<string, unknown> = {};
+	for (const key of Object.keys(value).sort()) {
+		sorted[key] = sortJson((value as Record<string, unknown>)[key]);
 	}
-	return value;
+	return sorted;
 }
