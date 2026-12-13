@@ -45,15 +45,47 @@ test("package metadata keeps the CP-0005 public surface exact", async () => {
 	]);
 });
 
-test("release workflow packs and proves one core and runner pair on all platforms without changing triggers", async () => {
-	const workflow = parse(
-		await readFile(".github/workflows/release.yml", "utf8"),
-	);
-	assert.deepEqual(workflow.on.push.tags, ["v*"]);
-	assert.ok(Object.hasOwn(workflow.on, "workflow_dispatch"));
+test("release workflow runs the packed package checks against the same artifact on all platforms", async () => {
+	const workflow = parse(await readFile(".github/workflows/release.yml", "utf8"));
 	const build = workflow.jobs.package;
 	const journey = workflow.jobs["packed-journey"];
 	assert.equal(journey.needs, "package");
+	assert.deepEqual(journey.strategy.matrix.os, [
+		"ubuntu-latest",
+		"windows-latest",
+		"macos-latest",
+	]);
+	assert.equal(journey["runs-on"], `\${{ matrix.os }}`);
+
+	const buildTest = build.steps.find(
+		(step: { run?: string }) => step.run === "npm test",
+	);
+	const upload = build.steps.find((step: { uses?: string }) =>
+		step.uses?.startsWith("actions/upload-artifact@"),
+	);
+	const download = journey.steps.find((step: { uses?: string }) =>
+		step.uses?.startsWith("actions/download-artifact@"),
+	);
+	const journeyTest = journey.steps.find((step: { run?: string }) =>
+		step.run?.endsWith("--test test/release/packed.test.ts"),
+	);
+	assert.ok(buildTest && upload && download && journeyTest);
+	assert.equal(upload.with.name, "tenet-release-package");
+	assert.equal(download.with.name, upload.with.name);
+	assert.equal(upload.with.path, `${buildTest.env.TENET_RELEASE_TARBALL_DIR}/`);
+	assert.equal(journeyTest.env.TENET_RELEASE_PACKED_DIR, download.with.path);
+});
+
+test("release groundwork packs and proves one core and runner pair on all platforms", async () => {
+	const workflow = parse(
+		await readFile(".github/workflows/release-groundwork.yml", "utf8"),
+	);
+	assert.deepEqual(workflow.on.push.branches, ["main"]);
+	assert.ok(Object.hasOwn(workflow.on, "pull_request"));
+	assert.ok(Object.hasOwn(workflow.on, "workflow_dispatch"));
+	const build = workflow.jobs.pack;
+	const journey = workflow.jobs.prove;
+	assert.equal(journey.needs, "pack");
 	assert.deepEqual(journey.strategy.matrix.os, [
 		"ubuntu-latest",
 		"windows-latest",
@@ -74,9 +106,13 @@ test("release workflow packs and proves one core and runner pair on all platform
 		step.run?.startsWith("npm run prove:release --"),
 	);
 	assert.ok(pack && upload && download && journeyTest);
-	assert.equal(upload.with.name, "tenet-release-package");
+	assert.equal(upload.with.name, "tenet-release-groundwork-pair");
 	assert.equal(download.with.name, upload.with.name);
-	assert.equal(upload.with.path, "${{" + " runner.temp }}/tenet-package/");
-	assert.match(pack.run ?? "", /--starter examples\/starter\/tenet\.lock/);
-	assert.match(journeyTest.run ?? "", /\$RUNNER_TEMP\/tenet-package/);
+	assert.equal(upload.with.path, "${{" + " runner.temp }}/tenet-release-pair/");
+	assert.equal(download.with.path, upload.with.path.replace(/\/$/, ""));
+	assert.match(
+		pack.run ?? "",
+		/--runner test\/release\/matching-pair\/runner-package/,
+	);
+	assert.match(journeyTest.run ?? "", /\$RUNNER_TEMP\/tenet-release-pair/);
 });
