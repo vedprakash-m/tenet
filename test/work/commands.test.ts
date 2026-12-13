@@ -252,7 +252,7 @@ test("task, lease, run, status and next commands are idempotent projections", as
           platform: "win32",
           tested: true,
           allow_untested: false,
-          usd_cap: 5,
+          usd_cap: "declared",
         },
       },
     }));
@@ -275,7 +275,7 @@ test("task, lease, run, status and next commands are idempotent projections", as
           platform: "win32",
           tested: true,
           allow_untested: false,
-          usd_cap: 5,
+          usd_cap: "declared",
           api_token: "secret",
         },
       },
@@ -312,7 +312,7 @@ test("task, lease, run, status and next commands are idempotent projections", as
           platform: "win32",
           tested: true,
           allow_untested: false,
-          usd_cap: "unenforced",
+          usd_cap: 5,
         },
       },
     }));
@@ -383,7 +383,7 @@ test("task, lease, run, status and next commands are idempotent projections", as
             platform: "win32",
             tested: true,
             allow_untested: false,
-            usd_cap: 5,
+            usd_cap: "declared",
           },
         },
         [field]: value,
@@ -439,6 +439,26 @@ test("task, lease, run, status and next commands are idempotent projections", as
       attempt: 1,
       assignment_digest: `sha256:${"b".repeat(64)}`,
     }]);
+    await repo.write("run-ended-e3.json", JSON.stringify({
+      schema_version: 1,
+      type: "run.ended",
+      work: "CP-1234",
+      by: "runner",
+      run_id: runnerRunId(43),
+      seq: 1,
+      data: {
+        state: "done",
+        usage: null,
+        cost: { amount: null, unit: null, status: "unknown" },
+        subrun_summaries: [],
+      },
+    }));
+    const endedE3 = await recordRun(
+      "CP-1234",
+      "run-ended-e3.json",
+      { cwd: repo.path, now, actor: "Builder" },
+    );
+    assert.equal(endedE3.result.events.length, 1);
     await repo.write("run-nested-usage.json", JSON.stringify({
       schema_version: 1,
       type: "run.ended",
@@ -466,11 +486,11 @@ test("task, lease, run, status and next commands are idempotent projections", as
         actor_chain: ["runner", "command", "builder"],
         environment: {
           adapter: "command",
-          host_version: null,
+          host_version: "unknown",
           platform: "linux",
           tested: false,
           allow_untested: true,
-          usd_cap: 0,
+          usd_cap: "unenforced",
         },
       },
     }));

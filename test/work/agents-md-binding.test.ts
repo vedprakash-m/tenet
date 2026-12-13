@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, rm } from "node:fs/promises";
+import { cp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import {
@@ -7,6 +7,7 @@ import {
 	renderAgentsMdBlock,
 	skillList,
 } from "../../dist/bindings/agents-md.js";
+import { run } from "../../dist/cli.js";
 import { sha256Text } from "../../dist/core/hash.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
@@ -19,6 +20,7 @@ const installed = {
 
 async function bindingRepository() {
 	const repo = await tmpRepo("agents-md-binding");
+	await cp(kitPath, path.join(repo.path, "kit"), { recursive: true });
 	const agentsBlock = await renderAgentsMdBlock(kitPath, "0.2.0", {
 		kind: "node:test",
 	});
@@ -81,6 +83,10 @@ async function bindingRepository() {
 			null,
 			2,
 		) + "\n",
+	);
+	await repo.write(
+		"tenet.yaml",
+		"standard: 0.2.0-alpha.0\nkit_path: kit\nlevel: observe\n",
 	);
 	return repo;
 }
@@ -236,6 +242,29 @@ test("agents-md always uses the kit skill and reports an unused project override
 			kitContent,
 		);
 		assert.ok(built.collisions.includes(".tenet/skills/draft-specs/SKILL.md"));
+		let stdout = "";
+		let stderr = "";
+		const exit = await run(
+			["--json", "build", "--target", "agents-md"],
+			{
+				cwd: repo.path,
+				stdout: { write: (text) => { stdout += String(text); } },
+				stderr: { write: (text) => { stderr += String(text); } },
+			},
+		);
+		assert.equal(exit, 0, `${stderr}${stdout}`);
+		const envelope = JSON.parse(stdout) as {
+			errors: Array<{ rule: string | null; file: string | null; message: string }>;
+		};
+		assert.ok(
+			envelope.errors.some(
+				(finding) =>
+					finding.rule === "R2-D11.6" &&
+					finding.file === ".tenet/skills/draft-specs/SKILL.md" &&
+					/was not used/.test(finding.message),
+			),
+			stdout,
+		);
 
 		const missing = await buildAgentsMd({
 			cwd: repo.path,

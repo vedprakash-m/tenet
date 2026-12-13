@@ -1189,11 +1189,9 @@ export async function workInspect(
   };
 }
 
-const runId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const runReference = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/;
+const runIdentifier = /^[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})$/;
 const digestReference = /^sha256:[a-f0-9]{64}$/;
 const hostVersion = /^(?:unknown|[0-9]+(?:\.[0-9]+){2}(?:[-+][0-9A-Za-z.-]+)?)$/;
-const rateBasis = /^[a-z][a-z0-9._/-]*@[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const secretMarker = /api[-_]?key|token|secret|password|passwd|credential|authorization|bearer|gh[pousr]_|github_pat_|xox[baprs]-|sk-[A-Za-z0-9]|npm_|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\./i;
 const runStates = ["running", "done", "failed", "cancelled"] as const;
 const adapters = ["claude-code", "copilot-cli", "command"] as const;
@@ -1244,7 +1242,23 @@ function runMetadataEnum(type: string, field: string, value: unknown, values: re
 }
 
 function runMetadataRunId(type: string, field: string, value: unknown): string {
-  return runMetadataValue(type, field, value, runId);
+  return runMetadataValue(type, field, value, runIdentifier);
+}
+
+function runMetadataText(type: string, field: string, value: unknown): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 256 ||
+      [...value].some((character) =>
+        character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127) ||
+      secretMarker.test(value) ||
+      value.split(/[-_.:@/ ]/).some((part) =>
+        part.length >= 16 && /^[A-Za-z0-9]+$/.test(part))) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} field ${field} is not bounded non-sensitive text.`,
+      "Keep only short, non-secret structured metadata.",
+    );
+  }
+  return value;
 }
 
 function runMetadataNumber(type: string, field: string, value: unknown, integer = false): number {
@@ -1310,8 +1324,10 @@ function sanitizeRunCost(type: string, value: unknown): Record<string, string | 
   if (cost.amount === null) sanitized.amount = null;
   else sanitized.amount = runMetadataNumber(type, "cost.amount", cost.amount);
   if (cost.unit === null) sanitized.unit = null;
-  else sanitized.unit = runMetadataValue(type, "cost.unit", cost.unit, runReference);
-  if (cost.basis !== undefined) sanitized.basis = runMetadataValue(type, "cost.basis", cost.basis, rateBasis);
+  else sanitized.unit = runMetadataText(type, "cost.unit", cost.unit);
+  if (cost.basis !== undefined) {
+    sanitized.basis = runMetadataValue(type, "cost.basis", cost.basis, runIdentifier);
+  }
   if (status === "unknown") {
     if (sanitized.amount !== null || sanitized.unit !== null) {
       throw issue(
@@ -1353,14 +1369,14 @@ function sanitizeRunActorChain(type: string, value: unknown): string[] {
     );
   }
   const adapter = runMetadataEnum(type, "actor_chain[1]", value[1], adapters);
-  const card = runMetadataValue(type, "actor_chain[2]", value[2], runReference);
+  const card = runMetadataValue(type, "actor_chain[2]", value[2], runIdentifier);
   return ["runner", adapter, card];
 }
 
 function sanitizeRunEnvironment(
   type: string,
   value: unknown,
-): Record<string, string | number | boolean | null> {
+): Record<string, string | boolean> {
   const environment = runMetadataObject(type, "environment", value, [
     "adapter",
     "host_version",
@@ -1369,13 +1385,16 @@ function sanitizeRunEnvironment(
     "allow_untested",
     "usd_cap",
   ]);
-  const sanitized: Record<string, string | number | boolean | null> = {
+  const sanitized: Record<string, string | boolean> = {
     adapter: runMetadataEnum(type, "environment.adapter", environment.adapter, adapters),
-    host_version: environment.host_version === null
-      ? null
-      : runMetadataValue(type, "environment.host_version", environment.host_version, hostVersion),
+    host_version: runMetadataValue(type, "environment.host_version", environment.host_version, hostVersion),
     platform: runMetadataEnum(type, "environment.platform", environment.platform, platforms),
-    usd_cap: runMetadataNumber(type, "environment.usd_cap", environment.usd_cap),
+    usd_cap: runMetadataEnum(
+      type,
+      "environment.usd_cap",
+      environment.usd_cap,
+      ["declared", "unenforced"],
+    ),
   };
   for (const key of ["tested", "allow_untested"] as const) {
     if (typeof environment[key] !== "boolean") {
@@ -1414,7 +1433,7 @@ function sanitizeRunSubruns(type: string, value: unknown): Array<Record<string, 
       );
     }
     return {
-      step: runMetadataValue(type, `${field}.step`, subrun.step, runReference),
+      step: runMetadataValue(type, `${field}.step`, subrun.step, runIdentifier),
       attempt,
       assignment_digest: runMetadataValue(
         type,
@@ -1433,18 +1452,7 @@ function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknow
     if (key === "actor_chain") sanitized[key] = sanitizeRunActorChain(type, value);
     else if (key === "environment") sanitized[key] = sanitizeRunEnvironment(type, value);
     else if (key === "recovery_action") {
-      sanitized[key] = runMetadataEnum(type, key, value, [
-        "none",
-        "retry",
-        "restart",
-        "resume",
-        "repair",
-        "wait",
-        "fetch",
-        "reroute",
-        "take-lease",
-        "release-lease",
-      ]);
+      sanitized[key] = runMetadataValue(type, key, value, runIdentifier);
     }
     else if (key === "usage") sanitized[key] = sanitizeRunUsage(type, value);
     else if (key === "cost") sanitized[key] = sanitizeRunCost(type, value);
@@ -1467,6 +1475,11 @@ const runKeys = {
   "run.started": new Set(["actor_chain", "environment"]),
   "run.steered": new Set(["recovery_action"]),
   "run.ended": new Set(["actor_chain", "usage", "cost", "state", "subrun_summaries"]),
+} as const;
+const requiredRunKeys = {
+  "run.started": runKeys["run.started"],
+  "run.steered": runKeys["run.steered"],
+  "run.ended": new Set(["usage", "cost", "state", "subrun_summaries"] as const),
 } as const;
 
 export function recordRun(input: RecordRunInput): Promise<SharedOperation>;
@@ -1528,7 +1541,7 @@ export async function recordRun(
       "Keep only the fixed run-record fields for this event type.",
     );
   }
-  const missing = [...allowed].filter((key) => !(key in data));
+  const missing = [...requiredRunKeys[runType]].filter((key) => !(key in data));
   if (missing.length > 0) {
     throw issue(
       "TN-WORK-AUTHORITY",
