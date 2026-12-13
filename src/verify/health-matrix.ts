@@ -105,10 +105,50 @@ function canonicalReport(report: HealthReport): HealthReport {
       ? { ...entry, findings: canonicalFindings(entry.findings) } : entry) };
 }
 
-/** Canonical bytes of a normalized report for agreement: everything except the raw item count. */
-function normalized(report: HealthReport): string {
+/** Agree-mode sampled runs compare metadata, then concatenate each shard's positional sample observations. */
+function normalizeAgreement(report: HealthReport): string {
   const { rawItems: _rawItems, ...rest } = canonicalReport(report);
-  return jcs(rest);
+  if (!("coverage" in rest)) return jcs(rest);
+  return jcs({
+    ...rest,
+    entries: rest.entries.map((entry) => {
+      if (entry.kind !== "scalar" || entry.population !== "sampled_runs" || entry.samples === undefined) return entry;
+      const { samples: _samples, value: _value, numerator: _numerator, denominator: _denominator, ...metadata } = entry;
+      return metadata;
+    }),
+  });
+}
+
+function concatenateSamples(reports: readonly ShardReport[]): HealthReport | "conflicting-payload" {
+  const [first] = reports;
+  if (!first || unique(reports.map(({ report }) => normalizeAgreement(report))).length !== 1) {
+    return "conflicting-payload";
+  }
+  const output = canonicalReport(first.report);
+  if (!("coverage" in output)) return output;
+  let firstSamples = 0;
+  let totalSamples = 0;
+  const entries: HealthEntry[] = [];
+  for (const [index, entry] of output.entries.entries()) {
+    if (entry.kind !== "scalar" || entry.population !== "sampled_runs" || entry.samples === undefined) {
+      entries.push(entry);
+      continue;
+    }
+    const samples: Record<string, unknown>[] = [];
+    for (const { report } of reports) {
+      if (!("coverage" in report)) return "conflicting-payload";
+      const next = report.entries[index];
+      if (!next || next.kind !== "scalar" || next.population !== "sampled_runs" || next.samples === undefined) {
+        return "conflicting-payload";
+      }
+      samples.push(...next.samples);
+    }
+    firstSamples += entry.samples.length;
+    totalSamples += samples.length;
+    const { value: _value, numerator: _numerator, denominator: _denominator, ...metadata } = entry;
+    entries.push({ ...metadata, samples });
+  }
+  return { ...output, entries, rawItems: output.rawItems - firstSamples + totalSamples };
 }
 
 const covered = (report: HealthReport): string[] => "coverage" in report
@@ -281,12 +321,9 @@ export function reduceHealthReports(pinnedCheck: PinnedCheck, checkedSubject: Ch
     const ids = ordered.map(([id]) => id);
     for (const id of ids) present.add(id);
     if (matrix.mode === "matrix-agree") {
-      // Agreement is exact normalized equality (#153 CP-0061 §3).
-      const [first] = ordered;
-      if (!first || unique(ordered.map(([, item]) => normalized(item.report))).length !== 1) {
-        return refuse(name, "conflicting-payload", ids, slot);
-      }
-      output[slot] = canonicalReport(first[1].report);
+      const reduced = concatenateSamples(ordered.map(([, item]) => item));
+      if (typeof reduced === "string") return refuse(name, reduced, ids, slot);
+      output[slot] = reduced;
       continue;
     }
     const overlap = distinctOverlap(matrix.shards, ordered.map(([, item]) => item), checkedSubject.expectedPaths);

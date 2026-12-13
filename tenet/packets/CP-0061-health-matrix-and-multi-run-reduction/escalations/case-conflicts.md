@@ -6,9 +6,9 @@ sections:
   resolution: {level: L2, state: draft, digest: null, blessed_digest: null, blessed_at_rev: null, applies_to: ["**"], flags: []}
   completeness-checklist: {level: L2, state: draft, digest: null, blessed_digest: null, blessed_at_rev: null, applies_to: ["**"], flags: []}
 ---
-# Escalation: CP-0061 case p04 remains on Owner hold
+# Escalation: CP-0061 case p04 owner decision
 
-> Work item: `CP-0061` · Stop signal: `conflicting acceptance evidence` · Lowest level that can decide: `owner`
+> Work item: `CP-0061` · Resolved conflict · Owner decision: 2026-12-11
 
 ## What was attempted
 
@@ -20,7 +20,7 @@ sections:
 
 1. **Resolved: `n07-nonadditive-scalar`.** Merged §5 Q3 and Q12 now answer this case. Keep `unknown`, use `TN-HEALTH-INCOMPATIBLE` with reason `non-additive-scalar`, admit no normalized scalar and give no gate credit. The implementation matches that proposed result. The independent case still has its former expectation, so this packet does not edit or weaken it.
 2. **Resolved: incremental entry point and arrival order.** Merged §5 Q6 reuses `reduceHealthReports(pinnedCheck, checkedSubject, reports)` and Q7 makes arrival order non-public with canonical output. The implementation has the one public entry point and canonicalizes shard order and findings, so the former `p07` question and `p08` Q7 dependency are answered.
-3. **Owner hold: `p04-sampled-runs-samples`.** The case specifies equal `src/**` selectors under `matrix-distinct` and expects concatenated samples. Merged §5 Q11 refuses overlapping distinct selectors as `overlapping-selector`; Q8 permits sample concatenation only for advisory `sampled_runs` under `matrix-agree`. The case conflicts with both proposed rules. No mode, selector, schema or expected result is chosen here. See the separate [`sampled-runs-distinct.md`](sampled-runs-distinct.md) hold.
+3. **Resolved: `p04-sampled-runs-samples`.** The Owner's 2026-12-11 decision keeps sample concatenation only for advisory `sampled_runs` under `matrix-agree`, and the independent author corrected the case to that mode. Merged §5 Q11 still refuses equal or overlapping `matrix-distinct` selectors as `overlapping-selector`; no new overlap rule applies. See [`sampled-runs-distinct.md`](sampled-runs-distinct.md).
 
 Interpretations the cases needed (no conflict, but not stated anywhere):
 
@@ -40,13 +40,13 @@ Interpretations the cases needed (no conflict, but not stated anywhere):
 
 ## Resolution
 
-1. **Stop on `p04`:** leave the case, implementation, schemas and acceptance evidence unchanged. Await the Owner's decision before choosing a correction to `matrix-agree` or an explicit overlap exception under `matrix-distinct`.
+1. **Apply the p04 decision:** use the independent author's `matrix-agree` case, concatenate normalized samples, and keep the existing distinct-selector overlap refusal.
 2. Treat `n07` and `p08` as answered by the merged proposed §5 rules, but do not mark the proposed text approved and do not edit the independent cases in this PR.
 3. No other CP-0061 case conflict remains open. Protected and proposed text retains the existing **Needs Owner approval** wording.
 
 ## Completeness checklist
 
 - [x] Names the merged rules that resolve `n07` and `p08` and the approval status that remains
-- [x] Names the one remaining stop signal and evidence (`p04-sampled-runs-samples`)
-- [x] Names the lowest level (`owner`) that can resolve it
-- [x] Lists `stop` as the first option
+- [x] Records the Owner's 2026-12-11 resolution for `p04-sampled-runs-samples`
+- [x] Keeps the existing `matrix-distinct` overlap refusal unchanged
+- [x] Leaves no p04 stop signal open
