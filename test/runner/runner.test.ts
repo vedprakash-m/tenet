@@ -738,7 +738,7 @@ test("runner releases a lease when recording start fails", async () => {
 	assert.equal(proof.released, true);
 });
 
-test("runner persists an uncertain launch state before spawning the host", async () => {
+test("runner preserves a durable fenced state while spawning the host", async () => {
 	const { runLocalLoop } = await import("./e2e-loop.ts");
 	const proof = await runLocalLoop("command", "launch-intent");
 	assert.equal(proof.records, 2);

@@ -29,11 +29,15 @@ if (request.observe_launch_state) {
 			"utf8",
 		),
 	);
-	if (
-		reservation.phase !== "launching" ||
-		reservation.stop_state !== "uncertain" ||
-		reservation.host_identity !== null
-	) {
+	const launching =
+		reservation.phase === "launching" &&
+		reservation.stop_state === "uncertain" &&
+		reservation.host_identity === null;
+	const running =
+		reservation.phase === "running" &&
+		reservation.stop_state === "none" &&
+		reservation.host_identity !== null;
+	if (!launching && !running) {
 		throw new Error("host launched without a durable uncertain reservation");
 	}
 }
