@@ -1,1 +1,5 @@
-{"failing_evaluations":3,"escalations":1}
+{
+  "failing_evaluations": 3,
+  "escalations": 1,
+  "next_action": "escalate"
+}

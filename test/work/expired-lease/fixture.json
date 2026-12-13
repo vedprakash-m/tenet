@@ -1,1 +1,7 @@
-{"state":"expired","next":"take-a-lease"}
+{
+  "state": "expired",
+  "lease_minutes": 1,
+  "result_after_ms": 60001,
+  "error": "TN-WORK-STALE",
+  "next": "take-a-lease"
+}

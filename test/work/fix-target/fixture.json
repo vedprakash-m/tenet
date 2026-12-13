@@ -1,1 +1,6 @@
-{"target":"fix:work","round_delta":1}
+{
+  "station": "build",
+  "target": "fix:work",
+  "round_delta": 1,
+  "loop": "fix"
+}

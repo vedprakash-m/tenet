@@ -74,3 +74,24 @@ test("all shipped loop files name their station loop", async () => {
 		assert.equal(loop.kind, name === "fix" ? "fix" : "station");
 	}
 });
+
+test("fix:work uses the fix loop's one-round increment", async () => {
+	const fixture = JSON.parse(
+		await readFile(path.join("test", "work", "fix-target", "fixture.json"), "utf8"),
+	) as { station: string; target: string; round_delta: number; loop: string };
+	const station = parse(
+		await readFile(path.join("kit", "loops", `${fixture.station}.yaml`), "utf8"),
+	) as {
+		steps: Array<{ id: string; on?: { refuse?: { goto?: string } } }>;
+	};
+	const repair = parse(
+		await readFile(path.join("kit", "loops", `${fixture.loop}.yaml`), "utf8"),
+	) as {
+		steps: Array<{ id: string; set?: { rounds?: number | string } }>;
+	};
+	assert.equal(station.steps.find((step) => step.id === "next")?.on?.refuse?.goto, fixture.target);
+	assert.equal(
+		Number(repair.steps.find((step) => step.id === "count")?.set?.rounds),
+		fixture.round_delta,
+	);
+});

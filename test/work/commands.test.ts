@@ -25,6 +25,10 @@ import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const now = () => new Date("2026-12-11T10:00:00Z");
 
+async function workFixture<T>(name: string): Promise<T> {
+  return JSON.parse(await readFile(path.join("test", "work", name, "fixture.json"), "utf8")) as T;
+}
+
 async function repository(lane = "quick", station = "build") {
   const repo = await tmpRepo("work-commands");
   await cp(path.resolve("kit"), path.join(repo.path, "kit"), { recursive: true });
@@ -399,6 +403,191 @@ test("decisions and escalations are idempotent and route to the Owner", async ()
   }
 });
 
+test("decide accepts only locally authorized owners and preserves the requested kind", async () => {
+  const repo = await repository("quick", "define");
+  try {
+    const fixture = await workFixture<{
+      name: string;
+      kind: string;
+      decision: string;
+      route: string;
+    }>("declined-definition");
+    const approvalRequest = "01JDF000000000000000000111";
+    await repo.write(`tenet/packets/CP-1234-test/events/${approvalRequest}.json`, JSON.stringify({
+      id: approvalRequest,
+      prev: [],
+      type: "decision.requested",
+      work: "CP-1234",
+      time: "2026-12-11T10:00:00Z",
+      by: "Shaper",
+      data: {
+        name: fixture.name,
+        kind: fixture.kind,
+        options: ["approve", "revise", "stop"],
+      },
+    }, null, 2) + "\n");
+    await assert.rejects(
+      workDecide("CP-1234", approvalRequest, fixture.decision, undefined, {
+        cwd: repo.path,
+        now: () => new Date("2026-12-11T10:01:00Z"),
+        actor: "Builder",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+    );
+    const declined = await workDecide("CP-1234", approvalRequest, fixture.decision, undefined, {
+      cwd: repo.path,
+      now: () => new Date("2026-12-11T10:02:00Z"),
+      actor: "Owner",
+    });
+    const decision = JSON.parse(await readFile(path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/events",
+      `${declined.result.events[0]}.json`,
+    ), "utf8")) as { data: { kind: string; option: string; proof: { self_accepted: boolean } } };
+    assert.equal(decision.data.kind, fixture.kind);
+    assert.equal(decision.data.option, fixture.decision);
+    assert.equal(decision.data.proof.self_accepted, true);
+    const defineLoop = parse(await readFile(path.join(repo.path, "kit/loops/define.yaml"), "utf8")) as {
+      steps: Array<{
+        id: string;
+        options?: Array<{ option: string; goto: string }>;
+      }>;
+    };
+    assert.equal(
+      defineLoop.steps.find((step) => step.id === "approve")
+        ?.options?.find((option) => option.option === fixture.decision)?.goto,
+      fixture.route,
+    );
+
+    const escalationRequest = "01JDF000000000000000000112";
+    await repo.write(`tenet/packets/CP-1234-test/events/${escalationRequest}.json`, JSON.stringify({
+      id: escalationRequest,
+      prev: [],
+      type: "decision.requested",
+      work: "CP-1234",
+      time: "2026-12-11T10:03:00Z",
+      by: "Builder",
+      data: {
+        name: "escalation",
+        kind: "choose",
+        options: ["stop", "resume", "revise"],
+        proof: "forge-verified",
+      },
+    }, null, 2) + "\n");
+    await assert.rejects(
+      workDecide("CP-1234", escalationRequest, "resume", undefined, {
+        cwd: repo.path,
+        now: () => new Date("2026-12-11T10:04:00Z"),
+        actor: "Owner",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+    );
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("failure thresholds count each station and route only its exact threshold gate", async () => {
+  const repo = await repository();
+  try {
+    const threshold = await workFixture<{
+      failing_evaluations: number;
+      escalations: number;
+      next_action: string;
+    }>("stop-threshold");
+    const advisory = await workFixture<{
+      verdict: string;
+      disposition: string;
+      failure_count_delta: number;
+    }>("disposition-routing");
+    const addGate = async (
+      id: string,
+      station: string,
+      subject: string,
+      verdict = "refuse",
+      disposition = "blocks",
+    ) => {
+      await repo.write(`tenet/packets/CP-1234-test/events/${id}.json`, JSON.stringify({
+        id,
+        prev: [],
+        type: "gate",
+        work: "CP-1234",
+        time: "2026-12-11T10:00:00Z",
+        by: "Judge",
+        data: {
+          station,
+          verdict,
+          disposition,
+          tested_revision: subject,
+          policy_revision: "policy-1",
+        },
+      }, null, 2) + "\n");
+    };
+    await addGate("01JDF000000000000000000121", "build", "a");
+    await addGate("01JDF000000000000000000122", "build", "b");
+    await addGate("01JDF000000000000000000123", "define", "c");
+    await assert.rejects(
+      workEscalate("CP-1234", "mixed stations", "01JDF000000000000000000122", {
+        cwd: repo.path,
+        now,
+        actor: "Builder",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
+    );
+    await addGate(
+      "01JDF000000000000000000124",
+      "build",
+      "advisory",
+      advisory.verdict,
+      advisory.disposition,
+    );
+    assert.equal(advisory.failure_count_delta, 0);
+    await assert.rejects(
+      workEscalate("CP-1234", "advisory refusal", "01JDF000000000000000000124", {
+        cwd: repo.path,
+        now,
+        actor: "Builder",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
+    );
+    await addGate("01JDF000000000000000000125", "build", "d");
+    const next = await workNext("CP-1234", { cwd: repo.path, now });
+    assert.equal(next.next_actions[0]?.action, threshold.next_action);
+    assert.match(next.next_actions[0]?.command ?? "", new RegExp(`${threshold.failing_evaluations} blocking evaluations`));
+    const escalated = await workEscalate(
+      "CP-1234",
+      "three consecutive build failures",
+      "01JDF000000000000000000125",
+      { cwd: repo.path, now, actor: "Builder" },
+    );
+    const events = await readdir(path.join(repo.path, "tenet/packets/CP-1234-test/events"));
+    const escalationRequests = await Promise.all(events
+      .filter((name) => name.endsWith(".json"))
+      .map(async (name) => JSON.parse(await readFile(path.join(
+        repo.path,
+        "tenet/packets/CP-1234-test/events",
+        name,
+      ), "utf8")) as { type: string; data?: { key?: string } }));
+    assert.equal(
+      escalationRequests.filter((event) =>
+        event.type === "decision.requested" && event.data?.key?.startsWith("escalation:")).length,
+      threshold.escalations,
+    );
+    assert.equal(escalated.result.events.length, 2);
+    await addGate("01JDF000000000000000000126", "build", "e");
+    await assert.rejects(
+      workEscalate("CP-1234", "after threshold", "01JDF000000000000000000126", {
+        cwd: repo.path,
+        now,
+        actor: "Builder",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
+    );
+  } finally {
+    await repo.cleanup();
+  }
+});
+
 test("assign and result bind digests and duplicate results append nothing", async () => {
   const repo = await repository();
   try {
@@ -493,6 +682,123 @@ test("assign and result bind digests and duplicate results append nothing", asyn
     };
     assert.equal(card.work, "CP-1234");
     assert.equal(card.result.digest, latest.digest);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("result journals resume identically after each partial-append fixture cut", async () => {
+  const fixture = await workFixture<{
+    submissions: number;
+    proposed_events: number;
+    recover_after_appends: number[];
+  }>("duplicate-result");
+  for (const appendCut of fixture.recover_after_appends) {
+    const repo = await repository();
+    try {
+      const assigned = await workAssign("CP-1234", { step: "work" }, {
+        cwd: repo.path,
+        now,
+        actor: "Builder",
+      });
+      const output = "src/feature.ts";
+      const result = {
+        work: "CP-1234",
+        step: "work",
+        attempt: 1,
+        assignment_digest: assigned.result.digest,
+        outputs: [`${output}@sha256:${sha256(await readFile(path.join(repo.path, output)))}`],
+        evidence: [],
+        proposed_events: Array.from(
+          { length: fixture.proposed_events },
+          (_, index) => ({ type: "work.changed", data: { tasks_done: [`T-${index + 1}`] } }),
+        ),
+      };
+      await repo.write("result.json", JSON.stringify(result, null, 2) + "\n");
+      const accepted = await workResult("CP-1234", "result.json", {
+        cwd: repo.path,
+        now,
+        actor: "Builder",
+      });
+      const eventDirectory = path.join(repo.path, "tenet/packets/CP-1234-test/events");
+      const expectedEvents = new Map(await Promise.all(accepted.result.events.map(async (id) => [
+        id,
+        await readFile(path.join(eventDirectory, `${id}.json`), "utf8"),
+      ] as const)));
+      const resultPath = path.join(
+        repo.path,
+        ".tenet/runs/CP-1234/results/build-work-1.json",
+      );
+      const expectedResult = await readFile(resultPath, "utf8");
+      await rm(resultPath, { force: true });
+      for (const id of accepted.result.events.slice(appendCut)) {
+        await rm(path.join(eventDirectory, `${id}.json`), { force: true });
+      }
+
+      const recovered = await workResume("CP-1234", {
+        cwd: repo.path,
+        now: () => new Date("2026-12-11T10:01:00Z"),
+        actor: "Builder",
+      });
+      assert.equal(recovered.result.events.length, fixture.proposed_events - appendCut);
+      for (const [id, expected] of expectedEvents) {
+        assert.equal(await readFile(path.join(eventDirectory, `${id}.json`), "utf8"), expected);
+      }
+      assert.equal(await readFile(resultPath, "utf8"), expectedResult);
+      for (let submission = 1; submission < fixture.submissions; submission += 1) {
+        const repeated = await workResult("CP-1234", "result.json", {
+          cwd: repo.path,
+          now,
+          actor: "Builder",
+        });
+        assert.equal(repeated.findings[0]?.code, "TN-WORK-DUPLICATE");
+      }
+    } finally {
+      await repo.cleanup();
+    }
+  }
+});
+
+test("an expired assignment lease refuses the result before append", async () => {
+  const repo = await repository();
+  try {
+    const fixture = await workFixture<{
+      lease_minutes: number;
+      result_after_ms: number;
+      error: string;
+    }>("expired-lease");
+    await workLease("CP-1234", { minutes: fixture.lease_minutes }, {
+      cwd: repo.path,
+      now,
+      actor: "Builder",
+    });
+    const assigned = await workAssign("CP-1234", { step: "work" }, {
+      cwd: repo.path,
+      now,
+      actor: "Builder",
+    });
+    const output = "src/feature.ts";
+    await repo.write("expired-result.json", JSON.stringify({
+      work: "CP-1234",
+      step: "work",
+      attempt: 1,
+      assignment_digest: assigned.result.digest,
+      outputs: [`${output}@sha256:${sha256(await readFile(path.join(repo.path, output)))}`],
+      evidence: [],
+      proposed_events: [],
+    }, null, 2) + "\n");
+    await assert.rejects(
+      workResult("CP-1234", "expired-result.json", {
+        cwd: repo.path,
+        now: () => new Date(now().getTime() + fixture.result_after_ms),
+        actor: "Builder",
+      }),
+      (error: unknown) => (error as { code?: string }).code === fixture.error,
+    );
+    assert.deepEqual(
+      await readdir(path.join(repo.path, ".tenet/runs/CP-1234/journal")).catch(() => []),
+      [],
+    );
   } finally {
     await repo.cleanup();
   }

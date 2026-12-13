@@ -1,1 +1,6 @@
-{"verdict":"refuse","disposition":"advises","route":"advance"}
+{
+  "verdict": "refuse",
+  "disposition": "advises",
+  "route": "advance",
+  "failure_count_delta": 0
+}

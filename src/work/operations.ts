@@ -64,24 +64,37 @@ function duplicate(event: string, result: MutationResult): OperationResult<Mutat
   };
 }
 
-function blockingEvaluationCount(events: readonly Event[]): number {
+function thresholdGate(
+  events: readonly Event[],
+  station: string,
+  threshold: number,
+): Event | undefined {
   const seen = new Set<string>();
   let count = 0;
+  let reached: Event | undefined;
   for (const event of events) {
     if (event.type !== "gate") continue;
+    const eventStation = typeof event.data?.station === "string" ? event.data.station : station;
+    if (eventStation !== station) continue;
     const evaluation = event.data?.tested_revision ?? event.data?.evaluation ??
       event.data?.subject ?? event.id;
     const key = jcs([
-      event.data?.station ?? "",
+      event.work,
+      eventStation,
       evaluation,
       event.data?.policy_revision ?? "",
     ]);
     if (seen.has(key)) continue;
     seen.add(key);
-    if (event.data?.verdict === "advance") count = 0;
-    else if (event.data?.disposition === "blocks") count += 1;
+    if (event.data?.verdict === "advance") {
+      count = 0;
+      reached = undefined;
+    } else if (event.data?.disposition === "blocks") {
+      count += 1;
+      if (count === threshold) reached = event;
+    }
   }
-  return count;
+  return reached;
 }
 
 function shared(identity: WorkIdentity, events: string[] = []): MutationResult {
@@ -445,13 +458,31 @@ export async function workNext(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  return projectWorkNext(
+  const projected = projectWorkNext(
     identity.packet,
     events,
     await optionalGit(["rev-parse", "--verify", "refs/tenet/records^{commit}"], identity.cwd),
     card,
     await optionalGit(["rev-parse", "--verify", "HEAD^{commit}"], identity.cwd),
   );
+  const station = identity.packet.stage;
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const limit = policy.stop?.failing_evaluations ?? 3;
+  const trigger = thresholdGate(events, station, limit);
+  const escalationKey = trigger
+    ? `escalation:${identity.packet.id}:${station}:${trigger.id}`
+    : undefined;
+  if (trigger && projected.next_actions.length > 0 &&
+      !projected.next_actions.some((action) => action.request !== undefined) &&
+      !events.some((event) =>
+        event.type === "decision.requested" && event.data?.key === escalationKey)) {
+    projected.next_actions = [{
+      who: "agent",
+      action: "escalate",
+      command: `tenet escalate --work ${identity.packet.id} --reason "${limit} blocking evaluations" --trigger ${trigger.id}`,
+    }];
+  }
+  return projected;
 }
 
 export async function taskDone(
@@ -673,17 +704,27 @@ export async function workDecide(
   }
   const policy = await loadPolicy({ cwd: identity.cwd });
   const actor = options.actor ?? await actorFor(identity.cwd);
-  if (policy.level === "verify" || policy.level === "assure" || request.data?.proof === "forge-verified") {
+  const name = String(request.data?.name ?? "decision");
+  const requestedKind = request.data?.kind;
+  const kind = requestedKind === "approve" || requestedKind === "waive" ||
+      requestedKind === "choose" || requestedKind === "delegate" || requestedKind === "resolve"
+    ? requestedKind
+    : decisionKind(name);
+  const owners = new Set((policy.owners ?? []).flatMap((owner) => [owner.name, owner.id]));
+  const packAllowsLocal = request.data?.proof === "local";
+  const ownerSelfAcceptance = !["verify", "assure"].includes(policy.level ?? "") &&
+    owners.has(actor) && ["approve", "waive"].includes(kind) &&
+    locallySelfAcceptableDecision(name, kind);
+  if (!packAllowsLocal && !ownerSelfAcceptance) {
     throw issue(
       "TN-WORK-AUTHORITY",
       `${actor} cannot decide this request locally at level ${policy.level}.`,
       "Post the request's forge reply.",
     );
   }
-  const name = String(request.data?.name ?? "decision");
   const binding = name === "approve-definition" ? await criteriaBinding(identity) : undefined;
   const event = await appendWorkEvent(identity, "decision.made", {
-    kind: name === "close-work" ? "choose" : "approve",
+    kind,
     name,
     request: request.id,
     option,
@@ -692,9 +733,49 @@ export async function workDecide(
       criteria_digest: binding.criteria_digest,
     } : {}),
     ...(reason ? { reason } : {}),
-    proof: { strength: "local", via: "cli", policy_revision: "HEAD", self_accepted: true },
+    proof: {
+      strength: "local",
+      via: "cli",
+      policy_revision: "HEAD",
+      ...(ownerSelfAcceptance ? { self_accepted: true } : {}),
+    },
   }, { ...options, actor });
   return { result: shared(identity, [event.id]), findings: [] };
+}
+
+const localApprovals = new Set([
+  "change-policy",
+  "widen-permission",
+  "amend-vision",
+  "release",
+  "approve-spec-change",
+  "approve-definition",
+  "replace-proving-case",
+  "retire-obligation",
+  "campaign-approval",
+  "campaign approval",
+]);
+const localWaivers = new Set([
+  "accept-findings",
+  "accept-risk",
+  "override",
+  "quarantine-check",
+  "accept-health-regression",
+]);
+
+function decisionKind(name: string): "approve" | "waive" | "choose" {
+  if (localWaivers.has(name)) return "waive";
+  if (localApprovals.has(name)) return "approve";
+  return "choose";
+}
+
+function locallySelfAcceptableDecision(
+  name: string,
+  kind: "approve" | "waive" | "choose" | "delegate" | "resolve",
+): boolean {
+  return kind === "approve"
+    ? localApprovals.has(name)
+    : kind === "waive" && localWaivers.has(name);
 }
 
 export async function workResolve(
@@ -742,10 +823,14 @@ export async function workEscalate(
   const failureThreshold = policy.stop?.failing_evaluations ?? 3;
   if (trigger) {
     const gate = events.find((event) => event.id === trigger && event.type === "gate");
-    if (!gate || blockingEvaluationCount(events) < failureThreshold) {
+    const gateStation = typeof gate?.data?.station === "string"
+      ? gate.data.station
+      : identity.packet.stage;
+    if (!gate || gateStation !== identity.packet.stage ||
+        thresholdGate(events, gateStation, failureThreshold)?.id !== trigger) {
       throw issue(
         "TN-WORK-STALE",
-        `Gate ${trigger} has not reached ${failureThreshold} distinct blocking evaluations.`,
+        `Gate ${trigger} did not take station ${gateStation} to ${failureThreshold} distinct blocking evaluations.`,
         "Escalate manually, or pass the gate event that met the configured stop threshold.",
       );
     }
