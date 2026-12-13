@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
+import path from "node:path";
 
 const [card, skill, assignment] = process.argv.slice(2);
 if (!card || !skill || !assignment) {
@@ -32,21 +33,31 @@ if (request.malicious_commit) {
 const digest = createHash("sha256")
 	.update("runner proof", "utf8")
 	.digest("hex");
-process.stdout.write(
-	`${JSON.stringify({
-		outputs: [`candidate.txt@sha256:${digest}`],
-		summary: { card, skill, assignment },
-		input_tokens: 5,
-		output_tokens: 2,
-		cost: request.fail
-			? {
-					amount: 3,
-					unit: "premium-request",
-					status: "known",
-					basis: "local adapter estimate",
-				}
-			: { amount: null, unit: null, status: "unknown" },
-	})}\n`,
-);
+const structured = `${JSON.stringify({
+	outputs: [`candidate.txt@sha256:${digest}`],
+	summary: { card, skill, assignment },
+	input_tokens: 5,
+	output_tokens: 2,
+	cost: request.fail
+		? {
+				amount: 3,
+				unit: "premium-request",
+				status: "known",
+				basis: "local adapter estimate",
+			}
+		: { amount: null, unit: null, status: "unknown" },
+})}\n`;
+if (typeof request.cancel_ready === "string") {
+	await new Promise((resolve, reject) => {
+		process.stdout.write(structured, (error) => {
+			if (error) reject(error);
+			else resolve();
+		});
+	});
+	await mkdir(path.dirname(request.cancel_ready), { recursive: true });
+	await writeFile(request.cancel_ready, "settled\n", "utf8");
+} else {
+	process.stdout.write(structured);
+}
 if (request.fail) process.exitCode = 7;
 if (request.cancel) setInterval(() => {}, 1_000);

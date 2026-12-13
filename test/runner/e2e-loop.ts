@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +28,12 @@ export async function runLocalLoop(
 	const remote = path.join(temporary, "origin.git");
 	const alias = `CP-E2E-${adapter === "command" ? "COMMAND" : "COPILOT"}`;
 	const branch = `tenet/${alias.toLowerCase()}-careful`;
+	const cancelReady = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"cancel-ready",
+	);
 	try {
 		await mkdir(checkout);
 		git(temporary, ["init", "--bare", remote]);
@@ -116,7 +123,9 @@ export async function runLocalLoop(
 								? { malicious_commit: true }
 								: {}),
 							...(scenario === "failed" ? { fail: true } : {}),
-							...(scenario === "cancelled" ? { cancel: true } : {}),
+							...(scenario === "cancelled"
+								? { cancel: true, cancel_ready: cancelReady }
+								: {}),
 						},
 						null,
 						2,
@@ -239,11 +248,11 @@ export async function runLocalLoop(
 			},
 		};
 		let created = false;
-		const now = () =>
-			new Date(
-				Date.now() +
-					(forceTimeout && clockReads++ >= 2 ? 20 * 60_000 : 0),
-			);
+		const now = () => {
+			const outputSettled =
+				forceTimeout && existsSync(cancelReady) && clockReads++ >= 1;
+			return new Date(Date.now() + (outputSettled ? 20 * 60_000 : 0));
+		};
 
 		const before = await start({
 			cwd: checkout,
