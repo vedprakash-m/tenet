@@ -71,5 +71,5 @@ npm run prove:quick-start -- --candidate ./vedprakash-m-tenet-<version>.tgz
 ```
 
 The command proves the shipped starter after the selected temporary fixtures.
-Use `--require-all` only after the pending runner and work-command stages have
-been implemented; before then it intentionally fails on pending stages.
+Use `--require-all` only after the runner and qualifying-host stages have been
+implemented; before then it intentionally fails on pending stages.
