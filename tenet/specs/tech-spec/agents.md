@@ -282,6 +282,8 @@ Each step records `run.started`/`run.ended` (typed requests through `recordRun`,
 | `environment.host_version` | `unknown` when the adapter version is unavailable, for every adapter including `command`; otherwise `MAJOR.MINOR.PATCH`, each component one or more ASCII decimal digits. |
 | `environment.usd_cap` | `declared` when a configured USD cap is enforceable, `unenforced` when the adapter cannot enforce a configured cap, and `null` when no cap is configured. |
 
+No persisted format is approved yet for `cost.unit`, `cost.basis` or `subrun_summaries[].step`. The recorder therefore refuses a non-null cost unit, any cost basis and every non-empty subrun summary; `cost.unit: null` and `subrun_summaries: []` remain representable.
+
 Identifier and text values remain subject to R-107: secret markers and transcript content are refused, not normalized. **Limits:** single repo, no daemon, up to `--parallel` items (default 1) in isolated worktrees, one active attempt per item (cross-clone ownership advisory, R-037). **Trust:** runner executes, CI supplies evidence, cards treat runner as a host; `tenet-runner doctor` prints adapter capabilities and recommends `bots[]` (T4).
 
 **Spawning.** Adapters use argument arrays without a shell (`MSYS_NO_PATHCONV=1` on Windows so Git Bash passes `/tenet approve` literally).

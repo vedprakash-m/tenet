@@ -33,7 +33,8 @@ The Owner resolved PR #189 review discussion 7668438909:
 3. Persist `run_id` and actor-chain `card` as 1-256 character ASCII identifiers matching `[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})`.
 4. Persist `recovery_action` as 1-256 Unicode code points with no C0, DEL or C1 control codes.
 5. Keep R-107 secret-marker refusal and the recorder's other fixed field rules.
-6. Implement the decision in the L2 runner contract and CP-0020 recorder with paired tests; MAI-2 applies the matching encoding on PR #189.
+6. Continue to refuse the still-unsettled `cost.unit` when non-null, every `cost.basis`, and every non-empty subrun summary. `cost.unit: null` and `subrun_summaries: []` remain representable.
+7. Implement the settled decisions in the L2 runner contract and CP-0020 recorder with paired tests; MAI-2 applies the matching encoding on PR #189.
 
 ## Completeness checklist
 
