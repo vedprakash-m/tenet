@@ -13,10 +13,10 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 
 ### Changed
 
-- The 0.3.0 release is a draft while real sandbox observations for required status, branch protection, forks, sealed runners, hardware presence and signing backends remain pending.
-- CP-0046 is in the release base; L-0058 D1 still requires the private signed path and the final three-platform Proving checks before the release tarball is cut.
+- L-0058 D1 gates publication on the private signed path and three-platform Proving. Live observations for sealed network denial, hardware presence and additional signing backends remain pending.
 - CP-0022 is in the release base; its seven reference-agent kit files and activation checks are included while host execution and qualification remain out of scope.
 - Per L-0058 D2, the CP-0019 live decision replay, second-identity fork, real branch protection, public Sigstore and merge-queue observations move to 0.3.1.
+- Live Owner override moves to 0.3.1. At verify and assure, an unavailable required control still fails the check in 0.3.0.
 
 ### Migrations
 

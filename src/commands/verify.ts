@@ -21,10 +21,10 @@ import { touched } from "../specs/touched.js";
 import type { Finding, ProofCard } from "../types/generated.js";
 import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle.js";
 import { renderCard, renderCheckSummary } from "../verify/card.js";
-import { GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
+import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
 import { requiredHealthChecks } from "../verify/health.js";
 import { laneHealthChecks } from "../verify/health-record.js";
-import { record, type VerifyEvent } from "../verify/record.js";
+import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/record.js";
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 import { GitEvidence } from "../verify/evidence.js";
@@ -63,7 +63,7 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   }
   if (env.GITHUB_EVENT_NAME !== "workflow_run" || event.action !== "completed") throw new Error("expected a completed workflow or edited pull request");
   const raw = object(event.workflow_run);
-  const run = workflowRun({ ...raw, repository: raw.repository ?? event.repository });
+  const run = workflowRun({ ...raw, repository: { ...object(event.repository), ...object(raw.repository) } });
   const pulls = Array.isArray(raw.pull_requests) ? raw.pull_requests.map((item) => number(object(item).number, 1)) : [];
   return { kind: "workflow_run", repository, run, pulls };
 }
@@ -224,6 +224,7 @@ async function runLocalVerify(context: VerifyCommandContext) {
   const basePolicy = hasBasePolicy ? await loadPolicy({ cwd, ref: base }) : null;
   const checksPolicy = basePolicy ?? workingPolicy;
   const bundleDir = `.tenet/runs/local-preview-${process.pid}`;
+  const localWorkflowFile = configuredWorkflowFile(checksPolicy.ci?.test_workflow ?? "Tenet tests");
   try {
     const bundleData = await runChecks(checksPolicy, {
       cwd,
@@ -247,6 +248,7 @@ async function runLocalVerify(context: VerifyCommandContext) {
         id: "1",
         attempt: 1,
         workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests",
+        ...(localWorkflowFile ? { path: localWorkflowFile } : {}),
         head: previewCommit,
         repository: "local/preview",
         startedAt: context.now().toISOString(),
@@ -402,13 +404,21 @@ async function verify(context: VerifyCommandContext) {
       return decisionRecorder(parsed, forge, records, context);
     }
     const signingKey = signingKeyFromEnvironment(process.env);
-    const result = await record(parsed, deps, {
-      cwd, now: context.now, version, render: renderCheckSummary,
-      forge, records,
-      evidence: new GitEvidence(cwd),
-      ...(signingKey ? { signingKey } : {}),
-    });
-    return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };
+    try {
+      const result = await record(parsed, deps, {
+        cwd, now: context.now, version, render: renderCheckSummary,
+        forge, records,
+        evidence: new GitEvidence(cwd),
+        ...(signingKey ? { signingKey } : {}),
+      });
+      return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };
+    } catch (error) {
+      if (!(error instanceof StaleRecorderDelivery)) throw error;
+      return {
+        value: { evaluation_id: null, conclusion: "neutral", wrote: false },
+        findings: [error.finding],
+      };
+    }
   }
 
   let options: RunChecksOptions;

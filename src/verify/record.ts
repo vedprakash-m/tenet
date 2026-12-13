@@ -5,6 +5,7 @@ import picomatch from "picomatch";
 import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
+import { message } from "../core/messages.js";
 import { signReceipt, type ReceiptKey } from "../core/sign.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
@@ -14,14 +15,15 @@ import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { renderCard, SummaryOverflow } from "./card.js";
-import { applyHealthDecisions, collectHealth, healthCard, healthObservations, laneHealthChecks, recordedHealthDecisions } from "./health-record.js";
+import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
+import { keepHealthBaseline, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
-import type { Conclusion, ForgeAdapter, PullRequest, WorkflowRun } from "./forge.js";
+import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
-import { keepEvidence } from "./evidence.js";
-import { keepRecord, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
+import { evidenceRef, keepEvidence } from "./evidence.js";
+import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 
 export type VerifyEvent =
@@ -52,6 +54,15 @@ type Evaluation = CardResult & {
   healthRequests?: GateDecisionHandoff[];
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
+  /** CP-0062: the reviewed floor and observations a default-branch run may tighten the baseline with. */
+  healthTightening?: {
+    floor: NonNullable<Awaited<ReturnType<typeof readHealthFloor>>>;
+    main_commit: string;
+    observations: Record<string, Observation>;
+    protected_tip: boolean;
+    policy_resolved: boolean;
+  };
+  healthBaseline?: KeepBaselineResult;
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
 export type RecordOptions = {
@@ -135,9 +146,19 @@ async function checkoutTested(tested: VerificationBundle["tested"], options: { c
       stale = tested.kind === "merge-candidate";
     }
   }
-  for (const ref of [oid, commit(tested.base)]) {
+  const base = commit(tested.base);
+  for (const ref of [oid, base]) {
     try { await git(["cat-file", "-e", `${ref}^{commit}`], { cwd }); }
     catch { await git([...args, ref], { cwd }); }
+  }
+  if ((await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true") {
+    try {
+      await git(["merge-base", base, oid], { cwd });
+    } catch (error) {
+      if (!(error instanceof Error) || Reflect.get(error, "code") !== 1) throw error;
+      // Fetching a parent object alone does not remove the shallow boundary.
+      await git(["fetch", "--unshallow", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin", oid, base], { cwd });
+    }
   }
   const root = await mkdtemp(path.join(tmpdir(), "tenet-tested-"));
   const worktree = path.join(root, "tree");
@@ -161,7 +182,7 @@ function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, wor
       .some((key) => Reflect.get(bundle, key) !== undefined);
     const fixedCandidate = typeof Reflect.get(bundle, "x-candidate-id") === "string";
     if (bundle["x-repository"] !== run.repository || bundle.run.id !== run.id || bundle.run.attempt !== run.attempt ||
-        bundle.run.workflow !== workflow || run.workflow !== workflow || bundle.tested.head !== run.head ||
+        !matchesWorkflow(run, workflow) || bundle.run.workflow !== run.workflow || bundle.tested.head !== run.head ||
         candidateMetadata && bundle.tested.kind !== "merge-candidate" ||
         (bundle.tested.kind === "head" || fixedCandidate) && bundle.tested.commit !== run.head ||
         bundle.tested.base !== base || shards.has(shard)) {
@@ -379,7 +400,12 @@ async function changedSurfaces(tested: VerificationBundle["tested"], policy: Pol
   if (workflow?.endsWith(".yml") || workflow?.endsWith(".yaml")) workflowFiles.push(workflow.startsWith(".github/") ? workflow : `.github/workflows/${workflow}`);
   if (workflow && !workflow.endsWith(".yml") && !workflow.endsWith(".yaml")) {
     const paths = files.filter((file) => /^\.github\/workflows\/.+\.ya?ml$/.test(file));
-    const snapshots = await Promise.all([tested.base, tested.commit].map((ref) => catFileBatch(ref, paths, { cwd })));
+    const snapshots = paths.length ? await Promise.all([tested.base, tested.commit].map(async (ref) => {
+      // An added or removed workflow exists in only one of the two trees.
+      const entries = await git(["ls-tree", "-r", "--name-only", "-z", ref, "--", ".github/workflows"], { cwd });
+      const present = new Set(entries.split("\0"));
+      return catFileBatch(ref, paths.filter((path) => present.has(path)), { cwd });
+    })) : [];
     for (const snapshot of snapshots) {
       for (const [filename, bytes] of snapshot) {
         if (bytes.length > 1024 * 1024) continue;
@@ -408,8 +434,8 @@ function checkReasons(card: ProofCard, findings: Finding[], acceptanceProblems: 
     card.weakening.by[0] && `${card.weakening.by[0].finding} in ${card.weakening.by[0].file}`,
     card.protected.length ? `protected files modified: ${card.protected.join(", ")}` : undefined,
     unavailable ? undefined : acceptance,
-    findings.find((finding) => finding.rule === "citations-valid")?.message,
-    findings.find((finding) => finding.rule === "budget")?.message,
+    findings.find((finding) => finding.rule === "citations-valid" && finding.code !== "TN-POLICY-ALPHA0-CAP")?.message,
+    findings.find((finding) => finding.rule === "budget" && finding.code !== "TN-POLICY-ALPHA0-CAP")?.message,
   ];
   return rules.map((rule, index) => ({ rule, mode: "advise", would_block: Boolean(reasons[index]), reason: reasons[index] ?? "" }));
 }
@@ -471,9 +497,26 @@ async function policyFor(base: string, deps: VerifyDeps, options: RecordOptions)
 
 function proposedCheck(check: CheckEntry): boolean { return check["x-proposed"] === true; }
 
+export function protectedDefaultBranchTip(run: WorkflowRun | null, policyBase: string | undefined, tested: string): boolean {
+  return !!run?.branch && !!run.default_branch && run.branch === run.default_branch &&
+    run.head === tested && run.head === policyBase;
+}
+
+export class StaleRecorderDelivery extends Error {
+  readonly finding: Finding;
+
+  constructor(run: WorkflowRun) {
+    const code = "TN-RECORD-STALE-DELIVERY";
+    const diagnostic = message(code, { run_id: run.id, head: run.head });
+    super(diagnostic.message);
+    this.finding = { code, severity: "warning", rule: null, file: null, line: null, ...diagnostic };
+  }
+}
+
 export async function record(event: VerifyEvent, deps: VerifyDeps, options: RecordOptions): Promise<CardResult> {
   const results = await recordAll(event, deps, options);
   const first = results[0];
+  if (!first && event.kind === "workflow_run" && event.pulls?.length) throw new StaleRecorderDelivery(event.run);
   if (!first) throw new Error("no matching change");
   return first;
 }
@@ -505,6 +548,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     if (!run) continue;
     let evidenceKept = true;
     let candidateKept = true;
+    let signedKept = false;
     if (options.decisionHandoff && result.work.startsWith("pr-")) {
       const handoff = await options.decisionHandoff(card);
       if (handoff?.gate.next.action === "request-decision") {
@@ -559,9 +603,11 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       } else {
         try {
           evidenceKept = await keepEvidence(options.evidence, signed, options.waitForRetry);
-        } catch {
+        } catch (error) {
+          reportRecorderStorageError(evidenceRef, "keep failed", error);
           evidenceKept = false;
         }
+        signedKept = evidenceKept;
         if (!evidenceKept) {
           lost = true;
           card.degraded.push("results not kept");
@@ -600,7 +646,22 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         ...(result.healthObservations ? { healthObservations: result.healthObservations } : {}),
         ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
       }, options.waitForRetry);
-    } catch { result.wrote = false; }
+    } catch (error) {
+      reportRecorderStorageError(recordsRef, "keep failed", error);
+      result.wrote = false;
+    }
+    // CP-0062: once the signed record is kept, tighten the default-branch baseline through its own signed snapshot
+    // and records-ref compare-and-swap. A refusal keeps the overlay and does not change this run's conclusion.
+    if (result.wrote && result.healthTightening && options.evidence && options.signingKey) {
+      const { floor, main_commit, observations, protected_tip, policy_resolved } = result.healthTightening;
+      const kept = await keepHealthBaseline({
+        records: options.records, evidence: options.evidence, key: options.signingKey, repository: event.repository, floor,
+        admitted: { main_commit, observations, gates: { protected_tip, policy_resolved,
+          evidence_proved: signedKept, run_complete: result.conclusion === "success" && !card.degraded.length, waived: false } },
+        ...(options.waitForRetry ? { wait: options.waitForRetry } : {}),
+      }).catch(() => undefined);
+      if (kept) result.healthBaseline = kept;
+    }
     if (result.wrote) {
       for (const handoff of result.healthRequests ?? []) {
         const presented = await presentGateDecision({ ...handoff, store: options.records,
@@ -712,7 +773,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (!run) { unavailable = true; host.push("waiting for tests"); }
   else {
     try {
-      if (run.repository !== event.repository || run.head !== head || (loaded && run.workflow !== workflow)) throw new Error("workflow does not match target policy");
+      if (run.repository !== event.repository || run.head !== head || (loaded && !matchesWorkflow(run, workflow))) throw new Error("workflow does not match target policy");
       const downloaded = await forge.downloadBundles(run);
       if (downloaded.missing || !downloaded.total) {
         unavailable = true;
@@ -1013,6 +1074,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     deltas: deltas.map(({ doc, added, modified, removed }) => ({ doc, added: added.length, modified: modified.length, removed: removed.length })),
     rules: [], badge: subject.blessed ? "advisory" : "intent-not-yet-blessed", why: [], degraded: [...problems, ...host],
   };
+  for (const finding of reportFindings) {
+    if (finding.code === "TN-POLICY-ALPHA0-CAP" && (finding.rule === "citations-valid" || finding.rule === "budget")) {
+      notes.push(finding.message);
+    }
+  }
   const ruleOutcomes = checkReasons(card, reportFindings, problems, unavailable);
   const unresolvedHealthPolicy = healthPolicyProblems.filter((problem) => !approvedHealthPolicy || !problem.startsWith("TN-POLICY-RULE-DECISION"));
   if (health && loaded) {
@@ -1043,6 +1109,14 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const conclusion: Conclusion = healthFails || (blocked && (level === "verify" || level === "assure"))
     ? "failure"
     : blocked ? "neutral" : "success";
+  // CP-0062: a default-branch run carries what it may tighten; the reviewed floor is the one at the tested commit.
+  const floor = work === "main" && health && loaded ? await readHealthFloor(tested.commit, cwd).catch(() => undefined) : undefined;
+  const healthTightening = floor && health && loaded
+    ? {
+      floor, main_commit: tested.commit, observations: healthTighteningObservations(loaded.policy, health.results),
+      protected_tip: protectedDefaultBranchTip(run, policyBase, tested.commit),
+      policy_resolved: loaded.ref === policyBase && !loaded.warning,
+    } : undefined;
   const candidate = validCandidateBinding && typeof candidateId === "string" &&
     typeof candidateRef === "string" && Array.isArray(candidateMembers) && candidateMembers.length > 0
     ? {
@@ -1058,7 +1132,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     : null;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
-    ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}) };
+    ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
+    ...(healthTightening ? { healthTightening } : {}) };
 }
 
 export type GateDecisionHandoff = {

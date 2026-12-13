@@ -91,6 +91,7 @@ sections:
 | `TN-POLICY-SCHEMA` | tenet.yaml does not match the alpha.0 schema: {detail}. | Fix tenet.yaml or remove fields that are not available in alpha.0. |
 | `TN-PROTECTED` | Change modifies protected path {path}. | Revert edits to {path} or open a change-policy decision request via `tenet decide`. |
 | `TN-RECORD-BUNDLE` | Recorded CI bundle {run_id} failed verification: {reason}. | Re-run the CI verification workflow and check bundle integrity. |
+| `TN-RECORD-STALE-DELIVERY` | Workflow run {run_id} tested {head}, but every listed pull request now has a different head. | Wait for verification of the current pull request heads. |
 | `TN-RECORD-TIP` | Records ref tip drifted from {expected} to {actual} during board read. | Re-run `tenet board --fetch` to read a consistent snapshot. |
 | `TN-SEALED-DIRTY` | Sealed test job modified tracked files before completing check {check}. | Remove working-tree writes during CI checks and re-run. |
 | `TN-REPORT-MALFORMED` | Test report {path} is not valid {kind} input. | Fix the {kind} report format, XML entity rules, or size/case limits for {path}. |

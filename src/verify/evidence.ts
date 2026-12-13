@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { catFileBatch, git, writeRefFiles } from "../core/git.js";
 import { jcs } from "../core/hash.js";
 import type { SignedReceipt } from "../core/sign.js";
-import type { RecordsSnapshot, RecordsStore } from "./records.js";
+import { reportRecorderStorageError, type RecordsSnapshot, type RecordsStore } from "./records.js";
 
 export const evidenceRef = "refs/tenet/evidence";
 export type Lines = Record<string, string>;
@@ -91,11 +91,13 @@ export class GitEvidence implements RecordsStore {
         })).trim();
       }
       await git(["update-ref", staging, base], options);
-      const commit = await writeRefFiles(staging, files, description, options);
+      // The leased parent already holds the unchanged blobs on origin.
+      const commit = await writeRefFiles(staging, files, description, { ...options, preservePromised: true });
       try {
         await git(["push", `--force-with-lease=${evidenceRef}:${snapshot.tip ?? ""}`, "origin", `${commit}:${evidenceRef}`], options);
         return true;
-      } catch {
+      } catch (error) {
+        reportRecorderStorageError(evidenceRef, "push failed", error);
         return false;
       }
     } finally {

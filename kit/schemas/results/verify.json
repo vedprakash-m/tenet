@@ -29,6 +29,20 @@
         "conclusion",
         "wrote"
       ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "evaluation_id": { "const": null },
+        "conclusion": { "const": "neutral" },
+        "wrote": { "const": false }
+      },
+      "required": [
+        "evaluation_id",
+        "conclusion",
+        "wrote"
+      ]
     }
   ]
 }
