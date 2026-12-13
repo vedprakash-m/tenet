@@ -55,6 +55,16 @@ function issue(code: string, words: string, fix: string): Finding {
   return fail(code, words, fix);
 }
 
+function refuseQuickPullRequestMutation(identity: WorkIdentity, command: "close" | "decide" | "escalate"): void {
+  if (identity.packet.lane === "quick" && /^pr-[1-9]\d*$/.test(identity.packet.id)) {
+    throw issue(
+      "TN-USAGE-WORK",
+      `${command} is not a local operation for quick pull-request work ${identity.packet.id}.`,
+      "Perform this action on the pull request so its participants can see and answer it.",
+    );
+  }
+}
+
 function duplicate(event: string, result: MutationResult): OperationResult<MutationResult> {
   return {
     result,
@@ -491,6 +501,7 @@ export async function workClose(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "close");
   const replayed = replay(events, { work: identity.packet.id }, (options.now?.() ?? new Date()).toISOString());
   const existing = replayed.state?.endpoint
     ? events.find((event) => event.type === "work.closed")
@@ -670,6 +681,7 @@ export async function workDecide(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "decide");
   const request = events.find((event) => event.id === requestId && event.type === "decision.requested");
   if (!request) throw issue("TN-WORK-STALE", `Decision request ${requestId} is open nowhere.`, "Choose an open request from tenet status.");
   const answered = events.find((event) =>
@@ -930,6 +942,7 @@ export async function workEscalate(
   options: WorkContext = {},
 ): Promise<SharedOperation & { result: MutationResult & { report: string } }> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "escalate");
   const policy = await loadPolicy({ cwd: identity.cwd });
   const failureThreshold = policy.stop?.failing_evaluations ?? 3;
   if (trigger) {

@@ -1500,6 +1500,33 @@ test("quick pull-request work records local runs and projects next actions", asy
     });
     assert.equal(next.work.alias, "pr-194");
     assert.equal(next.work.lane, "quick");
+    const eventDirectory = path.join(repo.path, ".tenet/runs/pr-194/events");
+    const eventsBefore = (await readdir(eventDirectory)).sort();
+    await assert.rejects(
+      workClose("pr-194", {}, { cwd: repo.path, now, actor: "Owner" }),
+      (error: unknown) => (error as { code?: string }).code === "TN-USAGE-WORK",
+    );
+    await assert.rejects(
+      workDecide("pr-194", "01JDF000000000000000000142", "approve", undefined, {
+        cwd: repo.path,
+        now,
+        actor: "Owner",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-USAGE-WORK",
+    );
+    await assert.rejects(
+      workEscalate("pr-194", "needs an Owner", undefined, {
+        cwd: repo.path,
+        now,
+        actor: "Builder",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-USAGE-WORK",
+    );
+    assert.deepEqual((await readdir(eventDirectory)).sort(), eventsBefore);
+    assert.deepEqual(
+      await readdir(path.join(repo.path, ".tenet/runs/pr-194/escalations")).catch(() => []),
+      [],
+    );
   } finally {
     await repo.cleanup();
   }
@@ -1681,7 +1708,32 @@ test("independent pin uses the work's configured base and is idempotent", async 
       "tenet/packets/CP-1234-test/pins",
       `${pinned.result.pin.id}.json`,
     );
-    const tampered = JSON.parse(await readFile(pinPath, "utf8")) as {
+    const canonicalPin = await readFile(pinPath, "utf8");
+    await repo.write(
+      pinPath.replace(repo.path + path.sep, "").replaceAll("\\", "/"),
+      canonicalPin.replaceAll("\n", "\r\n"),
+    );
+    const crlfRepeated = await recordPinTests("CP-1234", {
+      cwd: repo.path,
+      now: () => new Date("2026-12-11T10:04:00Z"),
+    });
+    assert.deepEqual(crlfRepeated.result.events, []);
+    assert.equal(crlfRepeated.findings[0]?.code, "TN-WORK-DUPLICATE");
+    await repo.write(
+      "tenet/packets/CP-1234-test/packet.yaml",
+      (await readFile(packetPath, "utf8")).replace("stage: define", "stage: build"),
+    );
+    const assignedForBuild = await workAssign("CP-1234", { step: "work" }, {
+      cwd: repo.path,
+      now: () => new Date("2026-12-11T10:05:00Z"),
+      actor: "Builder",
+    });
+    assert.equal(
+      assignedForBuild.result.assignment.inputs.find((input) => input.name === "tests")?.source,
+      `pin:${pinned.result.pin.id}`,
+    );
+
+    const tampered = JSON.parse(canonicalPin) as {
       baseline: { result: string };
     };
     tampered.baseline.result = "inconclusive";
@@ -1692,10 +1744,6 @@ test("independent pin uses the work's configured base and is idempotent", async 
     await assert.rejects(
       recordPinTests("CP-1234", { cwd: repo.path, now }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-PIN",
-    );
-    await repo.write(
-      "tenet/packets/CP-1234-test/packet.yaml",
-      (await readFile(packetPath, "utf8")).replace("stage: define", "stage: build"),
     );
     await assert.rejects(
       workAssign("CP-1234", { step: "work" }, { cwd: repo.path, now, actor: "Builder" }),

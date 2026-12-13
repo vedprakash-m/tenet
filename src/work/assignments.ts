@@ -57,6 +57,10 @@ function isObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function normalizeJsonNewlines(text: string): string {
+  return text.replaceAll("\r\n", "\n");
+}
+
 function validateAssignmentCard(text: string, step: LoopStep): AgentCard {
   const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1];
   if (!frontMatter) {
@@ -774,7 +778,7 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
         value.id !== sha256(value.assignment_digest + value.definition_digest) ||
         typeof value.digest !== "string" ||
         !Array.isArray(value.tests) ||
-        text !== `${JSON.stringify(value, null, 2)}\n`) continue;
+        normalizeJsonNewlines(text) !== `${JSON.stringify(value, null, 2)}\n`) continue;
     const withoutDigest = { ...value };
     delete withoutDigest.digest;
     const digest = "sha256:" + sha256(jcs(withoutDigest));
@@ -909,7 +913,7 @@ export async function recordPinTests(
     throw error;
   });
   if (existing !== undefined) {
-    if (existing !== canonical) {
+    if (normalizeJsonNewlines(existing) !== canonical) {
       throw problem(
         "TN-WORK-PIN",
         `Independent pin ${pin.id} has conflicting bytes.`,
