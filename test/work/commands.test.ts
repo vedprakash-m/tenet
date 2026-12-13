@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
 import { run } from "../../dist/cli.js";
-import { jcs, sha256 } from "../../dist/core/hash.js";
+import { jcs, sha256, ulid } from "../../dist/core/hash.js";
 import { subject } from "../../dist/kernel/subjects.js";
 import { recordRun as sdkRecordRun, workNext as sdkWorkNext } from "../../dist/sdk.js";
 import { latestAcceptedResult, recordPinTests, workAssign, workResult } from "../../dist/work/assignments.js";
@@ -1528,6 +1528,114 @@ test("independent pin uses the work's configured base and is idempotent", async 
     );
     await assert.rejects(
       workAssign("CP-1234", { step: "work" }, { cwd: repo.path, now, actor: "Builder" }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-PIN",
+    );
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("independent pin refuses an authenticated payload with an arbitrary ID", async () => {
+  const repo = await repository("careful", "define");
+  try {
+    const base = repo.git(["rev-parse", "HEAD"]).trim();
+    const packetPath = "tenet/packets/CP-1234-test/packet.yaml";
+    await repo.write(
+      packetPath,
+      (await readFile(path.join(repo.path, packetPath), "utf8")) +
+        `x-base: ${base}\nx-base-commit: ${base}\n`,
+    );
+    await repo.write("src/feature.ts", "export const feature = 1;\n");
+    repo.git(["add", "."]);
+    repo.git(["commit", "-qm", "work change"]);
+    await approveDefinition(repo);
+
+    const assigned = await workAssign("CP-1234", { step: "tests" }, {
+      cwd: repo.path, now, actor: "Test writer",
+    });
+    const output = "test/feature.test.ts";
+    await repo.write(output, "assert.equal(feature, 1);\n");
+    const bytes = await readFile(path.join(repo.path, output));
+    await repo.write("writer-result.json", JSON.stringify({
+      work: "CP-1234",
+      step: "tests",
+      attempt: 1,
+      assignment_digest: assigned.result.digest,
+      outputs: [`${output}@sha256:${sha256(bytes)}`],
+      evidence: ["R-1-BASELINE-FAIL"],
+      proposed_events: [],
+    }, null, 2) + "\n");
+    await workResult("CP-1234", "writer-result.json", {
+      cwd: repo.path,
+      now: () => new Date("2026-12-11T10:01:00Z"),
+      actor: "Test writer",
+    });
+    const pinned = await recordPinTests("CP-1234", {
+      cwd: repo.path,
+      now: () => new Date("2026-12-11T10:02:00Z"),
+      actor: "Test writer",
+    });
+
+    const pinPath = path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/pins",
+      `${pinned.result.pin.id}.json`,
+    );
+    const original = JSON.parse(await readFile(pinPath, "utf8")) as Record<string, unknown>;
+    const { digest: _digest, ...pinBody } = original;
+    const arbitraryId = "f".repeat(64);
+    const arbitraryBody = { ...pinBody, id: arbitraryId };
+    const arbitraryPin = {
+      ...arbitraryBody,
+      digest: "sha256:" + sha256(jcs(arbitraryBody)),
+    };
+    const eventDirectory = path.join(repo.path, "tenet/packets/CP-1234-test/events");
+    for (const name of await readdir(eventDirectory)) {
+      const filename = path.join(eventDirectory, name);
+      const event = JSON.parse(await readFile(filename, "utf8")) as {
+        type: string;
+        data?: { kind?: unknown; pin?: unknown };
+      };
+      if (event.type === "evidence.recorded" &&
+          event.data?.kind === "pin" &&
+          event.data.pin === pinned.result.pin.id) {
+        await rm(filename);
+      }
+    }
+    await rm(pinPath);
+    await repo.write(
+      `tenet/packets/CP-1234-test/pins/${arbitraryId}.json`,
+      JSON.stringify(arbitraryPin, null, 2) + "\n",
+    );
+    const eventId = ulid(new Date("2026-12-11T10:04:00Z"));
+    await repo.write(
+      `tenet/packets/CP-1234-test/events/${eventId}.json`,
+      JSON.stringify({
+        id: eventId,
+        prev: [],
+        type: "evidence.recorded",
+        work: "CP-1234",
+        time: "2026-12-11T10:04:00Z",
+        by: "Test writer",
+        data: {
+          kind: "pin",
+          pin: arbitraryId,
+          digest: arbitraryPin.digest,
+          producer: { source: "local" },
+        },
+      }, null, 2) + "\n",
+    );
+    await repo.write(
+      packetPath,
+      (await readFile(path.join(repo.path, packetPath), "utf8")).replace("stage: define", "stage: build"),
+    );
+
+    await assert.rejects(
+      workAssign("CP-1234", { step: "work" }, {
+        cwd: repo.path,
+        now: () => new Date("2026-12-11T10:05:00Z"),
+        actor: "Builder",
+      }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-PIN",
     );
   } finally {
