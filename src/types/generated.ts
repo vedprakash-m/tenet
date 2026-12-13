@@ -805,7 +805,7 @@ export type Packet = {
   implements?: Array<string>;
   milestone?: string | null;
   source?: string | null;
-  stage: "intake" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
+  stage: "intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
   status: "active" | "blocked" | "waiting-owner" | "parked" | "done" | "cancelled" | "superseded";
   blocked_by?: Array<string>;
   unblocks?: Array<string>;
@@ -830,12 +830,12 @@ export type Packet = {
   endpoint?: null | "delivered" | "released" | "integrated" | "checked" | "implemented-unverified" | "prototype" | "findings-only" | "blocked" | "cancelled" | "superseded";
   history: Array<{
   at: string;
-  from?: "intake" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
-  to: "intake" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close" | "blocked" | "waiting-owner" | "parked" | "active" | "cancelled" | "superseded";
+  from?: "intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
+  to: "intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close" | "blocked" | "waiting-owner" | "parked" | "active" | "cancelled" | "superseded";
   by: string;
   reason?: string;
   lane?: "express" | "quick" | "careful" | "deep" | "standard";
-  skipped?: Array<"intake" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close">;
+  skipped?: Array<"intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close">;
   receipts?: number;
   gate?: Array<string>;
   override?: string;

@@ -102,6 +102,27 @@ test("move is idempotent and links a later station event to the status head", as
   }
 });
 
+test("move recognizes the normal intake to define transition", async () => {
+  const repo = await packetRepository();
+  try {
+    await repo.write("tenet/packets/CP-1234-test/packet.yaml", [
+      "id: CP-1234",
+      'title: "Test work"',
+      "type: feature",
+      "lane: careful",
+      "stage: intake",
+      "status: active",
+      "history: [{at: 2026-12-01T00:00Z, to: intake, by: Owner}]",
+      "",
+    ].join("\n"));
+    const moved = await workMove("CP-1234", "define", "ready to shape", { cwd: repo.path });
+    assert.equal(moved.result.work?.station, "define");
+    assert.equal(moved.result.events.length, 1);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
 test("local move refuses forge-owned edges only while a pull request owns them", async () => {
   const repo = await packetRepository();
   try {

@@ -364,6 +364,47 @@ test("returns status and next actions from the working policy and packet", async
   }
 });
 
+test("tenet_next shares the CLI threshold escalation projection", async () => {
+  const target = await repo();
+  try {
+    for (const [index, evaluation] of ["a", "b", "c"].entries()) {
+      const id = `01JDF0000000000000000000${index + 81}`;
+      await target.write(`tenet/packets/CP-0045-agent-context/events/${id}.json`, JSON.stringify({
+        id,
+        prev: [],
+        type: "gate",
+        work: "CP-0045",
+        time: `2026-11-23T12:0${index}:00Z`,
+        by: "Judge",
+        data: {
+          station: "triage",
+          verdict: "refuse",
+          disposition: "blocks",
+          tested_revision: evaluation,
+          policy_revision: "policy-1",
+        },
+      }));
+    }
+    const { responses } = await session(target.cwd, [
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "tenet_next", arguments: { work: "CP-0045" } },
+      },
+    ]);
+    const response = responses[0];
+    assert.ok(response);
+    const next = (response.result as {
+      structuredContent: { next_actions: Array<{ action: string; command: string }> };
+    }).structuredContent;
+    assert.equal(next.next_actions[0]?.action, "escalate");
+    assert.match(next.next_actions[0]?.command ?? "", /3 blocking evaluations/);
+  } finally {
+    await rm(target.cwd, { recursive: true, force: true });
+  }
+});
+
 test("writes proposals only inside the named packet folder", async () => {
   const target = await repo();
   try {

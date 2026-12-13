@@ -47,6 +47,7 @@ const statusTargets = new Set([
 ]);
 const stations = new Set([
   "intake",
+  "define",
   "triage",
   "shape",
   "commit",

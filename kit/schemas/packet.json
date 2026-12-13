@@ -60,7 +60,7 @@
   ],
   "$defs": {
     "level": {"enum": ["none", "low", "medium", "high"]},
-    "station": {"enum": ["intake", "triage", "shape", "commit", "design", "plan", "build", "verify", "review", "validate", "integrate", "release", "observe", "close"]},
+    "station": {"enum": ["intake", "define", "triage", "shape", "commit", "design", "plan", "build", "verify", "review", "validate", "integrate", "release", "observe", "close"]},
     "effort": {
       "type": "object",
       "additionalProperties": false,

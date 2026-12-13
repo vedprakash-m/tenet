@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
 import { run } from "../../dist/cli.js";
-import { jcs, sha256 } from "../../dist/core/hash.js";
+import { sha256 } from "../../dist/core/hash.js";
 import { subject } from "../../dist/kernel/subjects.js";
 import { recordRun as sdkRecordRun, workNext as sdkWorkNext } from "../../dist/sdk.js";
 import { latestAcceptedResult, recordPinTests, workAssign, workResult } from "../../dist/work/assignments.js";
@@ -65,7 +65,13 @@ async function repository(lane = "quick", station = "build") {
     "- AB-1 A test result is accepted.",
     "",
   ].join("\n"));
-  await repo.write("tenet/packets/CP-1234-test/tasks.yaml", "tasks:\n  - {id: T-1, text: Implement result acceptance}\n");
+  await repo.write("tenet/packets/CP-1234-test/tasks.yaml", [
+    "tasks:",
+    "  - {id: T-1, text: Implement result acceptance}",
+    "  - {id: T-2, text: Keep duplicate recovery deterministic}",
+    "  - {id: T-3, text: Preserve accepted event bytes}",
+    "",
+  ].join("\n"));
   await repo.write("tenet/packets/CP-1234-test/criteria.json", JSON.stringify({
     schema_version: 1,
     work: "CP-1234",
@@ -80,6 +86,8 @@ async function repository(lane = "quick", station = "build") {
 
 async function approveDefinition(repo: Awaited<ReturnType<typeof tmpRepo>>) {
   const requestId = "01JDF000000000000000000071";
+  const definition = await readFile(path.join(repo.path, "tenet/packets/CP-1234-test/definition.md"));
+  const criteria = await readFile(path.join(repo.path, "tenet/packets/CP-1234-test/criteria.json"));
   await repo.write(`tenet/packets/CP-1234-test/events/${requestId}.json`, JSON.stringify({
     id: requestId,
     prev: [],
@@ -90,6 +98,8 @@ async function approveDefinition(repo: Awaited<ReturnType<typeof tmpRepo>>) {
     data: {
       name: "approve-definition",
       options: ["approve", "revise", "stop"],
+      definition_digest: "sha256:" + sha256(definition),
+      criteria_digest: "sha256:" + sha256(criteria),
     },
   }, null, 2) + "\n");
   return workDecide("CP-1234", requestId, "approve", undefined, {
@@ -221,6 +231,19 @@ test("task, lease, run, status and next commands are idempotent projections", as
     const duplicateRun = await recordRun("CP-1234", "run.json", { cwd: repo.path, now, actor: "Builder" });
     assert.equal(run.result.events.length, 1);
     assert.equal(duplicateRun.findings[0]?.code, "TN-WORK-DUPLICATE");
+    await repo.write("run-secret.json", JSON.stringify({
+      schema_version: 1,
+      type: "run.started",
+      work: "CP-1234",
+      by: "Builder",
+      run_id: "run-secret",
+      seq: 0,
+      data: { environment: "test", api_token: "secret" },
+    }));
+    await assert.rejects(
+      recordRun("CP-1234", "run-secret.json", { cwd: repo.path, now, actor: "Builder" }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+    );
     await repo.write("run-transcript.json", JSON.stringify({
       schema_version: 1,
       type: "run.ended",
@@ -424,6 +447,12 @@ test("decide accepts only locally authorized owners and preserves the requested 
         name: fixture.name,
         kind: fixture.kind,
         options: ["approve", "revise", "stop"],
+        definition_digest: "sha256:" + sha256(
+          await readFile(path.join(repo.path, "tenet/packets/CP-1234-test/definition.md")),
+        ),
+        criteria_digest: "sha256:" + sha256(
+          await readFile(path.join(repo.path, "tenet/packets/CP-1234-test/criteria.json")),
+        ),
       },
     }, null, 2) + "\n");
     await assert.rejects(
@@ -479,6 +508,29 @@ test("decide accepts only locally authorized owners and preserves the requested 
         cwd: repo.path,
         now: () => new Date("2026-12-11T10:04:00Z"),
         actor: "Owner",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+    );
+    const localRequest = "01JDF000000000000000000113";
+    await repo.write(`tenet/packets/CP-1234-test/events/${localRequest}.json`, JSON.stringify({
+      id: localRequest,
+      prev: [],
+      type: "decision.requested",
+      work: "CP-1234",
+      time: "2026-12-11T10:05:00Z",
+      by: "Builder",
+      data: {
+        name: "accept-findings",
+        kind: "waive",
+        options: ["accept"],
+        proof: "local",
+      },
+    }, null, 2) + "\n");
+    await assert.rejects(
+      workDecide("CP-1234", localRequest, "accept", undefined, {
+        cwd: repo.path,
+        now: () => new Date("2026-12-11T10:06:00Z"),
+        actor: "Builder",
       }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
     );
@@ -551,6 +603,20 @@ test("failure thresholds count each station and route only its exact threshold g
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
     );
     await addGate("01JDF000000000000000000125", "build", "d");
+    const openRequest = "01JDF000000000000000000129";
+    await repo.write(`tenet/packets/CP-1234-test/events/${openRequest}.json`, JSON.stringify({
+      id: openRequest,
+      prev: [],
+      type: "decision.requested",
+      work: "CP-1234",
+      time: "2026-12-11T10:00:00Z",
+      by: "Judge",
+      data: {
+        name: "accept-findings",
+        options: ["stop", "revise", "accept-with-findings"],
+        proof: "forge-verified",
+      },
+    }, null, 2) + "\n");
     const next = await workNext("CP-1234", { cwd: repo.path, now });
     assert.equal(next.next_actions[0]?.action, threshold.next_action);
     assert.match(next.next_actions[0]?.command ?? "", new RegExp(`${threshold.failing_evaluations} blocking evaluations`));
@@ -687,6 +753,53 @@ test("assign and result bind digests and duplicate results append nothing", asyn
   }
 });
 
+test("result acceptance refuses events outside the task claim and evidence gates", async () => {
+  const repo = await repository();
+  try {
+    const assigned = await workAssign("CP-1234", { step: "work" }, {
+      cwd: repo.path, now, actor: "Builder",
+    });
+    const output = "src/feature.ts";
+    const common = {
+      work: "CP-1234",
+      step: "work",
+      attempt: 1,
+      assignment_digest: assigned.result.digest,
+      outputs: [`${output}@sha256:${sha256(await readFile(path.join(repo.path, output)))}`],
+      evidence: [],
+    };
+    const invalid = [
+      { type: "work.changed", data: { tasks_done: ["T-404"] } },
+      { type: "claim.stated", data: { claim: { id: "missing-selector" } } },
+      { type: "evidence.recorded", data: { kind: "anything", value: "arbitrary" } },
+    ];
+    for (const [index, proposed] of invalid.entries()) {
+      await repo.write(`invalid-result-${index}.json`, JSON.stringify({
+        ...common,
+        proposed_events: [proposed],
+      }, null, 2) + "\n");
+      await assert.rejects(
+        workResult("CP-1234", `invalid-result-${index}.json`, {
+          cwd: repo.path,
+          now: () => new Date(now().getTime() + index),
+          actor: "Builder",
+        }),
+        (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+      );
+    }
+    assert.deepEqual(
+      await readdir(path.join(repo.path, ".tenet/runs/CP-1234/journal")).catch(() => []),
+      [],
+    );
+    assert.deepEqual(
+      await readdir(path.join(repo.path, "tenet/packets/CP-1234-test/events")).catch(() => []),
+      [],
+    );
+  } finally {
+    await repo.cleanup();
+  }
+});
+
 test("result journals resume identically after each partial-append fixture cut", async () => {
   const fixture = await workFixture<{
     submissions: number;
@@ -766,6 +879,8 @@ test("an expired assignment lease refuses the result before append", async () =>
       lease_minutes: number;
       result_after_ms: number;
       error: string;
+      state: string;
+      next: string;
     }>("expired-lease");
     await workLease("CP-1234", { minutes: fixture.lease_minutes }, {
       cwd: repo.path,
@@ -798,6 +913,78 @@ test("an expired assignment lease refuses the result before append", async () =>
     assert.deepEqual(
       await readdir(path.join(repo.path, ".tenet/runs/CP-1234/journal")).catch(() => []),
       [],
+    );
+    const resumed = await workResume("CP-1234", {
+      cwd: repo.path,
+      now: () => new Date(now().getTime() + fixture.result_after_ms),
+      actor: "Builder",
+    });
+    assert.ok(resumed.result.actions.some((action) =>
+      action.effect === "lease" &&
+      action.state === fixture.state &&
+      action.action === fixture.next));
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("decide refuses expired or stale captured decisions before append", async () => {
+  const repo = await repository("quick", "define");
+  try {
+    const definition = await readFile(path.join(repo.path, "tenet/packets/CP-1234-test/definition.md"));
+    const criteria = await readFile(path.join(repo.path, "tenet/packets/CP-1234-test/criteria.json"));
+    const requestId = "01JDF000000000000000000114";
+    await repo.write(`tenet/packets/CP-1234-test/events/${requestId}.json`, JSON.stringify({
+      id: requestId,
+      prev: [],
+      type: "decision.requested",
+      work: "CP-1234",
+      time: "2026-12-11T10:00:00Z",
+      by: "Shaper",
+      data: {
+        name: "approve-definition",
+        kind: "approve",
+        options: ["approve"],
+        definition_digest: "sha256:" + sha256(definition),
+        criteria_digest: "sha256:" + sha256(criteria),
+        expires: "2026-12-11T10:01:00Z",
+      },
+    }, null, 2) + "\n");
+    await assert.rejects(
+      workDecide("CP-1234", requestId, "approve", undefined, {
+        cwd: repo.path,
+        now: () => new Date("2026-12-11T10:01:00Z"),
+        actor: "Owner",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
+    );
+
+    await repo.write(`tenet/packets/CP-1234-test/events/${requestId}.json`, JSON.stringify({
+      id: requestId,
+      prev: [],
+      type: "decision.requested",
+      work: "CP-1234",
+      time: "2026-12-11T10:00:00Z",
+      by: "Shaper",
+      data: {
+        name: "approve-definition",
+        kind: "approve",
+        options: ["approve"],
+        definition_digest: "sha256:" + "f".repeat(64),
+        criteria_digest: "sha256:" + sha256(criteria),
+      },
+    }, null, 2) + "\n");
+    await assert.rejects(
+      workDecide("CP-1234", requestId, "approve", undefined, {
+        cwd: repo.path,
+        now: () => new Date("2026-12-11T10:00:30Z"),
+        actor: "Owner",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
+    );
+    assert.deepEqual(
+      await readdir(path.join(repo.path, "tenet/packets/CP-1234-test/events")),
+      [`${requestId}.json`],
     );
   } finally {
     await repo.cleanup();
@@ -848,13 +1035,43 @@ test("definition approval binds criteria and judge assignment refuses drift", as
     assert.match(String(approval.data.definition_digest), /^sha256:/);
     assert.match(String(approval.data.criteria_digest), /^sha256:/);
 
-    await repo.write(".tenet/runs/CP-1234/results/build-work-1.json", "{}\n");
-    await repo.write(".tenet/runs/CP-1234/card.json", JSON.stringify({
-      tested_revision: "f".repeat(40),
+    const staleDigest = "sha256:" + "a".repeat(64);
+    const latestDigest = "sha256:" + "b".repeat(64);
+    await repo.write(".tenet/runs/CP-1234/results/build-work-1.json", JSON.stringify({
+      work: "CP-1234",
+      step: "work",
+      attempt: 1,
+      assignment_digest: staleDigest,
+      outputs: [],
+      proposed_events: [],
+      accepted_at: "2026-12-11T10:00:00Z",
+      digest: staleDigest,
     }) + "\n");
-    await workAssign("CP-1234", { step: "inspect" }, {
+    await repo.write(".tenet/runs/CP-1234/results/build-repair-1.json", JSON.stringify({
+      work: "CP-1234",
+      step: "repair",
+      attempt: 1,
+      assignment_digest: latestDigest,
+      outputs: [],
+      proposed_events: [],
+      accepted_at: "2026-12-11T10:00:01Z",
+      digest: latestDigest,
+    }) + "\n");
+    await repo.write(".tenet/runs/CP-1234/card.json", JSON.stringify({
+      work: "CP-1234",
+      tested_revision: repo.git(["rev-parse", "HEAD"]).trim(),
+      result: { digest: latestDigest },
+    }) + "\n");
+    const assigned = await workAssign("CP-1234", { step: "inspect" }, {
       cwd: repo.path, now, actor: "Judge",
     });
+    assert.equal(
+      assigned.result.assignment.inputs.find((input) => input.name === "result")?.hash,
+      "sha256:" + sha256(await readFile(path.join(
+        repo.path,
+        ".tenet/runs/CP-1234/results/build-repair-1.json",
+      ))),
+    );
     await repo.write(criteriaPath, JSON.stringify({ ...valid, "x-drift": true }, null, 2) + "\n");
     await assert.rejects(
       workAssign("CP-1234", { step: "inspect" }, {

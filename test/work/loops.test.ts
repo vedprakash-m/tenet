@@ -4,6 +4,8 @@ import path from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
 import { packLoopFindings } from "../../dist/specs/pack-loops.js";
+import type { Loop } from "../../dist/types/generated.js";
+import { packLoopRoute } from "../../dist/work/operations.js";
 
 const loops = ["define", "build", "verify", "fix"] as const;
 
@@ -94,4 +96,21 @@ test("fix:work uses the fix loop's one-round increment", async () => {
 		Number(repair.steps.find((step) => step.id === "count")?.set?.rounds),
 		fixture.round_delta,
 	);
+});
+
+test("advisory refusal takes the route's advance edge", async () => {
+	const fixture = JSON.parse(
+		await readFile(path.join("test", "work", "disposition-routing", "fixture.json"), "utf8"),
+	) as {
+		verdict: "refuse";
+		disposition: "advises";
+		route: "advance";
+		failure_count_delta: number;
+	};
+	const loop = parse(await readFile(path.join("kit", "loops", "build.yaml"), "utf8")) as Loop;
+	const routed = packLoopRoute(loop, fixture);
+	const route = loop.steps.find((step) => step.kind === "route");
+	assert.equal(routed.edge, fixture.route);
+	assert.equal(route?.kind === "route" ? route.on[routed.edge] : undefined, routed.target);
+	assert.equal(fixture.failure_count_delta, 0);
 });

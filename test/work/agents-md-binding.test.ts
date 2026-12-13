@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import {
@@ -203,6 +203,31 @@ test("skill list shows a project override and honors host filtering", async () =
 					skill.name,
 				),
 			),
+		);
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("agents-md uses a pinned project skill and falls back when its pin is invalid", async () => {
+	const repo = await bindingRepository();
+	try {
+		const override = "# Project draft specs\n\nUse the project definition.\n";
+		await repo.write(".tenet/skills/draft-specs/SKILL.md", override);
+		const built = await buildAgentsMd({ cwd: repo.path, kitPath });
+		assert.ok(built.wrote.includes(skillPath));
+		assert.equal(await readFile(path.join(repo.path, skillPath), "utf8"), override);
+
+		const missing = await buildAgentsMd({ cwd: repo.path, kitPath, check: true });
+		assert.deepEqual(missing.collisions, []);
+
+		const projectSkill = path.join(repo.path, ".tenet/skills/draft-specs/SKILL.md");
+		await rm(projectSkill);
+		const invalid = await buildAgentsMd({ cwd: repo.path, kitPath, check: true });
+		assert.ok(invalid.collisions.includes(".tenet/skills/draft-specs/SKILL.md"));
+		assert.equal(
+			await readFile(path.join(repo.path, skillPath), "utf8"),
+			override,
 		);
 	} finally {
 		await repo.cleanup();

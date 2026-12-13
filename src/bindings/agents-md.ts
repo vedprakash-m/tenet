@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { confine, writeAtomic } from "../core/fs.js";
 import { sha256Text } from "../core/hash.js";
@@ -700,7 +700,33 @@ export async function buildAgentsMd(
 		if (!skill) continue;
 		const skillName = skill[2] ?? "";
 		const filename = await confine(created.path, cwd);
-		const content = `${(await readFile(path.join(kitPath, "skills", skillName, "SKILL.md"), "utf8")).replace(/\r\n/g, "\n").replace(/\n+$/, "")}\n`;
+		const projectDirectory = path.join(cwd, ".tenet", "skills", skillName);
+		const hasProjectOverride = (await directoryNames(path.dirname(projectDirectory))).includes(skillName);
+		let content: string;
+		if (hasProjectOverride) {
+			try {
+				const source = await lstat(path.join(projectDirectory, "SKILL.md"));
+				if (!source.isFile()) {
+					const invalid = new Error("Project skill must be a regular file.") as NodeJS.ErrnoException;
+					invalid.code = "ENOENT";
+					throw invalid;
+				}
+				await skillDigest(projectDirectory);
+				content = `${(await readFile(path.join(projectDirectory, "SKILL.md"), "utf8"))
+					.replace(/\r\n/g, "\n")
+					.replace(/\n+$/, "")}\n`;
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+				collisions.push(`.tenet/skills/${skillName}/SKILL.md`);
+				content = `${(await readFile(path.join(kitPath, "skills", skillName, "SKILL.md"), "utf8"))
+					.replace(/\r\n/g, "\n")
+					.replace(/\n+$/, "")}\n`;
+			}
+		} else {
+			content = `${(await readFile(path.join(kitPath, "skills", skillName, "SKILL.md"), "utf8"))
+				.replace(/\r\n/g, "\n")
+				.replace(/\n+$/, "")}\n`;
+		}
 		await updateFile(
 			filename,
 			content,

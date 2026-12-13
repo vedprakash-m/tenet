@@ -107,6 +107,34 @@ async function listJson(directory: string): Promise<string[]> {
   }
 }
 
+async function acceptedResultFor(identity: WorkIdentity) {
+  const directory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "results");
+  const candidates = await Promise.all((await listJson(directory)).map(async (name) => {
+    const filename = path.join(directory, name);
+    const value = await readJson(filename) as StepResult & { accepted_at?: string; digest?: string };
+    if (typeof value.accepted_at !== "string" || !Number.isFinite(Date.parse(value.accepted_at))) {
+      throw problem("TN-WORK-STALE", `Accepted result ${name} has no acceptance time.`, "Re-accept the current result.");
+    }
+    const digest = value.digest ?? "sha256:" + sha256(jcs(value));
+    return { name, filename, value, digest, acceptedAt: Date.parse(value.accepted_at) };
+  }));
+  const selected = candidates.sort((left, right) =>
+    right.acceptedAt - left.acceptedAt || right.name.localeCompare(left.name))[0];
+  if (!selected) {
+    throw problem(
+      "TN-WORK-STALE",
+      `Work ${identity.packet.id} has no accepted result.`,
+      "Accept a result before running local verification.",
+    );
+  }
+  return {
+    id: selected.digest.slice("sha256:".length),
+    digest: selected.digest,
+    value: selected.value,
+    path: portable(identity.cwd, selected.filename),
+  };
+}
+
 async function currentLoop(identity: WorkIdentity): Promise<{ step: LoopStep; loop: JsonObject }> {
   const policy = await loadPolicy({ cwd: identity.cwd });
   const kit = await loadKit(policy);
@@ -223,6 +251,23 @@ async function hashInput(identity: WorkIdentity, input: string, lane: string | u
   } else if (input === "card") {
     filename = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "card.json");
     source = portable(identity.cwd, filename);
+    const latest = await acceptedResultFor(identity);
+    const card = await readJson(filename).catch((error) => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    });
+    if (!isObject(card) ||
+        card.work !== identity.packet.id ||
+        !isObject(card.result) ||
+        card.result.digest !== latest.digest ||
+        typeof card.tested_revision !== "string" ||
+        card.tested_revision !== await git(["rev-parse", "HEAD^{commit}"], { cwd: identity.cwd }).then((value) => value.trim())) {
+      throw problem(
+        "TN-WORK-STALE",
+        "The proof card does not bind the newest accepted result and current revision.",
+        "Run local verification for the current accepted result, then assign the judge again.",
+      );
+    }
   } else if (input === "tests") {
     const pin = await currentPin(identity);
     if (!pin) {
@@ -236,12 +281,9 @@ async function hashInput(identity: WorkIdentity, input: string, lane: string | u
     filename = path.join(identity.directory, input === "assignment" ? "packet.yaml" : "definition.md");
     source = portable(identity.cwd, filename);
   } else if (input === "result") {
-    const directory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "results");
-    const names = await listJson(directory);
-    const newest = names.at(-1);
-    if (!newest) throw problem("TN-WORK-STALE", "A required result input is missing.", "Accept a result before assigning the judge.");
-    filename = path.join(directory, newest);
-    source = portable(identity.cwd, filename);
+    const selected = await acceptedResultFor(identity);
+    filename = path.join(identity.cwd, ...selected.path.split("/"));
+    source = selected.path;
   } else if (input === "context") {
     filename = path.join(identity.cwd, ".tenet", "context", `${identity.packet.id}.json`);
     source = portable(identity.cwd, filename);
@@ -445,12 +487,54 @@ async function finalEvent(
   actor: string,
   previous: string[],
   now: Date,
+  acceptedResultDigest: string,
 ): Promise<Event> {
   const type = partial.type;
   if (typeof type !== "string" || !["claim.stated", "work.changed", "evidence.recorded"].includes(type)) {
     throw problem("TN-WORK-AUTHORITY", `Result may not propose event ${String(type)}.`, "Return only claim.stated, work.changed, or evidence.recorded.");
   }
   const data = isObject(partial.data) ? partial.data : {};
+  if (type === "work.changed") {
+    const tasks = parse(await readFile(path.join(identity.directory, "tasks.yaml"), "utf8")) as {
+      tasks?: Array<{ id?: unknown }>;
+    };
+    const known = new Set(tasks.tasks?.map((task) => task.id).filter((id): id is string => typeof id === "string"));
+    const done = data.tasks_done;
+    if (Object.keys(data).some((key) => key !== "tasks_done") ||
+        !Array.isArray(done) || done.length === 0 ||
+        new Set(done).size !== done.length ||
+        done.some((id) => typeof id !== "string" || !known.has(id))) {
+      throw problem(
+        "TN-WORK-AUTHORITY",
+        "A result may complete only tasks named by tasks.yaml.",
+        "Remove unknown tasks and propose only tasks_done.",
+      );
+    }
+  } else if (type === "claim.stated") {
+    const claim = data.claim;
+    if (Object.keys(data).some((key) => key !== "claim") || !validate("claim", claim).ok) {
+      throw problem(
+        "TN-WORK-AUTHORITY",
+        "A proposed claim.stated event is not a valid claim.",
+        "Put one valid claim record under data.claim.",
+      );
+    }
+  } else if (type === "evidence.recorded") {
+    const pointer = typeof data.evidence === "string" && data.evidence.length > 0;
+    const stepResult = data.kind === "step-result" &&
+      data.station === identity.packet.stage &&
+      data.digest === acceptedResultDigest;
+    const primitive = validate("evidence", data).ok;
+    if ((!pointer && !stepResult && !primitive) ||
+        pointer && Object.keys(data).some((key) => key !== "evidence") ||
+        stepResult && Object.keys(data).some((key) => !["kind", "station", "digest"].includes(key))) {
+      throw problem(
+        "TN-WORK-AUTHORITY",
+        "A proposed evidence.recorded event is not a valid evidence pointer or record.",
+        "Reference an evidence record or bind a step-result to this station and result digest.",
+      );
+    }
+  }
   const event: Event = {
     id: ulid(now), prev: previous, type, work: identity.packet.id,
     time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: actor, data,
@@ -559,7 +643,14 @@ export async function workResult(
     const acceptedEvents: Event[] = [];
     let prev = heads.sort();
     for (const proposed of result.proposed_events) {
-      const event = await finalEvent(proposed, identity, actor, prev, new Date(now.getTime() + acceptedEvents.length));
+      const event = await finalEvent(
+        proposed,
+        identity,
+        actor,
+        prev,
+        new Date(now.getTime() + acceptedEvents.length),
+        resultDigest,
+      );
       acceptedEvents.push(event);
       prev = [event.id];
     }
@@ -781,33 +872,5 @@ export async function latestAcceptedResult(
   options: WorkContext = {},
 ): Promise<{ id: string; digest: string; value: StepResult & { digest?: string }; path: string }> {
   const { identity } = await readWork(selector, options);
-  const directory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "results");
-  const names = await listJson(directory);
-  if (!names.length) {
-    throw problem(
-      "TN-WORK-STALE",
-      `Work ${identity.packet.id} has no accepted result.`,
-      "Accept a result before running local verification with --work.",
-    );
-  }
-  const candidates = await Promise.all(names.map(async (name) => {
-    const filename = path.join(directory, name);
-    const value = await readJson(filename) as StepResult & { accepted_at?: string; digest?: string };
-    if (typeof value.accepted_at !== "string" || !Number.isFinite(Date.parse(value.accepted_at))) {
-      throw problem("TN-WORK-STALE", `Accepted result ${name} has no acceptance time.`, "Re-accept the current result.");
-    }
-    const digest = value.digest ?? "sha256:" + sha256(jcs(value));
-    return { name, filename, value, digest, acceptedAt: Date.parse(value.accepted_at) };
-  }));
-  const selected = candidates.sort((left, right) =>
-    right.acceptedAt - left.acceptedAt || right.name.localeCompare(left.name))[0];
-  if (!selected) {
-    throw problem("TN-WORK-STALE", `Work ${identity.packet.id} has no accepted result.`, "Accept a result before local verification.");
-  }
-  return {
-    id: selected.digest.slice("sha256:".length),
-    digest: selected.digest,
-    value: selected.value,
-    path: portable(identity.cwd, selected.filename),
-  };
+  return acceptedResultFor(identity);
 }

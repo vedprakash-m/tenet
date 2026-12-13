@@ -17,6 +17,7 @@ import {
 } from "../context/index.js";
 import { check } from "../specs/check.js";
 import { validate } from "../core/schema.js";
+import { loadPolicy } from "../policy/index.js";
 import type { Event, Packet } from "../types/generated.js";
 import { projectWorkNext } from "../views/next.js";
 
@@ -277,7 +278,15 @@ async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
       .then((value) => value.trim(), () => null);
     const testedRevision = await git(["rev-parse", "--verify", "HEAD^{commit}"], { cwd })
       .then((value) => value.trim(), () => null);
-    return projectWorkNext(found.definition, events, recordsRevision, card, testedRevision);
+    const policy = await loadPolicy({ cwd });
+    return projectWorkNext(
+      found.definition,
+      events,
+      recordsRevision,
+      card,
+      testedRevision,
+      policy.stop?.failing_evaluations ?? 3,
+    );
   }
   for (const key of Object.keys(args)) {
     if (key !== "work") throw new Error(`unknown next argument: ${key}`);

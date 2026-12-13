@@ -1,4 +1,5 @@
 import type { Event, Packet } from "../types/generated.js";
+import { jcs } from "../core/hash.js";
 
 export type WorkProjectionInput = {
   alias: string;
@@ -51,6 +52,39 @@ export function projectWork(packet: Packet): WorkProjectionInput {
     lane: packet.lane ?? null,
     endpoint: packet.endpoint ?? null,
   };
+}
+
+export function thresholdGate(
+  events: readonly Event[],
+  station: string,
+  threshold: number,
+): Event | undefined {
+  const seen = new Set<string>();
+  let count = 0;
+  let reached: Event | undefined;
+  for (const event of events) {
+    if (event.type !== "gate") continue;
+    const eventStation = typeof event.data?.station === "string" ? event.data.station : station;
+    if (eventStation !== station) continue;
+    const evaluation = event.data?.tested_revision ?? event.data?.evaluation ??
+      event.data?.subject ?? event.id;
+    const key = jcs([
+      event.work,
+      eventStation,
+      evaluation,
+      event.data?.policy_revision ?? "",
+    ]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (event.data?.verdict === "advance") {
+      count = 0;
+      reached = undefined;
+    } else if (event.data?.disposition === "blocks") {
+      count += 1;
+      if (count === threshold) reached = event;
+    }
+  }
+  return reached;
 }
 
 export function projectNextActions(
@@ -132,11 +166,27 @@ export function projectWorkNext(
   recordsRevision: string | null,
   card?: Record<string, unknown>,
   testedRevision?: string | null,
+  failingEvaluations = 3,
 ): ProjectedWorkNext {
   const work = projectWork(packet);
-  return {
+  const projected = {
     records_revision: recordsRevision,
     work,
     next_actions: projectNextActions(work, events, card, testedRevision),
   };
+  const station = packet.stage;
+  const trigger = thresholdGate(events, station, failingEvaluations);
+  const escalationKey = trigger
+    ? `escalation:${packet.id}:${station}:${trigger.id}`
+    : undefined;
+  if (trigger && projected.next_actions.length > 0 &&
+      !events.some((event) =>
+        event.type === "decision.requested" && event.data?.key === escalationKey)) {
+    projected.next_actions = [{
+      who: "agent",
+      action: "escalate",
+      command: `tenet escalate --work ${packet.id} --reason "${failingEvaluations} blocking evaluations" --trigger ${trigger.id}`,
+    }];
+  }
+  return projected;
 }

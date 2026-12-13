@@ -10,8 +10,8 @@ import { activeLeases } from "../kernel/leases.js";
 import { replay } from "../kernel/replay.js";
 import { subject } from "../kernel/subjects.js";
 import { loadPolicy } from "../policy/index.js";
-import type { Event, Packet } from "../types/generated.js";
-import { projectNextActions, projectWorkNext } from "../views/next.js";
+import type { Event, Loop, Packet } from "../types/generated.js";
+import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
   actorFor,
   appendWorkEvent,
@@ -64,37 +64,27 @@ function duplicate(event: string, result: MutationResult): OperationResult<Mutat
   };
 }
 
-function thresholdGate(
-  events: readonly Event[],
-  station: string,
-  threshold: number,
-): Event | undefined {
-  const seen = new Set<string>();
-  let count = 0;
-  let reached: Event | undefined;
-  for (const event of events) {
-    if (event.type !== "gate") continue;
-    const eventStation = typeof event.data?.station === "string" ? event.data.station : station;
-    if (eventStation !== station) continue;
-    const evaluation = event.data?.tested_revision ?? event.data?.evaluation ??
-      event.data?.subject ?? event.id;
-    const key = jcs([
-      event.work,
-      eventStation,
-      evaluation,
-      event.data?.policy_revision ?? "",
-    ]);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (event.data?.verdict === "advance") {
-      count = 0;
-      reached = undefined;
-    } else if (event.data?.disposition === "blocks") {
-      count += 1;
-      if (count === threshold) reached = event;
-    }
+export function packLoopRoute(
+  loop: Loop,
+  evaluation: {
+    verdict: "advance" | "refuse" | "human gate";
+    disposition: "blocks" | "advises" | "records";
+  },
+  rounds = 0,
+): { edge: "advance" | "refuse" | "human-gate"; target: string } {
+  const edge = evaluation.verdict === "refuse"
+    ? evaluation.disposition === "blocks" ? "refuse" : "advance"
+    : evaluation.verdict === "human gate" ? "human-gate" : "advance";
+  const route = loop.steps.find((step) => step.kind === "route");
+  if (!route || route.kind !== "route") {
+    throw issue("TN-SCHEMA", `Loop ${loop.loop} has no route step.`, "Repair the station loop.");
   }
-  return reached;
+  const target = route.on[edge];
+  if (typeof target === "string") return { edge, target };
+  const condition = /^rounds\s*<\s*limits\.rounds$/.test(target.if)
+    ? rounds < (loop.limits.rounds ?? 5)
+    : false;
+  return { edge, target: condition ? target.goto : target.else };
 }
 
 function shared(identity: WorkIdentity, events: string[] = []): MutationResult {
@@ -458,30 +448,16 @@ export async function workNext(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const limit = policy.stop?.failing_evaluations ?? 3;
   const projected = projectWorkNext(
     identity.packet,
     events,
     await optionalGit(["rev-parse", "--verify", "refs/tenet/records^{commit}"], identity.cwd),
     card,
     await optionalGit(["rev-parse", "--verify", "HEAD^{commit}"], identity.cwd),
+    limit,
   );
-  const station = identity.packet.stage;
-  const policy = await loadPolicy({ cwd: identity.cwd });
-  const limit = policy.stop?.failing_evaluations ?? 3;
-  const trigger = thresholdGate(events, station, limit);
-  const escalationKey = trigger
-    ? `escalation:${identity.packet.id}:${station}:${trigger.id}`
-    : undefined;
-  if (trigger && projected.next_actions.length > 0 &&
-      !projected.next_actions.some((action) => action.request !== undefined) &&
-      !events.some((event) =>
-        event.type === "decision.requested" && event.data?.key === escalationKey)) {
-    projected.next_actions = [{
-      who: "agent",
-      action: "escalate",
-      command: `tenet escalate --work ${identity.packet.id} --reason "${limit} blocking evaluations" --trigger ${trigger.id}`,
-    }];
-  }
   return projected;
 }
 
@@ -712,9 +688,43 @@ export async function workDecide(
     : decisionKind(name);
   const owners = new Set((policy.owners ?? []).flatMap((owner) => [owner.name, owner.id]));
   const packAllowsLocal = request.data?.proof === "local";
+  const rawAllowedActors = request.data?.allowed_actors;
+  if (rawAllowedActors !== undefined &&
+      (!Array.isArray(rawAllowedActors) ||
+       rawAllowedActors.some((entry) => typeof entry !== "string"))) {
+    throw issue(
+      "TN-WORK-STALE",
+      `Decision request ${request.id} has invalid actor rights.`,
+      "Regenerate the request with a list of allowed actor IDs or names.",
+    );
+  }
+  const allowedActors = Array.isArray(rawAllowedActors)
+    ? new Set(rawAllowedActors as string[])
+    : undefined;
+  if (allowedActors && !allowedActors.has(actor)) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `${actor} is not allowed to decide this request.`,
+      "Have one of the request's allowed actors submit the decision.",
+    );
+  }
   const ownerSelfAcceptance = !["verify", "assure"].includes(policy.level ?? "") &&
     owners.has(actor) && ["approve", "waive"].includes(kind) &&
     locallySelfAcceptableDecision(name, kind);
+  if (packAllowsLocal && ["approve", "waive"].includes(kind) && !owners.has(actor)) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Only an Owner can answer a local ${kind} decision.`,
+      "Have an Owner submit this decision.",
+    );
+  }
+  if (packAllowsLocal && !["approve", "waive"].includes(kind) && !allowedActors) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Decision request ${request.id} has no local decision rights.`,
+      "Name the allowed actors on the request before answering it.",
+    );
+  }
   if (!packAllowsLocal && !ownerSelfAcceptance) {
     throw issue(
       "TN-WORK-AUTHORITY",
@@ -722,7 +732,57 @@ export async function workDecide(
       "Post the request's forge reply.",
     );
   }
+  const now = options.now?.() ?? new Date();
+  const expires = request.data?.expires ?? request.data?.expires_at;
+  if (expires !== undefined && typeof expires !== "string") {
+    throw issue(
+      "TN-WORK-STALE",
+      `Decision request ${request.id} has an invalid expiry.`,
+      "Open a fresh decision request with a UTC expiry.",
+    );
+  }
+  if (typeof expires === "string") {
+    const expiry = Date.parse(expires);
+    if (!Number.isFinite(expiry) || now.getTime() >= expiry) {
+      throw issue(
+        "TN-WORK-STALE",
+        `Decision request ${request.id} expired at ${expires}.`,
+        "Open a fresh decision request before replying.",
+      );
+    }
+  }
   const binding = name === "approve-definition" ? await criteriaBinding(identity) : undefined;
+  const capturedDefinition = request.data?.definition_digest;
+  const capturedCriteria = request.data?.criteria_digest;
+  if (binding &&
+      (capturedDefinition !== binding.definition_digest ||
+       capturedCriteria !== binding.criteria_digest)) {
+    throw issue(
+      "TN-WORK-STALE",
+      `Decision request ${request.id} no longer binds the current definition.`,
+      "Reopen the approval request for the current definition and criteria.",
+    );
+  }
+  const evaluation = request.data?.evaluation ?? request.data?.evaluation_id;
+  if (evaluation !== undefined) {
+    let card: Record<string, unknown> | undefined;
+    try {
+      card = JSON.parse(await readFile(
+        path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "card.json"),
+        "utf8",
+      )) as Record<string, unknown>;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const current = card?.evaluation ?? card?.evaluation_id;
+    if (typeof evaluation !== "string" || evaluation !== current) {
+      throw issue(
+        "TN-WORK-STALE",
+        `Decision request ${request.id} does not bind the current evaluation.`,
+        "Open a fresh request from the current proof card.",
+      );
+    }
+  }
   const event = await appendWorkEvent(identity, "decision.made", {
     kind,
     name,
@@ -732,6 +792,7 @@ export async function workDecide(
       definition_digest: binding.definition_digest,
       criteria_digest: binding.criteria_digest,
     } : {}),
+    ...(typeof evaluation === "string" ? { evaluation } : {}),
     ...(reason ? { reason } : {}),
     proof: {
       strength: "local",
@@ -1022,10 +1083,18 @@ export async function workResume(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const now = options.now?.() ?? new Date();
-  for (const lease of activeLeases(escalationEvents, now.toISOString())) {
-    if (Date.parse(lease.expires_at) <= now.getTime()) {
-      actions.push({ effect: "lease", state: "expired", action: "take-a-lease" });
-    }
+  const releasedLeases = new Set(
+    escalationEvents
+      .filter((event) => event.type === "lease.released")
+      .map((event) => event.data?.lease_event),
+  );
+  const currentTake = escalationEvents.filter((event) =>
+    event.type === "lease.taken" &&
+    !releasedLeases.has(event.id) &&
+    event.time !== undefined && Date.parse(event.time) <= now.getTime()).at(-1);
+  if (currentTake && typeof currentTake.data?.expires_at === "string" &&
+      Date.parse(currentTake.data.expires_at) <= now.getTime()) {
+    actions.push({ effect: "lease", state: "expired", action: "take-a-lease" });
   }
   if (escalationEvents.some((event) => event.type === "decision.requested" &&
       !escalationEvents.some((other) => other.type === "decision.made" && other.data?.request === event.id))) {
@@ -1105,6 +1174,20 @@ export async function recordRun(
   const data = request.data as Record<string, unknown>;
   if ("transcript" in data) {
     throw issue("TN-WORK-AUTHORITY", "Run events cannot store transcripts.", "Keep transcript pointers in runner metadata.");
+  }
+  const runKeys = {
+    "run.started": new Set(["actor_chain", "environment"]),
+    "run.steered": new Set(["recovery_action"]),
+    "run.ended": new Set(["usage", "cost", "state", "subruns"]),
+  } as const;
+  const allowed = runKeys[request.type as keyof typeof runKeys];
+  const unexpected = Object.keys(data).filter((key) => !allowed.has(key as never));
+  if (unexpected.length > 0) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${request.type} contains unsupported data keys: ${unexpected.sort().join(", ")}.`,
+      "Keep only the fixed run-record fields for this event type.",
+    );
   }
   const duplicateEvent = events.find((event) =>
     event.type === request.type && event.data?.run_id === request.run_id && event.data?.seq === request.seq);
