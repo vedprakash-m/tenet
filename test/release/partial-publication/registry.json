@@ -2,7 +2,17 @@
   "@vedprakash-m/tenet": {
     "version": "0.2.0",
     "dist": {
-      "integrity": "sha512-core"
+      "integrity": "sha512-core",
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@vedprakash-m%2ftenet@0.2.0",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      }
+    },
+    "tenet_provenance": {
+      "verified": true,
+      "problems": []
     }
   }
 }

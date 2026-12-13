@@ -2,13 +2,33 @@
   "@vedprakash-m/tenet": {
     "version": "0.2.0",
     "dist": {
-      "integrity": "sha512-wrong"
+      "integrity": "sha512-wrong",
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@vedprakash-m%2ftenet@0.2.0",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      }
+    },
+    "tenet_provenance": {
+      "verified": true,
+      "problems": []
     }
   },
   "@vedprakash-m/tenet-runner": {
     "version": "0.2.0",
     "dist": {
-      "integrity": "sha512-runner"
+      "integrity": "sha512-runner",
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@vedprakash-m%2ftenet-runner@0.2.0",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      }
+    },
+    "tenet_provenance": {
+      "verified": true,
+      "problems": []
     }
   }
 }

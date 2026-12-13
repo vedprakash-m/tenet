@@ -6,6 +6,7 @@
     "version": "0.2.0",
     "filename": "core.tgz",
     "integrity": "sha512-core",
+    "kit_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "license": "Apache-2.0",
     "dependencies": {},
     "manifestFiles": ["dist"],

@@ -13,6 +13,7 @@ import {
 	assertPair,
 	extractPackage,
 	fail,
+	kitDigest,
 	npmCli,
 	readPair,
 	readSchemas,
@@ -80,6 +81,12 @@ try {
 		if (!license.includes("Apache License")) {
 			fail(`${record.role}: packed LICENSE is not Apache-2.0`);
 		}
+	}
+	const packedKitSha256 = await kitDigest(path.join(coreRoot, "kit"));
+	if (packedKitSha256 !== pair.core.kit_sha256) {
+		fail(
+			`core: packed kit_sha256 ${packedKitSha256} differs from pair record ${pair.core.kit_sha256}`,
+		);
 	}
 	const schemas = await readSchemas(coreRoot);
 	const schemaProblems = schemaIdProblems(schemas);

@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import {
 	assertPair,
+	kitDigest,
 	packWorkspace,
 	pairProblems,
 	publicationPlan,
@@ -47,6 +48,36 @@ test("partial publication reuses the matching digest and publishes only the miss
 	assert.deepEqual(plan.errors, []);
 });
 
+test("matching publication requires reusable provenance", async () => {
+	const pair = await fixture("matching-pair");
+	const registry = await fixture("matching-pair", "registry.json");
+	const plan = publicationPlan(pair, registry);
+	assert.equal(plan.status, "ready");
+	assert.deepEqual(plan.actions, [
+		{ role: "core", action: "reuse", name: "@vedprakash-m/tenet" },
+		{ role: "runner", action: "reuse", name: "@vedprakash-m/tenet-runner" },
+	]);
+	delete registry["@vedprakash-m/tenet"].tenet_provenance;
+	const unverified = publicationPlan(pair, registry);
+	assert.equal(unverified.status, "blocked");
+	assert.match(unverified.errors.join("\n"), /verification is missing/);
+	registry["@vedprakash-m/tenet"].tenet_provenance = {
+		verified: true,
+		problems: [],
+	};
+	delete registry["@vedprakash-m/tenet"].dist.attestations;
+	const unavailable = publicationPlan(pair, registry);
+	assert.equal(unavailable.status, "blocked");
+	assert.match(
+		unavailable.errors.join("\n"),
+		/provenance.*missing or invalid/i,
+	);
+	assert.equal(
+		unavailable.actions.find(({ role }) => role === "core")?.action,
+		"block",
+	);
+});
+
 test("unexpected registry digest blocks promotion", async () => {
 	const pair = await fixture("wrong-digest");
 	const registry = await fixture("wrong-digest", "registry.json");
@@ -60,7 +91,19 @@ test("starter pin must match the tested core tarball", async () => {
 	const matching = await fixture("starter-candidate", "matching-lock.json");
 	const stale = await fixture("starter-candidate", "stale-lock.json");
 	assert.deepEqual(verifyStarter(pair, matching), []);
-	assert.equal(verifyStarter(pair, stale).length, 2);
+	assert.equal(verifyStarter(pair, stale).length, 3);
+	const wrongKit = { ...matching, kit_sha256: "0".repeat(64) };
+	const problems = verifyStarter(pair, wrongKit);
+	assert.equal(problems.length, 1);
+	assert.match(problems[0] ?? "", /kit_sha256/);
+});
+
+test("packed core records the canonical kit digest from its tarball", async (t) => {
+	const destination = await mkdtemp(path.join(os.tmpdir(), "tenet-core-pack-"));
+	t.after(() => rm(destination, { recursive: true, force: true }));
+	const record = await packWorkspace("core", process.cwd(), destination);
+	assert.equal(record.kit_sha256, await kitDigest("kit"));
+	assert.match(record.kit_sha256, /^[0-9a-f]{64}$/);
 });
 
 test("fake runner fixture packs with the contracted exact dependency and licence", async (t) => {

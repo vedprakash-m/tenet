@@ -4,6 +4,7 @@ import {
 	assertStarter,
 	extractPackage,
 	fail,
+	kitDigest,
 	publicationPlan,
 	readPair,
 	readSchemas,
@@ -38,6 +39,13 @@ if (options.starter) {
 	const lock = JSON.parse(
 		await readFile(path.resolve(options.starter), "utf8"),
 	);
+	const coreRoot = await extractPackage(directory, pair.core);
+	const packedKitSha256 = await kitDigest(path.join(coreRoot, "kit"));
+	if (packedKitSha256 !== pair.core.kit_sha256) {
+		fail(
+			`core: packed kit_sha256 ${packedKitSha256} differs from pair record ${pair.core.kit_sha256}`,
+		);
+	}
 	assertStarter(pair, lock);
 }
 if (options.schemas) {

@@ -4,9 +4,11 @@ import { existsSync } from "node:fs";
 import {
 	access,
 	mkdir,
+	mkdtemp,
 	readdir,
 	readFile,
 	realpath,
+	rm,
 	writeFile,
 } from "node:fs/promises";
 import path from "node:path";
@@ -14,6 +16,7 @@ import path from "node:path";
 export const schemaSite = "https://vedprakash-m.github.io/tenet/schemas/";
 export const corePackage = "@vedprakash-m/tenet";
 export const runnerPackage = "@vedprakash-m/tenet-runner";
+export const provenancePredicate = "https://slsa.dev/provenance/v1";
 
 export function fail(message) {
 	throw new Error(message);
@@ -63,11 +66,63 @@ export function packageRecord(role, packed) {
 		version: packed.version,
 		filename: packed.filename,
 		integrity: packed.integrity,
+		kit_sha256: packed.kit_sha256,
 		files: packed.files.map(({ path: file }) => file),
 		license: packed.license,
 		dependencies: packed.dependencies ?? {},
 		manifestFiles: packed.manifestFiles ?? [],
 	};
+}
+
+export async function kitDigest(root) {
+	const files = [];
+	async function visit(directory, relative = "") {
+		for (const entry of await readdir(directory, { withFileTypes: true })) {
+			const name = relative ? `${relative}/${entry.name}` : entry.name;
+			const item = path.join(directory, entry.name);
+			if (entry.isDirectory()) await visit(item, name);
+			else if (entry.isFile())
+				files.push({ name, contents: await readFile(item) });
+			else fail(`Kit contains an unsupported file at ${name}`);
+		}
+	}
+	await visit(root);
+	const lines = files
+		.map((file) => ({
+			name: file.name.replaceAll("\\", "/"),
+			contents: file.contents
+				.toString("utf8")
+				.replaceAll("\r\n", "\n")
+				.replaceAll("\r", "\n"),
+		}))
+		.sort((left, right) =>
+			Buffer.compare(
+				Buffer.from(left.name, "utf8"),
+				Buffer.from(right.name, "utf8"),
+			),
+		)
+		.map(
+			(file) =>
+				`${file.name}\0${createHash("sha256").update(file.contents).digest("hex")}`,
+		);
+	return createHash("sha256").update(lines.join("\n")).digest("hex");
+}
+
+async function packedKitDigest(directory, filename) {
+	const temporary = await mkdtemp(path.join(directory, ".tenet-pack-"));
+	try {
+		run("tar", ["-xzf", filename, "-C", path.basename(temporary)], {
+			cwd: directory,
+		});
+		return await kitDigest(path.join(temporary, "package", "kit"));
+	} finally {
+		await rm(temporary, {
+			recursive: true,
+			force: true,
+			maxRetries: 10,
+			retryDelay: 100,
+		});
+	}
 }
 
 export async function packWorkspace(role, packageDirectory, destination) {
@@ -96,6 +151,9 @@ export async function packWorkspace(role, packageDirectory, destination) {
 	record.license = manifest.license;
 	record.dependencies = manifest.dependencies ?? {};
 	record.manifestFiles = manifest.files ?? [];
+	if (role === "core") {
+		record.kit_sha256 = await packedKitDigest(destination, record.filename);
+	}
 	const bytes = await readFile(path.join(destination, record.filename));
 	return {
 		...packageRecord(role, record),
@@ -204,6 +262,13 @@ function recordProblems(record) {
 				`${record.role} packed artifact is missing configured files: ${missing.join(", ")}`,
 			);
 		}
+		if (
+			record.role === "core" &&
+			(typeof record.kit_sha256 !== "string" ||
+				!/^[0-9a-f]{64}$/.test(record.kit_sha256))
+		) {
+			problems.push("core package record is missing a valid kit_sha256");
+		}
 		problems.push(...forbiddenFileProblems(record));
 	}
 	return problems;
@@ -278,6 +343,9 @@ export function verifyStarter(pair, lock) {
 		problems.push(
 			"Starter package integrity does not match the tested tarball",
 		);
+	}
+	if (lock.kit_sha256 !== pair.core.kit_sha256) {
+		problems.push("Starter kit_sha256 does not match the tested core package");
 	}
 	return problems;
 }
@@ -372,9 +440,83 @@ async function fetchRegistryVersion(record, fetcher, attempts) {
 		}
 		if (!response.ok)
 			fail(`${record.name}: registry returned HTTP ${response.status}`);
-		return await response.json();
+		const published = await response.json();
+		if (published) {
+			published.tenet_provenance = await fetchProvenance(
+				record,
+				published,
+				fetcher,
+			);
+		}
+		return published;
 	}
 	return null;
+}
+
+function provenanceMetadataProblems(record, published) {
+	const problems = [];
+	const attestations = published?.dist?.attestations;
+	const provenance = attestations?.provenance;
+	if (
+		!provenance ||
+		typeof provenance !== "object" ||
+		provenance.predicateType !== provenancePredicate
+	) {
+		problems.push(
+			`${record.name}@${record.version}: registry provenance predicate is missing or invalid`,
+		);
+	}
+	try {
+		const url = new URL(attestations?.url);
+		if (url.protocol !== "https:" || url.hostname !== "registry.npmjs.org") {
+			problems.push(
+				`${record.name}@${record.version}: registry provenance URL is not verifiable`,
+			);
+		}
+	} catch {
+		problems.push(
+			`${record.name}@${record.version}: registry provenance URL is missing or invalid`,
+		);
+	}
+	return problems;
+}
+
+async function fetchProvenance(record, published, fetcher) {
+	const problems = provenanceMetadataProblems(record, published);
+	if (problems.length > 0) return { verified: false, problems };
+	try {
+		const response = await fetcher(published.dist.attestations.url, {
+			headers: { accept: "application/json" },
+			redirect: "error",
+			signal: AbortSignal.timeout(30_000),
+		});
+		if (!response.ok) {
+			return {
+				verified: false,
+				problems: [
+					`${record.name}@${record.version}: registry provenance returned HTTP ${response.status}`,
+				],
+			};
+		}
+		const body = await response.json();
+		const entries = Array.isArray(body) ? body : body?.attestations;
+		if (!Array.isArray(entries) || entries.length === 0) {
+			return {
+				verified: false,
+				problems: [
+					`${record.name}@${record.version}: registry provenance contains no attestations`,
+				],
+			};
+		}
+		return { verified: true, problems: [] };
+	} catch (error) {
+		return {
+			verified: false,
+			problems: [
+				`${record.name}@${record.version}: registry provenance is unavailable: ${error.message}`,
+			],
+		};
+	}
 }
 
 export async function registryState(pair, fetcher = fetch, attempts = 1) {
@@ -401,7 +543,20 @@ export function publicationPlan(pair, state) {
 				`${record.name}@${record.version}: registry version or integrity differs from the tested tarball`,
 			);
 		} else {
-			actions.push({ role: record.role, action: "reuse", name: record.name });
+			const problems = provenanceMetadataProblems(record, published);
+			if (published.tenet_provenance?.verified !== true) {
+				problems.push(
+					...(published.tenet_provenance?.problems ?? [
+						`${record.name}@${record.version}: registry provenance verification is missing`,
+					]),
+				);
+			}
+			if (problems.length > 0) {
+				actions.push({ role: record.role, action: "block", name: record.name });
+				errors.push(...problems);
+			} else {
+				actions.push({ role: record.role, action: "reuse", name: record.name });
+			}
 		}
 	}
 	const publish = actions.filter(({ action }) => action === "publish").length;
@@ -419,12 +574,9 @@ export function publicationPlan(pair, state) {
 export async function extractPackage(directory, record) {
 	const target = path.join(directory, `${record.role}-extract`);
 	await mkdir(target, { recursive: true });
-	run("tar", [
-		"-xzf",
-		record.filename,
-		"-C",
-		path.basename(target),
-	], { cwd: directory });
+	run("tar", ["-xzf", record.filename, "-C", path.basename(target)], {
+		cwd: directory,
+	});
 	const packageRoot = path.join(target, "package");
 	await access(path.join(packageRoot, "package.json"));
 	return packageRoot;
