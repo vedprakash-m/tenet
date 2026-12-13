@@ -212,6 +212,7 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   if (!reply) return result;
   if (reply.kind === "override" && (request.decision_name !== "override" || reply.control !== request.target)) return result;
   if (request.decision_name === "override" && (reply.kind !== "override" || request.decision_kind !== "waive" ||
+      !/^check-run:\d+$/.test(presentation.visible_source_id) ||
       request.target !== "ci-results" || request.subject.base !== request.policy_revision ||
       snapshot.current_policy_revision !== request.policy_revision)) return result;
   if (reply.kind === "waive" && (request.decision_name !== "accept-health-regression" || reply.indicator !== request.target)) return result;

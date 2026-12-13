@@ -5,7 +5,6 @@ import type { Policy } from "../../src/policy/index.ts";
 import type { ReceiptKey, SignedReceipt } from "../../src/core/sign.ts";
 import type { ProofCard } from "../../src/types/generated.ts";
 import type { DecisionAnswerEvent, DecisionPresentation } from "../../src/verify/decisions.ts";
-import type { ForgeAdapter } from "../../src/verify/forge.ts";
 import type { RecordsStore } from "../../src/verify/records.ts";
 import { buildVerify } from "./build.ts";
 
@@ -30,7 +29,6 @@ const policy = {
     { id: "author", forge_accounts: [pr.author] },
   ],
 } as Policy;
-const forge = { postDecisionRequest: async () => ({ visible_source_id: "1", presented_at: now.toISOString() }) } as ForgeAdapter;
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest();
 const key: ReceiptKey = {
   key_id: "test-adapter",
@@ -50,12 +48,12 @@ function memory() {
 
 async function fixture() {
   const { store } = memory();
-  const plan = await planCiOverride({ card, repository, pr, policy, now, forge, records: store, run: latest });
+  const plan = await planCiOverride({ card, repository, pr, policy, now, records: store, run: latest });
   assert.ok(plan?.request && plan.proof);
   const request = makeRequest(plan.request);
   const presentation: DecisionPresentation = {
     request_id: request.request_id, repository, work: "pr-7", evaluation_id: latest.evaluation_id,
-    commit: pr.head, presented_at: now.toISOString(), visible_source_id: "9", proof: plan.proof,
+    commit: pr.head, presented_at: now.toISOString(), visible_source_id: "check-run:9", proof: plan.proof,
   };
   const snapshot = {
     current_evaluation_id: latest.evaluation_id, current_tested_commit: pr.head, current_policy_revision: pr.base,

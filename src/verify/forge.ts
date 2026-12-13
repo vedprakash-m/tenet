@@ -16,7 +16,8 @@ export type Downloaded = { total: number; missing: number; bundles: BundleData[]
 export interface ForgeAdapter {
   findPullRequests(head: string): Promise<PullRequest[]>;
   getPullRequest(number: number): Promise<PullRequest>;
-  upsertCheckRun(check: { head: string; conclusion: Conclusion; summary: string }): Promise<void>;
+  upsertCheckRun(check: { head: string; conclusion: Conclusion; summary: string; presentedAt?: string }):
+    Promise<void | { visible_source_id: string; presented_at: string }>;
   downloadBundles(run: WorkflowRun): Promise<Downloaded>;
   latestRun(head: string, workflow: string): Promise<WorkflowRun | null>;
   pullRequestCommitters?(number: number): Promise<string[]>;
@@ -199,12 +200,19 @@ export class GitHubForge implements ForgeAdapter {
     return { visible_source_id: String(comment.id ?? ""), presented_at: text(comment.created_at) };
   }
 
-  async upsertCheckRun(check: { head: string; conclusion: Conclusion; summary: string }): Promise<void> {
+  async upsertCheckRun(check: { head: string; conclusion: Conclusion; summary: string; presentedAt?: string }) {
     const runs = await this.pages(`/commits/${encodeURIComponent(check.head)}/check-runs?check_name=Tenet&filter=all`, "check_runs");
     const existing = runs.map(object).find((entry) => entry.name === "Tenet" && entry.head_sha === check.head && typeof entry.id === "number");
-    const body = { name: "Tenet", status: "completed", conclusion: check.conclusion, output: { title: "Tenet", summary: check.summary } };
-    if (existing) await this.call("PATCH", `/check-runs/${String(existing.id)}`, body);
-    else await this.call("POST", "/check-runs", { ...body, head_sha: check.head });
+    const body = { name: "Tenet", status: "completed", conclusion: check.conclusion,
+      ...(check.presentedAt ? { completed_at: check.presentedAt } : {}),
+      output: { title: "Tenet", summary: check.summary } };
+    const saved = object(existing ? await this.call("PATCH", `/check-runs/${String(existing.id)}`, body)
+      : await this.call("POST", "/check-runs", { ...body, head_sha: check.head }));
+    if (check.presentedAt && typeof saved.id === "number" && saved.head_sha === check.head &&
+        saved.conclusion === check.conclusion && object(saved.output).summary === check.summary &&
+        Number.isFinite(Date.parse(text(saved.completed_at)))) {
+      return { visible_source_id: `check-run:${saved.id}`, presented_at: text(saved.completed_at) };
+    }
   }
 
   async latestRun(head: string, workflow: string): Promise<WorkflowRun | null> {

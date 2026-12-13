@@ -25,7 +25,7 @@ import { makeRequest, renderRequest, type DecisionPresentation, type DecisionPro
 import { evidenceRef, keepEvidence } from "./evidence.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
-import { planCiOverride } from "./overrides.js";
+import { planCiOverride, type CiOverrideRequest } from "./overrides.js";
 
 export type VerifyEvent =
   | {
@@ -53,7 +53,7 @@ type Evaluation = CardResult & {
     stale: boolean;
   } | null;
   healthRequests?: GateDecisionHandoff[];
-  overrideRequest?: GateDecisionHandoff;
+  overrideRequest?: CiOverrideRequest;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
   /** CP-0062: the reviewed floor and observations a default-branch run may tighten the baseline with. */
@@ -665,9 +665,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       if (kept) result.healthBaseline = kept;
     }
     if (result.wrote) {
-      const handoffs = [...(result.healthRequests ?? [])];
-      if (signedKept && result.overrideRequest) handoffs.push(result.overrideRequest);
-      for (const handoff of handoffs) {
+      for (const handoff of result.healthRequests ?? []) {
         const presented = await presentGateDecision({ ...handoff, store: options.records,
           ...(options.waitForRetry ? { wait: options.waitForRetry } : {}) }).catch(() => null);
         if (!presented && !result.card.degraded.includes("decision needed")) {
@@ -684,6 +682,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       result.conclusion = degradedConclusion(result);
     }
     result.wrote &&= evidenceKept && candidateKept;
+    if (!result.wrote || !signedKept) delete result.overrideRequest;
   }
   void initial;
   void lost;
@@ -747,11 +746,30 @@ async function publish(results: Evaluation[], summary: string, options: RecordOp
   if (!first) return;
   const conclusion = results.some((result) => result.conclusion === "failure") ? "failure" :
     results.some((result) => result.conclusion === "neutral") ? "neutral" : "success";
-  await options.forge.upsertCheckRun({
-    head: first.candidate?.revision ?? first.card.tested.head,
-    conclusion,
-    summary,
-  });
+  const head = first.candidate?.revision ?? first.card.tested.head;
+  const presented: CiOverrideRequest[] = [];
+  for (const { overrideRequest } of results) {
+    if (!overrideRequest) continue;
+    const block = `\n\n${renderRequest(overrideRequest.request).trimEnd()}`;
+    if (summary.length + block.length > summaryLimit) continue;
+    summary += block;
+    presented.push(overrideRequest);
+  }
+  const published = await options.forge.upsertCheckRun({ head, conclusion, summary,
+    ...(presented.length ? { presentedAt: options.now().toISOString() } : {}) });
+  if (!published || !/^check-run:\d+$/.test(published.visible_source_id) ||
+      !Number.isFinite(Date.parse(published.presented_at))) return;
+  for (const { request, proof } of presented) {
+    try {
+      if (!await retainDecisionRequest(options.records, request, options.waitForRetry)) continue;
+      await retainDecisionPresentation(options.records, request, {
+        ...published, commit: head, proof, request_id: request.request_id, repository: request.repository,
+        work: request.work, evaluation_id: request.evaluation_id,
+      }, options.waitForRetry);
+    } catch (error) {
+      reportRecorderStorageError(recordsRef, "override presentation unavailable", error);
+    }
+  }
 }
 
 async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: VerifyDeps, options: RecordOptions): Promise<Evaluation> {
@@ -1135,7 +1153,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
     : null;
   const overrideRequest = !candidate && run && pr && loaded && !loaded.warning && loaded.ref === tested.base && conclusion === "failure"
-    ? await planCiOverride({ card, repository: event.repository, pr, policy: loaded.policy, now, forge, records: options.records, run })
+    ? await planCiOverride({ card, repository: event.repository, pr, policy: loaded.policy, now, records: options.records, run })
       .catch((error) => { reportRecorderStorageError(recordsRef, "override request unavailable", error); return null; })
     : null;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,

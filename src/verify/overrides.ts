@@ -2,10 +2,9 @@ import { jcs, sha256 } from "../core/hash.js";
 import { signReceipt, verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
 import type { Policy } from "../policy/index.js";
 import type { Decision, ProofCard } from "../types/generated.js";
-import type { DecisionAnswerEvent, DecisionRequest } from "./decisions.js";
+import { makeRequest, type DecisionAnswerEvent, type DecisionPresentation, type DecisionProof, type DecisionRequest } from "./decisions.js";
 import { evidenceFilePath, evidenceRef, keepEvidence } from "./evidence.js";
-import type { ForgeAdapter, PullRequest } from "./forge.js";
-import type { GateDecisionHandoff } from "./record.js";
+import type { PullRequest } from "./forge.js";
 import { reportRecorderStorageError, type RecordsStore, type RunLocator } from "./records.js";
 
 const control = "ci-results";
@@ -27,17 +26,18 @@ function overrideScope(
   return { control, repository, pr, tested_revision, evaluation_id, policy_revision, run_id: id, run_attempt: attempt };
 }
 
-export async function planCiOverride({ card, repository, pr, policy, now, forge, records, run }: {
+export type CiOverrideRequest = { request: DecisionRequest; proof: DecisionProof };
+
+export async function planCiOverride({ card, repository, pr, policy, now, records, run }: {
   card: ProofCard;
   repository: string;
   pr: PullRequest;
   policy: Policy;
   now: Date;
-  forge: ForgeAdapter;
   records: RecordsStore;
   run: Pick<RunLocator, "id" | "attempt">;
-}): Promise<GateDecisionHandoff | null> {
-  if (!ciResultsUnavailable(card) || !pr.author || !forge.postDecisionRequest || !records.readDecisions ||
+}): Promise<CiOverrideRequest | null> {
+  if (!ciResultsUnavailable(card) || !pr.author || !records.readDecisions ||
       (policy.level !== "verify" && policy.level !== "assure") ||
       card.tested.head !== pr.head || card.tested.base !== pr.base) return null;
   const owners = (policy.owners ?? []).flatMap(({ id, forge_accounts }) => {
@@ -47,28 +47,31 @@ export async function planCiOverride({ card, repository, pr, policy, now, forge,
   if (!owners.length) return null;
   const previous = await records.readDecisions(pr.number);
   const target = overrideScope(repository, pr.number, card.tested.commit, card.evaluation_id, card.tested.base, run);
-  const pending = Object.entries(previous.files).some(([file, bytes]) => {
-    if (!file.startsWith("decisions/requests/")) return false;
-    const request = JSON.parse(bytes) as Partial<DecisionRequest>;
-    return request.decision_name === "override" && request.repository === target.repository &&
+  const presentations = Object.entries(previous.files).flatMap(([file, bytes]) =>
+    file.startsWith("decisions/presentations/") ? [JSON.parse(bytes) as DecisionPresentation] : []);
+  for (const shown of presentations) {
+    if (shown.repository !== repository || shown.work !== `pr-${pr.number}` || shown.commit !== pr.head ||
+        shown.evaluation_id !== target.evaluation_id || !/^check-run:\d+$/.test(shown.visible_source_id)) continue;
+    const bytes = previous.files[`decisions/requests/${shown.request_id}.json`];
+    if (!bytes) continue;
+    const request = JSON.parse(bytes) as DecisionRequest;
+    if (request.decision_name === "override" && request.repository === target.repository &&
       request.work === `pr-${target.pr}` && request.target === target.control &&
       request.evaluation_id === target.evaluation_id && request.subject?.digest === target.tested_revision &&
-      request.policy_revision === target.policy_revision && Date.parse(request.expires_at ?? "") > now.getTime();
-  });
-  if (pending) return null;
+      request.policy_revision === target.policy_revision && Date.parse(request.expires_at) > now.getTime()) {
+      return { request, proof: shown.proof };
+    }
+  }
   const expiry = new Date(now.getTime() + 30 * 86_400_000).toISOString();
   return {
-    gate: { next: { action: "request-decision" } },
-    commit: pr.head,
-    publish: forge.postDecisionRequest.bind(forge, pr.number),
-    request: {
+    request: makeRequest({
       repository, work: `pr-${pr.number}`, target: control,
       subject: { kind: "change", digest: target.tested_revision, base: target.policy_revision },
       decision_kind: "waive", decision_name: "override",
       question: "Record a waiver for this evaluation's unavailable CI results?",
       choices: [], evaluation_id: target.evaluation_id, policy_revision: target.policy_revision,
       allowed_actors: owners.map(({ id }) => id), expires_at: expiry,
-    },
+    }),
     proof: { owners, level: policy.level, pr_author: pr.author, minimum_strength: "forge-verified", waiver: { scope: target, expiry } },
   };
 }

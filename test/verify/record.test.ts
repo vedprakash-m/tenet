@@ -373,7 +373,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   before?: Record<string, string>; after: Record<string, string>;
   remove?: string[];
   xml?: string; level?: string; realSpecs?: boolean; bareDigest?: boolean; loseRecords?: boolean;
-  override?: { keepEvidence: boolean };
+  override?: { keepEvidence: boolean; confirmCheck?: boolean };
   check?: import("../../src/verify/bundle.ts").VerifyDeps["check"];
 }) {
   const repo = await tmpRepo("verify-regression");
@@ -402,7 +402,6 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   const store = memoryStore();
   const order: string[] = [];
   const checkRuns: Array<{ summary: string; conclusion: string }> = [];
-  const requests: string[] = [];
   const deps = {
     ...emptyDeps,
     ...(options.check ? { check: options.check } : {}),
@@ -438,11 +437,12 @@ async function recordFixture(t: import("node:test").TestContext, options: {
       getPullRequest: async () => pull, findPullRequests: async () => [pull], latestRun: async () => run,
       downloadBundles: async () => options.override ? { total: 1, missing: 1, bundles: [] }
         : { total: 1, missing: 0, bundles: [bundle(head, base, "pass", options.xml)] },
-      upsertCheckRun: async (request) => { order.push("publish"); checkRuns.push(request); },
-      ...(options.override ? { postDecisionRequest: async (_number: number, markdown: string) => {
-        order.push("request"); requests.push(markdown);
-        return { visible_source_id: "50", presented_at: at };
-      } } : {}),
+      upsertCheckRun: async (request) => {
+        order.push("publish"); checkRuns.push(request);
+        if (request.presentedAt && options.override?.confirmCheck !== false) {
+          return { visible_source_id: "check-run:50", presented_at: request.presentedAt };
+        }
+      },
     },
     records: {
       ...store,
@@ -453,7 +453,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
       },
     },
   });
-  return { result, order, store, checkRuns, requests };
+  return { result, order, store, checkRuns };
 }
 
 test("the signed recorder requests an override only after retaining the failed evaluation", async (t) => {
@@ -461,14 +461,22 @@ test("the signed recorder requests an override only after retaining the failed e
   const kept = await recordFixture(t, { after, level: "verify", override: { keepEvidence: true } });
   assert.equal(kept.result.conclusion, "failure");
   assert.equal(kept.checkRuns.at(-1)?.conclusion, "failure");
-  assert.equal(kept.requests.length, 1);
-  assert.match(kept.requests[0], /\/tenet override ci-results @/);
-  assert.ok(kept.order.indexOf("evidence") < kept.order.indexOf("request"));
-  assert.ok(kept.order.indexOf("record") < kept.order.indexOf("request"));
+  assert.equal(kept.checkRuns.length, 1);
+  assert.match(kept.checkRuns[0].summary, /\/tenet override ci-results @/);
+  assert.ok(kept.order.indexOf("evidence") < kept.order.indexOf("publish"));
+  assert.ok(kept.order.indexOf("record") < kept.order.indexOf("publish"));
+  const presentation = Object.entries(kept.store.files).find(([path]) => path.startsWith("decisions/presentations/"));
+  assert.ok(presentation);
+  assert.equal(JSON.parse(presentation[1]).visible_source_id, "check-run:50");
 
   const refused = await recordFixture(t, { after, level: "verify", override: { keepEvidence: false } });
   assert.equal(refused.result.conclusion, "failure");
-  assert.equal(refused.requests.length, 0);
+  assert.doesNotMatch(refused.checkRuns[0].summary, /\/tenet override/);
+
+  const unconfirmed = await recordFixture(t, { after, level: "verify", override: { keepEvidence: true, confirmCheck: false } });
+  assert.equal(unconfirmed.result.conclusion, "failure");
+  assert.equal(unconfirmed.result.card.degraded.includes("decision needed"), false);
+  assert.equal(Object.keys(unconfirmed.store.files).some((path) => path.startsWith("decisions/")), false);
 });
 
 test("the signed recorder handles workflows present on only one side of the diff", async (t) => {
