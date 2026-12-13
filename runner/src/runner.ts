@@ -173,8 +173,10 @@ async function startExisting(
 	reservation.lease_id = lease.lease.id;
 	reservation.expires_at = lease.lease.expires;
 	reservation.phase = "leased";
-	await saveReservation(context.checkout, reservation);
-	return await drive(work, reservation, context);
+	return await driveWithLease(work, reservation, context, async () => {
+		await saveReservation(context.checkout, reservation);
+		return await drive(work, reservation, context);
+	});
 }
 
 type NewStartContext = StartOptions & {
@@ -272,12 +274,56 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 	reservation.fence = lease.lease.id;
 	reservation.lease_id = lease.lease.id;
 	reservation.expires_at = lease.lease.expires;
-	await saveReservation(context.worktreeRoot, reservation);
-	return await drive(work, reservation, {
+	reservation.phase = "leased";
+	const driveContext: StartContext = {
 		...context,
 		checkout: context.worktreeRoot,
 		cwd: context.cwd,
+	};
+	return await driveWithLease(work, reservation, driveContext, async () => {
+		await saveReservation(context.worktreeRoot, reservation);
+		return await drive(work, reservation, driveContext);
 	});
+}
+
+async function driveWithLease(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+	operation: () => Promise<WorkStartResult>,
+): Promise<WorkStartResult> {
+	let result: WorkStartResult;
+	try {
+		result = await operation();
+	} catch (failure) {
+		try {
+			await releaseCompletedLease(work, reservation, context);
+		} catch (releaseError) {
+			throw new AggregateError(
+				[failure, releaseError],
+				"The runner failed and could not release its lease.",
+			);
+		}
+		throw failure;
+	}
+	await releaseCompletedLease(work, reservation, context);
+	return result;
+}
+
+async function releaseCompletedLease(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<void> {
+	if (
+		reservation.lease_id === null ||
+		reservation.phase === "running" ||
+		reservation.stop_state === "uncertain"
+	)
+		return;
+	await releaseReservationLease(work, reservation, context);
+	reservation.stop_state = "released";
+	await saveReservation(context.checkout, reservation);
 }
 
 async function drive(
@@ -480,6 +526,7 @@ async function executeAgentStep(
 		state = await context.selected.status(launch.run_id);
 		if (state.state === "running") {
 			reservation.phase = "stopping-uncertain";
+			reservation.stop_state = "uncertain";
 			reservation.recovery_action =
 				"The host did not confirm cancellation; inspect and stop it manually.";
 			await saveReservation(context.checkout, reservation);
@@ -489,6 +536,7 @@ async function executeAgentStep(
 			});
 		}
 	}
+	reservation.phase = state.state;
 	const subruns = [
 		{
 			step,
@@ -831,7 +879,6 @@ async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 		"--modified",
 		"--deleted",
 		"--others",
-		"--exclude-standard",
 	]);
 	const snapshot = new Map<string, string>();
 	for (const filename of result.stdout.split("\0").filter(Boolean)) {

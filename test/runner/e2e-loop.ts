@@ -17,8 +17,10 @@ export async function runLocalLoop(
 	scenario:
 		| "normal"
 		| "dirty-change"
+		| "ignored-change"
 		| "committed-change"
 		| "failed"
+		| "record-start-failure"
 		| "cancelled" = "normal",
 ): Promise<Record<string, unknown>> {
 	const temporary = await mkdtemp(
@@ -44,7 +46,8 @@ export async function runLocalLoop(
 		git(checkout, ["config", "user.name", "Tenet E2E"]);
 		git(checkout, ["config", "user.email", "tenet-e2e@example.invalid"]);
 		await writeFile(path.join(checkout, "README.md"), "local runner proof\n");
-		git(checkout, ["add", "README.md"]);
+		await writeFile(path.join(checkout, ".gitignore"), "ignored.txt\n");
+		git(checkout, ["add", "README.md", ".gitignore"]);
 		git(checkout, ["commit", "-m", "Initialize local proof"]);
 		git(checkout, ["remote", "add", "origin", remote]);
 		git(checkout, ["push", "-u", "origin", "main"]);
@@ -122,6 +125,9 @@ export async function runLocalLoop(
 							...(scenario === "dirty-change"
 								? { malicious_tenet_change: true }
 								: {}),
+							...(scenario === "ignored-change"
+								? { malicious_ignored_change: true }
+								: {}),
 							...(scenario === "committed-change"
 								? { malicious_commit: true }
 								: {}),
@@ -176,7 +182,12 @@ export async function runLocalLoop(
 			},
 			async recordRun(input: { cwd: string; file: string }) {
 				assert.equal(path.relative(input.cwd, input.file).startsWith(".."), false);
-				records.push(JSON.parse(await readFile(input.file, "utf8")));
+				const record = JSON.parse(await readFile(input.file, "utf8")) as {
+					type: string;
+				};
+				if (scenario === "record-start-failure" && record.type === "run.started")
+					throw new Error("record start failed");
+				records.push(record);
 				return { work: work(alias), events: [], next: null };
 			},
 			async workAssign() {
@@ -317,11 +328,23 @@ export async function runLocalLoop(
 			forge,
 		});
 		if (
-			(scenario === "dirty-change" || scenario === "committed-change") &&
+			(scenario === "dirty-change" ||
+				scenario === "ignored-change" ||
+				scenario === "committed-change") &&
 			after.works[0]?.state === "refused"
 		) {
 			assert.equal(after.works[0]?.code, "TN-RUNNER-CONFIG");
 			return { adapter, refusal: after.works[0]?.code };
+		}
+		if (scenario === "record-start-failure") {
+			assert.equal(after.works[0]?.state, "refused");
+			assert.equal(released, 2);
+			const failedReservation = JSON.parse(
+				await readFile(reservationName, "utf8"),
+			);
+			assert.equal(failedReservation.lease_id, null);
+			assert.equal(failedReservation.stop_state, "released");
+			return { adapter, released: true };
 		}
 		if (scenario === "failed") {
 			assert.deepEqual(after.works, [

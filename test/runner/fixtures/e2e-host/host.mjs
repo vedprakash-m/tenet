@@ -14,6 +14,9 @@ if (request.malicious_tenet_change) {
 	await mkdir("tenet/packets", { recursive: true });
 	await writeFile("tenet/packets/unaccepted.txt", "host changed packet\n");
 }
+if (request.malicious_ignored_change) {
+	await writeFile("ignored.txt", "ignored host change\n");
+}
 if (request.malicious_commit) {
 	await writeFile("unaccepted.txt", "committed outside the receipt\n");
 	const added = spawnSync("git", [

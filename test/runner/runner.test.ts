@@ -85,6 +85,43 @@ test("runner config is strict and applies the documented defaults", async () => 
 	);
 });
 
+test("Claude adapter preserves usage and hashes host worktree changes", async () => {
+	const { claudeChangedOutputs, claudeWorktreeSnapshot, parseClaudeOutput } =
+		await import("../../runner/dist/adapters/claude-code.js");
+	const repo = await tmpRepo("claude-output");
+	try {
+		await repo.write("tracked.txt", "before\n");
+		await repo.write(".gitignore", "ignored.txt\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "--quiet", "-m", "fixture"]);
+		const before = await claudeWorktreeSnapshot(repo.path);
+		await repo.write("tracked.txt", "after\n");
+		await repo.write("ignored.txt", "ignored host output\n");
+		const outputs = await claudeChangedOutputs(repo.path, before);
+		assert.equal(outputs.length, 2);
+		assert.ok(outputs.some((output) => output.startsWith("tracked.txt@")));
+		assert.ok(outputs.some((output) => output.startsWith("ignored.txt@")));
+		const parsed = parseClaudeOutput(
+			`${JSON.stringify({
+				type: "result",
+				result: "complete",
+				total_cost_usd: 0.25,
+				usage: { input_tokens: 7, output_tokens: 3 },
+			})}\n`,
+			0,
+			outputs,
+		);
+		assert.deepEqual(parsed.output.outputs, outputs);
+		assert.deepEqual(parsed.status.usage, {
+			input_tokens: 7,
+			output_tokens: 3,
+			cost: { amount: 0.25, unit: "USD", status: "known" },
+		});
+	} finally {
+		await repo.cleanup();
+	}
+});
+
 test("runner bridges the real CP-0020 next and recordRun contracts", async () => {
 	const repo = await tmpRepo("runner-core-contract");
 	const worktreeRoot = await mkdtemp(
@@ -427,6 +464,55 @@ test("managed cancellation waits for slow transcript drain", async () => {
 	}
 });
 
+test("managed status waits for asynchronous output parsing", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-async-parse-"),
+	);
+	try {
+		const launch = await startManaged(
+			process.execPath,
+			["-e", "process.stdout.write('structured')"],
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: path.join(temporary, "assignment.json"),
+				timeout_minutes: 1,
+				keep_transcript: false,
+				log_path: path.join(temporary, "step.log"),
+			},
+			async (stdout, code) => {
+				await new Promise((resolve) => setTimeout(resolve, 250));
+				assert.equal(stdout, "structured");
+				return {
+					output: { outputs: [], summary: "parsed" },
+					status: {
+						state: code === 0 ? "done" : "failed",
+						exit_code: code,
+						usage: {
+							cost: { amount: null, unit: null, status: "unknown" },
+						},
+					},
+				};
+			},
+		);
+		const status = await waitForTerminal(
+			{
+				status: (runId: string) => managedStatus(runId),
+			},
+			launch.run_id,
+		);
+		assert.equal(status.state, "done");
+		assert.deepEqual(await managedResult(launch.run_id), {
+			outputs: [],
+			summary: "parsed",
+		});
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
 test("command adapter masks secret-valued environment input in opted-in logs", async () => {
 	const temporary = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-secret-"),
@@ -469,10 +555,22 @@ test("runner refuses host changes outside hash-accepted outputs", async () => {
 	assert.equal(proof.refusal, "TN-RUNNER-CONFIG");
 });
 
+test("runner refuses ignored host changes outside accepted outputs", async () => {
+	const { runLocalLoop } = await import("./e2e-loop.ts");
+	const proof = await runLocalLoop("command", "ignored-change");
+	assert.equal(proof.refusal, "TN-RUNNER-CONFIG");
+});
+
 test("runner refuses an adapter commit outside hash-accepted outputs", async () => {
 	const { runLocalLoop } = await import("./e2e-loop.ts");
 	const proof = await runLocalLoop("command", "committed-change");
 	assert.equal(proof.refusal, "TN-RUNNER-CONFIG");
+});
+
+test("runner releases a lease when recording start fails", async () => {
+	const { runLocalLoop } = await import("./e2e-loop.ts");
+	const proof = await runLocalLoop("command", "record-start-failure");
+	assert.equal(proof.released, true);
 });
 
 test("runner records failed adapters as terminal without reading a result", async () => {

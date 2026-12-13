@@ -15,10 +15,15 @@ import type {
 type OutputParser = (
 	stdout: string,
 	exitCode: number,
-) => {
+) =>
+	| {
 	output: AdapterOutput;
 	status: AdapterStatus;
-};
+	}
+	| Promise<{
+			output: AdapterOutput;
+			status: AdapterStatus;
+		}>;
 
 type ManagedRun = {
 	child: ChildProcessByStdio<null, Readable, Readable>;
@@ -122,7 +127,7 @@ export async function startManaged(
 			await run.transcriptWrites;
 			run.exitCode = code ?? 1;
 			try {
-				const parsed = parse(run.stdout, run.exitCode);
+				const parsed = await parse(run.stdout, run.exitCode);
 				run.output = parsed.output;
 				if (parsed.status.usage) run.usage = parsed.status.usage;
 				if (parsed.status.state === "failed") {
@@ -148,6 +153,7 @@ export async function managedStatus(runId: string): Promise<AdapterStatus> {
 	const run = runs.get(runId);
 	if (!run) throw new Error(`Unknown adapter run: ${runId}`);
 	if (run.exitCode === null) return { state: "running" };
+	await run.closed;
 	if (run.cancelled)
 		return {
 			state: "cancelled",
@@ -196,7 +202,7 @@ export async function cancelManaged(
 			try {
 				const exitCode = run.exitCode;
 				if (exitCode === null) return false;
-				const parsed = run.parse(run.stdout, exitCode);
+				const parsed = await run.parse(run.stdout, exitCode);
 				if (parsed.status.usage) run.usage = parsed.status.usage;
 			} catch {
 				// Cancellation may interrupt the structured output stream.

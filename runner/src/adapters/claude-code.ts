@@ -1,4 +1,7 @@
-import { executableExists, runTool } from "../tools.js";
+import { createHash } from "node:crypto";
+import { lstat, readFile, readlink } from "node:fs/promises";
+import path from "node:path";
+import { executableExists, git, runTool } from "../tools.js";
 import type {
 	Adapter,
 	AdapterLaunch,
@@ -42,6 +45,7 @@ export function claudeCodeAdapter(executable = "claude"): Adapter {
 			return extractVersion(result.stdout + result.stderr);
 		},
 		async start(input: AdapterLaunch): Promise<AdapterStart> {
+			const before = await claudeWorktreeSnapshot(input.workdir);
 			const args = [
 				"-p",
 				prompt(input),
@@ -55,7 +59,13 @@ export function claudeCodeAdapter(executable = "claude"): Adapter {
 			if (input.max_budget_usd !== undefined) {
 				args.push("--max-budget-usd", String(input.max_budget_usd));
 			}
-			return await startManaged(executable, args, input, parseOutput);
+			return await startManaged(executable, args, input, async (stdout, code) =>
+				parseClaudeOutput(
+					stdout,
+					code,
+					await claudeChangedOutputs(input.workdir, before),
+				),
+			);
 		},
 		async status(runId: string): Promise<AdapterStatus> {
 			return await managedStatus(runId);
@@ -92,19 +102,19 @@ function prompt(input: AdapterLaunch): string {
 	].join("\n");
 }
 
-function parseOutput(stdout: string, exitCode: number) {
+export function parseClaudeOutput(
+	stdout: string,
+	exitCode: number,
+	files: string[],
+) {
 	const parsed: unknown = JSON.parse(stdout.trim());
 	if (!isRecord(parsed))
 		throw new Error("Claude Code output must be an object");
-	const files = Array.isArray(parsed.files_changed)
-		? parsed.files_changed.filter(
-				(item): item is string => typeof item === "string",
-			)
-		: [];
 	const cost: Cost =
 		typeof parsed.total_cost_usd === "number"
 			? { amount: parsed.total_cost_usd, unit: "USD", status: "known" }
 			: { amount: null, unit: null, status: "unknown" };
+	const usage = isRecord(parsed.usage) ? parsed.usage : null;
 	return {
 		output: {
 			outputs: files,
@@ -113,9 +123,100 @@ function parseOutput(stdout: string, exitCode: number) {
 		status: {
 			state: exitCode === 0 ? ("done" as const) : ("failed" as const),
 			exit_code: exitCode,
-			usage: { cost },
+			usage: {
+				...(usage && typeof usage.input_tokens === "number"
+					? { input_tokens: usage.input_tokens }
+					: {}),
+				...(usage && typeof usage.output_tokens === "number"
+					? { output_tokens: usage.output_tokens }
+					: {}),
+				cost,
+			},
 		},
 	};
+}
+
+type ClaudeWorktreeSnapshot = {
+	head: string;
+	files: Map<string, string>;
+};
+
+export async function claudeWorktreeSnapshot(
+	cwd: string,
+): Promise<ClaudeWorktreeSnapshot> {
+	const head = (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+	const listed = await git(cwd, [
+		"ls-files",
+		"-z",
+		"--modified",
+		"--deleted",
+		"--others",
+	]);
+	const files = new Map<string, string>();
+	for (const filename of listed.stdout.split("\0").filter(Boolean)) {
+		if (
+			filename.startsWith(".tenet/runner/requests/") ||
+			filename.startsWith(".tenet/runner/results/")
+		)
+			continue;
+		const absolute = path.resolve(cwd, filename);
+		try {
+			const metadata = await lstat(absolute);
+			files.set(
+				filename,
+				metadata.isSymbolicLink()
+					? `symlink:${await readlink(absolute)}`
+					: `file:${createHash("sha256")
+							.update(await readFile(absolute))
+							.digest("hex")}`,
+			);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			files.set(filename, "deleted");
+		}
+	}
+	return { head, files };
+}
+
+export async function claudeChangedOutputs(
+	cwd: string,
+	before: ClaudeWorktreeSnapshot,
+): Promise<string[]> {
+	const after = await claudeWorktreeSnapshot(cwd);
+	const changed = new Set(
+		[...new Set([...before.files.keys(), ...after.files.keys()])].filter(
+			(filename) => before.files.get(filename) !== after.files.get(filename),
+		),
+	);
+	if (before.head !== after.head) {
+		const committed = await git(cwd, [
+			"diff",
+			"--name-only",
+			"-z",
+			before.head,
+			after.head,
+		]);
+		for (const filename of committed.stdout.split("\0").filter(Boolean)) {
+			changed.add(filename);
+		}
+	}
+	const outputs: string[] = [];
+	for (const filename of [...changed].sort()) {
+		const digest = after.files.get(filename);
+		const absolute = path.resolve(cwd, filename);
+		try {
+			const metadata = await lstat(absolute);
+			if (!metadata.isFile()) continue;
+			const fileDigest =
+				digest?.startsWith("file:") === true
+					? digest.slice("file:".length)
+					: createHash("sha256").update(await readFile(absolute)).digest("hex");
+			outputs.push(`${filename}@sha256:${fileDigest}`);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		}
+	}
+	return outputs;
 }
 
 function extractVersion(value: string): string | null {
