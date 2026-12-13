@@ -272,7 +272,19 @@ Each work ends `reached` (exit 0), `waiting-human`, `waiting-ci`, `escalated`, `
 5. Wait for the card, then return to step 1.
 6. Stop thresholds or `limits.steps` halt execution and call `tenet escalate`.
 
-Each step records `run.started`/`run.ended` (typed requests through `recordRun`, retried by `(work, run_id, type, seq)`; a quick change keeps them local in `.tenet/runs/pr-<n>/events/`; [R2-E3](../../packets/CP-0055-reference-runner/decisions-proposed.md#r2-e3-run-records)) with actor chain (runner → adapter → card), usage, and cost status. **Limits:** single repo, no daemon, up to `--parallel` items (default 1) in isolated worktrees, one active attempt per item (cross-clone ownership advisory, R-037). **Trust:** runner executes, CI supplies evidence, cards treat runner as a host; `tenet-runner doctor` prints adapter capabilities and recommends `bots[]` (T4).
+Each step records `run.started`/`run.ended` (typed requests through `recordRun`, retried by `(work, run_id, type, seq)`; a quick change keeps them local in `.tenet/runs/pr-<n>/events/`; [R2-E3](../../packets/CP-0055-reference-runner/decisions-proposed.md#r2-e3-run-records)) with actor chain (runner → adapter → card), usage, and cost status. Run records use these persisted formats:
+
+| Value | Persisted format |
+|---|---|
+| `run_id` | A 1–256 character ASCII identifier matching `[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})`; it is not restricted by guessed token lengths. |
+| actor chain `card` (`actor_chain[2]`) | The same identifier format as `run_id`. |
+| `recovery_action` | A 1–256 Unicode code point JSON string containing no control code from U+0000–U+001F or U+007F–U+009F. |
+| `environment.host_version` | `unknown` when the adapter version is unavailable, for every adapter including `command`; otherwise `MAJOR.MINOR.PATCH`, each component one or more ASCII decimal digits. |
+| `environment.usd_cap` | `declared` when a configured USD cap is enforceable, `unenforced` when the adapter cannot enforce a configured cap, and `null` when no cap is configured. |
+
+No persisted format is approved yet for `cost.unit`, `cost.basis` or `subrun_summaries[].step`. The recorder therefore refuses a non-null cost unit, any cost basis and every non-empty subrun summary; `cost.unit: null` and `subrun_summaries: []` remain representable.
+
+Identifier and text values remain subject to R-107: secret markers and transcript content are refused, not normalized. **Limits:** single repo, no daemon, up to `--parallel` items (default 1) in isolated worktrees, one active attempt per item (cross-clone ownership advisory, R-037). **Trust:** runner executes, CI supplies evidence, cards treat runner as a host; `tenet-runner doctor` prints adapter capabilities and recommends `bots[]` (T4).
 
 **Spawning.** Adapters use argument arrays without a shell (`MSYS_NO_PATHCONV=1` on Windows so Git Bash passes `/tenet approve` literally).
 

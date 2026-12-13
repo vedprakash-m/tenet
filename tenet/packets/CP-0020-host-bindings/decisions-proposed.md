@@ -650,6 +650,9 @@ The whole set still waits for the Owner, item by item.
 
    - The retry key is (work, run_id, type, seq). A repeat returns `TN-WORK-DUPLICATE`.
    - `data` keys come from a fixed list: actor chain, environment, usage, cost with status, subrun summaries.
+   - `run_id` and the actor chain's card are 1-256 character ASCII identifiers matching `[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})`; `recovery_action` is 1-256 Unicode code points with no C0, DEL or C1 control codes.
+   - `environment.host_version` is `unknown` when no version is available, including for `command`, or exact `MAJOR.MINOR.PATCH`; `environment.usd_cap` is `declared`, `unenforced`, or `null` when no cap is configured.
+   - No exact format is settled for `cost.unit`, `cost.basis` or `subrun_summaries[].step`. Until the Owner approves those formats, `recordRun` refuses non-null cost units, any cost basis and every non-empty subrun summary; `cost.unit: null` and `subrun_summaries: []` remain representable.
    - `transcript` is refused outright, which resolves the conflict with CP-0055 E11: any transcript pointer stays in local runner metadata only, never in an event.
    - A quick change keeps its events in `.tenet/runs/pr-<n>/events/`, and nothing reads them except local `status` and `inspect`.
 

@@ -1190,7 +1190,6 @@ export async function workInspect(
 }
 
 const runIdentifier = /^[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})$/;
-const digestReference = /^sha256:[a-f0-9]{64}$/;
 const hostVersion = /^(?:unknown|[0-9]+\.[0-9]+\.[0-9]+)$/;
 const secretMarker = /api[-_]?key|token|secret|password|passwd|credential|authorization|bearer|gh[pousr]_|github_pat_|xox[baprs]-|sk-[A-Za-z0-9]|npm_|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\./i;
 const runStates = ["running", "done", "failed", "cancelled"] as const;
@@ -1242,15 +1241,21 @@ function runMetadataEnum(type: string, field: string, value: unknown, values: re
 }
 
 function runMetadataRunId(type: string, field: string, value: unknown): string {
-  return runMetadataValue(type, field, value, runIdentifier);
+  return runMetadataValue(type, field, value, runIdentifier, true);
 }
 
-function runMetadataText(type: string, field: string, value: unknown): string {
-  if (typeof value !== "string" || value.length === 0 || value.length > 256 ||
+function runMetadataText(
+  type: string,
+  field: string,
+  value: unknown,
+  allowOpaque = false,
+): string {
+  if (typeof value !== "string" || [...value].length === 0 || [...value].length > 256 ||
       [...value].some((character) =>
-        character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127) ||
+        (character.codePointAt(0) ?? 0) < 32 ||
+        (character.codePointAt(0) ?? 0) >= 127 && (character.codePointAt(0) ?? 0) <= 159) ||
       secretMarker.test(value) ||
-      value.split(/[-_.:@/ ]/).some((part) =>
+      !allowOpaque && value.split(/[-_.:@/ ]/).some((part) =>
         part.length >= 16 && /^[A-Za-z0-9]+$/.test(part))) {
     throw issue(
       "TN-WORK-AUTHORITY",
@@ -1324,9 +1329,19 @@ function sanitizeRunCost(type: string, value: unknown): Record<string, string | 
   if (cost.amount === null) sanitized.amount = null;
   else sanitized.amount = runMetadataNumber(type, "cost.amount", cost.amount);
   if (cost.unit === null) sanitized.unit = null;
-  else sanitized.unit = runMetadataText(type, "cost.unit", cost.unit);
+  else {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} cost.unit has no settled persisted format.`,
+      "Use null until the Owner approves the exact cost unit format.",
+    );
+  }
   if (cost.basis !== undefined) {
-    sanitized.basis = runMetadataValue(type, "cost.basis", cost.basis, runIdentifier);
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} cost.basis has no settled persisted format.`,
+      "Omit cost.basis until the Owner approves its exact reference format.",
+    );
   }
   if (status === "unknown") {
     if (sanitized.amount !== null || sanitized.unit !== null) {
@@ -1369,14 +1384,14 @@ function sanitizeRunActorChain(type: string, value: unknown): string[] {
     );
   }
   const adapter = runMetadataEnum(type, "actor_chain[1]", value[1], adapters);
-  const card = runMetadataValue(type, "actor_chain[2]", value[2], runIdentifier);
+  const card = runMetadataValue(type, "actor_chain[2]", value[2], runIdentifier, true);
   return ["runner", adapter, card];
 }
 
 function sanitizeRunEnvironment(
   type: string,
   value: unknown,
-): Record<string, string | boolean> {
+): Record<string, string | boolean | null> {
   const environment = runMetadataObject(type, "environment", value, [
     "adapter",
     "host_version",
@@ -1385,16 +1400,18 @@ function sanitizeRunEnvironment(
     "allow_untested",
     "usd_cap",
   ]);
-  const sanitized: Record<string, string | boolean> = {
+  const sanitized: Record<string, string | boolean | null> = {
     adapter: runMetadataEnum(type, "environment.adapter", environment.adapter, adapters),
     host_version: runMetadataValue(type, "environment.host_version", environment.host_version, hostVersion),
     platform: runMetadataEnum(type, "environment.platform", environment.platform, platforms),
-    usd_cap: runMetadataEnum(
-      type,
-      "environment.usd_cap",
-      environment.usd_cap,
-      ["declared", "unenforced"],
-    ),
+    usd_cap: environment.usd_cap === null
+      ? null
+      : runMetadataEnum(
+          type,
+          "environment.usd_cap",
+          environment.usd_cap,
+          ["declared", "unenforced"],
+        ),
   };
   for (const key of ["tested", "allow_untested"] as const) {
     if (typeof environment[key] !== "boolean") {
@@ -1417,33 +1434,14 @@ function sanitizeRunSubruns(type: string, value: unknown): Array<Record<string, 
       "Record at most 64 bounded subrun summaries.",
     );
   }
-  return value.map((entry, index) => {
-    const field = `subrun_summaries[${index}]`;
-    const subrun = runMetadataObject(type, field, entry, [
-      "step",
-      "attempt",
-      "assignment_digest",
-    ]);
-    const attempt = runMetadataNumber(type, `${field}.attempt`, subrun.attempt, true);
-    if (attempt < 1) {
-      throw issue(
-        "TN-WORK-AUTHORITY",
-        `Run event ${type} ${field}.attempt is not positive.`,
-        "Record the positive assignment attempt.",
-      );
-    }
-    return {
-      step: runMetadataValue(type, `${field}.step`, subrun.step, runIdentifier),
-      attempt,
-      assignment_digest: runMetadataValue(
-        type,
-        `${field}.assignment_digest`,
-        subrun.assignment_digest,
-        digestReference,
-        true,
-      ),
-    };
-  });
+  if (value.length > 0) {
+    throw issue(
+      "TN-WORK-AUTHORITY",
+      `Run event ${type} subrun summary step has no settled persisted format.`,
+      "Use an empty array until the Owner approves the exact subrun step format.",
+    );
+  }
+  return [];
 }
 
 function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknown>): Record<string, unknown> {
@@ -1452,7 +1450,7 @@ function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknow
     if (key === "actor_chain") sanitized[key] = sanitizeRunActorChain(type, value);
     else if (key === "environment") sanitized[key] = sanitizeRunEnvironment(type, value);
     else if (key === "recovery_action") {
-      sanitized[key] = runMetadataValue(type, key, value, runIdentifier);
+      sanitized[key] = runMetadataText(type, key, value, true);
     }
     else if (key === "usage") sanitized[key] = sanitizeRunUsage(type, value);
     else if (key === "cost") sanitized[key] = sanitizeRunCost(type, value);
@@ -1549,10 +1547,10 @@ export async function recordRun(
       "Record every fixed field for this event type.",
     );
   }
+  const sanitized = sanitizeRunData(runType, data);
   const duplicateEvent = events.find((event) =>
     event.type === request.type && event.data?.run_id === runIdValue && event.data?.seq === request.seq);
   if (duplicateEvent) return duplicate(duplicateEvent.id, shared(identity));
-  const sanitized = sanitizeRunData(runType, data);
   const event = await appendWorkEvent(identity, String(request.type), {
     run_id: runIdValue,
     seq: request.seq,

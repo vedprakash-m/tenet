@@ -769,6 +769,9 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
     if (!isObject(value) ||
         value.id !== record.id ||
         value.work !== identity.packet.id ||
+        typeof value.assignment_digest !== "string" ||
+        typeof value.definition_digest !== "string" ||
+        value.id !== sha256(value.assignment_digest + value.definition_digest) ||
         typeof value.digest !== "string" ||
         !Array.isArray(value.tests) ||
         text !== `${JSON.stringify(value, null, 2)}\n`) continue;

@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
 import { run } from "../../dist/cli.js";
-import { jcs, sha256 } from "../../dist/core/hash.js";
+import { jcs, sha256, ulid } from "../../dist/core/hash.js";
 import { subject } from "../../dist/kernel/subjects.js";
 import { recordRun as sdkRecordRun, workNext as sdkWorkNext } from "../../dist/sdk.js";
 import { latestAcceptedResult, recordPinTests, workAssign, workResult } from "../../dist/work/assignments.js";
@@ -260,6 +260,108 @@ test("task, lease, run, status and next commands are idempotent projections", as
     const duplicateRun = await recordRun("CP-1234", "run.json", { cwd: repo.path, now, actor: "Builder" });
     assert.equal(run.result.events.length, 1);
     assert.equal(duplicateRun.findings[0]?.code, "TN-WORK-DUPLICATE");
+    const runnerDefaultRunId = "runner-default-no-cap";
+    await repo.write("run-default-no-cap.json", JSON.stringify({
+      schema_version: 1,
+      type: "run.started",
+      work: "CP-1234",
+      by: "runner",
+      run_id: runnerDefaultRunId,
+      seq: 0,
+      data: {
+        actor_chain: ["runner", "copilot-cli", "builder"],
+        environment: {
+          adapter: "copilot-cli",
+          host_version: "1.2.3",
+          platform: "win32",
+          tested: true,
+          allow_untested: false,
+          usd_cap: null,
+        },
+      },
+    }));
+    const defaultRun = await recordRun(
+      "CP-1234",
+      "run-default-no-cap.json",
+      { cwd: repo.path, now, actor: "Builder" },
+    );
+    const defaultEvent = JSON.parse(await readFile(path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/events",
+      `${defaultRun.result.events[0]}.json`,
+    ), "utf8")) as { data: { run_id: string; environment: Record<string, unknown> } };
+    assert.equal(defaultEvent.data.run_id, runnerDefaultRunId);
+    assert.equal(defaultEvent.data.environment.usd_cap, null);
+
+    const persistedRunId = "01JDF000000000000000000099";
+    await repo.write("run-approved-defaults.json", JSON.stringify({
+      schema_version: 1,
+      type: "run.started",
+      work: "CP-1234",
+      by: "runner",
+      run_id: persistedRunId,
+      seq: 0,
+      data: {
+        actor_chain: ["runner", "command", "builder-card-0000000000000000"],
+        environment: {
+          adapter: "command",
+          host_version: "unknown",
+          platform: "win32",
+          tested: false,
+          allow_untested: true,
+          usd_cap: null,
+        },
+      },
+    }));
+    const defaultsRun = await recordRun(
+      "CP-1234",
+      "run-approved-defaults.json",
+      { cwd: repo.path, now, actor: "Builder" },
+    );
+    const defaultsEvent = JSON.parse(await readFile(path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/events",
+      `${defaultsRun.result.events[0]}.json`,
+    ), "utf8")) as { data: Record<string, unknown> };
+    assert.deepEqual(defaultsEvent.data, {
+      run_id: persistedRunId,
+      seq: 0,
+      actor_chain: ["runner", "command", "builder-card-0000000000000000"],
+      environment: {
+        adapter: "command",
+        host_version: "unknown",
+        platform: "win32",
+        tested: false,
+        allow_untested: true,
+        usd_cap: null,
+      },
+    });
+    await repo.write("run-steered.json", JSON.stringify({
+      schema_version: 1,
+      type: "run.steered",
+      work: "CP-1234",
+      by: "runner",
+      run_id: persistedRunId,
+      seq: 1,
+      data: {
+        recovery_action: `Retry adapter start for ${persistedRunId} after lease recovery.`,
+      },
+    }));
+    const steeredRun = await recordRun(
+      "CP-1234",
+      "run-steered.json",
+      { cwd: repo.path, now, actor: "Builder" },
+    );
+    const steeredEvent = JSON.parse(await readFile(path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/events",
+      `${steeredRun.result.events[0]}.json`,
+    ), "utf8")) as { data: Record<string, unknown> };
+    assert.deepEqual(steeredEvent.data, {
+      run_id: persistedRunId,
+      seq: 1,
+      recovery_action: `Retry adapter start for ${persistedRunId} after lease recovery.`,
+    });
     await repo.write("run-unknown-field.json", JSON.stringify({
       schema_version: 1,
       type: "run.started",
@@ -320,15 +422,42 @@ test("task, lease, run, status and next commands are idempotent projections", as
       recordRun("CP-1234", "run-nested-env.json", { cwd: repo.path, now, actor: "Builder" }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
     );
+    for (const [name, environment] of [
+      ["run-null-host-version.json", {
+        adapter: "command",
+        host_version: null,
+        platform: "win32",
+        tested: false,
+        allow_untested: true,
+        usd_cap: null,
+      }],
+      ["run-invalid-recovery-action.json", {
+        recovery_action: "Restart with control\u0085character",
+      }],
+    ] as const) {
+      const isStarted = name.endsWith("host-version.json");
+      await repo.write(name, JSON.stringify({
+        schema_version: 1,
+        type: isStarted ? "run.started" : "run.steered",
+        work: "CP-1234",
+        by: "runner",
+        run_id: runnerRunId(isStarted ? 5 : 6),
+        seq: isStarted ? 0 : 1,
+        data: isStarted ? {
+          actor_chain: ["runner", "command", "builder"],
+          environment,
+        } : environment,
+      }));
+      await assert.rejects(
+        recordRun("CP-1234", name, { cwd: repo.path, now, actor: "Builder" }),
+        (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+      );
+    }
     const malformedEnd = {
       state: "done",
-      usage: { input_tokens: 4, cost: { amount: 1, unit: "premium-request", status: "known" } },
-      cost: { amount: 1, unit: "premium-request", status: "known" },
-      subrun_summaries: [{
-        step: "work",
-        attempt: 1,
-        assignment_digest: `sha256:${"a".repeat(64)}`,
-      }],
+      usage: { input_tokens: 4, cost: { amount: null, unit: null, status: "unknown" } },
+      cost: { amount: null, unit: null, status: "unknown" },
+      subrun_summaries: [],
     };
     for (const [index, data] of [
       [0, { ...malformedEnd, subruns: malformedEnd.subrun_summaries }],
@@ -349,6 +478,34 @@ test("task, lease, run, status and next commands are idempotent projections", as
       [5, {
         ...malformedEnd,
         actor_chain: ["runner", "copilot-cli", "builder"],
+      }],
+      [6, {
+        ...malformedEnd,
+        cost: { amount: 1, unit: "premium-request", status: "known" },
+      }],
+      [7, {
+        ...malformedEnd,
+        cost: {
+          amount: null,
+          unit: null,
+          status: "unknown",
+          basis: "adapter-rates@2026-12-11",
+        },
+      }],
+      [8, {
+        ...malformedEnd,
+        subrun_summaries: [{
+          step: "work",
+          attempt: 1,
+          assignment_digest: `sha256:${"a".repeat(64)}`,
+        }],
+      }],
+      [9, {
+        ...malformedEnd,
+        usage: {
+          ...malformedEnd.usage,
+          cost: { amount: 1, unit: "premium-request", status: "known" },
+        },
       }],
     ] as const) {
       const file = `run-malformed-${index}.json`;
@@ -409,19 +566,14 @@ test("task, lease, run, status and next commands are idempotent projections", as
         usage: {
           input_tokens: 4,
           output_tokens: 2,
-          cost: { amount: 1, unit: "premium-request", status: "known" },
+          cost: { amount: null, unit: null, status: "unknown" },
         },
         cost: {
-          amount: 0.01,
-          unit: "USD",
-          status: "estimated",
-          basis: "adapter-rates@2026-12-11",
+          amount: null,
+          unit: null,
+          status: "unknown",
         },
-        subrun_summaries: [{
-          step: "work",
-          attempt: 1,
-          assignment_digest: `sha256:${"b".repeat(64)}`,
-        }],
+        subrun_summaries: [],
       },
     }));
     const ended = await recordRun("CP-1234", "run-ended.json", { cwd: repo.path, now, actor: "Builder" });
@@ -431,16 +583,49 @@ test("task, lease, run, status and next commands are idempotent projections", as
       `${ended.result.events[0]}.json`,
     ), "utf8")) as { data: { cost: unknown; subrun_summaries: unknown } };
     assert.deepEqual(endedEvent.data.cost, {
-      amount: 0.01,
-      unit: "USD",
-      status: "estimated",
-      basis: "adapter-rates@2026-12-11",
+      amount: null,
+      unit: null,
+      status: "unknown",
     });
-    assert.deepEqual(endedEvent.data.subrun_summaries, [{
-      step: "work",
-      attempt: 1,
-      assignment_digest: `sha256:${"b".repeat(64)}`,
-    }]);
+    assert.deepEqual(endedEvent.data.subrun_summaries, []);
+    for (const [name, data] of [
+      ["unit", {
+        ...malformedEnd,
+        cost: { amount: 1, unit: "USD", status: "known" },
+      }],
+      ["basis", {
+        ...malformedEnd,
+        cost: {
+          amount: null,
+          unit: null,
+          status: "unknown",
+          basis: "adapter-rates@2026-12-11",
+        },
+      }],
+      ["subruns", {
+        ...malformedEnd,
+        subrun_summaries: [{
+          step: "work",
+          attempt: 1,
+          assignment_digest: `sha256:${"c".repeat(64)}`,
+        }],
+      }],
+    ] as const) {
+      const file = `run-ended-duplicate-${name}.json`;
+      await repo.write(file, JSON.stringify({
+        schema_version: 1,
+        type: "run.ended",
+        work: "CP-1234",
+        by: "runner",
+        run_id: runnerRunId(40),
+        seq: 1,
+        data,
+      }));
+      await assert.rejects(
+        recordRun("CP-1234", file, { cwd: repo.path, now, actor: "Builder" }),
+        (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY",
+      );
+    }
     await repo.write("run-ended-e3.json", JSON.stringify({
       schema_version: 1,
       type: "run.ended",
@@ -1528,6 +1713,114 @@ test("independent pin uses the work's configured base and is idempotent", async 
     );
     await assert.rejects(
       workAssign("CP-1234", { step: "work" }, { cwd: repo.path, now, actor: "Builder" }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-PIN",
+    );
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("independent pin refuses an authenticated payload with an arbitrary ID", async () => {
+  const repo = await repository("careful", "define");
+  try {
+    const base = repo.git(["rev-parse", "HEAD"]).trim();
+    const packetPath = "tenet/packets/CP-1234-test/packet.yaml";
+    await repo.write(
+      packetPath,
+      (await readFile(path.join(repo.path, packetPath), "utf8")) +
+        `x-base: ${base}\nx-base-commit: ${base}\n`,
+    );
+    await repo.write("src/feature.ts", "export const feature = 1;\n");
+    repo.git(["add", "."]);
+    repo.git(["commit", "-qm", "work change"]);
+    await approveDefinition(repo);
+
+    const assigned = await workAssign("CP-1234", { step: "tests" }, {
+      cwd: repo.path, now, actor: "Test writer",
+    });
+    const output = "test/feature.test.ts";
+    await repo.write(output, "assert.equal(feature, 1);\n");
+    const bytes = await readFile(path.join(repo.path, output));
+    await repo.write("writer-result.json", JSON.stringify({
+      work: "CP-1234",
+      step: "tests",
+      attempt: 1,
+      assignment_digest: assigned.result.digest,
+      outputs: [`${output}@sha256:${sha256(bytes)}`],
+      evidence: ["R-1-BASELINE-FAIL"],
+      proposed_events: [],
+    }, null, 2) + "\n");
+    await workResult("CP-1234", "writer-result.json", {
+      cwd: repo.path,
+      now: () => new Date("2026-12-11T10:01:00Z"),
+      actor: "Test writer",
+    });
+    const pinned = await recordPinTests("CP-1234", {
+      cwd: repo.path,
+      now: () => new Date("2026-12-11T10:02:00Z"),
+      actor: "Test writer",
+    });
+
+    const pinPath = path.join(
+      repo.path,
+      "tenet/packets/CP-1234-test/pins",
+      `${pinned.result.pin.id}.json`,
+    );
+    const original = JSON.parse(await readFile(pinPath, "utf8")) as Record<string, unknown>;
+    const { digest: _digest, ...pinBody } = original;
+    const arbitraryId = "f".repeat(64);
+    const arbitraryBody = { ...pinBody, id: arbitraryId };
+    const arbitraryPin = {
+      ...arbitraryBody,
+      digest: "sha256:" + sha256(jcs(arbitraryBody)),
+    };
+    const eventDirectory = path.join(repo.path, "tenet/packets/CP-1234-test/events");
+    for (const name of await readdir(eventDirectory)) {
+      const filename = path.join(eventDirectory, name);
+      const event = JSON.parse(await readFile(filename, "utf8")) as {
+        type: string;
+        data?: { kind?: unknown; pin?: unknown };
+      };
+      if (event.type === "evidence.recorded" &&
+          event.data?.kind === "pin" &&
+          event.data.pin === pinned.result.pin.id) {
+        await rm(filename);
+      }
+    }
+    await rm(pinPath);
+    await repo.write(
+      `tenet/packets/CP-1234-test/pins/${arbitraryId}.json`,
+      JSON.stringify(arbitraryPin, null, 2) + "\n",
+    );
+    const eventId = ulid(new Date("2026-12-11T10:04:00Z"));
+    await repo.write(
+      `tenet/packets/CP-1234-test/events/${eventId}.json`,
+      JSON.stringify({
+        id: eventId,
+        prev: [],
+        type: "evidence.recorded",
+        work: "CP-1234",
+        time: "2026-12-11T10:04:00Z",
+        by: "Test writer",
+        data: {
+          kind: "pin",
+          pin: arbitraryId,
+          digest: arbitraryPin.digest,
+          producer: { source: "local" },
+        },
+      }, null, 2) + "\n",
+    );
+    await repo.write(
+      packetPath,
+      (await readFile(path.join(repo.path, packetPath), "utf8")).replace("stage: define", "stage: build"),
+    );
+
+    await assert.rejects(
+      workAssign("CP-1234", { step: "work" }, {
+        cwd: repo.path,
+        now: () => new Date("2026-12-11T10:05:00Z"),
+        actor: "Builder",
+      }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-PIN",
     );
   } finally {
