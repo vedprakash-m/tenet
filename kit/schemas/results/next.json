@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/results/next.json",
+  "title": "Next work actions result",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "records_revision": { "type": ["string", "null"] },
+    "work": { "$ref": "work-common.json#/$defs/work" },
+    "next_actions": {
+      "type": "array",
+      "items": { "$ref": "work-common.json#/$defs/nextAction" }
+    }
+  },
+  "required": ["records_revision", "work", "next_actions"]
+}

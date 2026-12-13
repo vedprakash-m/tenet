@@ -1,0 +1,6 @@
+{
+  "name": "approve-definition",
+  "kind": "approve",
+  "decision": "stop",
+  "route": "stop"
+}

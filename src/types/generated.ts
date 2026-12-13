@@ -316,6 +316,45 @@ export type Bundle = {
   config_digest?: string;
   complete?: boolean | null;
   missing_metadata?: Array<string>;
+  base_report?: string;
+  base_report_sha256?: string;
+  paired_hunks?: {
+  base_commit: string;
+  tested_commit: string;
+  target_commit: string;
+  check: string;
+  scope_digest: string;
+  base_report_sha256: string;
+  tested_report_sha256: string;
+  hunks: Array<{
+  hunk_id: number;
+  old_path: string | null;
+  new_path: string | null;
+  old_start: number;
+  old_end: number;
+  new_start: number;
+  new_end: number;
+  old: Array<{
+  rule_id: string;
+  fp_key: string;
+  line: number;
+  end_line: number;
+  symbol: string | null;
+  snippet_hash: string;
+}>;
+  new: Array<{
+  rule_id: string;
+  fp_key: string;
+  line: number;
+  end_line: number;
+  symbol: string | null;
+  snippet_hash: string;
+}>;
+}>;
+};
+  shard_id?: string;
+  slot?: string;
+  scope_globs?: Array<string>;
 }>;
 };
 
@@ -474,6 +513,7 @@ export type HealthBaseline = {
   value?: number;
   numerator?: number;
   denominator?: number;
+  reset_seq?: number;
 } | {
   area: string;
   indicator: string;
@@ -484,6 +524,7 @@ export type HealthBaseline = {
   scope_digest: string;
   kind: "finding_set";
   allowed_counts: Record<string, number>;
+  reset_seq?: number;
 }>;
 };
 
@@ -528,6 +569,15 @@ export type HealthInput = {
   module_map_digest?: string;
 };
 }>;
+};
+
+export type HealthOverlay = {
+  schema_version: 1;
+  main_commit: string;
+  floor_sha256: string;
+  health_basis_digest: string;
+  snapshot_sha256: string;
+  entries: Record<string, Record<string, never>>;
 };
 
 export type Interview = {
@@ -755,7 +805,7 @@ export type Packet = {
   implements?: Array<string>;
   milestone?: string | null;
   source?: string | null;
-  stage: "intake" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
+  stage: "intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
   status: "active" | "blocked" | "waiting-owner" | "parked" | "done" | "cancelled" | "superseded";
   blocked_by?: Array<string>;
   unblocks?: Array<string>;
@@ -780,12 +830,12 @@ export type Packet = {
   endpoint?: null | "delivered" | "released" | "integrated" | "checked" | "implemented-unverified" | "prototype" | "findings-only" | "blocked" | "cancelled" | "superseded";
   history: Array<{
   at: string;
-  from?: "intake" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
-  to: "intake" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close" | "blocked" | "waiting-owner" | "parked" | "active" | "cancelled" | "superseded";
+  from?: "intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
+  to: "intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close" | "blocked" | "waiting-owner" | "parked" | "active" | "cancelled" | "superseded";
   by: string;
   reason?: string;
   lane?: "express" | "quick" | "careful" | "deep" | "standard";
-  skipped?: Array<"intake" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close">;
+  skipped?: Array<"intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close">;
   receipts?: number;
   gate?: Array<string>;
   override?: string;
@@ -968,6 +1018,9 @@ export type StepResult = {
   by?: string;
   data?: Record<string, unknown>;
   sig?: string;
+} | {
+  type: "claim.stated" | "work.changed" | "evidence.recorded";
+  data: Record<string, unknown>;
 }>;
 };
 
@@ -1023,6 +1076,21 @@ export type TenetYaml = {
   config_digest: string;
 };
   suppression_patterns?: Array<string>;
+  matrix?: {
+  mode: "matrix-agree" | "matrix-distinct";
+  shards: Array<{
+  id: string;
+  job: string;
+  index?: number;
+  scope_globs?: Array<string>;
+  required?: boolean;
+}>;
+};
+  health_reports?: Array<{
+  id: string;
+  format: "tenet-health-json" | "sarif" | "lcov" | "cobertura";
+  indicators: Array<string>;
+}>;
 };
 };
   ci?: {
@@ -1084,6 +1152,7 @@ export type TenetYaml = {
   scope: "area" | "touched_files" | "touched_lines";
   rule_scope: string;
   max_new: number;
+  paired_hunks?: boolean;
 }>;
 };
   bots?: Array<{
