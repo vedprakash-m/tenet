@@ -6,7 +6,9 @@ import type { HealthInput } from "../types/generated.js";
 export const healthFormats = ["tenet-health-json", "sarif", "lcov", "cobertura"] as const;
 export type HealthFormat = (typeof healthFormats)[number];
 export type Coverage = { complete: boolean; analyzed_paths?: string[]; analyzed_modules?: string[] };
-export type Scalar = { value?: number; numerator?: number; denominator?: number };
+export type Scalar = {
+  value?: number; numerator?: number; denominator?: number; samples?: Record<string, unknown>[];
+};
 export type FindingsEntry = Extract<HealthInput["entries"][number], { kind: "finding_set" }>;
 export type HealthFinding = FindingsEntry["findings"][number];
 export type HealthEntry = FindingsEntry | (Scalar & {
