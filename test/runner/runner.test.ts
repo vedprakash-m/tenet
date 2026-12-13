@@ -161,8 +161,36 @@ test("command adapter proves the local approval-to-ready-pull-request loop", asy
 
 test("runner refuses host changes outside hash-accepted outputs", async () => {
 	const { runLocalLoop } = await import("./e2e-loop.ts");
-	const proof = await runLocalLoop("command", true);
+	const proof = await runLocalLoop("command", "dirty-change");
 	assert.equal(proof.refusal, "TN-RUNNER-CONFIG");
+});
+
+test("runner refuses an adapter commit outside hash-accepted outputs", async () => {
+	const { runLocalLoop } = await import("./e2e-loop.ts");
+	const proof = await runLocalLoop("command", "committed-change");
+	assert.equal(proof.refusal, "TN-RUNNER-CONFIG");
+});
+
+test("runner records failed adapters as terminal without reading a result", async () => {
+	const { runLocalLoop } = await import("./e2e-loop.ts");
+	const proof = await runLocalLoop("command", "failed");
+	assert.equal(proof.state, "failed");
+	assert.equal(proof.records, 2);
+	assert.equal(
+		(proof.usage as { cost: { amount: number } }).cost.amount,
+		3,
+	);
+});
+
+test("runner records cancelled adapters as terminal without reading a result", async () => {
+	const { runLocalLoop } = await import("./e2e-loop.ts");
+	const proof = await runLocalLoop("command", "cancelled");
+	assert.equal(proof.state, "stopped");
+	assert.equal(proof.records, 2);
+	assert.equal(
+		(proof.usage as { cost: { status: string } }).cost.status,
+		"unknown",
+	);
 });
 
 test("selection fails closed and never discovers command", async () => {
@@ -294,6 +322,113 @@ test("expired absent holder is taken over as a new attempt", async () => {
 		assert.equal(result.reservation.fence, null);
 	} finally {
 		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("surviving host and coordinator identities block takeover", async () => {
+	const checkout = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-host-reserve-"),
+	);
+	const hostIdentity = await captureProcessIdentity(
+		process.pid,
+		process.argv[1] ?? "node",
+		checkout,
+	);
+	const old = {
+		schema_version: 1,
+		work: "CP-0055",
+		host: os.hostname(),
+		boot_id: "old-boot",
+		identity: {
+			host: os.hostname(),
+			boot_id: "old-boot",
+			pid: 99999998,
+			started_at: "0",
+			command: "gone",
+		},
+		host_identity: hostIdentity,
+		attempt: 3,
+		fence: "old-fence",
+		launched_at: "2026-01-01T00:00:00Z",
+		expires_at: "2026-01-01T00:00:00Z",
+		branch: "tenet/CP-0055-runner",
+		worktree: checkout,
+		adapter: "command",
+		run_id: "old-run",
+		phase: "running",
+		step: "build",
+		recovery_action: null,
+		records_revision: null,
+		stop_state: "none",
+		lease_id: "old-fence",
+		receipts: {},
+	};
+	try {
+		await saveReservation(checkout, old);
+		await assert.rejects(
+			reserve(
+				checkout,
+				"CP-0055",
+				checkout,
+				old.branch,
+				new Date(Date.now() + 1_800_000),
+			),
+			(error: { code?: string; message?: string }) => {
+				assert.equal(error.code, "TN-RUNNER-BUSY");
+				assert.match(error.message ?? "", /host-live/);
+				return true;
+			},
+		);
+		await saveReservation(checkout, {
+			...old,
+			identity: hostIdentity,
+			host_identity: null,
+		});
+		await assert.rejects(
+			reserve(
+				checkout,
+				"CP-0055",
+				checkout,
+				old.branch,
+				new Date(Date.now() + 1_800_000),
+			),
+			(error: { code?: string; message?: string }) => {
+				assert.equal(error.code, "TN-RUNNER-BUSY");
+				assert.match(error.message ?? "", /coordinator-live/);
+				return true;
+			},
+		);
+	} finally {
+		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("cancelled managed adapter retains terminal usage", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-cancelled-"),
+	);
+	const script = path.join(here, "fixtures", "cancellable-host", "host.mjs");
+	try {
+		const adapter = commandAdapter({ argv: [process.execPath, script] });
+		const launch = await adapter.start({
+			attempt: 1,
+			workdir: temporary,
+			card: "card",
+			skill: "skill",
+			assignment_path: path.join(temporary, "assignment.json"),
+			timeout_minutes: 1,
+			keep_transcript: false,
+			log_path: path.join(temporary, "logs", "step.log"),
+		});
+		await adapter.cancel(launch.run_id);
+		const final = await waitForTerminal(adapter, launch.run_id);
+		assert.equal(final.state, "cancelled");
+		assert.equal(
+			(final as { usage?: { cost?: { amount?: number } } }).usage?.cost?.amount,
+			1,
+		);
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
 	}
 });
 

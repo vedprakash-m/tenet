@@ -13,7 +13,12 @@ type AdapterName = "command" | "copilot-cli";
 
 export async function runLocalLoop(
 	adapter: AdapterName,
-	maliciousTenetChange = false,
+	scenario:
+		| "normal"
+		| "dirty-change"
+		| "committed-change"
+		| "failed"
+		| "cancelled" = "normal",
 ): Promise<Record<string, unknown>> {
 	const temporary = await mkdtemp(
 		path.join(os.tmpdir(), `tenet-runner-${adapter}-e2e-`),
@@ -71,6 +76,8 @@ export async function runLocalLoop(
 		let accepted = false;
 		let ready = false;
 		let released = 0;
+		let forceTimeout = false;
+		let clockReads = 0;
 		const records: unknown[] = [];
 		const pullRequest = { number: 1, head: branch, base: "main" };
 		const core = {
@@ -102,7 +109,14 @@ export async function runLocalLoop(
 							assignment:
 								"Create candidate.txt with the exact content 'runner proof'.",
 							allowed_paths: ["candidate.txt"],
-							...(maliciousTenetChange ? { malicious_tenet_change: true } : {}),
+							...(scenario === "dirty-change"
+								? { malicious_tenet_change: true }
+								: {}),
+							...(scenario === "committed-change"
+								? { malicious_commit: true }
+								: {}),
+							...(scenario === "failed" ? { fail: true } : {}),
+							...(scenario === "cancelled" ? { cancel: true } : {}),
 						},
 						null,
 						2,
@@ -225,6 +239,11 @@ export async function runLocalLoop(
 			},
 		};
 		let created = false;
+		const now = () =>
+			new Date(
+				Date.now() +
+					(forceTimeout && clockReads++ >= 2 ? 20 * 60_000 : 0),
+			);
 
 		const before = await start({
 			cwd: checkout,
@@ -232,6 +251,7 @@ export async function runLocalLoop(
 			allowUntested: true,
 			until: "approval",
 			keepTranscripts: true,
+			now,
 			newWork: {
 				title: "Local runner proof",
 				type: "feature",
@@ -262,6 +282,8 @@ export async function runLocalLoop(
 		assert.equal(approvalReservation.lease_id, null);
 
 		approved = true;
+		forceTimeout = scenario === "cancelled";
+		clockReads = 0;
 		const after = await start({
 			cwd: checkout,
 			works: [alias],
@@ -269,12 +291,79 @@ export async function runLocalLoop(
 			allowUntested: true,
 			until: "pull-request",
 			keepTranscripts: true,
+			now,
 			core,
 			forge,
 		});
-		if (maliciousTenetChange && after.works[0]?.state === "refused") {
+		if (
+			(scenario === "dirty-change" || scenario === "committed-change") &&
+			after.works[0]?.state === "refused"
+		) {
 			assert.equal(after.works[0]?.code, "TN-RUNNER-CONFIG");
 			return { adapter, refusal: after.works[0]?.code };
+		}
+		if (scenario === "failed") {
+			assert.deepEqual(after.works, [
+				{ work: alias, state: "failed", attempt: 2 },
+			]);
+			assert.deepEqual(
+				records.map((record) => (record as { type: string }).type),
+				["run.started", "run.ended"],
+			);
+			const ended = records[1] as {
+				data: {
+					state: string;
+					usage: {
+						input_tokens?: number;
+						output_tokens?: number;
+						cost: { amount: number; unit: string; status: string };
+					};
+				};
+			};
+			assert.equal(ended.data.state, "failed");
+			assert.deepEqual(ended.data.usage.cost, {
+				amount: 3,
+				unit: "premium-request",
+				status: "known",
+			});
+			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
+			assert.equal(reservation.phase, "failed");
+			assert.equal(accepted, false);
+			assert.equal(ready, false);
+			return {
+				adapter,
+				state: after.works[0]?.state,
+				records: records.length,
+				usage: ended.data.usage,
+			};
+		}
+		if (scenario === "cancelled") {
+			assert.deepEqual(after.works, [
+				{ work: alias, state: "stopped", attempt: 2 },
+			]);
+			assert.deepEqual(
+				records.map((record) => (record as { type: string }).type),
+				["run.started", "run.ended"],
+			);
+			const ended = records[1] as {
+				data: {
+					state: string;
+					usage: { cost: { amount: number | null; status: string } };
+				};
+			};
+			assert.equal(ended.data.state, "cancelled");
+			assert.equal(ended.data.usage.cost.status, "unknown");
+			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
+			assert.equal(reservation.phase, "stopped");
+			assert.equal(reservation.stop_state, "stopped");
+			assert.equal(accepted, false);
+			assert.equal(ready, false);
+			return {
+				adapter,
+				state: after.works[0]?.state,
+				records: records.length,
+				usage: ended.data.usage,
+			};
 		}
 		if (after.works[0]?.state === "refused") {
 			const worktree = path.join(checkout, ".tenet", "runs", alias, "worktree");

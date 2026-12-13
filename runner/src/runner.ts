@@ -16,6 +16,7 @@ import { commandForge, type Forge } from "./forge.js";
 import { inside, safeSegment, writeJsonAtomic } from "./io.js";
 import { endedRecord, recordOnce, startedRecord } from "./run-records.js";
 import {
+	assertReservationReplaceable,
 	type Reservation,
 	reserve,
 	saveReservation,
@@ -26,6 +27,7 @@ import { git, runTool } from "./tools.js";
 import type {
 	Adapter,
 	AdapterName,
+	AdapterStatus,
 	RunnerConfig,
 	StartResult,
 	WorkNextResult,
@@ -147,6 +149,7 @@ async function startExisting(
 	context: StartContext,
 ): Promise<WorkStartResult> {
 	const branch = await resolveBranch(context.checkout, work, context.forge);
+	await assertReservationReplaceable(context.checkout, work);
 	const worktree = await ensureWorktree(context.checkout, work, branch);
 	if (worktree.waiting) return worktree.waiting;
 	const leaseExpiry = new Date(
@@ -321,7 +324,13 @@ async function drive(
 		const action = next.next_actions[0];
 		if (!action) return await reachedAndReleased(work, reservation, context);
 		if (action.who === "agent" || action.action.startsWith("agent/")) {
-			await executeAgentStep(work, reservation, action.command, context);
+			const terminal = await executeAgentStep(
+				work,
+				reservation,
+				action.command,
+				context,
+			);
+			if (terminal) return terminal;
 			if (
 				context.until === "pull-request" &&
 				reservation.receipts.pull_request
@@ -361,7 +370,7 @@ async function executeAgentStep(
 	reservation: Reservation,
 	command: string | null,
 	context: StartContext,
-): Promise<void> {
+): Promise<WorkStartResult | null> {
 	const step = command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
 	if (!step)
 		throw configError(command ?? "next action", "agent action has no --step");
@@ -418,7 +427,11 @@ async function executeAgentStep(
 		),
 	);
 	const beforeHost = await workingSnapshot(reservation.worktree);
-	const corePaths = workingDelta(beforeCore, beforeHost);
+	const corePaths = await workingDelta(
+		reservation.worktree,
+		beforeCore,
+		beforeHost,
+	);
 	assertCorePaths(corePaths);
 	const keep = context.keepTranscripts ?? context.config.transcripts === "keep";
 	const logPath = path.join(
@@ -449,17 +462,43 @@ async function executeAgentStep(
 	reservation.host_identity = launch.process_identity;
 	reservation.phase = "running";
 	await saveReservation(context.checkout, reservation);
-	const state = await pollAdapter(
+	let state = await pollAdapter(
 		context.selected,
 		launch.run_id,
 		context.config.limits.timeout_minutes,
+		context.now,
 	);
 	if (state.state === "running") {
 		await context.selected.cancel(launch.run_id);
-		throw new RunnerError("TN-GATE-STOP", `${actor} timed out.`, {
-			exitCode: 1,
-			fix: "Inspect the local logs, shorten the step, or raise limits.timeout_minutes.",
-		});
+		state = await context.selected.status(launch.run_id);
+		if (state.state === "running") {
+			reservation.phase = "stopping-uncertain";
+			reservation.recovery_action =
+				"The host did not confirm cancellation; inspect and stop it manually.";
+			await saveReservation(context.checkout, reservation);
+			throw new RunnerError("TN-GATE-STOP", `${actor} timed out.`, {
+				exitCode: 1,
+				fix: "Confirm the host is stopped, inspect the local logs, and retry.",
+			});
+		}
+	}
+	const subruns = [
+		{
+			step,
+			attempt: assignment.assignment.attempt,
+			assignment_digest: assignment.digest,
+		},
+	];
+	if (state.state === "failed" || state.state === "cancelled") {
+		const terminalState = { ...state, state: state.state };
+		return await terminalAdapterResult(
+			work,
+			reservation,
+			actor,
+			terminalState,
+			subruns,
+			context,
+		);
 	}
 	const output = await context.selected.result(launch.run_id);
 	const afterHost = await workingSnapshot(reservation.worktree);
@@ -507,11 +546,34 @@ async function executeAgentStep(
 			},
 		);
 	const afterCore = await workingSnapshot(reservation.worktree);
-	const acceptedCorePaths = workingDelta(afterHost, afterCore);
+	const acceptedCorePaths = await workingDelta(
+		reservation.worktree,
+		afterHost,
+		afterCore,
+	);
 	assertCorePaths(acceptedCorePaths);
 	await commitAcceptedOutput(reservation.worktree, work, actor, outputPaths, [
 		...new Set([...corePaths, ...acceptedCorePaths]),
 	]);
+	const afterAccepted = await workingSnapshot(reservation.worktree);
+	const acceptedPaths = await workingDelta(
+		reservation.worktree,
+		beforeCore,
+		afterAccepted,
+	);
+	const acceptedPathsSet = new Set([
+		...outputPaths,
+		...corePaths,
+		...acceptedCorePaths,
+	]);
+	for (const filename of acceptedPaths) {
+		if (!acceptedPathsSet.has(filename)) {
+			throw configError(
+				filename,
+				"accepted commit state contained a path outside its validated receipts",
+			);
+		}
+	}
 	reservation.phase = "accepted";
 	reservation.recovery_action =
 		"Accepted result committed; publishing the candidate.";
@@ -527,16 +589,49 @@ async function executeAgentStep(
 			state.state,
 			state.usage ?? null,
 			state.usage?.cost ?? { amount: null, unit: null, status: "unknown" },
-			[
-				{
-					step,
-					attempt: assignment.assignment.attempt,
-					assignment_digest: assignment.digest,
-				},
-			],
+			subruns,
 		),
 	);
 	await pushAndDraft(context.checkout, reservation, false, context.forge);
+	return null;
+}
+
+async function terminalAdapterResult(
+	work: string,
+	reservation: Reservation,
+	actor: string,
+	state: AdapterStatus & { state: "failed" | "cancelled" },
+	subruns: unknown[],
+	context: StartContext,
+): Promise<WorkStartResult> {
+	if (!reservation.run_id)
+		throw configError(`${work}.reservation`, "missing adapter run id");
+	const cancelled = state.state === "cancelled";
+	reservation.phase = cancelled ? "stopped" : "failed";
+	reservation.recovery_action = cancelled
+		? `${actor} was cancelled; files were kept for inspection.`
+		: `${actor} failed; inspect the local state and retry when ready.`;
+	if (cancelled) reservation.stop_state = "stopped";
+	await saveReservation(context.checkout, reservation);
+	await recordOnce(
+		context.checkout,
+		context.core,
+		coreStreams(context, reservation.worktree),
+		endedRecord(
+			work,
+			reservation.run_id,
+			1,
+			state.state,
+			state.usage ?? null,
+			state.usage?.cost ?? { amount: null, unit: null, status: "unknown" },
+			subruns,
+		),
+	);
+	return {
+		work,
+		state: cancelled ? "stopped" : "failed",
+		attempt: reservation.attempt,
+	};
 }
 
 async function pinnedNext(
@@ -719,9 +814,13 @@ async function commitAcceptedOutput(
 	]);
 }
 
-type WorkingSnapshot = Map<string, string>;
+type WorkingSnapshot = {
+	head: string;
+	files: Map<string, string>;
+};
 
 async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
+	const head = (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
 	const result = await git(cwd, [
 		"ls-files",
 		"-z",
@@ -748,17 +847,55 @@ async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 			snapshot.set(filename, "deleted");
 		}
 	}
-	return snapshot;
+	return { head, files: snapshot };
 }
 
-function workingDelta(
+async function workingDelta(
+	cwd: string,
 	before: WorkingSnapshot,
 	after: WorkingSnapshot,
-): string[] {
-	const paths = new Set([...before.keys(), ...after.keys()]);
-	return [...paths]
-		.filter((filename) => before.get(filename) !== after.get(filename))
-		.sort();
+): Promise<string[]> {
+	const paths = new Set([...before.files.keys(), ...after.files.keys()]);
+	const changed = new Set(
+		[...paths].filter(
+			(filename) => before.files.get(filename) !== after.files.get(filename),
+		),
+	);
+	if (before.head !== after.head) {
+		const ancestor = await git(
+			cwd,
+			["merge-base", "--is-ancestor", before.head, after.head],
+			true,
+		);
+		if (ancestor.code !== 0) {
+			throw configError(
+				after.head,
+				"a host rewrote the accepted commit ancestry",
+			);
+		}
+		const commits = await git(cwd, [
+			"log",
+			"--format=%H",
+			`${before.head}..${after.head}`,
+		]);
+		for (const commit of commits.stdout.split(/\r?\n/).filter(Boolean)) {
+			const committed = await git(cwd, [
+				"diff-tree",
+				"--root",
+				"-r",
+				"-m",
+				"--no-commit-id",
+				"--no-renames",
+				"--name-only",
+				"-z",
+				commit,
+			]);
+			for (const filename of committed.stdout.split("\0").filter(Boolean)) {
+				changed.add(filename);
+			}
+		}
+	}
+	return [...changed].sort();
 }
 
 function assertCorePaths(paths: string[]): void {
@@ -780,7 +917,7 @@ async function validateAdapterOutputs(
 ): Promise<string[]> {
 	const outputs = receipts.map(resultPath);
 	const allowed = new Set(outputs);
-	for (const filename of workingDelta(before, after)) {
+	for (const filename of await workingDelta(cwd, before, after)) {
 		if (!allowed.has(filename)) {
 			throw configError(
 				filename,
@@ -844,14 +981,15 @@ async function pollAdapter(
 	adapter: Adapter,
 	runId: string,
 	timeoutMinutes: number,
-) {
-	const deadline = Date.now() + timeoutMinutes * 60_000;
-	while (Date.now() < deadline) {
+	now: () => Date = () => new Date(),
+): Promise<AdapterStatus> {
+	const deadline = now().getTime() + timeoutMinutes * 60_000;
+	while (true) {
 		const status = await adapter.status(runId);
 		if (status.state !== "running") return status;
+		if (now().getTime() >= deadline) return { state: "running" as const };
 		await sleep(10_000);
 	}
-	return { state: "running" as const };
 }
 
 async function changedPaths(cwd: string): Promise<string[]> {

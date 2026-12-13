@@ -115,7 +115,12 @@ export async function managedStatus(runId: string): Promise<AdapterStatus> {
 	const run = runs.get(runId);
 	if (!run) throw new Error(`Unknown adapter run: ${runId}`);
 	if (run.exitCode === null) return { state: "running" };
-	if (run.cancelled) return { state: "cancelled", exit_code: run.exitCode };
+	if (run.cancelled)
+		return {
+			state: "cancelled",
+			exit_code: run.exitCode,
+			...(run.usage ? { usage: run.usage } : {}),
+		};
 	return run.failed
 		? {
 				state: "failed",
@@ -153,7 +158,7 @@ export async function cancelManaged(
 	const confirmed = await stopProcessIdentity(identity, cwd);
 	if (confirmed) {
 		run.cancelled = true;
-		run.exitCode = 0;
+		run.exitCode ??= 1;
 	}
 	return confirmed;
 }

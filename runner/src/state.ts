@@ -89,22 +89,7 @@ export async function reserve(
 ): Promise<{ reservation: Reservation; created: boolean }> {
 	const filename = await reservationPath(checkout, work);
 	const existing = await readExisting(filename);
-	if (existing) {
-		if (existing.stop_state === "uncertain")
-			throw busy(work, existing, "ambiguous");
-		if (
-			existing.stop_state !== "stopped" &&
-			existing.stop_state !== "released"
-		) {
-			const holder = await probeProcessIdentity(existing.identity, checkout);
-			if (holder !== "absent" && holder !== "reused") {
-				throw busy(work, existing, holder);
-			}
-			if (Date.parse(existing.expires_at) > Date.now()) {
-				throw busy(work, existing, holder);
-			}
-		}
-	}
+	if (existing) await assertReplaceable(existing, checkout);
 	const identity = await captureProcessIdentity(
 		process.pid,
 		process.argv[1] ?? "tenet-runner",
@@ -135,6 +120,14 @@ export async function reserve(
 	};
 	await writeJsonAtomic(filename, reservation);
 	return { reservation, created: true };
+}
+
+export async function assertReservationReplaceable(
+	checkout: string,
+	work: string,
+): Promise<void> {
+	const existing = await readReservation(checkout, work);
+	if (existing) await assertReplaceable(existing, checkout);
 }
 
 export async function stopReservation(
@@ -252,7 +245,7 @@ async function readExisting(filename: string): Promise<Reservation | null> {
 function busy(
 	work: string,
 	reservation: Reservation,
-	holder: HolderState,
+	holder: HolderState | string,
 ): RunnerError {
 	return new RunnerError(
 		"TN-RUNNER-BUSY",
@@ -262,6 +255,51 @@ function busy(
 			fix: `Wait, run tenet-runner stop ${work}, or confirm the old process is gone with stop --release-uncertain.`,
 		},
 	);
+}
+
+async function assertReplaceable(
+	existing: Reservation,
+	checkout: string,
+): Promise<void> {
+	if (existing.stop_state === "uncertain") {
+		throw busy(existing.work, existing, "stop-uncertain");
+	}
+	const hostIdentity = existing.host_identity ?? null;
+	const host = hostIdentity
+		? await probeProcessIdentity(hostIdentity, checkout)
+		: "absent";
+	const coordinator = await probeProcessIdentity(existing.identity, checkout);
+	if (
+		existing.stop_state === "stopped" ||
+		existing.stop_state === "released"
+	) {
+		const currentProcess = coordinator === "live" &&
+			existing.identity.pid === process.pid;
+		const coordinatorConfirmed =
+			coordinator === "absent" ||
+			coordinator === "reused" ||
+			currentProcess;
+		const hostConfirmed = host === "absent" || host === "reused";
+		if (!coordinatorConfirmed || !hostConfirmed) {
+			throw busy(
+				existing.work,
+				existing,
+				`coordinator-${coordinator}; host-${host}`,
+			);
+		}
+		return;
+	}
+	const confirmed =
+		(coordinator === "absent" || coordinator === "reused") &&
+		(host === "absent" || host === "reused");
+	const expired = Date.parse(existing.expires_at) <= Date.now();
+	if (!confirmed || !expired) {
+		throw busy(
+			existing.work,
+			existing,
+			`coordinator-${coordinator}; host-${host}`,
+		);
+	}
 }
 
 export function validateReservation(
