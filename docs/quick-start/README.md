@@ -5,9 +5,10 @@ These pages describe the two ways to try the same packed Tenet candidate:
 - [Start in an existing repository](existing-repository.md)
 - [Start a new project](new-project.md)
 
-Before choosing a journey, read the [prerequisites and prompt](agent-prompt.md). The
-candidate copy intended for the README first screen is kept in
-[readme-first-screen.md](readme-first-screen.md) until CP-0055 lands.
+Before choosing a journey, read the [prerequisites and prompt](agent-prompt.md).
+The published README quick start is mirrored in
+[readme-first-screen.md](readme-first-screen.md); runner and qualifying-host
+stages remain pending until CP-0020 and CP-0055 land.
 
 ## What you need
 
