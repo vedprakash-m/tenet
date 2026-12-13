@@ -1,4 +1,6 @@
 import path from "node:path";
+import { readdir, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { configError, RunnerError } from "./errors.js";
 import { pathExists, readJson, safeSegment, writeJsonAtomic } from "./io.js";
 import {
@@ -88,38 +90,215 @@ export async function reserve(
 	attempt = 1,
 ): Promise<{ reservation: Reservation; created: boolean }> {
 	const filename = await reservationPath(checkout, work);
-	const existing = await readExisting(filename);
-	if (existing) await assertReplaceable(existing, checkout);
+	return await withReservationStateLock(checkout, work, async (identity) => {
+		const existing = await readExisting(filename);
+		if (existing) await assertReplaceable(existing, checkout);
+		const reservation: Reservation = {
+			schema_version: 1,
+			work,
+			host: identity.host,
+			boot_id: identity.boot_id,
+			identity,
+			host_identity: null,
+			attempt: existing ? existing.attempt + 1 : attempt,
+			fence: null,
+			launched_at: new Date().toISOString(),
+			expires_at: leaseExpires.toISOString(),
+			branch,
+			worktree,
+			adapter: null,
+			run_id: null,
+			phase: "reserved",
+			step: null,
+			recovery_action: null,
+			records_revision: null,
+			stop_state: "none",
+			lease_id: null,
+			receipts: existing?.receipts ?? {},
+		};
+		await writeJsonAtomic(
+			filename,
+			reservation,
+			existing ? "replace" : "exclusive",
+		);
+		return { reservation, created: true };
+	});
+}
+
+export async function activeReservationLogPaths(
+	checkout: string,
+): Promise<Set<string>> {
+	const works = path.join(checkout, ".tenet", "runner", "works");
+	let entries: string[];
+	try {
+		entries = await readdir(works);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Set();
+		throw error;
+	}
+	const protectedPaths = new Set<string>();
+	for (const entry of entries) {
+		if (!entry.endsWith(".json")) continue;
+		const reservation = await readJson<Reservation>(path.join(works, entry));
+		const coordinator = await probeProcessIdentity(
+			reservation.identity,
+			checkout,
+		);
+		const host = reservation.host_identity
+			? await probeProcessIdentity(reservation.host_identity, checkout)
+			: "absent";
+		if (!reservationIsReplaceable(reservation, coordinator, host)) {
+			protectedPaths.add(
+				path.resolve(
+					checkout,
+					".tenet",
+					"runs",
+					safeSegment(reservation.work),
+					"logs",
+				),
+			);
+		}
+	}
+	return protectedPaths;
+}
+
+type StateClaim = {
+	work: string;
+	identity: ProcessIdentity;
+	claim_id: string;
+	ticket: number | null;
+};
+
+export async function withReservationStateLock<T>(
+	checkout: string,
+	work: string,
+	operation: (identity: ProcessIdentity) => Promise<T>,
+): Promise<T> {
 	const identity = await captureProcessIdentity(
 		process.pid,
 		process.argv[1] ?? "tenet-runner",
 		checkout,
 	);
-	const reservation: Reservation = {
-		schema_version: 1,
+	const claims = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"state-claims",
+	);
+	const claimId = randomUUID();
+	const choosing = path.join(claims, `${claimId}.choosing.json`);
+	const claimPath = path.join(claims, `${claimId}.json`);
+	const base: StateClaim = {
 		work,
-		host: identity.host,
-		boot_id: identity.boot_id,
 		identity,
-		host_identity: null,
-		attempt: existing ? existing.attempt + 1 : attempt,
-		fence: null,
-		launched_at: new Date().toISOString(),
-		expires_at: leaseExpires.toISOString(),
-		branch,
-		worktree,
-		adapter: null,
-		run_id: null,
-		phase: "reserved",
-		step: null,
-		recovery_action: null,
-		records_revision: null,
-		stop_state: "none",
-		lease_id: null,
-		receipts: existing?.receipts ?? {},
+		claim_id: claimId,
+		ticket: null,
 	};
-	await writeJsonAtomic(filename, reservation);
-	return { reservation, created: true };
+	await writeJsonAtomic(choosing, base, "exclusive");
+	try {
+		const active = await cleanStateClaims(claims, checkout);
+		const ticket =
+			Math.max(
+				0,
+				...active
+					.filter((claim) => claim.ticket !== null)
+					.map((claim) => claim.ticket ?? 0),
+			) + 1;
+		const mine: StateClaim = { ...base, ticket };
+		await writeJsonAtomic(claimPath, mine, "exclusive");
+		await rm(choosing, { force: true });
+		const deadline = Date.now() + 30_000;
+		while (true) {
+			const stable = await cleanStateClaims(claims, checkout);
+			const choosingActive = stable.some((claim) => claim.ticket === null);
+			if (choosingActive) {
+				if (Date.now() >= deadline) throw busyClaim(work, "choosing");
+				await new Promise((resolve) => setTimeout(resolve, 25));
+				continue;
+			}
+			const winner = stable
+				.filter((claim) => claim.ticket !== null)
+				.sort(
+					(left, right) =>
+						(left.ticket ?? 0) - (right.ticket ?? 0) ||
+						left.claim_id.localeCompare(right.claim_id),
+				)[0];
+			if (winner?.claim_id !== claimId) throw busyClaim(work, "active");
+			return await operation(identity);
+		}
+	} finally {
+		await rm(choosing, { force: true });
+		await rm(claimPath, { force: true });
+	}
+}
+
+async function cleanStateClaims(
+	claims: string,
+	checkout: string,
+): Promise<StateClaim[]> {
+	let entries: string[];
+	try {
+		entries = await readdir(claims);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+		throw error;
+	}
+	const active: StateClaim[] = [];
+	for (const entry of entries.filter(
+		(name) => name.endsWith(".json") && !name.endsWith(".tmp"),
+	)) {
+		const filename = path.join(claims, entry);
+		let claim: StateClaim | null = null;
+		try {
+			claim = await readJson<StateClaim>(filename);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		}
+		if (!claim) continue;
+		const holder = await probeProcessIdentity(claim.identity, checkout);
+		if (holder === "absent" || holder === "reused") {
+			await rm(filename, { force: true });
+			continue;
+		}
+		active.push(claim);
+	}
+	return active;
+}
+
+function busyClaim(
+	work: string,
+	state: string,
+): RunnerError {
+	return new RunnerError(
+		"TN-RUNNER-BUSY",
+		`${work} has another active runner state claimant (${state}).`,
+		{
+			exitCode: 4,
+			fix: "Wait for the active runner state operation to finish and retry.",
+		},
+	);
+}
+
+/*
+ * Each claim filename is unique, so removing a stale claim cannot unlink a
+ * newer claimant. The ticket and identity checks provide a deterministic
+ * winner while claimants that cannot enter refuse instead of waiting behind it.
+ */
+function reservationIsReplaceable(
+	reservation: Reservation,
+	coordinator: HolderState,
+	host: HolderState,
+): boolean {
+	if (reservation.stop_state === "uncertain") return false;
+	const confirmed =
+		(coordinator === "absent" || coordinator === "reused") &&
+		(host === "absent" || host === "reused");
+	if (
+		reservation.stop_state === "stopped" ||
+		reservation.stop_state === "released"
+	)
+		return confirmed;
+	return confirmed && Date.parse(reservation.expires_at) <= Date.now();
 }
 
 export async function assertReservationReplaceable(

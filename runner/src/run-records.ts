@@ -1,4 +1,5 @@
 import path from "node:path";
+import { readdir } from "node:fs/promises";
 import {
 	type CoreApi,
 	CoreApiError,
@@ -48,6 +49,57 @@ export async function recordOnce(
 	}
 	const recorded = { ...request, recorded: true };
 	await writeJsonAtomic(filename, recorded);
+}
+
+export async function replayUnrecordedRequests(
+	core: CoreApi,
+	streams: CoreStreams,
+	work: string,
+): Promise<number> {
+	const directory = path.join(
+		streams.cwd,
+		".tenet",
+		"runner",
+		"requests",
+		safeSegment(work),
+	);
+	let entries: string[];
+	try {
+		entries = await readdir(directory);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+		throw error;
+	}
+	let replayed = 0;
+	const pending = await Promise.all(
+		entries
+			.filter((name) => name.endsWith(".json"))
+			.map(async (entry) => {
+				const filename = path.join(directory, entry);
+				const persisted = await readJson<
+					RunRecord & { recorded?: boolean }
+				>(filename);
+				const { recorded, ...request } = persisted;
+				return { filename, recorded, request };
+			}),
+	);
+	pending.sort(
+		(left, right) =>
+			left.request.run_id.localeCompare(right.request.run_id) ||
+			left.request.seq - right.request.seq,
+	);
+	for (const { filename, recorded, request } of pending) {
+		if (recorded === true) continue;
+		if (request.work !== work) {
+			throw configError(
+				filename,
+				`pending run request belongs to ${request.work}, not ${work}`,
+			);
+		}
+		await recordOnce(core, streams, request);
+		replayed += 1;
+	}
+	return replayed;
 }
 
 export function startedRecord(

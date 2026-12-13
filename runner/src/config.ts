@@ -1,4 +1,5 @@
 import path from "node:path";
+import { realpath } from "node:fs/promises";
 import { readYaml } from "@vedprakash-m/tenet";
 import { configError } from "./errors.js";
 import { pathExists } from "./io.js";
@@ -17,7 +18,7 @@ export async function mainCheckout(cwd: string): Promise<string> {
 		"--path-format=absolute",
 		"--git-common-dir",
 	]);
-	return path.dirname(result.stdout.trim());
+	return await realpath(path.dirname(result.stdout.trim()));
 }
 
 export async function loadConfig(cwd: string): Promise<{

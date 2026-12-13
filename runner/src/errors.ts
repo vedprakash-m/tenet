@@ -20,6 +20,21 @@ export class RunnerError extends Error {
 	}
 }
 
+export class UncertainHostStopError extends Error {
+	readonly cause: unknown;
+
+	constructor(cause: unknown, cleanupError: unknown) {
+		super("Adapter launch failed and process cleanup could not be confirmed.", {
+			cause,
+		});
+		this.name = "UncertainHostStopError";
+		this.cause =
+			cleanupError instanceof Error
+				? new AggregateError([cause, cleanupError])
+				: cause;
+	}
+}
+
 export function configError(file: string, problem: string): RunnerError {
 	return new RunnerError("TN-RUNNER-CONFIG", `${file}: ${problem}.`, {
 		file,

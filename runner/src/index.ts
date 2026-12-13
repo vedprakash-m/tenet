@@ -7,7 +7,12 @@ export {
 	selectAdapter,
 } from "./adapters/index.js";
 export { runCli, version } from "./cli.js";
-export { defaults, loadConfig, validateConfig } from "./config.js";
+export {
+	defaults,
+	loadConfig,
+	mainCheckout,
+	validateConfig,
+} from "./config.js";
 export {
 	type CoreApi,
 	type CoreStreams,
@@ -27,6 +32,7 @@ export {
 export {
 	endedRecord,
 	recordOnce,
+	replayUnrecordedRequests,
 	startedRecord,
 } from "./run-records.js";
 export {
@@ -36,6 +42,7 @@ export {
 	stop,
 } from "./runner.js";
 export {
+	activeReservationLogPaths,
 	reserve,
 	saveReservation,
 } from "./state.js";

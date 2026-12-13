@@ -11,11 +11,22 @@ import path from "node:path";
 import { selectAdapter } from "./adapters/index.js";
 import { loadConfig } from "./config.js";
 import { type CoreApi, type CoreStreams, loadCoreApi } from "./core-api.js";
-import { asRunnerError, configError, RunnerError } from "./errors.js";
+import {
+	asRunnerError,
+	configError,
+	RunnerError,
+	UncertainHostStopError,
+} from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
 import { inside, safeSegment, writeJsonAtomic } from "./io.js";
-import { endedRecord, recordOnce, startedRecord } from "./run-records.js";
 import {
+	endedRecord,
+	recordOnce,
+	replayUnrecordedRequests,
+	startedRecord,
+} from "./run-records.js";
+import {
+	activeReservationLogPaths,
 	assertReservationReplaceable,
 	type Reservation,
 	reserve,
@@ -26,6 +37,7 @@ import {
 import { git, runTool } from "./tools.js";
 import type {
 	Adapter,
+	AdapterStart,
 	AdapterName,
 	AdapterStatus,
 	RunnerConfig,
@@ -71,7 +83,10 @@ export async function start(options: StartOptions): Promise<StartResult> {
 	const loaded = await loadConfig(cwd);
 	const core = options.core ?? (await loadCoreApi());
 	const config = withCliOptions(loaded.config, options);
-	await pruneLogs(loaded.checkout, new Set());
+	await pruneLogs(
+		loaded.checkout,
+		await activeReservationLogPaths(loaded.checkout),
+	);
 	const requested = options.newWork ? ["--new"] : (options.works ?? []);
 	if (requested.length === 0) {
 		throw new RunnerError(
@@ -175,6 +190,11 @@ async function startExisting(
 	reservation.phase = "leased";
 	return await driveWithLease(work, reservation, context, async () => {
 		await saveReservation(context.checkout, reservation);
+		await replayUnrecordedRequests(
+			context.core,
+			coreStreams(context, reservation.worktree),
+			work,
+		);
 		return await drive(work, reservation, context);
 	});
 }
@@ -436,9 +456,9 @@ async function executeAgentStep(
 			work,
 			minutes: 30,
 		});
-		reservation.fence = renewed.lease.id;
 		reservation.lease_id = renewed.lease.id;
 		reservation.expires_at = renewed.lease.expires;
+		await saveReservation(context.checkout, reservation);
 	}
 	const beforeCore = await workingSnapshot(reservation.worktree);
 	const assignment = await context.core.workAssign({ ...streams, work, step });
@@ -496,22 +516,34 @@ async function executeAgentStep(
 		`${step}-${reservation.attempt}.log`,
 	);
 	if (keep) await prepareLog(context.checkout, logPath);
-	const launch = await context.selected.start({
-		attempt: reservation.attempt,
-		workdir: reservation.worktree,
-		card: assignment.assignment.card,
-		skill: assignment.assignment.skill ?? "",
-		assignment_path: path.resolve(reservation.worktree, assignment.path),
-		...(assignment.assignment.budget_tokens !== undefined
-			? { budget_tokens: assignment.assignment.budget_tokens }
-			: {}),
-		timeout_minutes: context.config.limits.timeout_minutes,
-		...(context.config.limits.usd_per_step !== undefined
-			? { max_budget_usd: context.config.limits.usd_per_step }
-			: {}),
-		keep_transcript: keep,
-		log_path: logPath,
-	});
+	let launch: AdapterStart;
+	try {
+		launch = await context.selected.start({
+			attempt: reservation.attempt,
+			workdir: reservation.worktree,
+			card: assignment.assignment.card,
+			skill: assignment.assignment.skill ?? "",
+			assignment_path: path.resolve(reservation.worktree, assignment.path),
+			...(assignment.assignment.budget_tokens !== undefined
+				? { budget_tokens: assignment.assignment.budget_tokens }
+				: {}),
+			timeout_minutes: context.config.limits.timeout_minutes,
+			...(context.config.limits.usd_per_step !== undefined
+				? { max_budget_usd: context.config.limits.usd_per_step }
+				: {}),
+			keep_transcript: keep,
+			log_path: logPath,
+		});
+	} catch (error) {
+		if (error instanceof UncertainHostStopError) {
+			reservation.phase = "stopping-uncertain";
+			reservation.stop_state = "uncertain";
+			reservation.recovery_action =
+				"Adapter launch failed and host termination could not be confirmed.";
+			await saveReservation(context.checkout, reservation);
+		}
+		throw error;
+	}
 	reservation.host_identity = launch.process_identity;
 	reservation.phase = "running";
 	await saveReservation(context.checkout, reservation);

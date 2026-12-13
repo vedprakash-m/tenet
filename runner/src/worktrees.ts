@@ -2,7 +2,11 @@ import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { configError, RunnerError } from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
-import { safeSegment } from "./io.js";
+import { canonicalPath, safeSegment } from "./io.js";
+import {
+	activeReservationLogPaths,
+	withReservationStateLock,
+} from "./state.js";
 import { git } from "./tools.js";
 import type { WorkStartResult } from "./types.js";
 
@@ -89,7 +93,10 @@ export async function ensureWorktree(
 	);
 	const entries = await listWorktrees(checkout);
 	const holder = entries.find((entry) => entry.branch === branch);
-	if (holder && path.resolve(holder.path) !== path.resolve(owned)) {
+	if (
+		holder &&
+		canonicalPath(holder.path) !== canonicalPath(owned)
+	) {
 		return {
 			path: holder.path,
 			waiting: {
@@ -102,7 +109,9 @@ export async function ensureWorktree(
 	}
 	await mkdir(path.dirname(owned), { recursive: true });
 	if (
-		!entries.some((entry) => path.resolve(entry.path) === path.resolve(owned))
+		!entries.some(
+			(entry) => canonicalPath(entry.path) === canonicalPath(owned),
+		)
 	) {
 		await git(checkout, ["worktree", "add", owned, branch]);
 	}
@@ -168,6 +177,21 @@ export async function pruneLogs(
 	checkout: string,
 	livePaths: Set<string>,
 	now = Date.now(),
+): Promise<void> {
+	await withReservationStateLock(checkout, "log-prune", async () => {
+		const active = await activeReservationLogPaths(checkout);
+		await pruneLogsUnlocked(
+			checkout,
+			new Set([...livePaths, ...active]),
+			now,
+		);
+	});
+}
+
+async function pruneLogsUnlocked(
+	checkout: string,
+	livePaths: Set<string>,
+	now: number,
 ): Promise<void> {
 	const runs = path.join(checkout, ".tenet", "runs");
 	let works: string[];

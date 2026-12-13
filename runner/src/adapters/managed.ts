@@ -3,12 +3,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
+import { UncertainHostStopError } from "../errors.js";
 import { captureProcessIdentity, stopProcessIdentity } from "../process.js";
+import { runTool } from "../tools.js";
 import type {
 	AdapterLaunch,
 	AdapterOutput,
 	AdapterStart,
 	AdapterStatus,
+	ProcessIdentity,
 	Usage,
 } from "../types.js";
 
@@ -42,6 +45,12 @@ type ManagedRun = {
 const runs = new Map<string, ManagedRun>();
 const maxCapture = 16 * 1024 * 1024;
 type TranscriptWriter = (filename: string, content: string) => Promise<void>;
+type ProcessIdentityCapture = (
+	pid: number,
+	commandHint: string,
+	cwd: string,
+	ownsGroup?: boolean,
+) => Promise<ProcessIdentity>;
 
 export async function startManaged(
 	command: string,
@@ -51,6 +60,7 @@ export async function startManaged(
 	writeTranscript: TranscriptWriter = async (filename, content) => {
 		await appendFile(filename, content, "utf8");
 	},
+	captureIdentity: ProcessIdentityCapture = captureProcessIdentity,
 ): Promise<AdapterStart> {
 	const runId = randomUUID();
 	if (input.keep_transcript) {
@@ -72,6 +82,10 @@ export async function startManaged(
 	let closeResolve = () => {};
 	const closed = new Promise<void>((resolve) => {
 		closeResolve = resolve;
+	});
+	let processCloseResolve = () => {};
+	const processClosed = new Promise<void>((resolve) => {
+		processCloseResolve = resolve;
 	});
 	const run: ManagedRun = {
 		child,
@@ -123,6 +137,7 @@ export async function startManaged(
 		run.failed = error;
 	});
 	child.once("close", (code) => {
+		processCloseResolve();
 		void (async () => {
 			await run.transcriptWrites;
 			run.exitCode = code ?? 1;
@@ -140,13 +155,101 @@ export async function startManaged(
 			}
 		})();
 	});
-	const processIdentity = await captureProcessIdentity(
-		child.pid,
-		command,
-		input.workdir,
-		process.platform !== "win32",
-	);
-	return { run_id: runId, process_identity: processIdentity };
+	try {
+		const processIdentity = await captureIdentity(
+			child.pid,
+			command,
+			input.workdir,
+			process.platform !== "win32",
+		);
+		return { run_id: runId, process_identity: processIdentity };
+	} catch (captureError) {
+		try {
+			const confirmed = await terminateFailedLaunch(
+				child,
+				command,
+				input.workdir,
+				processClosed,
+				captureIdentity,
+			);
+			if (!confirmed) {
+				throw new Error("Process identity could not be recaptured for cleanup.");
+			}
+		} catch (cleanupError) {
+			throw new UncertainHostStopError(
+				captureError,
+				cleanupError,
+			);
+		} finally {
+			runs.delete(runId);
+		}
+		throw captureError;
+	}
+}
+
+async function terminateFailedLaunch(
+	child: ChildProcessByStdio<null, Readable, Readable>,
+	command: string,
+	cwd: string,
+	closed: Promise<void>,
+	captureIdentity: ProcessIdentityCapture,
+): Promise<boolean> {
+	const pid = child.pid;
+	if (pid === undefined) return false;
+	let confirmed = false;
+	try {
+		const identity = await captureIdentity(
+			pid,
+			command,
+			cwd,
+			process.platform !== "win32",
+		);
+		confirmed = await stopProcessIdentity(identity, cwd);
+	} catch {
+		await terminateProcess(pid, child, cwd, true);
+	}
+	await settledWithin(closed, 10_000);
+	return confirmed;
+}
+
+async function terminateProcess(
+	pid: number,
+	child: ChildProcessByStdio<null, Readable, Readable>,
+	cwd: string,
+	force: boolean,
+): Promise<void> {
+	if (process.platform === "win32") {
+		await runTool({
+			command: "taskkill",
+			args: [
+				...(force ? ["/F"] : []),
+				"/T",
+				"/PID",
+				String(pid),
+			],
+			cwd,
+			allowFailure: true,
+		});
+		return;
+	}
+	try {
+		process.kill(-pid, force ? "SIGKILL" : "SIGTERM");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+		child.kill(force ? "SIGKILL" : "SIGTERM");
+	}
+}
+
+async function settledWithin(
+	promise: Promise<void>,
+	timeoutMs: number,
+): Promise<boolean> {
+	return await Promise.race([
+		promise.then(() => true),
+		new Promise<false>((resolve) =>
+			setTimeout(() => resolve(false), timeoutMs),
+		),
+	]);
 }
 
 export async function managedStatus(runId: string): Promise<AdapterStatus> {

@@ -7,6 +7,8 @@ import {
 	rm,
 	stat,
 } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import path from "node:path";
 
 export async function pathExists(filename: string): Promise<boolean> {
@@ -29,7 +31,7 @@ export async function writeJsonAtomic(
 	mode: "replace" | "exclusive" = "replace",
 ): Promise<void> {
 	await mkdir(path.dirname(filename), { recursive: true });
-	const temporary = `${filename}.${process.pid}.${Date.now()}.tmp`;
+	const temporary = `${filename}.${process.pid}.${randomUUID()}.tmp`;
 	const flags = mode === "exclusive" ? "wx" : "w";
 	const file = await open(temporary, flags, 0o600);
 	try {
@@ -73,11 +75,21 @@ export function safeSegment(value: string): string {
 }
 
 export function inside(parent: string, child: string): boolean {
-	const relative = path.relative(path.resolve(parent), path.resolve(child));
+	const relative = path.relative(canonicalPath(parent), canonicalPath(child));
 	return (
 		relative !== "" &&
 		!relative.startsWith(`..${path.sep}`) &&
 		relative !== ".." &&
 		!path.isAbsolute(relative)
 	);
+}
+
+export function canonicalPath(filename: string): string {
+	const absolute = path.resolve(filename);
+	try {
+		return realpathSync.native(absolute);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return absolute;
+		throw error;
+	}
 }

@@ -21,6 +21,8 @@ export async function runLocalLoop(
 		| "committed-change"
 		| "failed"
 		| "record-start-failure"
+		| "record-start-recovery"
+		| "renew-fence"
 		| "cancelled" = "normal",
 ): Promise<Record<string, unknown>> {
 	const temporary = await mkdtemp(
@@ -38,6 +40,13 @@ export async function runLocalLoop(
 		".tenet",
 		"runner",
 		"cancel-ready",
+	);
+	const reservationName = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"works",
+		`${alias}.json`,
 	);
 	try {
 		await mkdir(checkout);
@@ -89,9 +98,12 @@ export async function runLocalLoop(
 		let accepted = false;
 		let ready = false;
 		let released = 0;
+		let leaseSequence = 0;
+		let recordStartFailed = false;
 		let forceTimeout = false;
 		let clockReads = 0;
 		const records: unknown[] = [];
+		const releaseSnapshots: Array<{ lease: string; fence: string | null }> = [];
 		const pullRequest = { number: 1, head: branch, base: "main" };
 		const core = {
 			async workNew(input: { cwd: string }) {
@@ -185,8 +197,14 @@ export async function runLocalLoop(
 				const record = JSON.parse(await readFile(input.file, "utf8")) as {
 					type: string;
 				};
-				if (scenario === "record-start-failure" && record.type === "run.started")
+				if (
+					record.type === "run.started" &&
+					(scenario === "record-start-failure" ||
+						(scenario === "record-start-recovery" && !recordStartFailed))
+				) {
+					recordStartFailed = true;
 					throw new Error("record start failed");
+				}
 				records.push(record);
 				return { work: work(alias), events: [], next: null };
 			},
@@ -237,17 +255,25 @@ export async function runLocalLoop(
 				return { accepted: true, work: work(alias), events: [], next: null };
 			},
 			async workLease() {
+				leaseSequence += 1;
 				return {
 					lease: {
-						id: `lease-${released + 1}`,
-						expires: new Date(Date.now() + 30 * 60_000).toISOString(),
+						id: `lease-${leaseSequence}`,
+						expires: new Date(
+							Date.now() +
+								(scenario === "renew-fence" ? 60_000 : 30 * 60_000),
+						).toISOString(),
 					},
 					work: work(alias),
 					events: [],
 					next: null,
 				};
 			},
-			async workRelease() {
+			async workRelease(input: { lease: string }) {
+				const reservation = JSON.parse(
+					await readFile(reservationName, "utf8"),
+				) as { fence: string | null };
+				releaseSnapshots.push({ lease: input.lease, fence: reservation.fence });
 				released += 1;
 				return { work: work(alias), events: [], next: null };
 			},
@@ -300,13 +326,6 @@ export async function runLocalLoop(
 		assert.equal(created, true);
 		assert.equal(ready, false);
 		assert.equal(released, 1);
-		const reservationName = path.join(
-			checkout,
-			".tenet",
-			"runner",
-			"works",
-			`${alias}.json`,
-		);
 		const approvalReservation = JSON.parse(
 			await readFile(reservationName, "utf8"),
 		);
@@ -345,6 +364,30 @@ export async function runLocalLoop(
 			assert.equal(failedReservation.lease_id, null);
 			assert.equal(failedReservation.stop_state, "released");
 			return { adapter, released: true };
+		}
+		if (scenario === "record-start-recovery") {
+			assert.equal(after.works[0]?.state, "refused");
+			assert.equal(released, 2);
+			const retry = await start({
+				cwd: checkout,
+				works: [alias],
+				adapter,
+				allowUntested: true,
+				until: "pull-request",
+				keepTranscripts: true,
+				now,
+				core,
+				forge,
+			});
+			assert.deepEqual(retry.works, [
+				{ work: alias, state: "reached", attempt: 3 },
+			]);
+			assert.equal(released, 3);
+			assert.deepEqual(
+				records.map((record) => (record as { type: string }).type),
+				["run.started", "run.started", "run.ended"],
+			);
+			return { adapter, replayed: true };
 		}
 		if (scenario === "failed") {
 			assert.deepEqual(after.works, [
@@ -529,6 +572,12 @@ export async function runLocalLoop(
 			],
 		});
 		const reservation = JSON.parse(await readFile(reservationName, "utf8"));
+		if (scenario === "renew-fence") {
+			assert.deepEqual(releaseSnapshots, [
+				{ lease: "lease-1", fence: "lease-1" },
+				{ lease: "lease-3", fence: "lease-2" },
+			]);
+		}
 		assert.equal(reservation.stop_state, "stopped");
 		assert.notEqual(reservation.identity.pid, reservation.host_identity.pid);
 		assert.equal(reservation.receipts.push.ref, `refs/heads/${branch}`);

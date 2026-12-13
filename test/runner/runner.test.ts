@@ -9,6 +9,9 @@ import {
 	readdir,
 	rm,
 	stat,
+	symlink,
+	utimes,
+	writeFile,
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -30,9 +33,11 @@ assert.equal(build.status, 0, build.stdout + build.stderr);
 
 const {
 	aggregateExit,
+	activeReservationLogPaths,
 	commandAdapter,
 	defaults,
 	loadCoreApi,
+	mainCheckout,
 	recordOnce,
 	reserve,
 	saveReservation,
@@ -59,6 +64,27 @@ test("runner package pins the exact core version and only the core at runtime", 
 	});
 	assert.deepEqual(manifest.files, ["dist", "schema", "adapters"]);
 	assert.equal(manifest.bin["tenet-runner"], "dist/cli.js");
+});
+
+test("runner canonicalizes a symlinked checkout before reserving paths", async (t) => {
+	if (process.platform === "win32") {
+		t.skip("directory symlinks require additional Windows privileges");
+		return;
+	}
+	const repo = await tmpRepo("runner-realpath");
+	const aliasRoot = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-realpath-"),
+	);
+	const alias = path.join(aliasRoot, "checkout");
+	try {
+		await symlink(repo.path, alias, "dir");
+		assert.equal(await mainCheckout(alias), await import("node:fs/promises").then(
+			(fs) => fs.realpath(repo.path),
+		));
+	} finally {
+		await rm(aliasRoot, { recursive: true, force: true });
+		await repo.cleanup();
+	}
 });
 
 test("runner config is strict and applies the documented defaults", async () => {
@@ -116,6 +142,33 @@ test("Claude adapter preserves usage and hashes host worktree changes", async ()
 			input_tokens: 7,
 			output_tokens: 3,
 			cost: { amount: 0.25, unit: "USD", status: "known" },
+		});
+		const ended = (await import("../../runner/dist/index.js")).endedRecord(
+		"CP-CLAUDE",
+		"claude-run",
+		1,
+		"done",
+		parsed.status.usage,
+		parsed.status.usage?.cost,
+		[
+			{
+				step: "build",
+				attempt: 1,
+				assignment_digest: `sha256:${"b".repeat(64)}`,
+			},
+		],
+		);
+		assert.deepEqual(ended.data, {
+		state: "done",
+		usage: parsed.status.usage,
+		cost: { amount: 0.25, unit: "USD", status: "known" },
+		subrun_summaries: [
+			{
+				step: "build",
+				attempt: 1,
+				assignment_digest: `sha256:${"b".repeat(64)}`,
+			},
+		],
 		});
 	} finally {
 		await repo.cleanup();
@@ -400,6 +453,116 @@ test("managed transcript writes drain before terminal status and result", async 
 	}
 });
 
+test("managed identity capture failure stops the launched process", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-identity-failure-"),
+	);
+	let captures = 0;
+	let identity:
+		| Awaited<ReturnType<typeof captureProcessIdentity>>
+		| undefined;
+	try {
+		await assert.rejects(
+			startManaged(
+				process.execPath,
+				["-e", "setInterval(() => {}, 1000)"],
+				{
+					attempt: 1,
+					workdir: temporary,
+					card: "card",
+					skill: "skill",
+					assignment_path: "assignment",
+					timeout_minutes: 1,
+					keep_transcript: false,
+					log_path: path.join(temporary, "step.log"),
+				},
+				() => ({
+					output: { outputs: [], summary: {} },
+					status: { state: "done", exit_code: 0 },
+				}),
+				async () => {},
+				async (pid, command, cwd, ownsGroup) => {
+					identity = await captureProcessIdentity(
+						pid,
+						command,
+						cwd,
+						ownsGroup,
+					);
+					captures += 1;
+					if (captures === 1) throw new Error("identity capture failed");
+					return identity;
+				},
+			),
+			/identity capture failed/,
+		);
+		assert.ok(identity);
+		assert.notEqual(await probeProcessIdentity(identity, temporary), "live");
+	} finally {
+		if (
+			identity &&
+			(await probeProcessIdentity(identity, temporary)) === "live"
+		) {
+			await stopProcessIdentity(identity, temporary);
+		}
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed identity cleanup failure is explicitly uncertain", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-uncertain-identity-"),
+	);
+	let identity:
+		| Awaited<ReturnType<typeof captureProcessIdentity>>
+		| undefined;
+	try {
+		await assert.rejects(
+			startManaged(
+				process.execPath,
+				["-e", "setInterval(() => {}, 1000)"],
+				{
+					attempt: 1,
+					workdir: temporary,
+					card: "card",
+					skill: "skill",
+					assignment_path: "assignment",
+					timeout_minutes: 1,
+					keep_transcript: false,
+					log_path: path.join(temporary, "step.log"),
+				},
+				() => ({
+					output: { outputs: [], summary: {} },
+					status: { state: "done", exit_code: 0 },
+				}),
+				async () => {},
+				async (pid, command, cwd, ownsGroup) => {
+					identity = await captureProcessIdentity(
+						pid,
+						command,
+						cwd,
+						ownsGroup,
+					);
+					throw new Error("identity unavailable");
+				},
+			),
+			(error: Error) =>
+				error.name === "UncertainHostStopError" &&
+				/process cleanup could not be confirmed/.test(error.message),
+		);
+		assert.ok(identity);
+		await new Promise((resolve) => setTimeout(resolve, 250));
+		assert.notEqual(await probeProcessIdentity(identity, temporary), "live");
+	} finally {
+		if (
+			identity &&
+			(await probeProcessIdentity(identity, temporary)) === "live"
+		) {
+			await stopProcessIdentity(identity, temporary);
+		}
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
 test("managed cancellation waits for slow transcript drain", async () => {
 	const temporary = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-slow-transcript-cancel-"),
@@ -573,6 +736,18 @@ test("runner releases a lease when recording start fails", async () => {
 	assert.equal(proof.released, true);
 });
 
+test("runner replays an unrecorded start request after restart", async () => {
+	const { runLocalLoop } = await import("./e2e-loop.ts");
+	const proof = await runLocalLoop("command", "record-start-recovery");
+	assert.equal(proof.replayed, true);
+});
+
+test("runner keeps its original lease fence across renewal", async () => {
+	const { runLocalLoop } = await import("./e2e-loop.ts");
+	const proof = await runLocalLoop("command", "renew-fence");
+	assert.equal(proof.records, 2);
+});
+
 test("runner records failed adapters as terminal without reading a result", async () => {
 	const { runLocalLoop } = await import("./e2e-loop.ts");
 	const proof = await runLocalLoop("command", "failed");
@@ -740,6 +915,178 @@ test("expired absent holder is taken over as a new attempt", async () => {
 		);
 		assert.equal(result.reservation.attempt, 4);
 		assert.equal(result.reservation.fence, null);
+	} finally {
+		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("reservation replacement permits only one simultaneous claimant", async () => {
+	const checkout = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-reserve-race-"),
+	);
+	try {
+		await saveReservation(checkout, {
+			schema_version: 1,
+			work: "CP-0055",
+			host: os.hostname(),
+			boot_id: "old-boot",
+			identity: {
+				host: os.hostname(),
+				boot_id: "old-boot",
+				pid: 99999997,
+				started_at: "0",
+				command: "gone",
+			},
+			attempt: 3,
+			fence: "old-fence",
+			launched_at: "2026-01-01T00:00:00Z",
+			expires_at: "2026-01-01T00:00:00Z",
+			branch: "tenet/CP-0055-runner",
+			worktree: checkout,
+			adapter: null,
+			run_id: null,
+			phase: "stopped",
+			step: null,
+			recovery_action: null,
+			records_revision: null,
+			stop_state: "stopped",
+			lease_id: null,
+			receipts: {},
+		});
+		const claims = path.join(checkout, ".tenet", "runner", "state-claims");
+		await mkdir(claims, { recursive: true });
+		await writeFile(
+			path.join(claims, "stale.json"),
+			`${JSON.stringify({
+				work: "CP-0055",
+				identity: {
+					host: os.hostname(),
+					boot_id: "old-boot",
+					pid: 99999994,
+					started_at: "0",
+					command: "gone",
+				},
+				claim_id: "stale",
+				ticket: 1,
+			})}\n`,
+		);
+		const results = await Promise.allSettled(
+			[1, 2].map(() =>
+				reserve(
+					checkout,
+					"CP-0055",
+					checkout,
+					"tenet/CP-0055-runner",
+					new Date(Date.now() + 1_800_000),
+				),
+			),
+		);
+		const fulfilled = results.filter(
+			(result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof reserve>>> =>
+				result.status === "fulfilled",
+		);
+		const rejected = results.filter(
+			(result): result is PromiseRejectedResult => result.status === "rejected",
+		);
+		assert.equal(fulfilled.length, 1);
+		assert.equal(rejected.length, 1);
+		const rejection = rejected[0];
+		assert.ok(rejection);
+		assert.equal(
+			(rejection.reason as { code?: string }).code,
+			"TN-RUNNER-BUSY",
+		);
+		assert.equal(fulfilled[0]?.value.reservation.attempt, 4);
+	} finally {
+		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("log pruning preserves paths owned by active reservations", async () => {
+	const checkout = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-protected-logs-"),
+	);
+	const identity = await captureProcessIdentity(
+		process.pid,
+		process.argv[1] ?? "node",
+		checkout,
+	);
+	const reservation = {
+		schema_version: 1 as const,
+		host: os.hostname(),
+		boot_id: identity.boot_id,
+		identity,
+		attempt: 1,
+		fence: null,
+		launched_at: new Date().toISOString(),
+		expires_at: new Date(Date.now() + 1_800_000).toISOString(),
+		branch: null,
+		worktree: checkout,
+		adapter: null,
+		run_id: null,
+		phase: "reserved",
+		step: null,
+		recovery_action: null,
+		records_revision: null,
+		stop_state: "none" as const,
+		lease_id: null,
+		receipts: {},
+	};
+	const liveLog = path.join(checkout, ".tenet", "runs", "CP-LIVE", "logs");
+	const staleLog = path.join(checkout, ".tenet", "runs", "CP-STALE", "logs");
+	const unexpiredLog = path.join(
+		checkout,
+		".tenet",
+		"runs",
+		"CP-UNEXPIRED",
+		"logs",
+	);
+	try {
+		await saveReservation(checkout, { ...reservation, work: "CP-LIVE" });
+		await saveReservation(checkout, {
+			...reservation,
+			work: "CP-STALE",
+			boot_id: "old-boot",
+			identity: {
+				host: os.hostname(),
+				boot_id: "old-boot",
+				pid: 99999996,
+				started_at: "0",
+				command: "gone",
+			},
+			stop_state: "stopped",
+		});
+		await saveReservation(checkout, {
+			...reservation,
+			work: "CP-UNEXPIRED",
+			boot_id: "old-boot",
+			identity: {
+				host: os.hostname(),
+				boot_id: "old-boot",
+				pid: 99999995,
+				started_at: "0",
+				command: "gone",
+			},
+		});
+		await mkdir(liveLog, { recursive: true });
+		await mkdir(staleLog, { recursive: true });
+		await mkdir(unexpiredLog, { recursive: true });
+		await writeFile(path.join(liveLog, "old.log"), "live\n");
+		await writeFile(path.join(staleLog, "old.log"), "stale\n");
+		await writeFile(path.join(unexpiredLog, "old.log"), "unexpired\n");
+		const old = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000);
+		await utimes(path.join(liveLog, "old.log"), old, old);
+		await utimes(path.join(staleLog, "old.log"), old, old);
+		await utimes(path.join(unexpiredLog, "old.log"), old, old);
+		const active = await activeReservationLogPaths(checkout);
+		assert.ok(active.has(path.resolve(liveLog)));
+		assert.ok(active.has(path.resolve(unexpiredLog)));
+		assert.equal(active.has(path.resolve(staleLog)), false);
+		const { pruneLogs } = await import("../../runner/dist/worktrees.js");
+		await pruneLogs(checkout, active);
+		await stat(path.join(liveLog, "old.log"));
+		await stat(path.join(unexpiredLog, "old.log"));
+		await assert.rejects(stat(path.join(staleLog, "old.log")), /ENOENT/);
 	} finally {
 		await rm(checkout, { recursive: true, force: true });
 	}
