@@ -1,6 +1,6 @@
 # CP-0046 sandbox evidence for rc.2 and rc.3
 
-**0.3.0 gate status: unmet.** The rc.3 clean control and optional-health evaluations kept their receipts. All 18 rc.4 fixtures produced the expected outcomes. Verification with the trusted public key remains outstanding. Ved chose Path B, moving the live override to 0.3.1. The earlier rc.2 results below came from isolated fixtures. The [reviewed rc.2 candidate](https://github.com/vedprakash-m/tenet/pull/177) published to npm `next` in the [tagged release run](https://github.com/vedprakash-m/tenet/actions/runs/48737873429).
+**0.3.0 sandbox gate evidence.** The rc.3 clean control and optional-health evaluations kept their receipts. All 18 rc.4 fixtures produced the expected outcomes, and all 54 retained receipts from that snapshot [verified with the trusted public key](rc4-receipt-verification.md). Ved chose Path B, moving the live override to 0.3.1. The earlier rc.2 results below came from isolated fixtures. The [reviewed rc.2 candidate](https://github.com/vedprakash-m/tenet/pull/177) published to npm `next` in the [tagged release run](https://github.com/vedprakash-m/tenet/actions/runs/48737873429).
 
 The expected outcomes are for level `verify` under [CI §10](../../specs/tech-spec/ci.md#10-outcomes). L-0058 D1 requires an end-to-end private Ed25519 run with a retained record and a verify-level failure when a required control is unavailable. L-0058 D2 defers the CP-0019 live approval replay, second-identity fork, branch protection, Sigstore, and merge-queue observations.
 
@@ -74,7 +74,7 @@ The [unsigned and store-refusal replay](https://github.com/vedprakash-m/tenet-sa
 
 The [stale and decision replay](https://github.com/vedprakash-m/tenet-sandbox/actions/runs/49053176785) installed rc.4. The stale delivery returned one `TN-RECORD-STALE-DELIVERY` warning, `conclusion: neutral`, `evaluation_id: null` and `wrote: false`. The unobservable decision returned `decision: null` and `degraded: ["decision needed"]`. The ordinary evaluation of the new head is separate from these replays.
 
-The fetched records ref was `e3ae6dde20962b8f2e50cbc1b34bbf27d065954f` and the evidence ref was `f69d0e888cc41f0311d435049b965616ee3b99c3`. All 54 kept receipts carry `sandbox-2026-12` in envelope metadata. Signature verification is pending until Ved commits `.tenet/keys/sandbox-2026-12.pub` on sandbox main.
+The fetched records ref was `e3ae6dde20962b8f2e50cbc1b34bbf27d065954f` and the evidence ref was `f69d0e888cc41f0311d435049b965616ee3b99c3`. All 54 kept receipts carry `sandbox-2026-12` in envelope metadata and [verified with the Owner's public key](rc4-receipt-verification.md).
 
 ## Replay and receipt verification
 

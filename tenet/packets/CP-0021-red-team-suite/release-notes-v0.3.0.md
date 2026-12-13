@@ -19,4 +19,4 @@ Under L-0058 D2, the 0.3.1 gates are the CP-0019 live decision replay, a fork fr
 
 ## Starter integrity
 
-The starter at the tag source carries a provisional lock. Its registry integrity is pinned after publication from the Linux tarball produced by the `v0.3.0` release workflow. [L-0060](../../ledger/L-0060-release-0.3.0-path-b.md)
+The starter at the tag source carries a provisional lock. Its registry integrity is pinned after publication from the Linux tarball produced by the `v0.3.0` release workflow. [L-0060](../../ledger/L-0060-owner-decisions-2026-12-12.md)
