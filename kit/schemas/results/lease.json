@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/results/lease.json",
+  "title": "Take work lease result",
+  "type": "object",
+  "unevaluatedProperties": false,
+  "allOf": [
+    { "$ref": "work-common.json#/$defs/mutation" },
+    {
+      "type": "object",
+      "properties": {
+        "lease": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "expires": { "type": "string", "format": "date-time" }
+          },
+          "required": ["id", "expires"]
+        }
+      },
+      "required": ["lease"]
+    }
+  ]
+}

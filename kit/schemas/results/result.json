@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/results/result.json",
+  "title": "Accept work result",
+  "type": "object",
+  "unevaluatedProperties": false,
+  "allOf": [
+    { "$ref": "work-common.json#/$defs/mutation" },
+    {
+      "type": "object",
+      "properties": {
+        "accepted": { "const": true }
+      },
+      "required": ["accepted"]
+    }
+  ]
+}

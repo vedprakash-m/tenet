@@ -1,6 +1,6 @@
 # Tenet documentation
 
-Status: 0.2.0 shipped. Signed evidence and the two-job verifier are planned for 0.3.0.
+Version 0.3.0 includes signed evidence and the two-job verifier. Live override is planned for 0.3.1.
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
 - [Commands](commands.md) - command options and output

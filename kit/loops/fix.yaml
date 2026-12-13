@@ -1,0 +1,9 @@
+loop: fix
+kind: fix
+applies: {station: build, lanes: [quick, careful, deep]}
+limits: {rounds: 5}
+steps:
+  - {id: count, kind: set, set: {rounds: +1}, then: repair}
+  - {id: repair, kind: agent, card: builder, inputs: [assignment, context, tests, findings], outputs: [result], x-lane-inputs: {quick: [assignment, context, findings], careful: [assignment, context, tests, findings], deep: [assignment, context, tests, findings]}}
+  - {id: checks, kind: script, run: "verify --run-checks --local --work {work}"}
+  - {id: next, kind: route, on: {advance: done, human-gate: stop, refuse: {if: "rounds < limits.rounds", goto: count, else: stop}}}

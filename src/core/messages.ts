@@ -4,6 +4,42 @@ export type DiagnosticText = { message: string; fix: string };
 export type MessageVars = Readonly<Record<string, string | number>>;
 
 export const messageTemplates = {
+  "TN-USAGE-WORK": {
+    message: "No work selected or the work request is invalid: {detail}.",
+    fix: "Pass `--work <alias>`, or switch to the work's `tenet/<alias>-<slug>` branch.",
+  },
+  "TN-WORK-EXISTS": {
+    message: "Branch {branch} exists but holds no creation intent or packet for {alias}.",
+    fix: "Choose another title, or remove the stray branch.",
+  },
+  "TN-WORK-EDGE": {
+    message: "{from} → {to} is not a legal local move for {work}: {reason}.",
+    fix: "{action}.",
+  },
+  "TN-WORK-STALE": {
+    message: "{what} changed since {when}: expected {expected}, found {actual}.",
+    fix: "Re-run `tenet assign` (or the named step) on the current state.",
+  },
+  "TN-WORK-ATTEMPT": {
+    message: "Result is for attempt {actual} of {station}/{step}; the newest is {expected}.",
+    fix: "Discard this result; the newer attempt owns the step.",
+  },
+  "TN-WORK-PIN": {
+    message: "Independent test pin for {work}: {reason}.",
+    fix: "Have the test writer pin again before build, or escalate.",
+  },
+  "TN-WORK-AUTHORITY": {
+    message: "{actor} cannot {action} here: {reason}.",
+    fix: "Ask {who} to post {reply}.",
+  },
+  "TN-WORK-DUPLICATE": {
+    message: "Already recorded as {event}; nothing new was written.",
+    fix: "None needed.",
+  },
+  "TN-WORK-LEASE": {
+    message: "{owner} holds a lease on {paths} until {expires}.",
+    fix: "Coordinate with {owner}, or wait for the lease to end.",
+  },
   "TN-DEC-ACTOR": { message: "Forge actor {actor} is not eligible to answer this request.", fix: "Have an authorized owner from allowed_actors submit the decision." },
   "TN-DEC-AMBIGUOUS": { message: "Unqualified reply matches {count} open decision requests.", fix: "Specify @<evaluation_id> or target choice on the reply." },
   "TN-DEC-CONFLICT": { message: "Competing decision choices ({choices}) leave request {id} unresolved.", fix: "Record an authorized resolve decision or issue a fresh request." },
