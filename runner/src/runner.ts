@@ -30,6 +30,7 @@ import type {
 	AdapterStatus,
 	RunnerConfig,
 	StartResult,
+	Usage,
 	WorkNextResult,
 	WorkStartResult,
 } from "./types.js";
@@ -582,15 +583,7 @@ async function executeAgentStep(
 		context.checkout,
 		context.core,
 		streams,
-		endedRecord(
-			work,
-			runId,
-			1,
-			state.state,
-			state.usage ?? null,
-			state.usage?.cost ?? { amount: null, unit: null, status: "unknown" },
-			subruns,
-		),
+		terminalEndRecord(work, runId, state, subruns),
 	);
 	await pushAndDraft(context.checkout, reservation, false, context.forge);
 	return null;
@@ -617,21 +610,25 @@ async function terminalAdapterResult(
 		context.checkout,
 		context.core,
 		coreStreams(context, reservation.worktree),
-		endedRecord(
-			work,
-			reservation.run_id,
-			1,
-			state.state,
-			state.usage ?? null,
-			state.usage?.cost ?? { amount: null, unit: null, status: "unknown" },
-			subruns,
-		),
+		terminalEndRecord(work, reservation.run_id, state, subruns),
 	);
 	return {
 		work,
 		state: cancelled ? "stopped" : "failed",
 		attempt: reservation.attempt,
 	};
+}
+
+function terminalEndRecord(
+	work: string,
+	runId: string,
+	state: AdapterStatus,
+	subruns: unknown[],
+) {
+	const usage: Usage = state.usage ?? {
+		cost: { amount: null, unit: null, status: "unknown" },
+	};
+	return endedRecord(work, runId, 1, state.state, usage, usage.cost, subruns);
 }
 
 async function pinnedNext(

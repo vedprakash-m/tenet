@@ -22,6 +22,8 @@ type OutputParser = (
 
 type ManagedRun = {
 	child: ChildProcessByStdio<null, Readable, Readable>;
+	closed: Promise<void>;
+	parse: OutputParser;
 	stdout: string;
 	stderr: string;
 	exitCode: number | null;
@@ -54,7 +56,18 @@ export async function startManaged(
 		stdio: ["ignore", "pipe", "pipe"],
 	});
 	if (child.pid === undefined) throw new Error(`Failed to start ${command}`);
-	const run: ManagedRun = { child, stdout: "", stderr: "", exitCode: null };
+	let closeResolve = () => {};
+	const closed = new Promise<void>((resolve) => {
+		closeResolve = resolve;
+	});
+	const run: ManagedRun = {
+		child,
+		closed,
+		parse,
+		stdout: "",
+		stderr: "",
+		exitCode: null,
+	};
 	runs.set(runId, run);
 	const append = (target: "stdout" | "stderr", chunk: string) => {
 		if (run[target].length + chunk.length <= maxCapture) run[target] += chunk;
@@ -100,6 +113,8 @@ export async function startManaged(
 			}
 		} catch (error) {
 			run.failed = error instanceof Error ? error : new Error(String(error));
+		} finally {
+			closeResolve();
 		}
 	});
 	const processIdentity = await captureProcessIdentity(
@@ -158,9 +173,28 @@ export async function cancelManaged(
 	const confirmed = await stopProcessIdentity(identity, cwd);
 	if (confirmed) {
 		run.cancelled = true;
+		await waitForClose(run.closed);
 		run.exitCode ??= 1;
+		if (!run.usage && run.stdout) {
+			try {
+				const parsed = run.parse(run.stdout, run.exitCode);
+				if (parsed.status.usage) run.usage = parsed.status.usage;
+			} catch {
+				// Cancellation may interrupt the structured output stream.
+			}
+		}
 	}
 	return confirmed;
+}
+
+async function waitForClose(closed: Promise<void>): Promise<void> {
+	await new Promise<void>((resolve) => {
+		const timeout = setTimeout(resolve, 5_000);
+		void closed.then(() => {
+			clearTimeout(timeout);
+			resolve();
+		});
+	});
 }
 
 export function outputDigest(value: string): string {
