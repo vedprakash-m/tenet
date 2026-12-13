@@ -302,6 +302,12 @@ export async function runLocalLoop(
 			records.map((record) => (record as { type: string }).type),
 			["run.started", "run.ended"],
 		);
+		const started = records[0] as {
+			data: { environment: { host_version: string } };
+		};
+		const ended = records[1] as { data: Record<string, unknown> };
+		assert.equal(started.data.environment.host_version, "unknown");
+		assert.equal("actor_chain" in ended.data, false);
 		const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 		assert.equal(reservation.stop_state, "stopped");
 		assert.notEqual(reservation.identity.pid, reservation.host_identity.pid);

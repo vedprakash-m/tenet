@@ -68,16 +68,13 @@ export function startedRecord(
 export function endedRecord(
 	work: string,
 	runId: string,
-	adapter: string,
 	seq: number,
 	state: string,
 	usage: unknown,
 	cost: unknown,
 	subruns: unknown[],
-	card = "unreported",
 ): RunRecord {
 	return runRecord(work, "runner", runId, seq, "run.ended", {
-		actor_chain: ["runner", adapter, card],
 		state,
 		usage,
 		cost,

@@ -403,7 +403,7 @@ async function executeAgentStep(
 			context.selectedName,
 			{
 				adapter: context.selectedName,
-				host_version: await context.selected.version(),
+				host_version: (await context.selected.version()) ?? "unknown",
 				platform: process.platform,
 				tested: context.selectedTested,
 				allow_untested: context.allowUntested ?? false,
@@ -523,7 +523,6 @@ async function executeAgentStep(
 		endedRecord(
 			work,
 			runId,
-			context.selectedName,
 			1,
 			state.state,
 			state.usage ?? null,
@@ -535,7 +534,6 @@ async function executeAgentStep(
 					assignment_digest: assignment.digest,
 				},
 			],
-			actor,
 		),
 	);
 	await pushAndDraft(context.checkout, reservation, false, context.forge);
