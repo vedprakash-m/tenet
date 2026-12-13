@@ -82,18 +82,24 @@ export function endedRecord(
 	});
 }
 
-function sameRecord(existing: RunRecord, expected: RunRecord): boolean {
-	return (
-		JSON.stringify(existing, Object.keys(existing).sort()) ===
-			JSON.stringify(expected, Object.keys(expected).sort()) ||
-		JSON.stringify({
-			schema_version: existing.schema_version,
-			type: existing.type,
-			work: existing.work,
-			by: existing.by,
-			run_id: existing.run_id,
-			seq: existing.seq,
-			data: existing.data,
-		}) === JSON.stringify(expected)
-	);
+function sameRecord(
+	existing: RunRecord & { recorded?: boolean },
+	expected: RunRecord,
+): boolean {
+	const { recorded: _recorded, ...persisted } = existing;
+	return canonicalJson(persisted) === canonicalJson(expected);
+}
+
+function canonicalJson(value: unknown): string {
+	return JSON.stringify(sortJson(value));
+}
+
+function sortJson(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(sortJson);
+	if (typeof value !== "object" || value === null) return value;
+	const sorted: Record<string, unknown> = {};
+	for (const key of Object.keys(value).sort()) {
+		sorted[key] = sortJson((value as Record<string, unknown>)[key]);
+	}
+	return sorted;
 }
