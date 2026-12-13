@@ -343,8 +343,34 @@ export async function runLocalLoop(
 			});
 			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 			assert.equal(reservation.phase, "failed");
+			assert.equal(reservation.stop_state, "stopped");
+			assert.equal(reservation.lease_id, null);
+			assert.equal(reservation.fence, null);
 			assert.equal(accepted, false);
 			assert.equal(ready, false);
+			assert.equal(released, 2);
+			const retry = await start({
+				cwd: checkout,
+				works: [alias],
+				adapter,
+				allowUntested: true,
+				until: "pull-request",
+				keepTranscripts: true,
+				now,
+				core,
+				forge,
+			});
+			assert.deepEqual(retry.works, [
+				{ work: alias, state: "failed", attempt: 3 },
+			]);
+			const retryReservation = JSON.parse(
+				await readFile(reservationName, "utf8"),
+			);
+			assert.equal(retryReservation.phase, "failed");
+			assert.equal(retryReservation.stop_state, "stopped");
+			assert.equal(retryReservation.lease_id, null);
+			assert.equal(retryReservation.fence, null);
+			assert.equal(released, 3);
 			return {
 				adapter,
 				state: after.works[0]?.state,
@@ -385,8 +411,11 @@ export async function runLocalLoop(
 			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 			assert.equal(reservation.phase, "stopped");
 			assert.equal(reservation.stop_state, "stopped");
+			assert.equal(reservation.lease_id, null);
+			assert.equal(reservation.fence, null);
 			assert.equal(accepted, false);
 			assert.equal(ready, false);
+			assert.equal(released, 2);
 			return {
 				adapter,
 				state: after.works[0]?.state,

@@ -597,12 +597,18 @@ async function terminalAdapterResult(
 		: `${actor} failed; inspect the local state and retry when ready.`;
 	if (cancelled) reservation.stop_state = "stopped";
 	await saveReservation(context.checkout, reservation);
-	await recordOnce(
-		context.checkout,
-		context.core,
-		coreStreams(context, reservation.worktree),
-		terminalEndRecord(work, reservation.run_id, state),
-	);
+	try {
+		await recordOnce(
+			context.checkout,
+			context.core,
+			coreStreams(context, reservation.worktree),
+			terminalEndRecord(work, reservation.run_id, state),
+		);
+	} finally {
+		await releaseReservationLease(work, reservation, context);
+		reservation.stop_state = "stopped";
+		await saveReservation(context.checkout, reservation);
+	}
 	return {
 		work,
 		state: cancelled ? "stopped" : "failed",
@@ -1037,6 +1043,19 @@ async function reachedAndReleased(
 	reservation: Reservation,
 	context: StartContext,
 ): Promise<WorkStartResult> {
+	await releaseReservationLease(work, reservation, context);
+	reservation.phase = "reached";
+	reservation.recovery_action = null;
+	reservation.stop_state = "stopped";
+	await saveReservation(context.checkout, reservation);
+	return { work, state: "reached", attempt: reservation.attempt };
+}
+
+async function releaseReservationLease(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<void> {
 	if (reservation.lease_id !== null) {
 		await context.core.workRelease({
 			...coreStreams(context, reservation.worktree),
@@ -1044,13 +1063,8 @@ async function reachedAndReleased(
 			lease: reservation.lease_id,
 		});
 	}
-	reservation.phase = "reached";
-	reservation.recovery_action = null;
-	reservation.stop_state = "stopped";
 	reservation.lease_id = null;
 	reservation.fence = null;
-	await saveReservation(context.checkout, reservation);
-	return { work, state: "reached", attempt: reservation.attempt };
 }
 
 function isClosed(work: WorkNextResult["work"]): boolean {

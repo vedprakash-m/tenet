@@ -23,6 +23,7 @@ type OutputParser = (
 type ManagedRun = {
 	child: ChildProcessByStdio<null, Readable, Readable>;
 	closed: Promise<void>;
+	transcriptWrites: Promise<void>;
 	parse: OutputParser;
 	stdout: string;
 	stderr: string;
@@ -35,14 +36,21 @@ type ManagedRun = {
 
 const runs = new Map<string, ManagedRun>();
 const maxCapture = 16 * 1024 * 1024;
+type TranscriptWriter = (filename: string, content: string) => Promise<void>;
 
 export async function startManaged(
 	command: string,
 	args: string[],
 	input: AdapterLaunch,
 	parse: OutputParser,
+	writeTranscript: TranscriptWriter = async (filename, content) => {
+		await appendFile(filename, content, "utf8");
+	},
 ): Promise<AdapterStart> {
 	const runId = randomUUID();
+	if (input.keep_transcript) {
+		await mkdir(path.dirname(input.log_path), { recursive: true });
+	}
 	const child = spawn(command, args, {
 		cwd: input.workdir,
 		env: {
@@ -63,6 +71,7 @@ export async function startManaged(
 	const run: ManagedRun = {
 		child,
 		closed,
+		transcriptWrites: Promise.resolve(),
 		parse,
 		stdout: "",
 		stderr: "",
@@ -79,7 +88,6 @@ export async function startManaged(
 	child.stdout.on("data", (chunk: string) => append("stdout", chunk));
 	child.stderr.on("data", (chunk: string) => append("stderr", chunk));
 	if (input.keep_transcript) {
-		await mkdir(path.dirname(input.log_path), { recursive: true });
 		const secretValues = Object.entries({
 			...process.env,
 			...input.environment,
@@ -90,32 +98,42 @@ export async function startManaged(
 			let masked = chunk;
 			for (const secret of secretValues)
 				masked = masked.replaceAll(secret, "[redacted]");
-			await appendFile(input.log_path, `[${stream}] ${masked}`, "utf8");
+			await writeTranscript(input.log_path, `[${stream}] ${masked}`);
+		};
+		const queueTranscript = (stream: string, chunk: string) => {
+			run.transcriptWrites = run.transcriptWrites
+				.then(() => writeMasked(stream, chunk))
+				.catch((error) => {
+					run.failed = error instanceof Error ? error : new Error(String(error));
+				});
 		};
 		child.stdout.on("data", (chunk: string) => {
-			void writeMasked("stdout", chunk);
+			queueTranscript("stdout", chunk);
 		});
 		child.stderr.on("data", (chunk: string) => {
-			void writeMasked("stderr", chunk);
+			queueTranscript("stderr", chunk);
 		});
 	}
 	child.once("error", (error) => {
 		run.failed = error;
 	});
 	child.once("close", (code) => {
-		run.exitCode = code ?? 1;
-		try {
-			const parsed = parse(run.stdout, run.exitCode);
-			run.output = parsed.output;
-			if (parsed.status.usage) run.usage = parsed.status.usage;
-			if (parsed.status.state === "failed") {
-				run.failed = new Error(`Adapter exited with ${run.exitCode}`);
+		void (async () => {
+			await run.transcriptWrites;
+			run.exitCode = code ?? 1;
+			try {
+				const parsed = parse(run.stdout, run.exitCode);
+				run.output = parsed.output;
+				if (parsed.status.usage) run.usage = parsed.status.usage;
+				if (parsed.status.state === "failed") {
+					run.failed = new Error(`Adapter exited with ${run.exitCode}`);
+				}
+			} catch (error) {
+				run.failed = error instanceof Error ? error : new Error(String(error));
+			} finally {
+				closeResolve();
 			}
-		} catch (error) {
-			run.failed = error instanceof Error ? error : new Error(String(error));
-		} finally {
-			closeResolve();
-		}
+		})();
 	});
 	const processIdentity = await captureProcessIdentity(
 		child.pid,
@@ -173,11 +191,12 @@ export async function cancelManaged(
 	const confirmed = await stopProcessIdentity(identity, cwd);
 	if (confirmed) {
 		run.cancelled = true;
-		await waitForClose(run.closed);
-		run.exitCode ??= 1;
+		await run.closed;
 		if (!run.usage && run.stdout) {
 			try {
-				const parsed = run.parse(run.stdout, run.exitCode);
+				const exitCode = run.exitCode;
+				if (exitCode === null) return false;
+				const parsed = run.parse(run.stdout, exitCode);
 				if (parsed.status.usage) run.usage = parsed.status.usage;
 			} catch {
 				// Cancellation may interrupt the structured output stream.
@@ -185,16 +204,6 @@ export async function cancelManaged(
 		}
 	}
 	return confirmed;
-}
-
-async function waitForClose(closed: Promise<void>): Promise<void> {
-	await new Promise<void>((resolve) => {
-		const timeout = setTimeout(resolve, 5_000);
-		void closed.then(() => {
-			clearTimeout(timeout);
-			resolve();
-		});
-	});
 }
 
 export function outputDigest(value: string): string {

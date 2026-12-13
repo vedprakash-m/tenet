@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import {
+	appendFile,
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	stat,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -31,6 +38,9 @@ const {
 } = await import("../../runner/dist/index.js");
 const { captureProcessIdentity, probeProcessIdentity, stopProcessIdentity } =
 	await import("../../runner/dist/index.js");
+const { cancelManaged, managedResult, managedStatus, startManaged } = await import(
+	"../../runner/dist/adapters/managed.js"
+);
 
 test("runner package pins the exact core version and only the core at runtime", async () => {
 	const core = JSON.parse(
@@ -123,6 +133,139 @@ test("command adapter substitutes literally and returns structured output only",
 	}
 });
 
+test("managed transcript writes drain before terminal status and result", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-transcript-drain-"),
+	);
+	const log = path.join(temporary, "logs", "drained.log");
+	let releaseWrite = () => {};
+	const blocked = new Promise<void>((resolve) => {
+		releaseWrite = resolve;
+	});
+	let writerStarted = () => {};
+	const started = new Promise<void>((resolve) => {
+		writerStarted = resolve;
+	});
+	let activeWrites = 0;
+	let maxActiveWrites = 0;
+	try {
+		const launch = await startManaged(
+			process.execPath,
+			[
+				"-e",
+				"process.stdout.write('stdout settled\\n'); process.stderr.write('stderr settled\\n')",
+			],
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: "assignment",
+				timeout_minutes: 1,
+				keep_transcript: true,
+				log_path: log,
+			},
+			(stdout, exitCode) => ({
+				output: { outputs: [], summary: { stdout } },
+				status: {
+					state: exitCode === 0 ? "done" : "failed",
+					exit_code: exitCode,
+				},
+			}),
+			async (filename, content) => {
+				activeWrites += 1;
+				maxActiveWrites = Math.max(maxActiveWrites, activeWrites);
+				writerStarted();
+				await blocked;
+				await appendFile(filename, content, "utf8");
+				activeWrites -= 1;
+			},
+		);
+		await started;
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		assert.equal((await managedStatus(launch.run_id)).state, "running");
+		await assert.rejects(managedResult(launch.run_id), /not finished/);
+		releaseWrite();
+		const final = await waitForTerminal(
+			{ status: managedStatus },
+			launch.run_id,
+		);
+		assert.equal(final.state, "done");
+		assert.ok((await managedResult(launch.run_id)).summary);
+		assert.equal(maxActiveWrites, 1);
+		const source = await readFile(log, "utf8");
+		assert.match(source, /\[stdout\] stdout settled/);
+		assert.match(source, /\[stderr\] stderr settled/);
+	} finally {
+		releaseWrite();
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed cancellation waits for slow transcript drain", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-slow-transcript-cancel-"),
+	);
+	const log = path.join(temporary, "logs", "slow.log");
+	let releaseWrite = () => {};
+	const blocked = new Promise<void>((resolve) => {
+		releaseWrite = resolve;
+	});
+	let writerStarted = () => {};
+	const started = new Promise<void>((resolve) => {
+		writerStarted = resolve;
+	});
+	try {
+		const launch = await startManaged(
+			process.execPath,
+			[
+				"-e",
+				"process.stdout.write('usage settled\\n'); setInterval(() => {}, 1000)",
+			],
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: "assignment",
+				timeout_minutes: 1,
+				keep_transcript: true,
+				log_path: log,
+			},
+			(stdout, exitCode) => ({
+				output: { outputs: [], summary: { stdout } },
+				status: {
+					state: exitCode === 0 ? "done" : "failed",
+					exit_code: exitCode,
+				},
+			}),
+			async (filename, content) => {
+				writerStarted();
+				await blocked;
+				await appendFile(filename, content, "utf8");
+			},
+		);
+		await started;
+		let cancelled = false;
+		const cancellation = cancelManaged(launch.run_id, temporary).then(
+			(confirmed) => {
+				cancelled = true;
+				return confirmed;
+			},
+		);
+		await new Promise((resolve) => setTimeout(resolve, 5_200));
+		assert.equal(cancelled, false);
+		assert.equal((await managedStatus(launch.run_id)).state, "running");
+		releaseWrite();
+		assert.equal(await cancellation, true);
+		assert.equal((await managedStatus(launch.run_id)).state, "cancelled");
+		assert.match(await readFile(log, "utf8"), /usage settled/);
+	} finally {
+		releaseWrite();
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
 test("command adapter masks secret-valued environment input in opted-in logs", async () => {
 	const temporary = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-secret-"),
@@ -175,7 +318,7 @@ test("runner records failed adapters as terminal without reading a result", asyn
 	const { runLocalLoop } = await import("./e2e-loop.ts");
 	const proof = await runLocalLoop("command", "failed");
 	assert.equal(proof.state, "failed");
-	assert.equal(proof.records, 2);
+	assert.equal(proof.records, 4);
 	assert.deepEqual(proof.usage, {
 		input_tokens: 5,
 		output_tokens: 2,
