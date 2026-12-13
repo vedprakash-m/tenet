@@ -6,10 +6,10 @@ coverage/
 .tenet/cache/
 .tenet/health/
 .tenet/health-suite-time.json
-.claude*/
-.codex*/
-.gpt*/
-.mai*/
-.flash*/
-.sonnet*/
-.*-2026-*.md
+/.claude*/
+/.codex*/
+/.gpt*/
+/.mai*/
+/.flash*/
+/.sonnet*/
+/.*-2026-*.md
