@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/results/status.json",
+  "title": "Work status result",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "work": { "$ref": "work-common.json#/$defs/work" },
+    "next": {
+      "type": "array",
+      "items": { "$ref": "work-common.json#/$defs/nextAction" }
+    },
+    "open_requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "options": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["id", "name", "options"]
+      }
+    },
+    "leases": {
+      "type": "array",
+      "items": { "$ref": "work-common.json#/$defs/lease" }
+    },
+    "conflicts": { "type": "array" }
+  },
+  "required": ["work", "next", "open_requests", "leases", "conflicts"]
+}
