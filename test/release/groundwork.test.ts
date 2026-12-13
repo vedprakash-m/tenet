@@ -65,7 +65,8 @@ function validAudit(record: { name: string; version: string }) {
 		predicateType: "https://slsa.dev/provenance/v1",
 		predicate: {
 			buildDefinition: {
-				buildType: "https://actions.github.io/buildtypes/workflow/v1",
+				buildType:
+					"https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
 				externalParameters: {
 					workflow: {
 						repository: "https://github.com/vedprakash-m/tenet",
@@ -297,6 +298,15 @@ test("npm provenance verification enforces the exact signed release binding", as
 					statement.predicateType = "https://slsa.dev/provenance/v0.2";
 				}),
 			/predicate type/i,
+		],
+		[
+			"build type",
+			(report: ReturnType<typeof validAudit>) =>
+				editStatement(report, (statement) => {
+					statement.predicate.buildDefinition.buildType =
+						"https://actions.github.io/buildtypes/workflow/v1";
+				}),
+			/GitHub workflow build type/i,
 		],
 		[
 			"PURL",

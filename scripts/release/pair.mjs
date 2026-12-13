@@ -20,7 +20,8 @@ export const runnerPackage = "@vedprakash-m/tenet-runner";
 export const provenancePredicate = "https://slsa.dev/provenance/v1";
 const inTotoStatement = "https://in-toto.io/Statement/v1";
 const inTotoPayload = "application/vnd.in-toto+json";
-const githubBuildType = "https://actions.github.io/buildtypes/workflow/v1";
+const githubBuildType =
+	"https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1";
 const githubHostedBuilder = "https://github.com/actions/runner/github-hosted";
 const releaseRepository = "https://github.com/vedprakash-m/tenet";
 const releaseWorkflow = ".github/workflows/release.yml";
