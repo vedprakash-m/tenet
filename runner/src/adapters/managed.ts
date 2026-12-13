@@ -3,7 +3,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
-import { UncertainHostStopError } from "../errors.js";
+import {
+	HostLaunchStoppedError,
+	UncertainHostStopError,
+} from "../errors.js";
 import { captureProcessIdentity, stopProcessIdentity } from "../process.js";
 import { runTool } from "../tools.js";
 import type {
@@ -183,7 +186,7 @@ export async function startManaged(
 		} finally {
 			runs.delete(runId);
 		}
-		throw captureError;
+		throw new HostLaunchStoppedError(captureError);
 	}
 }
 

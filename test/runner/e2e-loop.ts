@@ -22,6 +22,7 @@ export async function runLocalLoop(
 		| "failed"
 		| "record-start-failure"
 		| "record-start-recovery"
+		| "launch-intent"
 		| "renew-fence"
 		| "cancelled" = "normal",
 ): Promise<Record<string, unknown>> {
@@ -146,6 +147,12 @@ export async function runLocalLoop(
 							...(scenario === "failed" ? { fail: true } : {}),
 							...(scenario === "cancelled"
 								? { cancel: true, cancel_ready: cancelReady }
+								: {}),
+							...(scenario === "launch-intent"
+								? {
+										observe_launch_state: true,
+										reservation_work: alias,
+									}
 								: {}),
 						},
 						null,

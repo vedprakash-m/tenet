@@ -43,7 +43,9 @@ const {
 	saveReservation,
 	selectAdapter,
 	startedRecord,
+	stopReservation,
 	validateConfig,
+	withReservationStateLock,
 } = await import("../../runner/dist/index.js");
 const { captureProcessIdentity, probeProcessIdentity, stopProcessIdentity } =
 	await import("../../runner/dist/index.js");
@@ -736,6 +738,12 @@ test("runner releases a lease when recording start fails", async () => {
 	assert.equal(proof.released, true);
 });
 
+test("runner persists an uncertain launch state before spawning the host", async () => {
+	const { runLocalLoop } = await import("./e2e-loop.ts");
+	const proof = await runLocalLoop("command", "launch-intent");
+	assert.equal(proof.records, 2);
+});
+
 test("runner replays an unrecorded start request after restart", async () => {
 	const { runLocalLoop } = await import("./e2e-loop.ts");
 	const proof = await runLocalLoop("command", "record-start-recovery");
@@ -1165,6 +1173,114 @@ test("surviving host and coordinator identities block takeover", async () => {
 				return true;
 			},
 		);
+	} finally {
+		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("ordinary stop does not release an uncertain launch without host identity", async () => {
+	const checkout = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-uncertain-launch-stop-"),
+	);
+	const reservation = {
+		schema_version: 1 as const,
+		work: "CP-0055",
+		host: os.hostname(),
+		boot_id: "old-boot",
+		identity: {
+			host: os.hostname(),
+			boot_id: "old-boot",
+			pid: 99999993,
+			started_at: "0",
+			command: "gone",
+		},
+		host_identity: null,
+		attempt: 1,
+		fence: null,
+		launched_at: "2026-01-01T00:00:00Z",
+		expires_at: "2026-01-01T00:00:00Z",
+		branch: "tenet/CP-0055-runner",
+		worktree: checkout,
+		adapter: "command" as const,
+		run_id: "uncertain-run",
+		phase: "launching",
+		step: "build",
+		recovery_action: "host identity not captured",
+		records_revision: null,
+		stop_state: "uncertain" as const,
+		lease_id: null,
+		receipts: {},
+	};
+	try {
+		await saveReservation(checkout, reservation);
+		const stopped = await stopReservation(checkout, reservation.work);
+		assert.equal(stopped.confirmed, false);
+		assert.equal(stopped.stop_state, "uncertain");
+		await assert.rejects(
+			reserve(
+				checkout,
+				reservation.work,
+				checkout,
+				reservation.branch,
+				new Date(Date.now() + 1_800_000),
+			),
+			{ code: "TN-RUNNER-BUSY" },
+		);
+	} finally {
+		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("stop cannot overwrite a launch transition behind the state lock", async () => {
+	const checkout = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-locked-launch-stop-"),
+	);
+	const reservation = {
+		schema_version: 1 as const,
+		work: "CP-0055",
+		host: os.hostname(),
+		boot_id: "old-boot",
+		identity: {
+			host: os.hostname(),
+			boot_id: "old-boot",
+			pid: 99999992,
+			started_at: "0",
+			command: "gone",
+		},
+		host_identity: null,
+		attempt: 1,
+		fence: null,
+		launched_at: "2026-01-01T00:00:00Z",
+		expires_at: "2026-01-01T00:00:00Z",
+		branch: "tenet/CP-0055-runner",
+		worktree: checkout,
+		adapter: "command" as const,
+		run_id: "locked-run",
+		phase: "launch-intent",
+		step: "build",
+		recovery_action: null,
+		records_revision: null,
+		stop_state: "none" as const,
+		lease_id: null,
+		receipts: {},
+	};
+	try {
+		await saveReservation(checkout, reservation);
+		await withReservationStateLock(checkout, "launch-transition", async () => {
+			await assert.rejects(
+				stopReservation(checkout, reservation.work),
+				{ code: "TN-RUNNER-BUSY" },
+			);
+			await saveReservation(checkout, {
+				...reservation,
+				phase: "launching",
+				stop_state: "uncertain",
+				recovery_action: "host identity not captured",
+			});
+		});
+		const stopped = await stopReservation(checkout, reservation.work);
+		assert.equal(stopped.confirmed, false);
+		assert.equal(stopped.stop_state, "uncertain");
 	} finally {
 		await rm(checkout, { recursive: true, force: true });
 	}

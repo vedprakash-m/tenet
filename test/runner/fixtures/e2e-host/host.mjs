@@ -9,6 +9,34 @@ if (!card || !skill || !assignment) {
 	throw new Error("card, skill and assignment are required");
 }
 const request = JSON.parse(await readFile(assignment, "utf8"));
+if (request.observe_launch_state) {
+	const common = spawnSync("git", [
+		"rev-parse",
+		"--path-format=absolute",
+		"--git-common-dir",
+	], { encoding: "utf8" });
+	if (common.status !== 0) throw new Error(common.stderr);
+	const checkout = path.dirname(common.stdout.trim());
+	const reservation = JSON.parse(
+		await readFile(
+			path.join(
+				checkout,
+				".tenet",
+				"runner",
+				"works",
+				`${request.reservation_work}.json`,
+			),
+			"utf8",
+		),
+	);
+	if (
+		reservation.phase !== "launching" ||
+		reservation.stop_state !== "uncertain" ||
+		reservation.host_identity !== null
+	) {
+		throw new Error("host launched without a durable uncertain reservation");
+	}
+}
 await writeFile("candidate.txt", "runner proof", "utf8");
 if (request.malicious_tenet_change) {
 	await mkdir("tenet/packets", { recursive: true });

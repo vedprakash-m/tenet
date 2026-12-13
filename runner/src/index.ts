@@ -45,6 +45,8 @@ export {
 	activeReservationLogPaths,
 	reserve,
 	saveReservation,
+	stopReservation,
+	withReservationStateLock,
 } from "./state.js";
 export type {
 	Adapter,

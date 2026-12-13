@@ -35,6 +35,20 @@ export class UncertainHostStopError extends Error {
 	}
 }
 
+export class HostLaunchStoppedError extends Error {
+	readonly original: unknown;
+
+	constructor(original: unknown) {
+		super(
+			original instanceof Error
+				? original.message
+				: `Adapter launch failed: ${String(original)}`,
+		);
+		this.name = "HostLaunchStoppedError";
+		this.original = original;
+	}
+}
+
 export function configError(file: string, problem: string): RunnerError {
 	return new RunnerError("TN-RUNNER-CONFIG", `${file}: ${problem}.`, {
 		file,

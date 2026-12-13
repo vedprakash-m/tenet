@@ -319,6 +319,24 @@ export async function stopReservation(
 	kept_files: string[];
 	stop_state: string;
 }> {
+	return await withReservationStateLock(
+		checkout,
+		`stop:${work}`,
+		async () =>
+			await stopReservationUnlocked(checkout, work, releaseUncertain),
+	);
+}
+
+async function stopReservationUnlocked(
+	checkout: string,
+	work: string,
+	releaseUncertain: boolean,
+): Promise<{
+	stopped: boolean;
+	confirmed: boolean;
+	kept_files: string[];
+	stop_state: string;
+}> {
 	const reservation = await readReservation(checkout, work);
 	if (!reservation) {
 		return {
@@ -351,9 +369,9 @@ export async function stopReservation(
 		? await probeProcessIdentity(hostIdentity, checkout)
 		: null;
 	const hostConfirmed =
-		hostState === null ||
-		hostState === "absent" ||
-		hostState === "reused" ||
+		(hostState === null && reservation.stop_state !== "uncertain") ||
+		((hostState === "absent" || hostState === "reused") &&
+			reservation.host_identity !== null) ||
 		(hostIdentity !== null &&
 			hostState === "live" &&
 			(await stopProcessIdentity(hostIdentity, checkout)));

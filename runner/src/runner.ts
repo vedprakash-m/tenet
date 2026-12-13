@@ -14,6 +14,7 @@ import { type CoreApi, type CoreStreams, loadCoreApi } from "./core-api.js";
 import {
 	asRunnerError,
 	configError,
+	HostLaunchStoppedError,
 	RunnerError,
 	UncertainHostStopError,
 } from "./errors.js";
@@ -33,6 +34,7 @@ import {
 	saveReservation,
 	statusReservation,
 	stopReservation,
+	withReservationStateLock,
 } from "./state.js";
 import { git, runTool } from "./tools.js";
 import type {
@@ -516,6 +518,17 @@ async function executeAgentStep(
 		`${step}-${reservation.attempt}.log`,
 	);
 	if (keep) await prepareLog(context.checkout, logPath);
+	reservation.phase = "launching";
+	reservation.stop_state = "uncertain";
+	reservation.recovery_action =
+		"Host launch is in progress; stop it before replacing this reservation.";
+	await withReservationStateLock(
+		context.checkout,
+		`launch:${work}`,
+		async () => {
+			await saveReservation(context.checkout, reservation);
+		},
+	);
 	let launch: AdapterStart;
 	try {
 		launch = await context.selected.start({
@@ -535,18 +548,44 @@ async function executeAgentStep(
 			log_path: logPath,
 		});
 	} catch (error) {
-		if (error instanceof UncertainHostStopError) {
-			reservation.phase = "stopping-uncertain";
-			reservation.stop_state = "uncertain";
-			reservation.recovery_action =
-				"Adapter launch failed and host termination could not be confirmed.";
-			await saveReservation(context.checkout, reservation);
+		if (error instanceof HostLaunchStoppedError) {
+			reservation.phase = "launch-failed";
+			reservation.stop_state = "none";
+			reservation.recovery_action = "The failed launch was stopped and confirmed.";
+			await withReservationStateLock(
+				context.checkout,
+				`launch-failed:${work}`,
+				async () => {
+					await saveReservation(context.checkout, reservation);
+				},
+			);
+			throw error.original;
 		}
+		reservation.phase = "stopping-uncertain";
+		reservation.recovery_action =
+			error instanceof UncertainHostStopError
+				? "Adapter launch failed and host termination could not be confirmed."
+				: "Adapter launch failed without a durable host identity; confirm cleanup before retrying.";
+		await withReservationStateLock(
+			context.checkout,
+			`launch-uncertain:${work}`,
+			async () => {
+				await saveReservation(context.checkout, reservation);
+			},
+		);
 		throw error;
 	}
 	reservation.host_identity = launch.process_identity;
 	reservation.phase = "running";
-	await saveReservation(context.checkout, reservation);
+	reservation.stop_state = "none";
+	reservation.recovery_action = null;
+	await withReservationStateLock(
+		context.checkout,
+		`launch-running:${work}`,
+		async () => {
+			await saveReservation(context.checkout, reservation);
+		},
+	);
 	let state = await pollAdapter(
 		context.selected,
 		launch.run_id,
