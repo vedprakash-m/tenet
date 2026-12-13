@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
 	appendFile,
+	cp,
 	mkdir,
 	mkdtemp,
 	readFile,
+	readdir,
 	rm,
 	stat,
 } from "node:fs/promises";
@@ -12,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -29,6 +32,7 @@ const {
 	aggregateExit,
 	commandAdapter,
 	defaults,
+	loadCoreApi,
 	recordOnce,
 	reserve,
 	saveReservation,
@@ -79,6 +83,163 @@ test("runner config is strict and applies the documented defaults", async () => 
 			}),
 		/USD cap is not enforced/,
 	);
+});
+
+test("runner bridges the real CP-0020 next and recordRun contracts", async () => {
+	const repo = await tmpRepo("runner-core-contract");
+	const worktreeRoot = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-worktree-"),
+	);
+	const worktree = path.join(worktreeRoot, "checkout");
+	let addedWorktree = false;
+	try {
+		await cp(path.join(root, "kit"), path.join(repo.path, "kit"), {
+			recursive: true,
+		});
+		await repo.write(
+			"tenet.yaml",
+			[
+				"standard: 0.3.0",
+				"kit_path: kit",
+				"level: observe",
+				"paths: {records: tenet}",
+				"owners: [{id: owner, name: Owner, roles: [owner]}]",
+				"stop: {failing_evaluations: 3}",
+				"checks: {}",
+				"",
+			].join("\n"),
+		);
+		await repo.write(
+			"tenet/packets/CP-1234-contract/packet.yaml",
+			[
+				"id: CP-1234",
+				'title: "Recorder contract"',
+				"type: feature",
+				"lane: careful",
+				"stage: build",
+				"status: active",
+				"history:",
+				"  - {at: 2026-12-01T00:00Z, to: intake, by: Owner}",
+				"  - {at: 2026-12-01T00:01Z, from: intake, to: build, by: Owner}",
+				"",
+			].join("\n"),
+		);
+		repo.git(["add", "."]);
+		repo.git(["commit", "--quiet", "-m", "fixture"]);
+		repo.git(["worktree", "add", "--quiet", "-b", "contract-test", worktree]);
+		addedWorktree = true;
+		const assignmentDigest = `sha256:${"a".repeat(64)}`;
+		const runId = "00000000-0000-4000-8000-000000000099";
+		const request = {
+			// The production runner passes the per-work checkout as cwd, not the
+			// repository checkout that owns reservations and transcripts.
+			schema_version: 1,
+			type: "run.ended",
+			work: "CP-1234",
+			by: "runner",
+			run_id: runId,
+			seq: 1,
+			data: {
+				state: "done",
+				usage: {
+					input_tokens: 5,
+					output_tokens: 2,
+					cost: {
+						amount: 3,
+						unit: "premium-request",
+						status: "known",
+						basis: "local-adapter-evidence",
+					},
+				},
+				cost: {
+					amount: 3,
+					unit: "premium-request",
+					status: "known",
+					basis: "local-adapter-evidence",
+				},
+				subrun_summaries: [
+					{
+						step: "build",
+						attempt: 1,
+						assignment_digest: assignmentDigest,
+					},
+				],
+			},
+		} as const;
+		const core = await loadCoreApi();
+		const streams = testStreams(worktree);
+		const next = await core.workNext({ ...streams, work: "CP-1234" });
+		assert.equal(next.work.alias, "CP-1234");
+		const lease = await core.workLease({
+			...streams,
+			work: "CP-1234",
+			minutes: 10,
+		});
+		assert.equal(lease.lease.id.length, 26);
+		await recordOnce(core, streams, request);
+		const recordedPath = path.join(
+			worktree,
+			".tenet",
+			"runner",
+			"requests",
+			"CP-1234",
+			`${runId}-1.json`,
+		);
+		const persisted = JSON.parse(await readFile(recordedPath, "utf8")) as {
+			recorded?: boolean;
+		};
+		assert.equal(persisted.recorded, true);
+		const eventsDirectory = path.join(
+			worktree,
+			"tenet",
+			"packets",
+			"CP-1234-contract",
+			"events",
+		);
+		const events = await Promise.all(
+			(await readdir(eventsDirectory)).map(async (filename) =>
+				JSON.parse(
+					await readFile(path.join(eventsDirectory, filename), "utf8"),
+				) as { data: Record<string, unknown> },
+			),
+		);
+		const event = events.find((candidate) => candidate.data.run_id === runId);
+		assert.ok(event, "the run.ended event was not recorded in the worktree");
+		assert.deepEqual(event.data, {
+			run_id: runId,
+			seq: 1,
+			state: "done",
+			usage: {
+				input_tokens: 5,
+				output_tokens: 2,
+				cost: {
+					amount: 3,
+					unit: "premium-request",
+					status: "known",
+					basis: "local-adapter-evidence",
+				},
+			},
+			cost: {
+				amount: 3,
+				unit: "premium-request",
+				status: "known",
+				basis: "local-adapter-evidence",
+			},
+			subrun_summaries: [
+				{ step: "build", attempt: 1, assignment_digest: assignmentDigest },
+			],
+		});
+		await core.workRelease({
+			...streams,
+			work: "CP-1234",
+			lease: lease.lease.id,
+		});
+	} finally {
+		if (addedWorktree)
+			repo.git(["worktree", "remove", "--force", worktree]);
+		await rm(worktreeRoot, { recursive: true, force: true });
+		await repo.cleanup();
+	}
 });
 
 test("command adapter substitutes literally and returns structured output only", async () => {
@@ -322,7 +483,12 @@ test("runner records failed adapters as terminal without reading a result", asyn
 	assert.deepEqual(proof.usage, {
 		input_tokens: 5,
 		output_tokens: 2,
-		cost: { amount: null, unit: null, status: "unknown" },
+		cost: {
+			amount: 3,
+			unit: "premium-request",
+			status: "known",
+			basis: "local-adapter-evidence",
+		},
 	});
 });
 
@@ -376,11 +542,11 @@ test("run records retry one request and refuse transcripts", async () => {
 			tested: false,
 		});
 		const streams = testStreams(checkout);
-		await recordOnce(checkout, core, streams, record);
-		await recordOnce(checkout, core, streams, record);
+		await recordOnce(core, streams, record);
+		await recordOnce(core, streams, record);
 		assert.equal(calls, 1);
 		await assert.rejects(
-			recordOnce(checkout, core, streams, {
+			recordOnce(core, streams, {
 				schema_version: 1,
 				type: "run.ended",
 				work: "CP-0055",
@@ -412,12 +578,11 @@ test("late result recovery retries an unrecorded request once", async () => {
 	const streams = testStreams(checkout);
 	try {
 		await assert.rejects(
-			recordOnce(checkout, core, streams, record),
+			recordOnce(core, streams, record),
 			/interruption/,
 		);
 		await assert.rejects(
 			recordOnce(
-				checkout,
 				core,
 				streams,
 				startedRecord("CP-0055", "late-run", "command", {
@@ -427,7 +592,7 @@ test("late result recovery retries an unrecorded request once", async () => {
 			{ code: "TN-RUNNER-CONFIG" },
 		);
 		assert.equal(calls, 1);
-		await recordOnce(checkout, core, streams, record);
+		await recordOnce(core, streams, record);
 		assert.equal(calls, 2);
 	} finally {
 		await rm(checkout, { recursive: true, force: true });

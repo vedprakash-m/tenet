@@ -10,7 +10,6 @@ import { pathExists, readJson, safeSegment, writeJsonAtomic } from "./io.js";
 import type { RunRecord } from "./types.js";
 
 export async function recordOnce(
-	checkout: string,
 	core: CoreApi,
 	streams: CoreStreams,
 	request: RunRecord,
@@ -20,7 +19,7 @@ export async function recordOnce(
 	}
 	const work = safeSegment(request.work);
 	const filename = path.join(
-		checkout,
+		streams.cwd,
 		".tenet",
 		"runner",
 		"requests",
@@ -42,8 +41,7 @@ export async function recordOnce(
 		await writeJsonAtomic(filename, request, "exclusive");
 	}
 	try {
-		// TODO(CP-0020-RECHECK): verify parameter name `file` when CP-0020's recordRun lands.
-		await core.recordRun({ ...streams, file: filename });
+		await core.recordRun({ ...streams, work: request.work, file: filename });
 	} catch (error) {
 		if (!(error instanceof CoreApiError) || error.code !== "TN-WORK-DUPLICATE")
 			throw error;

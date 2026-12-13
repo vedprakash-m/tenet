@@ -43,7 +43,7 @@ const structured = `${JSON.stringify({
 				amount: 3,
 				unit: "premium-request",
 				status: "known",
-				basis: "local adapter estimate",
+				basis: "local-adapter-evidence",
 			}
 		: { amount: null, unit: null, status: "unknown" },
 })}\n`;

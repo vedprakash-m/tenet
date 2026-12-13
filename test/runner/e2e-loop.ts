@@ -28,6 +28,9 @@ export async function runLocalLoop(
 	const remote = path.join(temporary, "origin.git");
 	const alias = `CP-E2E-${adapter === "command" ? "COMMAND" : "COPILOT"}`;
 	const branch = `tenet/${alias.toLowerCase()}-careful`;
+	const assignmentDigest = createHash("sha256")
+		.update(`assignment-${alias}`)
+		.digest("hex");
 	const cancelReady = path.join(
 		checkout,
 		".tenet",
@@ -171,7 +174,8 @@ export async function runLocalLoop(
 								],
 				};
 			},
-			async recordRun(input: { file: string }) {
+			async recordRun(input: { cwd: string; file: string }) {
+				assert.equal(path.relative(input.cwd, input.file).startsWith(".."), false);
 				records.push(JSON.parse(await readFile(input.file, "utf8")));
 				return { work: work(alias), events: [], next: null };
 			},
@@ -188,18 +192,26 @@ export async function runLocalLoop(
 						skill: `${packet}/skill.md`,
 						allowed_paths: ["candidate.txt"],
 					},
-					digest: createHash("sha256")
-						.update(`assignment-${alias}`)
-						.digest("hex"),
+					digest: assignmentDigest,
 					path: `${packet}/assignment.json`,
 				};
 			},
 			async workResult(input: { cwd: string; file: string }) {
+				assert.equal(path.relative(input.cwd, input.file).startsWith(".."), false);
 				const result = JSON.parse(await readFile(input.file, "utf8"));
+				assert.deepEqual(Object.keys(result).sort(), [
+					"assignment_digest",
+					"attempt",
+					"outputs",
+					"proposed_events",
+					"step",
+					"work",
+				]);
 				assert.equal(result.work, alias);
 				assert.equal(result.step, "build");
 				assert.equal(result.outputs.length, 1);
 				assert.match(result.outputs[0], /^candidate\.txt@sha256:[0-9a-f]{64}$/);
+				assert.deepEqual(result.proposed_events, []);
 				await writeFile(
 					path.join(
 						input.cwd,
@@ -336,10 +348,26 @@ export async function runLocalLoop(
 				usage: {
 					input_tokens: 5,
 					output_tokens: 2,
-					cost: { amount: null, unit: null, status: "unknown" },
+					cost: {
+						amount: 3,
+						unit: "premium-request",
+						status: "known",
+						basis: "local-adapter-evidence",
+					},
 				},
-				cost: { amount: null, unit: null, status: "unknown" },
-				subrun_summaries: [],
+				cost: {
+					amount: 3,
+					unit: "premium-request",
+					status: "known",
+					basis: "local-adapter-evidence",
+				},
+				subrun_summaries: [
+					{
+						step: "build",
+						attempt: 1,
+						assignment_digest: assignmentDigest,
+					},
+				],
 			});
 			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 			assert.equal(reservation.phase, "failed");
@@ -406,7 +434,13 @@ export async function runLocalLoop(
 					cost: { amount: null, unit: null, status: "unknown" },
 				},
 				cost: { amount: null, unit: null, status: "unknown" },
-				subrun_summaries: [],
+				subrun_summaries: [
+					{
+						step: "build",
+						attempt: 1,
+						assignment_digest: assignmentDigest,
+					},
+				],
 			});
 			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 			assert.equal(reservation.phase, "stopped");
@@ -463,7 +497,13 @@ export async function runLocalLoop(
 				cost: { amount: null, unit: null, status: "unknown" },
 			},
 			cost: { amount: null, unit: null, status: "unknown" },
-			subrun_summaries: [],
+			subrun_summaries: [
+				{
+					step: "build",
+					attempt: 1,
+					assignment_digest: assignmentDigest,
+				},
+			],
 		});
 		const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 		assert.equal(reservation.stop_state, "stopped");

@@ -104,7 +104,7 @@ export type CoreWork = {
 	alias: string;
 	id: string;
 	station: string | null;
-	status: string;
+	status: string | null;
 	lane: string | null;
 	endpoint: string | null;
 	branch?: string;
@@ -149,7 +149,6 @@ export type MutationResult = {
 
 export type WorkNewResult = MutationResult & {
 	branch: string | null;
-	written: string[];
 };
 
 export type AssignResult = {

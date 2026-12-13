@@ -201,6 +201,7 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		new Date((context.now?.() ?? new Date()).getTime() + 30 * 60_000),
 	);
 	const streams = coreStreams(context, detached);
+	const beforeNew = await workingSnapshot(detached);
 	const result = await context.core.workNew({
 		...streams,
 		title: context.newWork.title,
@@ -209,6 +210,12 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		...(context.newWork.lane ? { lane: context.newWork.lane } : {}),
 		base,
 	});
+	const createdPaths = await workingDelta(
+		detached,
+		beforeNew,
+		await workingSnapshot(detached),
+	);
+	assertCorePaths(createdPaths);
 	if (!result.work?.alias || !result.branch) {
 		reservation.work = result.work?.id ?? "quick";
 		reservation.phase = "waiting-human";
@@ -246,8 +253,8 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 			"workNew found unexpected staged files",
 		);
 	}
-	if (result.written.length > 0) {
-		await git(reservation.worktree, ["add", "--", ...result.written]);
+	if (createdPaths.length > 0) {
+		await git(reservation.worktree, ["add", "--", ...createdPaths]);
 	}
 	const commit = await gitCommit(
 		reservation.worktree,
@@ -404,7 +411,6 @@ async function executeAgentStep(
 	};
 	await saveReservation(context.checkout, reservation);
 	await recordOnce(
-		context.checkout,
 		context.core,
 		streams,
 		startedRecord(
@@ -483,6 +489,13 @@ async function executeAgentStep(
 			});
 		}
 	}
+	const subruns = [
+		{
+			step,
+			attempt: assignment.assignment.attempt,
+			assignment_digest: assignment.digest,
+		},
+	];
 	if (state.state === "failed" || state.state === "cancelled") {
 		const terminalState = { ...state, state: state.state };
 		return await terminalAdapterResult(
@@ -490,6 +503,7 @@ async function executeAgentStep(
 			reservation,
 			actor,
 			terminalState,
+			subruns,
 			context,
 		);
 	}
@@ -508,21 +522,19 @@ async function executeAgentStep(
 		};
 	}
 	const resultFile = path.join(
-		context.checkout,
+		reservation.worktree,
 		".tenet",
 		"runner",
 		"results",
 		`${safeSegment(work)}-${step}-${assignment.assignment.attempt}.json`,
 	);
 	await writeJsonAtomic(resultFile, {
-		schema_version: 1,
 		work,
-		station: assignment.assignment.station,
 		step,
 		attempt: assignment.assignment.attempt,
 		assignment_digest: assignment.digest,
 		outputs: output.outputs,
-		summary: output.summary,
+		proposed_events: [],
 	});
 	const accepted = await context.core.workResult({
 		...streams,
@@ -572,10 +584,9 @@ async function executeAgentStep(
 		"Accepted result committed; publishing the candidate.";
 	await saveReservation(context.checkout, reservation);
 	await recordOnce(
-		context.checkout,
 		context.core,
 		streams,
-		terminalEndRecord(work, runId, state),
+		terminalEndRecord(work, runId, state, subruns),
 	);
 	await pushAndDraft(context.checkout, reservation, false, context.forge);
 	return null;
@@ -586,6 +597,7 @@ async function terminalAdapterResult(
 	reservation: Reservation,
 	actor: string,
 	state: AdapterStatus & { state: "failed" | "cancelled" },
+	subruns: unknown[],
 	context: StartContext,
 ): Promise<WorkStartResult> {
 	if (!reservation.run_id)
@@ -599,10 +611,9 @@ async function terminalAdapterResult(
 	await saveReservation(context.checkout, reservation);
 	try {
 		await recordOnce(
-			context.checkout,
 			context.core,
 			coreStreams(context, reservation.worktree),
-			terminalEndRecord(work, reservation.run_id, state),
+			terminalEndRecord(work, reservation.run_id, state, subruns),
 		);
 	} finally {
 		await releaseReservationLease(work, reservation, context);
@@ -620,22 +631,12 @@ function terminalEndRecord(
 	work: string,
 	runId: string,
 	state: AdapterStatus,
+	subruns: unknown[],
 ) {
-	const unknownCost = {
-		amount: null,
-		unit: null,
-		status: "unknown" as const,
+	const usage: Usage = state.usage ?? {
+		cost: { amount: null, unit: null, status: "unknown" },
 	};
-	const usage: Usage = {
-		...(state.usage?.input_tokens !== undefined
-			? { input_tokens: state.usage.input_tokens }
-			: {}),
-		...(state.usage?.output_tokens !== undefined
-			? { output_tokens: state.usage.output_tokens }
-			: {}),
-		cost: unknownCost,
-	};
-	return endedRecord(work, runId, 1, state.state, usage, unknownCost, []);
+	return endedRecord(work, runId, 1, state.state, usage, usage.cost, subruns);
 }
 
 async function pinnedNext(
@@ -655,7 +656,6 @@ async function pinnedNext(
 		["fetch", "origin", "+refs/tenet/records:refs/tenet/records"],
 		true,
 	);
-	// TODO(CP-0020-RECHECK): verify pinned `work` parameter and WorkNextResult shape after CP-0020 merges.
 	const next = await context.core.workNext({
 		...coreStreams(context, reservation.worktree),
 		work,
@@ -835,6 +835,11 @@ async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 	]);
 	const snapshot = new Map<string, string>();
 	for (const filename of result.stdout.split("\0").filter(Boolean)) {
+		if (
+			filename.startsWith(".tenet/runner/requests/") ||
+			filename.startsWith(".tenet/runner/results/")
+		)
+			continue;
 		const absolute = path.resolve(cwd, filename);
 		try {
 			const metadata = await lstat(absolute);

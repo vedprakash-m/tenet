@@ -1,3 +1,4 @@
+import path from "node:path";
 import type {
 	AssignResult,
 	LeaseResult,
@@ -26,7 +27,7 @@ export type CoreApi = {
 		},
 	): Promise<WorkNewResult>;
 	workNext(input: CoreStreams & { work: string }): Promise<WorkNextResult>;
-	recordRun(input: CoreStreams & { file: string }): Promise<MutationResult>;
+	recordRun(input: CoreStreams & { work: string; file: string }): Promise<MutationResult>;
 	workAssign(
 		input: CoreStreams & { work: string; step?: string; attempt?: number },
 	): Promise<AssignResult>;
@@ -59,18 +60,105 @@ export class CoreApiError extends Error {
 export async function loadCoreApi(): Promise<CoreApi> {
 	const module: unknown = await import("@vedprakash-m/tenet");
 	return {
-		workNew: wrap("workNew", module),
-		workNext: wrap("workNext", module),
-		recordRun: wrap("recordRun", module),
-		workAssign: wrap("workAssign", module),
-		workResult: wrap("workResult", module),
-		workLease: wrap("workLease", module),
-		workRelease: wrap("workRelease", module),
-		workEscalate: wrap("workEscalate", module),
+		workNew: async (input) =>
+			(await call(
+				"workNew",
+				module,
+				[
+					{
+						title: input.title,
+						type: input.type,
+						workType: input.work_type,
+						...(input.lane !== undefined ? { lane: input.lane } : {}),
+						...(input.base !== undefined ? { base: input.base } : {}),
+						...(input.parent !== undefined ? { parent: input.parent } : {}),
+					},
+					streams(input),
+				],
+				true,
+			)) as WorkNewResult,
+		workNext: async (input) =>
+			(await call("workNext", module, [input])) as WorkNextResult,
+		recordRun: async (input) =>
+			(await call(
+				"recordRun",
+				module,
+				[{ ...streams(input), work: input.work, file: relative(input) }],
+				true,
+			)) as MutationResult,
+		workAssign: async (input) =>
+			(await call(
+				"workAssign",
+				module,
+				[
+					input.work,
+					{
+						...(input.step !== undefined ? { step: input.step } : {}),
+						...(input.attempt !== undefined
+							? { attempt: input.attempt }
+							: {}),
+					},
+					streams(input),
+				],
+				true,
+			)) as AssignResult,
+		workResult: async (input) =>
+			(await call(
+				"workResult",
+				module,
+				[input.work, relative(input), streams(input)],
+				true,
+			)) as MutationResult & { accepted: true },
+		workLease: async (input) =>
+			(await call(
+				"workLease",
+				module,
+				[
+					input.work,
+					{
+						minutes: input.minutes,
+						...(input.paths !== undefined ? { paths: input.paths } : {}),
+					},
+					streams(input),
+				],
+				true,
+			)) as LeaseResult,
+		workRelease: async (input) =>
+			(await call(
+				"workRelease",
+				module,
+				[input.work, input.lease, streams(input)],
+				true,
+			)) as MutationResult,
+		workEscalate: async (input) =>
+			(await call(
+				"workEscalate",
+				module,
+				[input.work, input.reason, undefined, streams(input)],
+				true,
+			)) as MutationResult & { report: string },
 	};
 }
 
-function wrap<K extends keyof CoreApi>(name: K, module: unknown): CoreApi[K] {
+function streams(input: CoreStreams): CoreStreams {
+	return {
+		cwd: input.cwd,
+		stdin: input.stdin,
+		stdout: input.stdout,
+		now: input.now,
+	};
+}
+
+function relative(input: CoreStreams & { file: string }): string {
+	return path.relative(input.cwd, input.file).replaceAll(path.sep, "/");
+}
+
+async function call(
+	name: keyof CoreApi,
+	module: unknown,
+	args: unknown[],
+	resultEnvelope = false,
+): Promise<unknown> {
 	if (typeof module !== "object" || module === null) {
 		throw new CoreApiError(
 			"TN-ENV-REGISTRY",
@@ -86,22 +174,33 @@ function wrap<K extends keyof CoreApi>(name: K, module: unknown): CoreApi[K] {
 			3,
 		);
 	}
-	return (async (input: Parameters<CoreApi[K]>[0]) => {
-		try {
-			return normalize(name, await Reflect.apply(target, module, [input]));
-		} catch (error) {
-			if (isFinding(error)) {
-				throw new CoreApiError(error.code, error.message, null);
-			}
-			throw error;
+	try {
+		const value = normalize(
+			name,
+			await Reflect.apply(target, module, args),
+		);
+		if (!resultEnvelope) return value;
+		const result = value.result;
+		if (!isRecord(result)) {
+			throw new CoreApiError(
+				"TN-INTERNAL",
+				`${name} returned a non-object result.`,
+				1,
+			);
 		}
-	}) as CoreApi[K];
+		return result;
+	} catch (error) {
+		if (isFinding(error)) {
+			throw new CoreApiError(error.code, error.message, null);
+		}
+		throw error;
+	}
 }
 
 function normalize<K extends keyof CoreApi>(
 	name: K,
 	value: unknown,
-): Awaited<ReturnType<CoreApi[K]>> {
+): Record<string, unknown> {
 	if (!isRecord(value)) {
 		throw new CoreApiError(
 			"TN-INTERNAL",
@@ -109,7 +208,7 @@ function normalize<K extends keyof CoreApi>(
 			1,
 		);
 	}
-	return value as Awaited<ReturnType<CoreApi[K]>>;
+	return value;
 }
 
 function isFinding(error: unknown): error is { code: string; message: string } {
