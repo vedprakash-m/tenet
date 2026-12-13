@@ -66,9 +66,9 @@ The boundary does not make self-testing infallible. Independent tests, distingui
 
 ## Override and unavailable outcomes
 
-An unavailable required control has a different outcome from a valid override. At `verify` or `assure`, an unavailable required control remains `failure`; it is not changed to `neutral` and is not silently treated as passing. A valid override is an accepted waiver recorded as `accepted-without-verification`, with no verified credit. It does not replace the missing control's evidence or make the unavailable control less visible.
+An unavailable required control is a different recorded result from a valid override. At `verify` or `assure`, an unavailable required control remains `failure`; it is not changed to `neutral` and is not silently treated as passing. A valid override is an accepted waiver recorded as `accepted-without-verification`, with no verified credit. It does not replace the missing control's evidence or make the unavailable control less visible.
 
-The recorded waiver must be a usable decision for the target repository, work, evaluation and failed control. The live override contract and recorder wiring are separate from this outcome rule. Until that wiring exists, the shipped `verify --record` path must not infer or publish an override from unbound input.
+The live override contract and recorder wiring are separate from this outcome rule. Until that wiring exists, the shipped `verify --record` path must not infer or publish an override from unbound input.
 
 ## Sigstore unavailable outcome
 
