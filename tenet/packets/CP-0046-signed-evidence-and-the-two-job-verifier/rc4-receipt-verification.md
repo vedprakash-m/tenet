@@ -1,6 +1,6 @@
 # Sandbox receipt verification for 0.3.0
 
-The Owner published the trusted Ed25519 public key at `.tenet/keys/sandbox-2026-12.pub` in [sandbox commit f92d5fde2fa6d1b5217209bdc9f9a3a1f6b01243](https://github.com/vedprakash-m/tenet-sandbox/commit/f92d5fde2fa6d1b5217209bdc9f9a3a1f6b01243). The verifier used that public key alone with the explicit key ID `sandbox-2026-12` and checked each envelope's signature and evidence path.
+The Captain committed the trusted Ed25519 public key at `.tenet/keys/sandbox-2026-12.pub` on sandbox main ([f92d5fd](https://github.com/vedprakash-m/tenet-sandbox/commit/f92d5fde2fa6d1b5217209bdc9f9a3a1f6b01243)) on the Owner's instruction. It is byte-identical to the key published in the sandbox README since `a0d1530` (2026-12-09). See L-0060 item 5 ([#207](https://github.com/vedprakash-m/tenet/pull/207)). The verifier used that public key alone with the explicit key ID `sandbox-2026-12` and checked each envelope's signature and evidence path.
 
 All 54 receipts in the [rc.4 evidence snapshot](rc2-sandbox-evidence.md#rc4-live-replay) verified. The fetched evidence ref, `63f2f824aa5c71abf6f66d1fe0a00d72fb6eda63`, differed from the recorded snapshot `f69d0e888cc41f0311d435049b965616ee3b99c3` by one additional receipt and no changed or removed receipts. That additional receipt also verified.
 
