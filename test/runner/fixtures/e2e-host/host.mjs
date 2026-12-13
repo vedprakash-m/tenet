@@ -36,7 +36,8 @@ if (request.observe_launch_state) {
 	const running =
 		reservation.phase === "running" &&
 		reservation.stop_state === "none" &&
-		reservation.host_identity !== null;
+		reservation.host_identity !== null &&
+		reservation.host_identity !== undefined;
 	if (!launching && !running) {
 		throw new Error("host launched without a durable uncertain reservation");
 	}
