@@ -10,6 +10,8 @@ sections:
 
 > Work item `CP-0046` · Stop signal: the pin retains an expected failed check on the protected upgrade · Lowest level that can decide: Owner
 
+**Resolved.** The Owner granted a one-time sandbox-only exception for [#57](https://github.com/vedprakash-m/tenet-sandbox/pull/57). The Captain merged it as `3a0df967312323ab182fec765b1d5d743fde1656`. The failed Tenet check remains recorded. Normal merge rules apply to every other sandbox PR.
+
 ## What was attempted
 
 - [The rc.4 release workflow](https://github.com/vedprakash-m/tenet/actions/runs/49049885856) published `0.3.0-rc.4` to npm `next` at `f87eaf1fa0624d41fa62721165127b0a0be71f93`. The Linux tarball matches its release checksum. [Sandbox #57](https://github.com/vedprakash-m/tenet-sandbox/pull/57) and both isolated fixture bases pin its SHA-512.
