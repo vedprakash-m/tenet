@@ -129,6 +129,21 @@ async function runTestProcess(args) {
     child.once("error", reject);
     child.once("close", (status, signal) => resolve({ status, signal }));
   });
+  let signalError;
+  const signalHandlers = [];
+  if (process.platform !== "win32") {
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+      const handler = () => {
+        try {
+          terminateProcessTree(child, signal);
+        } catch (error) {
+          signalError = error;
+        }
+      };
+      signalHandlers.push([signal, handler]);
+      process.on(signal, handler);
+    }
+  }
   const timer = setTimeout(() => {
     timedOut = true;
     try {
@@ -143,16 +158,20 @@ async function runTestProcess(args) {
     outcome = await result;
   } finally {
     clearTimeout(timer);
+    for (const [signal, handler] of signalHandlers) {
+      process.removeListener(signal, handler);
+    }
   }
+  if (signalError) throw signalError;
   if (terminationError) throw terminationError;
   return { ...outcome, timedOut };
 }
 
-function terminateProcessTree(child) {
+function terminateProcessTree(child, signal = "SIGKILL") {
   if (!child.pid) throw new Error("cannot terminate test process without a pid");
   if (process.platform !== "win32") {
     try {
-      process.kill(-child.pid, "SIGKILL");
+      process.kill(-child.pid, signal);
       return;
     } catch (error) {
       if (error?.code !== "ESRCH") throw error;
