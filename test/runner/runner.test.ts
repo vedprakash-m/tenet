@@ -391,6 +391,7 @@ test("managed transcript writes drain before terminal status and result", async 
 		path.join(os.tmpdir(), "tenet-runner-transcript-drain-"),
 	);
 	const log = path.join(temporary, "logs", "drained.log");
+	const emitOutput = path.join(temporary, "emit-output");
 	let releaseWrite = () => {};
 	const blocked = new Promise<void>((resolve) => {
 		releaseWrite = resolve;
@@ -406,7 +407,18 @@ test("managed transcript writes drain before terminal status and result", async 
 			process.execPath,
 			[
 				"-e",
-				"process.stdout.write('stdout settled\\n'); process.stderr.write('stderr settled\\n')",
+				[
+					"const { existsSync } = require('node:fs');",
+					"const deadline = Date.now() + 30000;",
+					"const interval = setInterval(() => {",
+					"  if (Date.now() >= deadline) process.exit(1);",
+					"  if (!existsSync(process.argv[1])) return;",
+					"  clearInterval(interval);",
+					"  process.stdout.write('stdout settled\\n');",
+					"  process.stderr.write('stderr settled\\n');",
+					"}, 20);",
+				].join("\n"),
+				emitOutput,
 			],
 			{
 				attempt: 1,
@@ -434,8 +446,15 @@ test("managed transcript writes drain before terminal status and result", async 
 				activeWrites -= 1;
 			},
 		);
+		await writeFile(emitOutput, "");
 		await started;
-		await new Promise((resolve) => setTimeout(resolve, 100));
+		const deadline = Date.now() + 5000;
+		let identity = await probeProcessIdentity(launch.process_identity, temporary);
+		while (identity === "live" && Date.now() < deadline) {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			identity = await probeProcessIdentity(launch.process_identity, temporary);
+		}
+		assert.ok(identity === "absent" || identity === "reused", identity);
 		assert.equal((await managedStatus(launch.run_id)).state, "running");
 		await assert.rejects(managedResult(launch.run_id), /not finished/);
 		releaseWrite();
