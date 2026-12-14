@@ -35,9 +35,11 @@ The GitHub Actions workflows configure and run these commands for you.
 
 The 0.1 proof card is advisory. Alpha.1 can enforce rule modes; repository branch protection still decides which required checks stop a merge.
 
+At 0.3.0, `verify --record` can sign an evaluation receipt, write it to `refs/tenet/evidence/` and publish the check. Missing signing material adds `unsigned` with `failure` at `verify` or `assure`. An ordinary pull request delivery whose listed PR heads no longer match the workflow head can return `TN-RECORD-STALE-DELIVERY` with no card or receipt; rerun verification on the current PR head.
+
 ## Alpha.1 records
 
-In 0.2.0, Alpha.1 keeps immutable decisions and presentations under `decisions/requests/` and `decisions/presentations/`. Forge observations go to `observations/pr-<n>/`; work events go to `works/pr-<n>/events/`. The live forge replay is an evidence gate for 0.2.1.
+In 0.2.0, Alpha.1 keeps immutable decisions and presentations under `decisions/requests/` and `decisions/presentations/`. Forge observations go to `observations/pr-<n>/`; work events go to `works/pr-<n>/events/`. The live forge replay is planned for 0.3.1.
 
 Common alpha.1 findings include `TN-MIG-LEGACY` for legacy import facts, `TN-EV-*` for event graph and replay problems, `TN-DEC-*` for request and answer binding, `TN-GATE-*` for gate refusal or missing inputs, and `TN-RECORD-TIP` or `TN-EV-DUP` for record-store problems. The exact code, severity and fix are in the technical contract.
 

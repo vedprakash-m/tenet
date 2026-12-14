@@ -20,6 +20,7 @@ import {
   packetEvents,
   projectWork,
   readWork,
+  refuseQuickPullRequestMutation,
   selectedWork,
   updatePacket,
   type MutationResult,
@@ -468,6 +469,7 @@ export async function taskDone(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "task done");
   const tasksPath = path.join(identity.directory, "tasks.yaml");
   const raw = parse(await readFile(tasksPath, "utf8")) as { tasks?: Array<{ id?: unknown }> };
   const ids = raw.tasks?.map((task) => task.id);
@@ -491,6 +493,7 @@ export async function workClose(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "close");
   const replayed = replay(events, { work: identity.packet.id }, (options.now?.() ?? new Date()).toISOString());
   const existing = replayed.state?.endpoint
     ? events.find((event) => event.type === "work.closed")
@@ -598,6 +601,7 @@ export async function workLease(
   options: WorkContext = {},
 ): Promise<SharedOperation & { result: MutationResult & { lease: { id: string; expires: string } } }> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "lease");
   const minutes = input.minutes ?? 30;
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
     throw issue("TN-USAGE-WORK", "Lease minutes must be an integer from 1 to 240.", "Pass --minutes between 1 and 240.");
@@ -649,6 +653,7 @@ export async function workRelease(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "release");
   const take = events.find((event) => event.id === leaseId && event.type === "lease.taken");
   if (!take) throw issue("TN-WORK-STALE", `Lease ${leaseId} was not found.`, "Pass the lease take ID.");
   const actor = options.actor ?? await actorFor(identity.cwd);
@@ -671,12 +676,29 @@ export async function workDecide(
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
   const request = events.find((event) => event.id === requestId && event.type === "decision.requested");
+  const explicitReply = request?.data?.reply;
+  const choices = Array.isArray(request?.data?.options) ? request.data.options : [];
+  const choiceIndex = choices.indexOf(option);
+  const reply = typeof explicitReply === "string"
+    ? explicitReply
+    : option === "approve"
+      ? "/tenet approve"
+      : /^[1-9]\d*$/.test(option)
+        ? `/tenet pick ${option}`
+        : choiceIndex >= 0
+          ? `/tenet pick ${choiceIndex + 1}`
+          : `/tenet pick <n> for "${option}"`;
+  refuseQuickPullRequestMutation(
+    identity,
+    "decide",
+    `Post \`${reply}\` on the pull request; quick-work decisions are not recorded locally.`,
+  );
   if (!request) throw issue("TN-WORK-STALE", `Decision request ${requestId} is open nowhere.`, "Choose an open request from tenet status.");
   const answered = events.find((event) =>
     event.type === "decision.made" && event.data?.request === requestId);
   if (answered) return duplicate(answered.id, shared(identity));
-  const choices = Array.isArray(request.data?.options) ? request.data.options : [];
-  if (!choices.includes(option)) {
+  const requestChoices = Array.isArray(request.data?.options) ? request.data.options : [];
+  if (!requestChoices.includes(option)) {
     throw issue("TN-WORK-AUTHORITY", `${option} is not one of this request's options.`, "Choose a listed option.");
   }
   const policy = await loadPolicy({ cwd: identity.cwd });
@@ -896,6 +918,7 @@ export async function workResolve(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "resolve");
   const heads = events.filter((event) => !events.some((other) => other.prev.includes(event.id))).map((event) => event.id);
   if (!heads.includes(keep)) throw issue("TN-WORK-STALE", `${keep} is not a competing head.`, "Pass --keep <event-id> from the conflict.");
   const conflict = "sha256:" + sha256(jcs([...heads].sort()));
@@ -930,6 +953,7 @@ export async function workEscalate(
   options: WorkContext = {},
 ): Promise<SharedOperation & { result: MutationResult & { report: string } }> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "escalate");
   const policy = await loadPolicy({ cwd: identity.cwd });
   const failureThreshold = policy.stop?.failing_evaluations ?? 3;
   if (trigger) {
@@ -1003,6 +1027,7 @@ export async function workResume(
   options: WorkContext = {},
 ): Promise<SharedOperation & { result: MutationResult & { actions: Array<{ effect: string; state: string; action: string }> } }> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "resume");
   const actions: Array<{ effect: string; state: string; action: string }> = [];
   const appended: string[] = [];
   let currentPacket = identity.packet;
