@@ -103,6 +103,7 @@ export async function runLocalLoop(
 		let recordStartFailed = false;
 		let forceTimeout = false;
 		let clockReads = 0;
+		let launchCheckpointObserved = false;
 		const records: unknown[] = [];
 		const releaseSnapshots: Array<{ lease: string; fence: string | null }> = [];
 		const pullRequest = { number: 1, head: branch, base: "main" };
@@ -147,12 +148,6 @@ export async function runLocalLoop(
 							...(scenario === "failed" ? { fail: true } : {}),
 							...(scenario === "cancelled"
 								? { cancel: true, cancel_ready: cancelReady }
-								: {}),
-							...(scenario === "launch-intent"
-								? {
-										observe_launch_state: true,
-										reservation_work: alias,
-									}
 								: {}),
 						},
 						null,
@@ -352,6 +347,19 @@ export async function runLocalLoop(
 			now,
 			core,
 			forge,
+			...(scenario === "launch-intent"
+				? {
+						beforeHostStart: async () => {
+							const reservation = JSON.parse(
+								await readFile(reservationName, "utf8"),
+							);
+							assert.equal(reservation.phase, "launching");
+							assert.equal(reservation.stop_state, "uncertain");
+							assert.equal(reservation.host_identity, null);
+							launchCheckpointObserved = true;
+						},
+					}
+				: {}),
 		});
 		if (
 			(scenario === "dirty-change" ||
@@ -550,6 +558,9 @@ export async function runLocalLoop(
 		assert.deepEqual(after.works, [
 			{ work: alias, state: "reached", attempt: 2 },
 		]);
+		if (scenario === "launch-intent") {
+			assert.equal(launchCheckpointObserved, true);
+		}
 		assert.equal(ready, true);
 		assert.equal(released, 2);
 		assert.deepEqual(

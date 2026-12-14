@@ -69,6 +69,7 @@ export type StartOptions = {
 	parallel?: number;
 	allowUntested?: boolean;
 	keepTranscripts?: boolean;
+	beforeHostStart?: () => Promise<void>;
 	newWork?: {
 		title: string;
 		type: string;
@@ -531,6 +532,7 @@ async function executeAgentStep(
 	);
 	let launch: AdapterStart;
 	try {
+		await context.beforeHostStart?.();
 		launch = await context.selected.start({
 			attempt: reservation.attempt,
 			workdir: reservation.worktree,
