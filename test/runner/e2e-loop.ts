@@ -98,8 +98,9 @@ export async function runLocalLoop(
 		let released = 0;
 		let leaseSequence = 0;
 		let recordStartFailed = false;
-		let forceTimeout = false;
-		let clockReads = 0;
+		let cancellationHostStarting = false;
+		let cancellationDeadlineSet = false;
+		const cancellationEpoch = Date.now();
 		let launchCheckpointObserved = false;
 		const records: unknown[] = [];
 		const releaseSnapshots: Array<{ lease: string; fence: string | null }> = [];
@@ -264,11 +265,12 @@ export async function runLocalLoop(
 			},
 			async workLease() {
 				leaseSequence += 1;
+				const expiresSoon = scenario === "renew-fence" && leaseSequence === 2;
 				return {
 					lease: {
 						id: `lease-${leaseSequence}`,
 						expires: new Date(
-							Date.now() + (scenario === "renew-fence" ? 60_000 : 30 * 60_000),
+							now().getTime() + (expiresSoon ? 60_000 : 30 * 60_000),
 						).toISOString(),
 					},
 					work: work(alias),
@@ -305,9 +307,18 @@ export async function runLocalLoop(
 		};
 		let created = false;
 		const now = () => {
-			const outputSettled =
-				forceTimeout && existsSync(cancelReady) && clockReads++ >= 1;
-			return new Date(Date.now() + (outputSettled ? 21 * 60_000 : 0));
+			if (scenario !== "cancelled") return new Date();
+			if (!cancellationHostStarting) return new Date(cancellationEpoch);
+			// Set the deadline after lease renewal becomes due. Keep the clock short
+			// of the deadline until the running host's lease is actually renewed.
+			const renewalDue = 21;
+			const deadline = renewalDue + 1;
+			if (!cancellationDeadlineSet || !existsSync(cancelReady)) {
+				cancellationDeadlineSet = true;
+				const start = deadline - config.limits.timeout_minutes;
+				return new Date(cancellationEpoch + start * 60_000);
+			}
+			return new Date(cancellationEpoch + (leaseSequence < 3 ? renewalDue : deadline + 1) * 60_000);
 		};
 
 		const before = await start({
@@ -340,8 +351,6 @@ export async function runLocalLoop(
 		assert.equal(approvalReservation.lease_id, null);
 
 		approved = true;
-		forceTimeout = scenario === "cancelled";
-		clockReads = 0;
 		const after = await start({
 			cwd: checkout,
 			works: [alias],
@@ -378,7 +387,13 @@ export async function runLocalLoop(
 								throw new Error("pre-launch check failed");
 							},
 						}
-					: {}),
+					: scenario === "cancelled"
+						? {
+								beforeHostStart: async () => {
+									cancellationHostStarting = true;
+								},
+							}
+						: {}),
 		});
 		if (scenario === "launch-check-failure") {
 			assert.equal(after.works[0]?.state, "refused");

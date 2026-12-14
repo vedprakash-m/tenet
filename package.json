@@ -48,7 +48,7 @@
     "gen:types": "node src/core/schema.ts --generate-types",
     "lint": "biome lint .",
     "prepack": "npm run build",
-    "test": "npm run build && node scripts/run-tests.mjs",
+    "test": "npm run build && npm run build --workspace runner && node scripts/run-tests.mjs",
     "test:red-team": "node scripts/run-red-team.mjs",
     "coverage": "npm run build && node scripts/run-tests.mjs --coverage",
     "health:snapshot": "node scripts/health-snapshot.mjs",
