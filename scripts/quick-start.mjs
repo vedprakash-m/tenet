@@ -38,19 +38,28 @@ function candidateArgument(arguments_) {
   return path.resolve(arguments_[index + 1]);
 }
 
-function run(command, cwd, environment = process.env) {
+function run(command, cwd, environment = process.env, capture = false) {
   process.stdout.write(`$ ${command}\n`);
   const child = spawnSync(command, {
     cwd,
     encoding: "utf8",
     env: environment,
     shell: true,
-    stdio: "inherit",
+    stdio: capture ? "pipe" : "inherit",
     windowsHide: true,
   });
+  if (capture) {
+    process.stdout.write(child.stdout);
+    process.stderr.write(child.stderr);
+  }
   if (child.status !== 0) {
     throw new Error(`${command} exited with ${String(child.status ?? child.signal)}.`);
   }
+  return child.stdout ?? "";
+}
+
+export function hasNoFindings(output) {
+  return /^Check: 0 errors · 0 warnings · 0 advises\s*$/mu.test(output);
 }
 
 async function packedCandidate(destination) {
@@ -103,7 +112,10 @@ async function main() {
       const command = documented.startsWith("npm install --global ")
         ? `npm install --global "${candidate}"`
         : documented;
-      run(command, project, environment);
+      const output = run(command, project, environment, documented === "tenet check");
+      if (documented === "tenet check" && !hasNoFindings(output)) {
+        throw new Error("The documented tenet check must produce no findings.");
+      }
     }
     await readFile(path.join(project, "tenet", "intent.md"));
     process.stdout.write("New-project quick start passed with the packed candidate.\n");
