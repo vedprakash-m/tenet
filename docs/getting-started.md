@@ -5,14 +5,14 @@ Use Node.js 22 or later and Git 2.40 or later. Set your Git name and email befor
 ## Install
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.3.0
+npm install --global @vedprakash-m/tenet@latest
 tenet --version
 ~~~
 
-For a project-local 0.3.0 install:
+For a project-local 0.4.0 install:
 
 ~~~sh
-npm install --save-dev @vedprakash-m/tenet@0.3.0
+npm install --save-dev @vedprakash-m/tenet@latest
 npx tenet --version
 ~~~
 
@@ -45,12 +45,12 @@ tenet init --offline
 
 Run `tenet upgrade` once online so CI can verify the package. If no checks appear on a pull request, check that GitHub Actions can run on the account.
 
-## Upgrade from 0.2.0
+## Upgrade from 0.3.0
 
-Install 0.3.0, then run the upgrade in the repository:
+Install the 0.4.0 package, then run the upgrade in the repository:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.3.0
+npm install --global @vedprakash-m/tenet@latest
 tenet upgrade
 tenet doctor
 ~~~
