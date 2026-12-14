@@ -220,7 +220,7 @@ Spec debt (1)
 
 **Decisions (alpha.1).** Approve the review or reply `/tenet pick 2`. Replies bind the latest card's commit, acceptance list and blessed text; changes ask you again.
 
-**Careful and deep work (0.1.0).** Policy routes risky changes (for example authentication, data, payments) to careful or deep lanes. Run `tenet new feature "<title>"` and `tenet-runner start <id>`: shaper drafts and stops for approval; test writer adds tests, builder satisfies them, judge reviews, and PR opens with its card. Or use `tenet_next`. Shortfalls need a dated waiver with reason.
+**Careful and deep work (0.1.0).** Policy routes risky changes (for example authentication, data, payments) to careful or deep lanes. Run `tenet new --title "<title>" --type feature --work-type feature` and `tenet-runner start <id>`: shaper drafts and stops for approval; test writer adds tests, builder satisfies them, judge reviews, and PR opens with its card. Or use `tenet_next`. Shortfalls need a dated waiver with reason.
 
 **Stuck work.** After repeated failures (three in a row by default), or when work and spec disagree, the agent stops and Tenet asks: "C-3 says 'never retry', C-1 says 'retry once' · 1. Stop 2. C-3 wins 3. C-1 wins 4. Talk it through".
 
