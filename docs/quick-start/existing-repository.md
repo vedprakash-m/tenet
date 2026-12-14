@@ -61,16 +61,18 @@ candidate and merge with the forge's normal approval controls.
 
 ## 5. Exercise a careful change
 
-Pending CP-0020 and CP-0055:
+The CP-0020 work commands are available. The CP-0055 reference runner remains
+pending:
 
 ```text
 tenet new ...
 tenet-runner start ...
 ```
 
-Do not treat the placeholders above as runnable commands. The work-command
-forms and reference runner must land before this step can be proved. The
-quick-start verifier reports this entire stage as `PENDING`.
+Do not treat the runner placeholder above as runnable. `tenet new` and the
+other work commands are available, but this step remains unproved until the
+reference runner lands. The quick-start verifier reports the runner stage as
+`PENDING`.
 
 ## 6. Inspect work and specification debt
 

@@ -10,7 +10,7 @@ These pages describe the two ways to try the same packed Tenet candidate:
 Before choosing a journey, read the [prerequisites and prompt](agent-prompt.md).
 The published README quick start is mirrored in
 [readme-first-screen.md](readme-first-screen.md); runner and qualifying-host
-stages remain pending until CP-0020 and CP-0055 land.
+stages remain pending until CP-0055 lands and the host is qualified.
 
 ## What you need
 
@@ -51,7 +51,7 @@ This groundwork currently proves:
    `doctor`.
 4. Build onboarding inventories.
 5. Read the local `board`.
-6. Run `check` in the shipped starter.
+6. Run `check` and the configured `npm test` check in the shipped starter.
 
 The temporary repository is never the Tenet source checkout.
 
@@ -60,7 +60,7 @@ yet:
 
 - Merge the setup change and inspect its proof card.
 - Complete and bless a governed specification change.
-- Run a careful change through the reference runner and CP-0020 work commands.
+- Run a careful change through the reference runner and work commands.
 - Run the shipped agent prompt on a qualifying host.
 
 The quick-start prover prints these as `PENDING`. A pending stage is not a pass
@@ -73,5 +73,5 @@ npm run prove:quick-start -- --candidate ./vedprakash-m-tenet-<version>.tgz
 ```
 
 The command proves the shipped starter after the selected temporary fixtures.
-Use `--require-all` only after the pending runner and work-command stages have
-been implemented; before then it intentionally fails on pending stages.
+Use `--require-all` only after the runner and qualifying-host stages have been
+implemented; before then it intentionally fails on pending stages.

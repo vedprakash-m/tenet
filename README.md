@@ -69,7 +69,7 @@ The [quick-start journeys][quick-start] cover existing repositories, new
 projects, existing CI, local settings, agent prompts, and packed candidates.
 The candidate proof runs the shipped starter and all four temporary-repository
 fixtures on Linux, macOS, and Windows. Runner and qualifying-host steps remain
-explicitly pending until CP-0020 and CP-0055 land.
+explicitly pending until CP-0055 lands and the host is qualified.
 
 ## How it works
 
