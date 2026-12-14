@@ -42,26 +42,34 @@ You see at a glance what the change promised, what was proven on the exact commi
 
 ## Quick start
 
-You need Node.js 22+ and Git, in a repository with at least one commit.
+You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
 npm install --global @vedprakash-m/tenet
-tenet init       # shows every file it will write, then asks; nothing blocks a merge until you turn a rule on
-tenet onboard    # takes stock of your project and prepares a drafting assignment
+tenet --version
 ~~~
 
-Then ask your coding agent:
-
-> Use the `tenet-draft-specs` skill to draft this project's specifications from `.tenet/onboard/assignment.json`. If the skill is not loaded automatically, read `.agents/skills/tenet-draft-specs/SKILL.md` and follow it.
-
-Your agent drafts your vision, requirements, design and plan, citing the file and line behind every statement and listing any conflicts it found. Commit the draft, then read and approve it:
+In an existing repository, preview and apply the setup, then take stock:
 
 ~~~sh
-tenet onboard --card   # summary of the draft for your pull request
-tenet bless            # read and bless each section in your terminal
+tenet init
+tenet onboard --inventory-only
 ~~~
 
-Merge the setup pull request. From your next pull request on, the proof card appears. [Getting started][start] walks through every step, including brand-new projects.
+Tenet shows every setup write before applying it. Review the setup plan, commit
+it on a branch, and open a pull request. Ask your agent to follow the installed
+`tenet-draft-specs` skill, review every citation and conflict, then bless the
+sections yourself. Never ask the agent to bless on your behalf.
+
+For a new project, create its first commit and use the same `init` command, or
+copy [the starter repository][starter]. If a global install is unavailable,
+use the same version with `npx -y @vedprakash-m/tenet@<version>`.
+
+The [quick-start journeys][quick-start] cover existing repositories, new
+projects, existing CI, local settings, agent prompts, and packed candidates.
+The candidate proof runs the shipped starter and all four temporary-repository
+fixtures on Linux, macOS, and Windows. Runner and qualifying-host steps remain
+explicitly pending until CP-0055 lands and the host is qualified.
 
 ## How it works
 
@@ -169,6 +177,8 @@ Tenet is developed under its own standard: every change starts as a reviewed spe
 Code is licensed under [Apache-2.0](LICENSE). The standard and documentation are licensed under [CC BY 4.0][license-docs].
 
 [start]: https://github.com/vedprakash-m/tenet/blob/main/docs/getting-started.md
+[quick-start]: https://github.com/vedprakash-m/tenet/blob/main/docs/quick-start/README.md
+[starter]: https://github.com/vedprakash-m/tenet/tree/main/examples/starter
 [commands]: https://github.com/vedprakash-m/tenet/blob/main/docs/commands.md
 [concepts]: https://github.com/vedprakash-m/tenet/blob/main/docs/concepts.md
 [faq]: https://github.com/vedprakash-m/tenet/blob/main/docs/faq.md
