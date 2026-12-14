@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -279,6 +280,75 @@ test("loads vendored kits, verifies locks, and refuses edited kits", async () =>
 
     await repository.write(".tenet/kit/templates/binary.md", Buffer.from([0xff]));
     await assert.rejects(loadKit(await loadPolicy({ cwd: repository.path })), { code: "TN-KIT-INVALID" });
+  } finally {
+    await repository.cleanup();
+  }
+});
+
+test("ref kit hashes CRLF in valid UTF-8 filenames as raw bytes", async () => {
+  const { loadKit, loadPolicy } = await api;
+  const repository = await tmpRepo("policy-kit-ref-crlf-name");
+  const validContents = Buffer.from("valid\n");
+  const contents = Buffer.from("contents\n");
+  const name = "line\r\nname.md";
+  try {
+    await repository.write(
+      "tenet.yaml",
+      "standard: 0.1.0-alpha.0\nkit_path: .tenet/kit\n",
+    );
+    await repository.write(".tenet/kit/valid.md", validContents);
+    repository.git(["add", "."]);
+    repository.git(["commit", "-qm", "base kit"]);
+    const object = repository.git(["hash-object", "-w", "--stdin"], contents).trim();
+    const treeEntry = (
+      mode: string,
+      entryName: string,
+      oid: string,
+    ): Buffer => Buffer.concat([
+      Buffer.from(`${mode} `),
+      Buffer.from(entryName, "utf8"),
+      Buffer.from([0]),
+      Buffer.from(oid, "hex"),
+    ]);
+    const writeTree = (...entries: Buffer[]): string =>
+      repository.git(
+        ["hash-object", "-t", "tree", "-w", "--stdin"],
+        Buffer.concat(entries),
+      ).trim();
+    const validObject = repository.git(["rev-parse", "HEAD:.tenet/kit/valid.md"]).trim();
+    const kitTree = writeTree(
+      treeEntry("100644", name, object),
+      treeEntry("100644", "valid.md", validObject),
+    );
+    const tenetTree = writeTree(treeEntry("40000", "kit", kitTree));
+    const policyObject = repository.git(["rev-parse", "HEAD:tenet.yaml"]).trim();
+    const tree = writeTree(
+      treeEntry("40000", ".tenet", tenetTree),
+      treeEntry("100644", "tenet.yaml", policyObject),
+    );
+    const commit = repository.git(
+      ["commit-tree", tree, "-p", "HEAD"],
+      "CRLF filename\n",
+    ).trim();
+    repository.git(["update-ref", "refs/heads/target", commit]);
+    const files = [
+      { name, contents },
+      { name: "valid.md", contents: validContents },
+    ].sort((left, right) => Buffer.compare(
+      Buffer.from(left.name, "utf8"),
+      Buffer.from(right.name, "utf8"),
+    ));
+    const rows = files.map((file) =>
+      `${file.name}\0${createHash("sha256").update(file.contents).digest("hex")}`);
+    const raw = createHash("sha256")
+      .update(Buffer.from(rows.join("\n"), "utf8"))
+      .digest("hex");
+    const normalized = createHash("sha256")
+      .update(Buffer.from(rows.join("\n").replaceAll("\r\n", "\n"), "utf8"))
+      .digest("hex");
+    assert.notEqual(raw, normalized);
+    const policy = await loadPolicy({ cwd: repository.path, ref: "target" });
+    assert.equal((await loadKit(policy)).sha256, raw);
   } finally {
     await repository.cleanup();
   }

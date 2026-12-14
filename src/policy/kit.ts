@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
 import { confine } from "../core/fs.js";
-import { catFileBatch, git } from "../core/git.js";
+import { git, pinCommit, readBlobsById, readRawTree } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
 import { readYaml } from "../core/yaml.js";
 import { validate } from "../core/schema.js";
@@ -89,17 +89,30 @@ async function filesAtRef(
   relativeRoot: string,
   cwd: string,
 ): Promise<Array<{ name: string; contents: Buffer }>> {
-  const listed = await git(["ls-tree", "-r", "-z", ref, "--", relativeRoot], { cwd });
-  const entries = listed
-    .split("\0")
-    .filter(Boolean)
-    .map((line) => {
-      const tab = line.indexOf("\t");
-      const filename = line.slice(tab + 1);
-      const [mode, type] = line.slice(0, tab).split(" ");
-      return { filename, mode, type };
-    })
-    .filter((entry) => entry.filename.startsWith(`${relativeRoot}/`));
+  const tree = await readRawTree(await pinCommit(ref, { cwd }), { cwd });
+  const prefix = Buffer.from(`${relativeRoot}/`, "utf8");
+  const entries = tree
+    .filter((entry) =>
+      entry.path.length >= prefix.length && entry.path.subarray(0, prefix.length).equals(prefix))
+    .map((entry) => {
+      if (!isUtf8(entry.path)) {
+        throw policyError(
+          "TN-KIT-INVALID",
+          {
+            message: `${relativeRoot} contains a filename that is not valid UTF-8.`,
+            fix: "Rename the kit file with a valid UTF-8 name.",
+          },
+          { file: relativeRoot },
+        );
+      }
+      return {
+        filename: entry.path.toString("utf8"),
+        name: entry.path.subarray(prefix.length).toString("utf8"),
+        mode: entry.mode,
+        type: entry.type,
+        oid: entry.oid,
+      };
+    });
   if (entries.length === 0) {
     throw policyError(
       "TN-KIT-MISSING",
@@ -121,13 +134,11 @@ async function filesAtRef(
       );
     }
   }
-  const paths = entries.map((entry) => entry.filename);
-  const blobs = await catFileBatch(ref, paths, { cwd });
-  return paths.map((filename) => {
-    const contents = blobs.get(filename);
-    if (!contents) throw policyError("TN-KIT-INVALID", { message: `Cannot read ${filename} from ${ref}.`, fix: "Repair the git tree." });
-    const name = filename.slice(relativeRoot.length + 1);
-    return { name, contents: validKitFile(name, contents) };
+  const blobs = await readBlobsById(entries.map((entry) => entry.oid), { cwd });
+  return entries.map((entry) => {
+    const contents = blobs.get(entry.oid);
+    if (!contents) throw policyError("TN-KIT-INVALID", { message: `Cannot read ${entry.filename} from ${ref}.`, fix: "Repair the git tree." });
+    return { name: entry.name, contents: validKitFile(entry.name, contents) };
   });
 }
 
@@ -136,7 +147,7 @@ function kitDigest(files: Array<{ name: string; contents: Buffer }>): string {
     .map((file) => ({ name: file.name.replaceAll("\\", "/"), contents: file.contents }))
     .sort((left, right) => Buffer.compare(Buffer.from(left.name, "utf8"), Buffer.from(right.name, "utf8")))
     .map((file) => `${file.name}\0${sha256(file.contents)}`);
-  return sha256(lines.join("\n"));
+  return sha256(Buffer.from(lines.join("\n"), "utf8"));
 }
 
 function installedKitPath(): string {
