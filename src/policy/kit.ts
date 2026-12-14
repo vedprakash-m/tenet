@@ -1,4 +1,5 @@
 import { message } from "../core/messages.js";
+import { isUtf8 } from "node:buffer";
 import { readFile, readdir } from "node:fs/promises";
 import type { Dirent } from "node:fs";
 import path from "node:path";
@@ -24,6 +25,18 @@ export type LockVerification = LoadedKit & {
   skipped: boolean;
   lock_sha256: string | null;
 };
+
+function validKitFile(name: string, contents: Buffer): Buffer {
+  if (isUtf8(contents)) return contents;
+  throw policyError(
+    "TN-KIT-INVALID",
+    {
+      message: `${name} is not valid UTF-8.`,
+      fix: "Restore the kit file as valid UTF-8.",
+    },
+    { file: name },
+  );
+}
 
 function parseYamlText(text: string, filename: string): unknown {
   const document = parseDocument(text, {
@@ -56,7 +69,8 @@ async function filesInDirectory(root: string, relative = ""): Promise<Array<{ na
     if (entry.isDirectory()) {
       files.push(...(await filesInDirectory(root, name)));
     } else if (entry.isFile()) {
-      files.push({ name, contents: await readFile(path.join(root, ...name.split("/"))) });
+      const contents = await readFile(path.join(root, ...name.split("/")));
+      files.push({ name, contents: validKitFile(name, contents) });
     } else {
       throw policyError(
         "TN-KIT-INVALID",
@@ -75,12 +89,18 @@ async function filesAtRef(
   relativeRoot: string,
   cwd: string,
 ): Promise<Array<{ name: string; contents: Buffer }>> {
-  const listed = await git(["ls-tree", "-r", "-z", "--name-only", ref, "--", relativeRoot], { cwd });
-  const paths = listed
+  const listed = await git(["ls-tree", "-r", "-z", ref, "--", relativeRoot], { cwd });
+  const entries = listed
     .split("\0")
     .filter(Boolean)
-    .filter((filename) => filename.startsWith(`${relativeRoot}/`));
-  if (paths.length === 0) {
+    .map((line) => {
+      const tab = line.indexOf("\t");
+      const filename = line.slice(tab + 1);
+      const [mode, type] = line.slice(0, tab).split(" ");
+      return { filename, mode, type };
+    })
+    .filter((entry) => entry.filename.startsWith(`${relativeRoot}/`));
+  if (entries.length === 0) {
     throw policyError(
       "TN-KIT-MISSING",
       {
@@ -89,11 +109,25 @@ async function filesAtRef(
       },
     );
   }
+  for (const entry of entries) {
+    if (entry.type !== "blob" || (entry.mode !== "100644" && entry.mode !== "100755")) {
+      throw policyError(
+        "TN-KIT-INVALID",
+        {
+          message: `${entry.filename} is not a regular kit file.`,
+          fix: "Replace symbolic links and other git entries with regular files.",
+        },
+        { file: entry.filename },
+      );
+    }
+  }
+  const paths = entries.map((entry) => entry.filename);
   const blobs = await catFileBatch(ref, paths, { cwd });
   return paths.map((filename) => {
     const contents = blobs.get(filename);
     if (!contents) throw policyError("TN-KIT-INVALID", { message: `Cannot read ${filename} from ${ref}.`, fix: "Repair the git tree." });
-    return { name: filename.slice(relativeRoot.length + 1), contents };
+    const name = filename.slice(relativeRoot.length + 1);
+    return { name, contents: validKitFile(name, contents) };
   });
 }
 

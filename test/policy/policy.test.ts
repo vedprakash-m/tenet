@@ -276,8 +276,69 @@ test("loads vendored kits, verifies locks, and refuses edited kits", async () =>
     await repository.write(".tenet/kit/templates/item.md", "hello\n");
     await repository.write(".tenet/kit/templates/item.md", "edited\n");
     await assert.rejects(verifyLock({ cwd: repository.path }), { code: "TN-LOCK-MISMATCH" });
+
+    await repository.write(".tenet/kit/templates/binary.md", Buffer.from([0xff]));
+    await assert.rejects(loadKit(await loadPolicy({ cwd: repository.path })), { code: "TN-KIT-INVALID" });
   } finally {
     await repository.cleanup();
+  }
+});
+
+test("ref kit reads reject invalid UTF-8 and non-regular git entries", async (t) => {
+  const { loadKit, loadPolicy } = await api;
+  await t.test("invalid UTF-8", async () => {
+    const repository = await tmpRepo("policy-kit-ref-utf8");
+    try {
+      await repository.write(
+        "tenet.yaml",
+        "standard: 0.1.0-alpha.0\nkit_path: .tenet/kit\n",
+      );
+      await repository.write(".tenet/kit/valid.md", "valid\n");
+      await repository.write(".tenet/kit/invalid.md", Buffer.from([0xff]));
+      repository.git(["add", "."]);
+      repository.git(["commit", "-qm", "invalid UTF-8 kit"]);
+      repository.git(["branch", "target"]);
+      await assert.rejects(
+        loadKit(await loadPolicy({ cwd: repository.path, ref: "target" })),
+        { code: "TN-KIT-INVALID" },
+      );
+    } finally {
+      await repository.cleanup();
+    }
+  });
+  for (const [mode, label] of [
+    ["120000", "symlink"],
+    ["160000", "gitlink"],
+  ]) {
+    await t.test(label, async () => {
+      const repository = await tmpRepo(`policy-kit-ref-${label}`);
+      try {
+        await repository.write(
+          "tenet.yaml",
+          "standard: 0.1.0-alpha.0\nkit_path: .tenet/kit\n",
+        );
+        await repository.write(".tenet/kit/valid.md", "valid\n");
+        repository.git(["add", "."]);
+        repository.git(["commit", "-qm", "base kit"]);
+        const object = mode === "120000"
+          ? repository.git(["hash-object", "-w", "--stdin"], "target.md").trim()
+          : repository.git(["rev-parse", "HEAD"]).trim();
+        repository.git([
+          "update-index",
+          "--add",
+          "--cacheinfo",
+          `${mode},${object},.tenet/kit/${label}`,
+        ]);
+        repository.git(["commit", "-qm", `${label} kit`]);
+        repository.git(["branch", "target"]);
+        await assert.rejects(
+          loadKit(await loadPolicy({ cwd: repository.path, ref: "target" })),
+          { code: "TN-KIT-INVALID" },
+        );
+      } finally {
+        await repository.cleanup();
+      }
+    });
   }
 });
 

@@ -425,6 +425,13 @@ test("kit digest preserves exact CRLF file bytes", async (t) => {
 	assert.notEqual(await kitDigest(kit), expected);
 });
 
+test("kit digest rejects invalid UTF-8 file bytes", async (t) => {
+	const kit = await mkdtemp(path.join(os.tmpdir(), "tenet-kit-utf8-"));
+	t.after(() => rm(kit, { recursive: true, force: true }));
+	await writeFile(path.join(kit, "invalid.txt"), Buffer.from([0xff]));
+	await assert.rejects(kitDigest(kit), /invalid UTF-8 at invalid\.txt/);
+});
+
 test("fake runner fixture packs with the contracted exact dependency and licence", async (t) => {
 	const destination = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-pack-"),
