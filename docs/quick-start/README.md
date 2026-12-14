@@ -49,7 +49,7 @@ This groundwork currently proves:
    `doctor`.
 4. Build onboarding inventories.
 5. Read the local `board`.
-6. Run `check` in the shipped starter.
+6. Run `check` and the configured `npm test` check in the shipped starter.
 
 The temporary repository is never the Tenet source checkout.
 

@@ -290,7 +290,24 @@ async function proveStarter(installedCli, scratch, candidateVersion) {
 	if ((check.result?.errors?.length ?? check.errors?.length) !== 0) {
 		fail("starter: check reported findings");
 	}
-	console.log("PASS starter: shipped payload works with the packed candidate");
+
+	const verify = tenetJson(
+		installedCli,
+		repository,
+		"verify",
+		"--local",
+		"--run-checks",
+	);
+	if (verify.command !== "verify" || verify.result?.bundle?.checks.length !== 1) {
+		fail("starter: verify did not run the configured check");
+	}
+	const starterCheck = verify.result.bundle.checks[0];
+	if (starterCheck.name !== "test" || starterCheck.outcome !== "success") {
+		fail("starter: configured test check did not pass");
+	}
+	console.log(
+		"PASS starter: shipped payload runs its configured check with the packed candidate",
+	);
 }
 
 async function main() {

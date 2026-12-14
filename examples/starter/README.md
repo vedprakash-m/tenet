@@ -8,3 +8,5 @@ intent. Copy it into a new repository, create the first commit, and follow the
 The packaged Tenet version is fixed by `tenet.lock`. Do not update that version
 by hand; the release procedure tests the exact package integrity before
 changing the starter pin.
+
+Run `npm test` to execute the starter's contracted check.
