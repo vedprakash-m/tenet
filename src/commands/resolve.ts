@@ -9,7 +9,7 @@ export const resolveCommand: CommandSpec = {
     if (context.args.length) return { findings: [usageFinding("resolve", "positionals are not supported")] };
     return workOutcome(() => workResolve(
       stringOption(context, "--work"),
-      stringOption(context, "--keep", true) ?? "",
+      stringOption(context, "--keep", true, "resolve") ?? "",
       stringOption(context, "--reason"),
       { cwd: context.cwd, now: context.now },
     ));

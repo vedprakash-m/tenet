@@ -10,7 +10,7 @@ import { validate } from "../core/schema.js";
 import { activeLeases } from "../kernel/leases.js";
 import { replay } from "../kernel/replay.js";
 import { subject } from "../kernel/subjects.js";
-import { loadPolicy } from "../policy/index.js";
+import { firstLoopStep, loadKit, loadPolicy } from "../policy/index.js";
 import type { Event, Loop, Packet } from "../types/generated.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
@@ -97,8 +97,10 @@ function shared(identity: WorkIdentity, events: string[] = []): MutationResult {
   };
 }
 
-function nextSummary(identity: WorkIdentity, events: Event[]): MutationResult["next"] {
-  const action = projectNextActions(projectWork(identity.packet), events)[0];
+async function nextSummary(identity: WorkIdentity, events: Event[]): Promise<MutationResult["next"]> {
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const step = await firstLoopStep(policy, identity.packet.stage, identity.packet.lane);
+  const action = projectNextActions(projectWork(identity.packet), events, undefined, undefined, step?.id)[0];
   return action ? { who: action.who, action: action.action, command: action.command } : null;
 }
 
@@ -417,7 +419,9 @@ export async function workStatus(
       name: event.data?.name ?? "decision",
       options: event.data?.options ?? [],
     }));
-  const next = projectNextActions(projectWork(identity.packet), events);
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const step = await firstLoopStep(policy, identity.packet.stage, identity.packet.lane);
+  const next = projectNextActions(projectWork(identity.packet), events, undefined, undefined, step?.id);
   return {
     work: projectWork(identity.packet),
     next,
@@ -452,6 +456,7 @@ export async function workNext(
   }
   const policy = await loadPolicy({ cwd: identity.cwd });
   const limit = policy.stop?.failing_evaluations ?? 3;
+  const step = await firstLoopStep(policy, identity.packet.stage, identity.packet.lane);
   const projected = projectWorkNext(
     identity.packet,
     events,
@@ -459,6 +464,7 @@ export async function workNext(
     card,
     await optionalGit(["rev-parse", "--verify", "HEAD^{commit}"], identity.cwd),
     limit,
+    step?.id,
   );
   return projected;
 }
@@ -479,10 +485,10 @@ export async function taskDone(
   const existing = events.find((event) =>
     event.type === "work.changed" && Array.isArray(event.data?.tasks_done) &&
     event.data.tasks_done.includes(taskId));
-  if (existing) return duplicate(existing.id, { ...shared(identity), next: nextSummary(identity, events) });
+  if (existing) return duplicate(existing.id, { ...shared(identity), next: await nextSummary(identity, events) });
   const event = await appendWorkEvent(identity, "work.changed", { tasks_done: [taskId] }, options);
   return {
-    result: { ...shared(identity, [event.id]), next: nextSummary(identity, [...events, event]) },
+    result: { ...shared(identity, [event.id]), next: await nextSummary(identity, [...events, event]) },
     findings: [],
   };
 }
@@ -979,10 +985,8 @@ export async function workEscalate(
       result: { ...shared(identity), report: "" },
     };
   }
-  const kitPath = policy.kit_path
-    ? path.join(identity.cwd, ...policy.kit_path.split("/"))
-    : path.join(identity.cwd, "kit");
-  const template = await readFile(path.join(kitPath, "templates", "escalation.md"), "utf8");
+  const kit = await loadKit(policy);
+  const template = await readFile(path.join(kit.path, "templates", "escalation.md"), "utf8");
   const filename = path.join(identity.directory, "escalations", "escalation-" + sha256(key).slice(0, 16) + ".md");
   const report = template
     .replaceAll("{{work}}", identity.packet.id)
@@ -1180,7 +1184,7 @@ export async function workResume(
     result: {
       work: projectWork(currentPacket),
       events: appended,
-      next: nextSummary({ ...identity, packet: currentPacket }, escalationEvents),
+      next: await nextSummary({ ...identity, packet: currentPacket }, escalationEvents),
       actions,
     },
     findings: [],

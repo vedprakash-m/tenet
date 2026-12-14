@@ -160,6 +160,57 @@ test("the npm tarball has the release layout and runs the installed CLI", { time
     }
   }
 
+  const policyPath = path.join(cwd, "tenet.yaml");
+  const policy = JSON.parse(await readFile(policyPath, "utf8")) as Record<string, unknown>;
+  delete policy.kit_path;
+  await writeFile(policyPath, JSON.stringify(policy, null, 2) + "\n");
+  await rm(path.join(cwd, "kit"), { recursive: true, force: true });
+  const packetDirectory = path.join(cwd, "tenet", "packets", "CP-9000-packed");
+  await mkdir(packetDirectory, { recursive: true });
+  await writeFile(path.join(packetDirectory, "packet.yaml"), [
+    "id: CP-9000",
+    "title: Packed work",
+    "type: feature",
+    "lane: quick",
+    "stage: build",
+    "status: active",
+    "history:",
+    "  - {at: 2026-11-23T10:00:00Z, to: build, by: Release test}",
+    "",
+  ].join("\n"));
+  git(cwd, env, "add", ".");
+  git(cwd, env, "commit", "-qm", "Prepare installed-kit work fixture");
+
+  const expected = "tenet assign --step work --work CP-9000";
+  const status = JSON.parse(tenet("status", "--work", "CP-9000", "--json")) as {
+    result: { next: Array<{ command: string | null }> };
+  };
+  assert.equal(status.result.next[0]?.command, expected);
+  const next = JSON.parse(tenet("next", "--work", "CP-9000", "--json")) as {
+    result: { next_actions: Array<{ command: string | null }> };
+  };
+  assert.equal(next.result.next_actions[0]?.command, expected);
+  const resume = JSON.parse(tenet("resume", "--work", "CP-9000", "--json")) as {
+    result: { next: { command: string | null } };
+  };
+  assert.equal(resume.result.next?.command, expected);
+  const assigned = JSON.parse(tenet("assign", "--step", "work", "--work", "CP-9000", "--json")) as {
+    result: { assignment: { card: string } };
+  };
+  assert.equal(assigned.result.assignment.card, "builder");
+  const escalated = JSON.parse(tenet(
+    "escalate",
+    "--reason",
+    "packed-installed-kit",
+    "--work",
+    "CP-9000",
+    "--json",
+  )) as { result: { report: string } };
+  assert.match(
+    await readFile(path.join(cwd, escalated.result.report), "utf8"),
+    /<!-- tenet:escalation [A-Za-z0-9_-]+ -->/,
+  );
+
   const sdk = execFileSync(process.execPath, ["--input-type=module", "-e",
     `console.log(JSON.stringify(Object.keys(await import(${JSON.stringify(manifest.name)})).sort()))`],
   { cwd: consumer, env, encoding: "utf8", windowsHide: true, timeout: 30_000 });

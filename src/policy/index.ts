@@ -1,4 +1,5 @@
 export { loadKit, verifyLock, type LoadedKit, type LockVerification } from "./kit.js";
+export { firstLoopStep, loopStep, type LoopStep } from "./loops.js";
 export {
   areaFor,
   loadPolicy,
