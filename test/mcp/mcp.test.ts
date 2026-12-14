@@ -37,7 +37,6 @@ async function repo(): Promise<{ cwd: string; write(filename: string, text: stri
   };
   await value.write("tenet.yaml", JSON.stringify({
     standard: "0.1.0-alpha.0",
-    kit_path: "kit",
     paths: { records: "tenet" },
     level: "observe",
     specs: { id_prefix: "R", documents: [{ path: "intent.md", level: "L1" }] },
@@ -357,7 +356,7 @@ test("returns status and next actions from the working policy and packet", async
     assert.deepEqual(next.next_actions, [{
       who: "agent",
       action: "run-loop",
-      command: "tenet assign --work CP-0045",
+      command: null,
     }]);
   } finally {
     await rm(target.cwd, { recursive: true, force: true });

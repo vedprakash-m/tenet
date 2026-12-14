@@ -90,6 +90,8 @@ export function exitCodeFor(findings: Finding[]): 0 | 1 | 2 | 3 | 4 {
       [
         "TN-ENV-NODE",
         "TN-ENV-GIT",
+        "TN-ENV-GIT-FAILED",
+        "TN-ENV-LINE-ENDINGS",
         "TN-ENV-NO-COMMIT",
         "TN-ENV-NOT-GIT",
         "TN-POLICY-MISSING",

@@ -11,7 +11,7 @@ export const decideCommand: CommandSpec = {
     return workOutcome(() => workDecide(
       stringOption(context, "--work"),
       request,
-      stringOption(context, "--option", true) ?? "",
+      stringOption(context, "--option", true, "decide") ?? "",
       stringOption(context, "--reason"),
       { cwd: context.cwd, now: context.now },
     ));
