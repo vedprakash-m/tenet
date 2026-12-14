@@ -63,12 +63,13 @@ export async function probeProcessIdentity(
 		}
 		if (process.platform === "darwin") {
 			const command = await readCommand(expected.pid, cwd, true);
-			if (command === null) return "absent";
+			if (command === null) return await missingLeaderState(expected, cwd);
 			if (command !== expected.command) return "reused";
 		}
 		return "live";
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+		if ((error as NodeJS.ErrnoException).code === "ENOENT")
+			return await missingLeaderState(expected, cwd);
 		const result = (
 			error as Error & {
 				result?: { code: number; stderr: string };
@@ -78,12 +79,39 @@ export async function probeProcessIdentity(
 			result?.code === 1 ||
 			/no such process|not found/i.test(result?.stderr ?? "")
 		) {
-			return "absent";
+			return await missingLeaderState(expected, cwd);
 		}
 		if (/access.*denied|permission denied/i.test(String(error)))
 			return "inaccessible";
 		return "ambiguous";
 	}
+}
+
+async function missingLeaderState(
+	expected: ProcessIdentity,
+	cwd: string,
+): Promise<HolderState> {
+	if ((await readBootId(cwd)) !== expected.boot_id) return "reused";
+	let recordedLive = false;
+	let recordedReused = false;
+	await Promise.all(
+		(expected.owned_processes ?? []).map(async (owned) => {
+			try {
+				const startedAt = await readStartedAt(owned.pid, cwd);
+				if (startedAt === owned.started_at) recordedLive = true;
+				else recordedReused = true;
+			} catch {
+				// An absent recorded process does not keep the identity live.
+			}
+		}),
+	);
+	if (recordedLive) return "live";
+	if (process.platform === "win32")
+		return recordedReused ? "ambiguous" : "absent";
+	if (expected.pgid === undefined) return "absent";
+	const members = await processGroupMembers(expected.pgid, cwd);
+	if (members.length > 0) return "ambiguous";
+	return "absent";
 }
 
 export async function stopProcessIdentity(

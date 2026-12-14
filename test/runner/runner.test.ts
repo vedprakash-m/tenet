@@ -85,9 +85,10 @@ test("runner canonicalizes a symlinked checkout before reserving paths", async (
 	const alias = path.join(aliasRoot, "checkout");
 	try {
 		await symlink(repo.path, alias, "dir");
-		assert.equal(await mainCheckout(alias), await import("node:fs/promises").then(
-			(fs) => fs.realpath(repo.path),
-		));
+		assert.equal(
+			await mainCheckout(alias),
+			await import("node:fs/promises").then((fs) => fs.realpath(repo.path)),
+		);
 	} finally {
 		await rm(aliasRoot, { recursive: true, force: true });
 		await repo.cleanup();
@@ -151,31 +152,31 @@ test("Claude adapter preserves usage and hashes host worktree changes", async ()
 			cost: { amount: 0.25, unit: "USD", status: "known" },
 		});
 		const ended = (await import("../../runner/dist/index.js")).endedRecord(
-		"CP-CLAUDE",
-		"claude-run",
-		1,
-		"done",
-		parsed.status.usage,
-		parsed.status.usage?.cost,
-		[
-			{
-				step: "build",
-				attempt: 1,
-				assignment_digest: `sha256:${"b".repeat(64)}`,
-			},
-		],
+			"CP-CLAUDE",
+			"claude-run",
+			1,
+			"done",
+			parsed.status.usage,
+			parsed.status.usage?.cost,
+			[
+				{
+					step: "build",
+					attempt: 1,
+					assignment_digest: `sha256:${"b".repeat(64)}`,
+				},
+			],
 		);
 		assert.deepEqual(ended.data, {
-		state: "done",
-		usage: parsed.status.usage,
-		cost: { amount: 0.25, unit: "USD", status: "known" },
-		subrun_summaries: [
-			{
-				step: "build",
-				attempt: 1,
-				assignment_digest: `sha256:${"b".repeat(64)}`,
-			},
-		],
+			state: "done",
+			usage: parsed.status.usage,
+			cost: { amount: 0.25, unit: "USD", status: "known" },
+			subrun_summaries: [
+				{
+					step: "build",
+					attempt: 1,
+					assignment_digest: `sha256:${"b".repeat(64)}`,
+				},
+			],
 		});
 	} finally {
 		await repo.cleanup();
@@ -294,10 +295,11 @@ test("runner bridges the real CP-0020 next and recordRun contracts", async () =>
 			"events",
 		);
 		const events = await Promise.all(
-			(await readdir(eventsDirectory)).map(async (filename) =>
-				JSON.parse(
-					await readFile(path.join(eventsDirectory, filename), "utf8"),
-				) as { data: Record<string, unknown> },
+			(await readdir(eventsDirectory)).map(
+				async (filename) =>
+					JSON.parse(
+						await readFile(path.join(eventsDirectory, filename), "utf8"),
+					) as { data: Record<string, unknown> },
 			),
 		);
 		const event = events.find((candidate) => candidate.data.run_id === runId);
@@ -332,8 +334,7 @@ test("runner bridges the real CP-0020 next and recordRun contracts", async () =>
 			lease: lease.lease.id,
 		});
 	} finally {
-		if (addedWorktree)
-			repo.git(["worktree", "remove", "--force", worktree]);
+		if (addedWorktree) repo.git(["worktree", "remove", "--force", worktree]);
 		await rm(worktreeRoot, { recursive: true, force: true });
 		await repo.cleanup();
 	}
@@ -490,12 +491,7 @@ test("managed identity capture failure stops the launched process", async () => 
 				}),
 				async () => {},
 				async (pid, command, cwd, ownsGroup) => {
-					identity = await captureProcessIdentity(
-						pid,
-						command,
-						cwd,
-						ownsGroup,
-					);
+					identity = await captureProcessIdentity(pid, command, cwd, ownsGroup);
 					captures += 1;
 					if (captures === 1) throw new Error("identity capture failed");
 					return identity;
@@ -993,9 +989,7 @@ test("managed identity cleanup failure is explicitly uncertain", async () => {
 	const temporary = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-uncertain-identity-"),
 	);
-	let identity:
-		| Awaited<ReturnType<typeof captureProcessIdentity>>
-		| undefined;
+	let identity: Awaited<ReturnType<typeof captureProcessIdentity>> | undefined;
 	try {
 		await assert.rejects(
 			startManaged(
@@ -1017,12 +1011,7 @@ test("managed identity cleanup failure is explicitly uncertain", async () => {
 				}),
 				async () => {},
 				async (pid, command, cwd, ownsGroup) => {
-					identity = await captureProcessIdentity(
-						pid,
-						command,
-						cwd,
-						ownsGroup,
-					);
+					identity = await captureProcessIdentity(pid, command, cwd, ownsGroup);
 					throw new Error("identity unavailable");
 				},
 			),
@@ -1257,6 +1246,7 @@ test("runner records cancelled adapters as terminal without reading a result", a
 	const proof = await runLocalLoop("command", "cancelled");
 	assert.equal(proof.state, "stopped");
 	assert.equal(proof.records, 2);
+	assert.equal(proof.leaseSequence, 3);
 	assert.deepEqual(proof.usage, {
 		input_tokens: 5,
 		output_tokens: 2,
@@ -1279,6 +1269,7 @@ test("selection fails closed and never discovers command", async () => {
 	const chosen = await selectAdapter(commandConfig, "command", false);
 	assert.equal(chosen.name, "command");
 	assert.equal(chosen.tested, false);
+	assert.equal(chosen.version, null);
 	await assert.rejects(
 		selectAdapter(commandConfig, undefined, false),
 		/No installed and tested named adapter/,
@@ -1337,10 +1328,7 @@ test("late result recovery retries an unrecorded request once", async () => {
 	const record = startedRecord("CP-0055", "late-run", "command", {});
 	const streams = testStreams(checkout);
 	try {
-		await assert.rejects(
-			recordOnce(core, streams, record),
-			/interruption/,
-		);
+		await assert.rejects(recordOnce(core, streams, record), /interruption/);
 		await assert.rejects(
 			recordOnce(
 				core,
@@ -1469,8 +1457,11 @@ test("reservation replacement permits only one simultaneous claimant", async () 
 			),
 		);
 		const fulfilled = results.filter(
-			(result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof reserve>>> =>
-				result.status === "fulfilled",
+			(
+				result,
+			): result is PromiseFulfilledResult<
+				Awaited<ReturnType<typeof reserve>>
+			> => result.status === "fulfilled",
 		);
 		const rejected = results.filter(
 			(result): result is PromiseRejectedResult => result.status === "rejected",
@@ -1746,10 +1737,9 @@ test("stop cannot overwrite a launch transition behind the state lock", async ()
 	try {
 		await saveReservation(checkout, reservation);
 		await withReservationStateLock(checkout, "launch-transition", async () => {
-			await assert.rejects(
-				stopReservation(checkout, reservation.work),
-				{ code: "TN-RUNNER-BUSY" },
-			);
+			await assert.rejects(stopReservation(checkout, reservation.work), {
+				code: "TN-RUNNER-BUSY",
+			});
 			await saveReservation(checkout, {
 				...reservation,
 				phase: "launching",
@@ -1832,6 +1822,13 @@ test("process identity stops only the recorded live process", async () => {
 		process.execPath,
 		root,
 	);
+	assert.ok(
+		identity.owned_processes?.some(
+			(owned) =>
+				owned.pid === state.child &&
+				owned.started_at === descendant.started_at,
+		),
+	);
 	try {
 		assert.equal(await probeProcessIdentity(identity, root), "live");
 		assert.equal(await stopProcessIdentity(identity, root), true);
@@ -1839,6 +1836,61 @@ test("process identity stops only the recorded live process", async () => {
 		assert.notEqual(await probeProcessIdentity(descendant, root), "live");
 	} finally {
 		if (child.pid && (await probeProcessIdentity(identity, root)) === "live") {
+			await stopProcessIdentity(identity, root);
+		}
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("process identity keeps live descendants after its leader exits", async () => {
+	const script = path.join(here, "fixtures", "stop-tree", "survivor.mjs");
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-stop-group-"),
+	);
+	const stateFile = path.join(temporary, "processes.json");
+	const child = spawn(process.execPath, [script, stateFile, "leader-exit"], {
+		detached: process.platform !== "win32",
+		stdio: "ignore",
+	});
+	assert.ok(child.pid);
+	const deadline = Date.now() + 5_000;
+	let state: { root: number; child: number } | null = null;
+	while (Date.now() < deadline) {
+		try {
+			state = JSON.parse(await readFile(stateFile, "utf8"));
+			break;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			await new Promise((resolve) => setTimeout(resolve, 25));
+		}
+	}
+	assert.ok(state);
+	const identity = await captureProcessIdentity(
+		state.root,
+		process.execPath,
+		root,
+		true,
+	);
+	const descendant = await captureProcessIdentity(
+		state.child,
+		process.execPath,
+		root,
+	);
+	try {
+		while (Date.now() < deadline) {
+			try {
+				process.kill(state.root, 0);
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === "ESRCH") break;
+				throw error;
+			}
+		}
+		assert.equal(await probeProcessIdentity(identity, root), "live");
+		assert.equal(await stopProcessIdentity(identity, root), true);
+		assert.notEqual(await probeProcessIdentity(descendant, root), "live");
+	} finally {
+		if ((await probeProcessIdentity(identity, root)) === "live") {
 			await stopProcessIdentity(identity, root);
 		}
 		await rm(temporary, { recursive: true, force: true });
