@@ -505,6 +505,50 @@ test("managed Windows launch kills descendants spawned after launch", {
 	}
 });
 
+test("managed Windows launch preserves trailing backslashes in quoted arguments", {
+	skip: process.platform !== "win32",
+}, async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-windows-args-"),
+	);
+	const expected = ["C:\\directory with space\\", 'C:\\quoted "directory\\'];
+	let captured: string[] = [];
+	try {
+		const launch = await startManaged(
+			process.execPath,
+			[
+				"-e",
+				"process.stdout.write(JSON.stringify(process.argv.slice(1)))",
+				...expected,
+			],
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: path.join(temporary, "assignment.json"),
+				timeout_minutes: 1,
+				keep_transcript: false,
+				log_path: path.join(temporary, "step.log"),
+			},
+			(stdout, exitCode) => {
+				captured = JSON.parse(stdout) as string[];
+				return {
+					output: { outputs: [], summary: "arguments captured" },
+					status: {
+						state: exitCode === 0 ? "done" : "failed",
+						exit_code: exitCode,
+					},
+				};
+			},
+		);
+		await waitForTerminal({ status: managedStatus }, launch.run_id);
+		assert.deepEqual(captured, expected);
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
 test("managed identity capture failure stops the launched process", async () => {
 	const temporary = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-identity-failure-"),

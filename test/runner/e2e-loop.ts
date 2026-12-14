@@ -98,7 +98,6 @@ export async function runLocalLoop(
 		let released = 0;
 		let leaseSequence = 0;
 		let recordStartFailed = false;
-		let forceTimeout = false;
 		let clockAdvanced = false;
 		let clockMillis = Date.now();
 		let launchCheckpointObserved = false;
@@ -307,13 +306,7 @@ export async function runLocalLoop(
 			},
 		};
 		let created = false;
-		const now = () => {
-			if (forceTimeout && existsSync(cancelReady) && !clockAdvanced) {
-				clockMillis += 21 * 60_000;
-				clockAdvanced = true;
-			}
-			return new Date(clockMillis);
-		};
+		const now = () => new Date(clockMillis);
 
 		const before = await start({
 			cwd: checkout,
@@ -345,7 +338,6 @@ export async function runLocalLoop(
 		assert.equal(approvalReservation.lease_id, null);
 
 		approved = true;
-		forceTimeout = scenario === "cancelled";
 		clockAdvanced = false;
 		clockMillis = Date.now();
 		const after = await start({
@@ -385,6 +377,22 @@ export async function runLocalLoop(
 							},
 						}
 					: {}),
+			...(scenario === "cancelled"
+				? {
+						beforeHostPoll: async () => {
+							const deadline = Date.now() + 30_000;
+							while (!existsSync(cancelReady)) {
+								if (Date.now() >= deadline)
+									throw new Error("cancel-ready marker was not created");
+								await new Promise((resolve) => setTimeout(resolve, 25));
+							}
+							if (!clockAdvanced) {
+								clockMillis += 21 * 60_000;
+								clockAdvanced = true;
+							}
+						},
+					}
+				: {}),
 		});
 		if (scenario === "launch-check-failure") {
 			assert.equal(after.works[0]?.state, "refused");

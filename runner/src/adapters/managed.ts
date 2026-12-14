@@ -236,6 +236,7 @@ Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text;
 
 public static class TenetWindowsJob {
     private const uint CREATE_SUSPENDED = 0x00000004;
@@ -372,7 +373,26 @@ public static class TenetWindowsJob {
     }
 
     private static string Quote(string value) {
-        return "\\"" + value.Replace("\\\\", "\\\\\\\\").Replace("\\"", "\\\\\\"") + "\\"";
+        var quoted = new StringBuilder();
+        quoted.Append('"');
+        var backslashes = 0;
+        foreach (char current in value) {
+            if (current == '\\\\') {
+                backslashes += 1;
+                continue;
+            }
+            if (current == '"') {
+                quoted.Append('\\\\', (backslashes * 2) + 1);
+                quoted.Append('"');
+            } else {
+                quoted.Append('\\\\', backslashes);
+                quoted.Append(current);
+            }
+            backslashes = 0;
+        }
+        quoted.Append('\\\\', backslashes * 2);
+        quoted.Append('"');
+        return quoted.ToString();
     }
 }
 '@
@@ -383,7 +403,9 @@ $quoted = foreach ($argument in @($launch.args)) {
     } elseif ($argument -notmatch '[\\s"]') {
         [string]$argument
     } else {
-        '"' + ([regex]::Replace([string]$argument, '(\\\\*)"', '$1$1\\\"')) + '"'
+        $escaped = [regex]::Replace([string]$argument, '(\\\\*)"', '$1$1\\\"')
+        $escaped = [regex]::Replace($escaped, '(\\\\+)$', '$1$1')
+        '"' + $escaped + '"'
     }
 }
 exit [TenetWindowsJob]::Run([string]$launch.command, [string]($quoted -join ' '), [string]$launch.cwd)

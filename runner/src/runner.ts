@@ -71,6 +71,7 @@ export type StartOptions = {
 	allowUntested?: boolean;
 	keepTranscripts?: boolean;
 	beforeHostStart?: () => Promise<void>;
+	beforeHostPoll?: () => Promise<void>;
 	newWork?: {
 		title: string;
 		type: string;
@@ -655,6 +656,7 @@ async function executeAgentStep(
 			context.config.limits.timeout_minutes,
 			context.now,
 			async () => {
+				await context.beforeHostPoll?.();
 				await renewReservationLeaseIfNeeded(work, reservation, context);
 			},
 		);
