@@ -143,6 +143,7 @@ test("runner core path matching includes dotfiles", async () => {
 		),
 		false,
 	);
+	assert.equal(await core.pathMatches(["./!hidden"], "allowed.txt"), true);
 });
 
 test("runner canonicalizes a symlinked checkout before reserving paths", async (t) => {
@@ -279,7 +280,10 @@ test("Claude adapter emits and validates a deletion tombstone", async () => {
 				["deleted.txt"],
 				exactPathMatches,
 			),
-			{ paths: ["deleted.txt"], resultReceipts: [] },
+			{
+				paths: ["deleted.txt"],
+				resultReceipts: ["deleted.txt@deleted"],
+			},
 		);
 		repo.git(["commit", "--quiet", "-m", "delete output"]);
 		const after = await claudeWorktreeSnapshot(repo.path);
@@ -294,7 +298,10 @@ test("Claude adapter emits and validates a deletion tombstone", async () => {
 				["deleted.txt"],
 				exactPathMatches,
 			),
-			{ paths: ["deleted.txt"], resultReceipts: [] },
+			{
+				paths: ["deleted.txt"],
+				resultReceipts: ["deleted.txt@deleted"],
+			},
 		);
 		await assert.rejects(
 			validateAdapterOutputs(
@@ -374,9 +381,7 @@ test("Claude adapter emits a tombstone and hash for a rename", async () => {
 			exactPathMatches,
 		);
 		assert.deepEqual(validated.paths, ["new.txt", "old.txt"]);
-		assert.deepEqual(validated.resultReceipts, [
-			outputs.find((output) => output.startsWith("new.txt@")),
-		]);
+		assert.deepEqual(validated.resultReceipts, outputs);
 	} finally {
 		await repo.cleanup();
 	}
@@ -412,7 +417,10 @@ test("Copilot adapter emits and validates a deletion tombstone", async () => {
 				["deleted.txt"],
 				exactPathMatches,
 			),
-			{ paths: ["deleted.txt"], resultReceipts: [] },
+			{
+				paths: ["deleted.txt"],
+				resultReceipts: ["deleted.txt@deleted"],
+			},
 		);
 		repo.git(["commit", "--quiet", "-m", "delete output"]);
 		const after = await claudeWorktreeSnapshot(repo.path);
@@ -431,7 +439,10 @@ test("Copilot adapter emits and validates a deletion tombstone", async () => {
 				["deleted.txt"],
 				exactPathMatches,
 			),
-			{ paths: ["deleted.txt"], resultReceipts: [] },
+			{
+				paths: ["deleted.txt"],
+				resultReceipts: ["deleted.txt@deleted"],
+			},
 		);
 		await repo.write("deleted.txt", "restored\n");
 		await assert.rejects(
@@ -505,9 +516,65 @@ test("Copilot adapter emits a tombstone and hash for a rename", async () => {
 			exactPathMatches,
 		);
 		assert.deepEqual(validated.paths, ["new.txt", "old.txt"]);
-		assert.deepEqual(validated.resultReceipts, [
-			parsed.output.outputs.find((output) => output.startsWith("new.txt@")),
-		]);
+		assert.deepEqual(validated.resultReceipts, parsed.output.outputs);
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("adapters treat ENOTDIR as a tombstone when a parent becomes a file", async () => {
+	const { claudeChangedOutputs, claudeWorktreeSnapshot } = await import(
+		"../../runner/dist/adapters/claude-code.js"
+	);
+	const { parseCopilotOutput } = await import(
+		"../../runner/dist/adapters/copilot-cli.js"
+	);
+	const repo = await tmpRepo("adapter-enotdir-output");
+	try {
+		await repo.write("parent/child.txt", "remove me\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "--quiet", "-m", "fixture"]);
+		const before = await claudeWorktreeSnapshot(repo.path);
+		await rm(path.join(repo.path, "parent"), {
+			recursive: true,
+		});
+		await repo.write("parent", "replacement\n");
+		repo.git(["add", "-A"]);
+		const after = await claudeWorktreeSnapshot(repo.path);
+		const claudeOutputs = await claudeChangedOutputs(repo.path, before);
+		assert.ok(claudeOutputs.includes("parent/child.txt@deleted"));
+		assert.ok(
+			claudeOutputs.some((output) =>
+				/^parent@sha256:[0-9a-f]{64}$/.test(output),
+			),
+		);
+		await validateAdapterOutputs(
+			repo.path,
+			before,
+			after,
+			claudeOutputs,
+			["parent", "parent/child.txt"],
+			exactPathMatches,
+		);
+		const copilotOutputs = parseCopilotOutput(
+			copilotResult(["parent", "parent/child.txt"]),
+			0,
+			repo.path,
+		).output.outputs;
+		assert.ok(copilotOutputs.includes("parent/child.txt@deleted"));
+		assert.ok(
+			copilotOutputs.some((output) =>
+				/^parent@sha256:[0-9a-f]{64}$/.test(output),
+			),
+		);
+		await validateAdapterOutputs(
+			repo.path,
+			before,
+			after,
+			copilotOutputs,
+			["parent", "parent/child.txt"],
+			exactPathMatches,
+		);
 	} finally {
 		await repo.cleanup();
 	}

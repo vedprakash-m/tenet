@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat, readFile, readlink } from "node:fs/promises";
 import path from "node:path";
 import { indexSnapshot } from "../git-snapshot.js";
+import { isMissingPath } from "../io.js";
 import { executableExists, git, runTool } from "../tools.js";
 import type {
 	Adapter,
@@ -173,7 +174,7 @@ export async function claudeWorktreeSnapshot(
 							.digest("hex")}`,
 			);
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			if (!isMissingPath(error)) throw error;
 			files.set(filename, "deleted");
 		}
 	}
@@ -227,7 +228,7 @@ export async function claudeChangedOutputs(
 							.digest("hex");
 			outputs.push(`${filename}@sha256:${fileDigest}`);
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			if (!isMissingPath(error)) throw error;
 			outputs.push(`${filename}@deleted`);
 		}
 	}

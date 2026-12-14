@@ -1248,6 +1248,50 @@ test("assign and result bind digests and duplicate results append nothing", asyn
   }
 });
 
+test("result accepts deletion tombstones only while the output is absent", async () => {
+  const repo = await repository();
+  try {
+    await repo.write("src/parent/child.ts", "remove me\n");
+    const assigned = await workAssign("CP-1234", { step: "work" }, {
+      cwd: repo.path, now, actor: "Builder",
+    });
+    const result = {
+      work: "CP-1234",
+      step: "work",
+      attempt: 1,
+      assignment_digest: assigned.result.digest,
+      outputs: ["src/parent/child.ts@deleted"],
+      proposed_events: [],
+    };
+    await repo.write("deleted-result.json", JSON.stringify(result, null, 2) + "\n");
+    await assert.rejects(
+      workResult("CP-1234", "deleted-result.json", {
+        cwd: repo.path, now, actor: "Builder",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
+    );
+    await rm(path.join(repo.path, "src/parent"), { recursive: true });
+    const replacement = "replacement\n";
+    await repo.write("src/parent", replacement);
+    result.outputs = [
+      "src/parent/child.ts@deleted",
+      `src/parent@sha256:${sha256(replacement)}`,
+    ];
+    await repo.write("deleted-result.json", JSON.stringify(result, null, 2) + "\n");
+    const accepted = await workResult("CP-1234", "deleted-result.json", {
+      cwd: repo.path, now, actor: "Builder",
+    });
+    assert.equal(accepted.result.accepted, true);
+    const stored = JSON.parse(await readFile(path.join(
+      repo.path,
+      ".tenet/runs/CP-1234/results/build-work-1.json",
+    ), "utf8")) as { outputs: string[] };
+    assert.deepEqual(stored.outputs, result.outputs);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
 test("result acceptance refuses events outside the task claim and evidence gates", async () => {
   const repo = await repository();
   try {

@@ -20,7 +20,7 @@ import {
 } from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
 import { indexSnapshot } from "./git-snapshot.js";
-import { inside, safeSegment, writeJsonAtomic } from "./io.js";
+import { inside, isMissingPath, safeSegment, writeJsonAtomic } from "./io.js";
 import {
 	endedRecord,
 	recordOnce,
@@ -1115,7 +1115,7 @@ async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 				.digest("hex");
 			snapshot.set(filename, digest);
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			if (!isMissingPath(error)) throw error;
 			snapshot.set(filename, "deleted");
 		}
 	}
@@ -1239,8 +1239,11 @@ export async function validateAdapterOutputs(
 		try {
 			metadata = await lstat(absolute);
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-			if (parsed.kind === "deleted") continue;
+			if (!isMissingPath(error)) throw error;
+			if (parsed.kind === "deleted") {
+				resultReceipts.push(receipt);
+				continue;
+			}
 			throw configError(receipt, "adapter output is missing");
 		}
 		if (parsed.kind === "deleted") {

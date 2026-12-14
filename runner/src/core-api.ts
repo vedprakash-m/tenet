@@ -158,16 +158,20 @@ function corePathMatches(allowedPaths: string[], filename: string): boolean {
 	loadedPathMatcher ??= loadCorePathMatcher();
 	const normalize = (value: string) =>
 		value.replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/^\/+/, "");
-	const patterns = allowedPaths.map(normalize);
-	const includes = patterns.filter((pattern) => !pattern.startsWith("!"));
-	const excludes = patterns
+	const includes = allowedPaths.filter((pattern) => !pattern.startsWith("!"));
+	const excludes = allowedPaths
 		.filter((pattern) => pattern.startsWith("!"))
 		.map((pattern) => pattern.slice(1));
-	const matches = (pattern: string) =>
-		loadedPathMatcher?.(pattern.endsWith("/") ? `${pattern}**` : pattern, {
-			dot: true,
-			nocase: false,
-		})(normalize(filename)) === true;
+	const matches = (pattern: string) => {
+		const normalized = normalize(pattern);
+		return loadedPathMatcher?.(
+			normalized.endsWith("/") ? `${normalized}**` : normalized,
+			{
+				dot: true,
+				nocase: false,
+			},
+		)(normalize(filename)) === true;
+	};
 	return includes.some(matches) && !excludes.some(matches);
 }
 

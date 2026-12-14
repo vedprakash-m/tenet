@@ -11,12 +11,17 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 
+export function isMissingPath(error: unknown): boolean {
+	const code = (error as NodeJS.ErrnoException).code;
+	return code === "ENOENT" || code === "ENOTDIR";
+}
+
 export async function pathExists(filename: string): Promise<boolean> {
 	try {
 		await stat(filename);
 		return true;
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+		if (isMissingPath(error)) return false;
 		throw error;
 	}
 }

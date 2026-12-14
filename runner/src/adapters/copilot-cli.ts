@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { isMissingPath } from "../io.js";
 import { executableExists, runTool } from "../tools.js";
 import type {
 	Adapter,
@@ -165,7 +166,7 @@ export function parseCopilotOutput(
 		try {
 			metadata = lstatSync(absolute);
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			if (!isMissingPath(error)) throw error;
 			return `${portable}@deleted`;
 		}
 		if (!metadata.isFile()) {
