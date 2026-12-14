@@ -252,6 +252,9 @@ async function proveStarter(installedCli, scratch, candidateVersion, candidate) 
 	git(repository, "init", "--quiet");
 	git(repository, "config", "user.name", "Tenet Quick Start");
 	git(repository, "config", "user.email", "quick-start@example.invalid");
+	// The CLI stages a temporary index using this repository's Git settings.
+	git(repository, "config", "core.autocrlf", "false");
+	git(repository, "config", "core.safecrlf", "false");
 	git(
 		repository,
 		"remote",
