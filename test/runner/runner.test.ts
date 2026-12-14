@@ -49,9 +49,14 @@ const {
 } = await import("../../runner/dist/index.js");
 const { captureProcessIdentity, probeProcessIdentity, stopProcessIdentity } =
 	await import("../../runner/dist/index.js");
-const { cancelManaged, managedResult, managedStatus, startManaged } = await import(
-	"../../runner/dist/adapters/managed.js"
-);
+const {
+	cancelManaged,
+	managedResult,
+	managedRunCounts,
+	managedStatus,
+	startManaged,
+} = await import("../../runner/dist/adapters/managed.js");
+const { persistStartedRun } = await import("../../runner/dist/runner.js");
 
 test("runner package pins the exact core version and only the core at runtime", async () => {
 	const core = JSON.parse(
@@ -463,6 +468,7 @@ test("managed identity capture failure stops the launched process", async () => 
 	let identity:
 		| Awaited<ReturnType<typeof captureProcessIdentity>>
 		| undefined;
+	const before = managedRunCounts();
 	try {
 		await assert.rejects(
 			startManaged(
@@ -499,6 +505,7 @@ test("managed identity capture failure stops the launched process", async () => 
 		);
 		assert.ok(identity);
 		assert.notEqual(await probeProcessIdentity(identity, temporary), "live");
+		assert.deepEqual(managedRunCounts(), before);
 	} finally {
 		if (
 			identity &&
@@ -508,6 +515,478 @@ test("managed identity capture failure stops the launched process", async () => 
 		}
 		await rm(temporary, { recursive: true, force: true });
 	}
+});
+
+test("managed launch errors are consumed before missing pid rejection", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-spawn-error-"),
+	);
+	const before = managedRunCounts();
+	try {
+		await assert.rejects(
+			startManaged(
+				path.join(temporary, "missing-host"),
+				[],
+				{
+					attempt: 1,
+					workdir: temporary,
+					card: "card",
+					skill: "skill",
+					assignment_path: path.join(temporary, "assignment.json"),
+					timeout_minutes: 1,
+					keep_transcript: false,
+					log_path: path.join(temporary, "step.log"),
+				},
+				() => ({
+					output: { outputs: [], summary: null },
+					status: { state: "failed", exit_code: 1 },
+				}),
+			),
+			(error: NodeJS.ErrnoException) => {
+				assert.match(error.message, /ENOENT|not found|cannot find/i);
+				return true;
+			},
+		);
+		assert.deepEqual(managedRunCounts(), before);
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed late identity failure cannot publish a terminal run", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-late-identity-failure-"),
+	);
+	const before = managedRunCounts();
+	let captures = 0;
+	let identity:
+		| Awaited<ReturnType<typeof captureProcessIdentity>>
+		| undefined;
+	try {
+		await assert.rejects(
+			startManaged(
+				process.execPath,
+				["-e", "process.stdout.write('quick')"],
+				{
+					attempt: 1,
+					workdir: temporary,
+					card: "card",
+					skill: "skill",
+					assignment_path: path.join(temporary, "assignment.json"),
+					timeout_minutes: 1,
+					keep_transcript: false,
+					log_path: path.join(temporary, "step.log"),
+				},
+				() => ({
+					output: { outputs: [], summary: null },
+					status: { state: "done", exit_code: 0 },
+				}),
+				async () => {},
+				async (pid, command, cwd, ownsGroup) => {
+					captures += 1;
+					identity ??= await captureProcessIdentity(
+						pid,
+						command,
+						cwd,
+						ownsGroup,
+					);
+					if (captures === 1) {
+						await new Promise((resolve) => setTimeout(resolve, 100));
+						throw new Error("late identity capture failed");
+					}
+					return identity;
+				},
+			),
+			/late identity capture failed/,
+		);
+		assert.deepEqual(managedRunCounts(), before);
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed terminal states retain snapshots without active runs", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-terminal-retention-"),
+	);
+	const before = managedRunCounts();
+	const parse = (stdout: string, exitCode: number) => ({
+		output: { outputs: [], summary: stdout || null },
+		status: {
+			state: exitCode === 0 ? ("done" as const) : ("failed" as const),
+			exit_code: exitCode,
+			usage: {
+				cost: { amount: null, unit: null, status: "unknown" as const },
+			},
+		},
+	});
+	const launchInput = {
+		attempt: 1,
+		workdir: temporary,
+		card: "card",
+		skill: "skill",
+		assignment_path: path.join(temporary, "assignment.json"),
+		timeout_minutes: 1,
+		keep_transcript: false,
+		log_path: path.join(temporary, "step.log"),
+	};
+	try {
+		const done = await startManaged(
+			process.execPath,
+			["-e", "process.stdout.write('done')"],
+			launchInput,
+			parse,
+		);
+		assert.equal(
+			(await waitForTerminal({ status: managedStatus }, done.run_id)).state,
+			"done",
+		);
+		assert.equal(managedRunCounts().active, before.active);
+		assert.deepEqual(await managedResult(done.run_id), {
+			outputs: [],
+			summary: "done",
+		});
+		assert.equal((await managedStatus(done.run_id)).state, "done");
+
+		const failed = await startManaged(
+			process.execPath,
+			["-e", "process.stdout.write('failed'); process.exitCode = 7"],
+			launchInput,
+			parse,
+		);
+		assert.equal(
+			(await waitForTerminal({ status: managedStatus }, failed.run_id)).state,
+			"failed",
+		);
+		assert.equal(managedRunCounts().active, before.active);
+		assert.equal((await managedStatus(failed.run_id)).state, "failed");
+		await assert.rejects(managedResult(failed.run_id), /exited with 7/);
+
+		const cancelled = await startManaged(
+			process.execPath,
+			["-e", "process.stdout.write('cancelled'); setInterval(() => {}, 1000)"],
+			launchInput,
+			parse,
+		);
+		assert.equal(await cancelManaged(cancelled.run_id, temporary), true);
+		assert.equal((await managedStatus(cancelled.run_id)).state, "cancelled");
+		assert.equal(managedRunCounts().active, before.active);
+		assert.equal((await managedStatus(cancelled.run_id)).state, "cancelled");
+		const counts = managedRunCounts();
+		assert.equal(counts.active, before.active);
+		assert.equal(counts.pending, before.pending);
+		assert.ok(counts.retained <= counts.terminalLimit);
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed terminal history never evicts unconsumed runs", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-unconsumed-terminals-"),
+	);
+	const before = managedRunCounts();
+	const launches: Array<{ run_id: string; summary: string }> = [];
+	try {
+		for (let index = 0; index < before.terminalLimit + 1; index += 1) {
+			const summary = `terminal-${index}`;
+			const launch = await startManaged(
+				process.execPath,
+				["-e", `process.stdout.write('${summary}')`],
+				{
+					attempt: 1,
+					workdir: temporary,
+					card: "card",
+					skill: "skill",
+					assignment_path: path.join(temporary, "assignment.json"),
+					timeout_minutes: 1,
+					keep_transcript: false,
+					log_path: path.join(temporary, "step.log"),
+				},
+				(stdout, exitCode) => ({
+					output: { outputs: [], summary: stdout },
+					status: {
+						state: exitCode === 0 ? "done" : "failed",
+						exit_code: exitCode,
+					},
+				}),
+			);
+			launches.push({ run_id: launch.run_id, summary });
+		}
+		const deadline = Date.now() + 10_000;
+		while (managedRunCounts().pending < before.pending + launches.length) {
+			if (Date.now() >= deadline)
+				throw new Error("terminal runs did not finish");
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		for (const launch of launches) {
+			assert.equal((await managedStatus(launch.run_id)).state, "done");
+			assert.deepEqual(await managedResult(launch.run_id), {
+				outputs: [],
+				summary: launch.summary,
+			});
+		}
+		const counts = managedRunCounts();
+		assert.equal(counts.pending, before.pending);
+		assert.ok(counts.retained <= counts.terminalLimit);
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed unconfirmed cancellation retires its later terminal state", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-uncertain-terminal-"),
+	);
+	const release = path.join(temporary, "release");
+	const before = managedRunCounts();
+	try {
+		const launch = await startManaged(
+			process.execPath,
+			[
+				"-e",
+				"const fs=require('node:fs');process.stdout.write('eventual');setInterval(()=>{if(fs.existsSync(process.argv[1]))process.exit(0)},10)",
+				release,
+			],
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: path.join(temporary, "assignment.json"),
+				timeout_minutes: 1,
+				keep_transcript: false,
+				log_path: path.join(temporary, "step.log"),
+			},
+			(stdout, exitCode) => ({
+				output: { outputs: [], summary: stdout },
+				status: {
+					state: exitCode === 0 ? "done" : "failed",
+					exit_code: exitCode,
+				},
+			}),
+		);
+		assert.equal(
+			await cancelManaged(launch.run_id, temporary, async () => false),
+			false,
+		);
+		await writeFile(release, "done\n", "utf8");
+		const deadline = Date.now() + 10_000;
+		while (managedRunCounts().active > before.active) {
+			if (Date.now() >= deadline)
+				throw new Error("uncertain terminal run did not retire");
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		assert.equal(managedRunCounts().pending, before.pending);
+		assert.equal((await managedStatus(launch.run_id)).state, "done");
+		assert.deepEqual(await managedResult(launch.run_id), {
+			outputs: [],
+			summary: "eventual",
+		});
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed cancellation discards an already terminal run", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-terminal-cancel-"),
+	);
+	const before = managedRunCounts();
+	try {
+		const launch = await startManaged(
+			process.execPath,
+			["-e", "process.stdout.write('already done')"],
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: path.join(temporary, "assignment.json"),
+				timeout_minutes: 1,
+				keep_transcript: false,
+				log_path: path.join(temporary, "step.log"),
+			},
+			(stdout, exitCode) => ({
+				output: { outputs: [], summary: stdout },
+				status: {
+					state: exitCode === 0 ? "done" : "failed",
+					exit_code: exitCode,
+				},
+			}),
+		);
+		const deadline = Date.now() + 10_000;
+		while (managedRunCounts().pending < before.pending + 1) {
+			if (Date.now() >= deadline)
+				throw new Error("terminal run was not published");
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		assert.equal(await cancelManaged(launch.run_id, temporary), false);
+		assert.equal(managedRunCounts().pending, before.pending);
+		assert.equal((await managedStatus(launch.run_id)).state, "done");
+		assert.deepEqual(await managedResult(launch.run_id), {
+			outputs: [],
+			summary: "already done",
+		});
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed status waits for cancellation terminal publication", async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-cancel-publication-"),
+	);
+	let stoppedResolve = () => {};
+	const stopped = new Promise<void>((resolve) => {
+		stoppedResolve = resolve;
+	});
+	let publishResolve = () => {};
+	const publish = new Promise<void>((resolve) => {
+		publishResolve = resolve;
+	});
+	try {
+		const launch = await startManaged(
+			process.execPath,
+			["-e", "process.stdout.write('usage'); setInterval(() => {}, 1000)"],
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: path.join(temporary, "assignment.json"),
+				timeout_minutes: 1,
+				keep_transcript: false,
+				log_path: path.join(temporary, "step.log"),
+			},
+			(stdout, exitCode) => ({
+				output: { outputs: [], summary: stdout },
+				status: {
+					state: exitCode === 0 ? "done" : "failed",
+					exit_code: exitCode,
+					usage: {
+						input_tokens: 4,
+						cost: {
+							amount: 1,
+							unit: "premium-request",
+							status: "known" as const,
+						},
+					},
+				},
+			}),
+		);
+		const terminalizingBaseline = managedRunCounts().terminalizing;
+		const cancellation = cancelManaged(
+			launch.run_id,
+			temporary,
+			async (identity, cwd) => {
+				const confirmed = await stopProcessIdentity(identity, cwd);
+				stoppedResolve();
+				await publish;
+				return confirmed;
+			},
+		);
+		await stopped;
+		const deadline = Date.now() + 10_000;
+		while (
+			managedRunCounts().terminalizing <
+			terminalizingBaseline + 1
+		) {
+			if (Date.now() >= deadline)
+				throw new Error("cancelled run did not reach terminalization");
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		let statusSettled = false;
+		const status = managedStatus(launch.run_id).then((value) => {
+			statusSettled = true;
+			return value;
+		});
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.equal(statusSettled, false);
+		publishResolve();
+		assert.equal(await cancellation, true);
+		const terminal = await status;
+		assert.equal(terminal.state, "cancelled");
+		assert.equal(terminal.usage?.input_tokens, 4);
+		assert.equal((await managedStatus(launch.run_id)).state, "cancelled");
+	} finally {
+		publishResolve();
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("runner cancels a launch when running-state persistence fails", async () => {
+	const reservation = {
+		work: "CP-RECOVERY",
+		phase: "launching",
+		stop_state: "uncertain",
+		host_identity: null,
+		recovery_action: "launching",
+	};
+	const identity = { pid: 42 };
+	let writes = 0;
+	let cancellations = 0;
+	let consumed = 0;
+	await assert.rejects(
+		persistStartedRun({
+			work: reservation.work,
+			reservation: reservation as never,
+			launch: {
+				run_id: "launch-1",
+				process_identity: identity as never,
+			},
+			async persist() {
+				writes += 1;
+				if (writes === 1) throw new Error("checkpoint failed");
+			},
+			async cancel() {
+				cancellations += 1;
+				return true;
+			},
+			async consumeCancelled() {
+				consumed += 1;
+			},
+		}),
+		/checkpoint failed/,
+	);
+	assert.equal(cancellations, 1);
+	assert.equal(consumed, 1);
+	assert.equal(writes, 2);
+	assert.equal(reservation.phase, "launch-failed");
+	assert.equal(reservation.stop_state, "stopped");
+	assert.equal(reservation.host_identity, identity);
+});
+
+test("runner preserves uncertainty when post-launch cleanup fails", async () => {
+	const reservation = {
+		work: "CP-UNCERTAIN",
+		phase: "launching",
+		stop_state: "uncertain",
+		host_identity: null,
+		recovery_action: "launching",
+	};
+	let writes = 0;
+	await assert.rejects(
+		persistStartedRun({
+			work: reservation.work,
+			reservation: reservation as never,
+			launch: {
+				run_id: "launch-2",
+				process_identity: { pid: 84 } as never,
+			},
+			async persist() {
+				writes += 1;
+				if (writes === 1) throw new Error("checkpoint failed");
+			},
+			async cancel() {
+				return false;
+			},
+		}),
+		/checkpoint failed/,
+	);
+	assert.equal(writes, 2);
+	assert.equal(reservation.phase, "stopping-uncertain");
+	assert.equal(reservation.stop_state, "uncertain");
 });
 
 test("managed identity cleanup failure is explicitly uncertain", async () => {

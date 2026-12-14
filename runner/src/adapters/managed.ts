@@ -43,9 +43,27 @@ type ManagedRun = {
 	usage?: Usage;
 	failed?: Error;
 	cancelled?: boolean;
+	cancelRequested?: boolean;
+	abandoned?: boolean;
+	cancellation?: Promise<boolean>;
+	launched?: boolean;
+	discardWhenTerminal?: boolean;
+	terminal: Promise<TerminalRun>;
+	resolveTerminal: (terminal: TerminalRun) => void;
+};
+
+type TerminalRun = {
+	status: AdapterStatus;
+	output?: AdapterOutput;
+	failed?: Error;
+	statusConsumed?: boolean;
+	resultConsumed?: boolean;
 };
 
 const runs = new Map<string, ManagedRun>();
+const terminalRuns = new Map<string, TerminalRun>();
+const terminalHistory = new Map<string, TerminalRun>();
+const terminalHistoryLimit = 8;
 const maxCapture = 16 * 1024 * 1024;
 type TranscriptWriter = (filename: string, content: string) => Promise<void>;
 type ProcessIdentityCapture = (
@@ -54,6 +72,10 @@ type ProcessIdentityCapture = (
 	cwd: string,
 	ownsGroup?: boolean,
 ) => Promise<ProcessIdentity>;
+type ProcessIdentityStop = (
+	identity: ProcessIdentity,
+	cwd: string,
+) => Promise<boolean>;
 
 export async function startManaged(
 	command: string,
@@ -81,7 +103,19 @@ export async function startManaged(
 		windowsHide: true,
 		stdio: ["ignore", "pipe", "pipe"],
 	});
-	if (child.pid === undefined) throw new Error(`Failed to start ${command}`);
+	let resolveLaunchError: (error: Error) => void = () => {};
+	const launchError = new Promise<Error>((resolve) => {
+		resolveLaunchError = resolve;
+	});
+	let spawnedRun: ManagedRun | undefined;
+	child.once("error", (error) => {
+		if (spawnedRun) spawnedRun.failed = error;
+		resolveLaunchError(error);
+	});
+	const pid = child.pid;
+	if (pid === undefined) {
+		throw new HostLaunchStoppedError(await launchError);
+	}
 	let closeResolve = () => {};
 	const closed = new Promise<void>((resolve) => {
 		closeResolve = resolve;
@@ -89,6 +123,10 @@ export async function startManaged(
 	let processCloseResolve = () => {};
 	const processClosed = new Promise<void>((resolve) => {
 		processCloseResolve = resolve;
+	});
+	let resolveTerminal: (terminal: TerminalRun) => void = () => {};
+	const terminal = new Promise<TerminalRun>((resolve) => {
+		resolveTerminal = resolve;
 	});
 	const run: ManagedRun = {
 		child,
@@ -98,7 +136,10 @@ export async function startManaged(
 		stdout: "",
 		stderr: "",
 		exitCode: null,
+		terminal,
+		resolveTerminal,
 	};
+	spawnedRun = run;
 	runs.set(runId, run);
 	const append = (target: "stdout" | "stderr", chunk: string) => {
 		if (run[target].length + chunk.length <= maxCapture) run[target] += chunk;
@@ -136,9 +177,6 @@ export async function startManaged(
 			queueTranscript("stderr", chunk);
 		});
 	}
-	child.once("error", (error) => {
-		run.failed = error;
-	});
 	child.once("close", (code) => {
 		processCloseResolve();
 		void (async () => {
@@ -154,19 +192,25 @@ export async function startManaged(
 			} catch (error) {
 				run.failed = error instanceof Error ? error : new Error(String(error));
 			} finally {
+				if (run.launched && !run.cancelRequested)
+					retireRun(runId, run);
 				closeResolve();
 			}
 		})();
 	});
 	try {
 		const processIdentity = await captureIdentity(
-			child.pid,
+			pid,
 			command,
 			input.workdir,
 			process.platform !== "win32",
 		);
+		run.launched = true;
+		await publishCompletedRun(runId, run);
 		return { run_id: runId, process_identity: processIdentity };
 	} catch (captureError) {
+		run.abandoned = true;
+		run.cancelRequested = false;
 		try {
 			const confirmed = await terminateFailedLaunch(
 				child,
@@ -256,10 +300,152 @@ async function settledWithin(
 }
 
 export async function managedStatus(runId: string): Promise<AdapterStatus> {
+	const terminal = terminalRuns.get(runId);
+	if (terminal) return consumeTerminalStatus(runId, terminal);
+	const historical = terminalHistory.get(runId);
+	if (historical) return touchTerminal(runId, historical).status;
 	const run = runs.get(runId);
-	if (!run) throw new Error(`Unknown adapter run: ${runId}`);
+	if (!run) throw unknownRun(runId);
 	if (run.exitCode === null) return { state: "running" };
-	await run.closed;
+	return consumeTerminalStatus(runId, await run.terminal);
+}
+
+export async function managedResult(runId: string): Promise<AdapterOutput> {
+	const terminal = terminalRuns.get(runId);
+	if (terminal) return consumeTerminalResult(runId, terminal);
+	const historical = terminalHistory.get(runId);
+	if (historical)
+		return terminalResult(touchTerminal(runId, historical), runId);
+	const run = runs.get(runId);
+	if (!run) throw unknownRun(runId);
+	if (run.exitCode === null) throw unfinishedRun(runId);
+	return consumeTerminalResult(runId, await run.terminal);
+}
+
+export async function cancelManaged(
+	runId: string,
+	cwd: string,
+	stopIdentity: ProcessIdentityStop = stopProcessIdentity,
+): Promise<boolean> {
+	const run = runs.get(runId);
+	if (!run) {
+		const terminal = terminalRuns.get(runId);
+		if (terminal) {
+			terminal.statusConsumed = true;
+			terminal.resultConsumed = true;
+			retireConsumedTerminal(runId, terminal);
+			return false;
+		}
+		if (terminalHistory.has(runId)) return false;
+		throw unknownRun(runId);
+	}
+	if (run.cancellation) return await run.cancellation;
+	const cancellation = cancelRun(runId, run, cwd, stopIdentity);
+	run.cancellation = cancellation;
+	try {
+		const confirmed = await cancellation;
+		if (!confirmed) delete run.cancellation;
+		return confirmed;
+	} catch (error) {
+		delete run.cancellation;
+		throw error;
+	}
+}
+
+async function cancelRun(
+	runId: string,
+	run: ManagedRun,
+	cwd: string,
+	stopIdentity: ProcessIdentityStop,
+): Promise<boolean> {
+	if (run.child.pid === undefined) return true;
+	run.cancelRequested = true;
+	let confirmed: boolean;
+	try {
+		const identity = await captureProcessIdentity(
+			run.child.pid,
+			run.child.spawnargs[0] ?? "unknown",
+			cwd,
+			process.platform !== "win32",
+		);
+		confirmed = await stopIdentity(identity, cwd);
+	} catch (error) {
+		run.cancelRequested = false;
+		run.discardWhenTerminal = true;
+		await publishCompletedRun(runId, run);
+		throw error;
+	}
+	if (confirmed) {
+		run.cancelled = true;
+		await run.closed;
+		if (!run.usage && run.stdout) {
+			try {
+				const exitCode = run.exitCode;
+				if (exitCode === null) return false;
+				const parsed = await run.parse(run.stdout, exitCode);
+				if (parsed.status.usage) run.usage = parsed.status.usage;
+			} catch {
+				// Cancellation may interrupt the structured output stream.
+			}
+		}
+		retireRun(runId, run);
+	} else {
+		run.cancelRequested = false;
+		run.discardWhenTerminal = true;
+		await publishCompletedRun(runId, run);
+	}
+	return confirmed;
+}
+
+export function managedRunCounts(): {
+	active: number;
+	terminal: number;
+	pending: number;
+	retained: number;
+	terminalizing: number;
+	terminalLimit: number;
+} {
+	return {
+		active: runs.size,
+		terminal: terminalRuns.size + terminalHistory.size,
+		pending: terminalRuns.size,
+		retained: terminalHistory.size,
+		terminalizing: [...runs.values()].filter((run) => run.exitCode !== null)
+			.length,
+		terminalLimit: terminalHistoryLimit,
+	};
+}
+
+function retireRun(runId: string, run: ManagedRun): TerminalRun | undefined {
+	const existing = terminalRuns.get(runId);
+	if (existing) return existing;
+	if (run.abandoned) return;
+	const terminal: TerminalRun = {
+		status: statusForRun(run),
+		...(run.output ? { output: run.output } : {}),
+		...(run.failed ? { failed: run.failed } : {}),
+		...(run.discardWhenTerminal
+			? { statusConsumed: true, resultConsumed: true }
+			: {}),
+	};
+	terminalRuns.set(runId, terminal);
+	runs.delete(runId);
+	run.resolveTerminal(terminal);
+	retireConsumedTerminal(runId, terminal);
+	return terminal;
+}
+
+async function publishCompletedRun(
+	runId: string,
+	run: ManagedRun,
+): Promise<void> {
+	if (run.exitCode !== null) {
+		await run.closed;
+		retireRun(runId, run);
+	}
+}
+
+function statusForRun(run: ManagedRun): AdapterStatus {
 	if (run.cancelled)
 		return {
 			state: "cancelled",
@@ -279,43 +465,60 @@ export async function managedStatus(runId: string): Promise<AdapterStatus> {
 			};
 }
 
-export async function managedResult(runId: string): Promise<AdapterOutput> {
-	const run = runs.get(runId);
-	if (!run) throw new Error(`Unknown adapter run: ${runId}`);
-	if (run.failed) throw run.failed;
-	if (!run.output) throw new Error(`Adapter run ${runId} is not finished`);
-	return run.output;
+function unknownRun(runId: string): Error {
+	return new Error(`Unknown adapter run: ${runId}`);
 }
 
-export async function cancelManaged(
+function unfinishedRun(runId: string): Error {
+	return new Error(`Adapter run ${runId} is not finished`);
+}
+
+function terminalResult(terminal: TerminalRun, runId: string): AdapterOutput {
+	if (terminal.failed) throw terminal.failed;
+	if (terminal.output) return terminal.output;
+	throw unfinishedRun(runId);
+}
+
+function consumeTerminalStatus(
 	runId: string,
-	cwd: string,
-): Promise<boolean> {
-	const run = runs.get(runId);
-	if (!run) throw new Error(`Unknown adapter run: ${runId}`);
-	if (run.child.pid === undefined) return true;
-	const identity = await captureProcessIdentity(
-		run.child.pid,
-		run.child.spawnargs[0] ?? "unknown",
-		cwd,
-		process.platform !== "win32",
-	);
-	const confirmed = await stopProcessIdentity(identity, cwd);
-	if (confirmed) {
-		run.cancelled = true;
-		await run.closed;
-		if (!run.usage && run.stdout) {
-			try {
-				const exitCode = run.exitCode;
-				if (exitCode === null) return false;
-				const parsed = await run.parse(run.stdout, exitCode);
-				if (parsed.status.usage) run.usage = parsed.status.usage;
-			} catch {
-				// Cancellation may interrupt the structured output stream.
-			}
-		}
+	terminal: TerminalRun,
+): AdapterStatus {
+	terminal.statusConsumed = true;
+	retireConsumedTerminal(runId, terminal);
+	return terminal.status;
+}
+
+function consumeTerminalResult(
+	runId: string,
+	terminal: TerminalRun,
+): AdapterOutput {
+	terminal.resultConsumed = true;
+	const result = terminalResult(terminal, runId);
+	retireConsumedTerminal(runId, terminal);
+	return result;
+}
+
+function retireConsumedTerminal(runId: string, terminal: TerminalRun): void {
+	const requiresResult = terminal.status.state === "done";
+	if (
+		!terminal.statusConsumed ||
+		(requiresResult && !terminal.resultConsumed) ||
+		!terminalRuns.delete(runId)
+	)
+		return;
+	terminalHistory.delete(runId);
+	terminalHistory.set(runId, terminal);
+	while (terminalHistory.size > terminalHistoryLimit) {
+		const oldest = terminalHistory.keys().next().value;
+		if (typeof oldest !== "string") break;
+		terminalHistory.delete(oldest);
 	}
-	return confirmed;
+}
+
+function touchTerminal(runId: string, terminal: TerminalRun): TerminalRun {
+	terminalHistory.delete(runId);
+	terminalHistory.set(runId, terminal);
+	return terminal;
 }
 
 export function outputDigest(value: string): string {

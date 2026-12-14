@@ -174,6 +174,7 @@ async function qualifyNamed(
 	while (Date.now() < timeout) {
 		const status = await adapter.status(launched.run_id);
 		if (status.state !== "running") {
+			if (status.state === "done") await adapter.result(launched.run_id);
 			checks = [
 				...checks,
 				{
@@ -188,7 +189,8 @@ async function qualifyNamed(
 		await new Promise((resolve) => setTimeout(resolve, 1_000));
 	}
 	if (checks.length === 1) {
-		await adapter.cancel(launched.run_id);
+		const confirmed = await adapter.cancel(launched.run_id);
+		if (confirmed) await adapter.status(launched.run_id);
 		checks.push({ name: "qualification completed before timeout", ok: false });
 	}
 	const record: QualificationRecord = {

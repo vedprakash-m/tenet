@@ -576,11 +576,18 @@ async function executeAgentStep(
 				await saveReservation(context.checkout, reservation);
 				throw error;
 			}
-			reservation.host_identity = started.process_identity;
-			reservation.phase = "running";
-			reservation.stop_state = "none";
-			reservation.recovery_action = null;
-			await saveReservation(context.checkout, reservation);
+			await persistStartedRun({
+				work,
+				reservation,
+				launch: started,
+				persist: async () =>
+					await saveReservation(context.checkout, reservation),
+				cancel: async () =>
+					await context.selected.cancel(started.run_id),
+				consumeCancelled: async () => {
+					await context.selected.status(started.run_id);
+				},
+			});
 			return started;
 		},
 	);
@@ -707,6 +714,59 @@ async function executeAgentStep(
 	);
 	await pushAndDraft(context.checkout, reservation, false, context.forge);
 	return null;
+}
+
+export async function persistStartedRun(input: {
+	work: string;
+	reservation: Reservation;
+	launch: AdapterStart;
+	persist: () => Promise<void>;
+	cancel: () => Promise<boolean>;
+	consumeCancelled?: () => Promise<void>;
+}): Promise<void> {
+	const { work, reservation, launch, persist, cancel, consumeCancelled } =
+		input;
+	reservation.host_identity = launch.process_identity;
+	reservation.phase = "running";
+	reservation.stop_state = "none";
+	reservation.recovery_action = null;
+	try {
+		await persist();
+		return;
+	} catch (persistenceError) {
+		let confirmed = false;
+		let cancellationError: unknown;
+		try {
+			confirmed = await cancel();
+			if (confirmed) await consumeCancelled?.();
+		} catch (error) {
+			cancellationError = error;
+		}
+		reservation.phase = confirmed ? "launch-failed" : "stopping-uncertain";
+		reservation.stop_state = confirmed ? "stopped" : "uncertain";
+		reservation.recovery_action = confirmed
+			? "The launched host was stopped after its running state could not be persisted."
+			: "The host was launched but its termination could not be confirmed.";
+		try {
+			await persist();
+		} catch (stateError) {
+			throw new AggregateError(
+				[
+					persistenceError,
+					...(cancellationError === undefined ? [] : [cancellationError]),
+					stateError,
+				],
+				"The launched host transition could not be persisted or recovered.",
+			);
+		}
+		if (cancellationError !== undefined) {
+			throw new AggregateError(
+				[persistenceError, cancellationError],
+				`The ${work} host checkpoint failed and cancellation failed.`,
+			);
+		}
+		throw persistenceError;
+	}
 }
 
 async function terminalAdapterResult(
