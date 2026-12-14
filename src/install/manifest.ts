@@ -234,19 +234,20 @@ export function replaceBlock(
   kind: "markdown" | "yaml",
   replacement: string,
 ): { content: string; previous: string | null; prefixSep: "" | "\n" | "\r\n" } {
-  const managed = replacement.replace(/\n+$/, "");
+  const eol = /\r\n/.test(source) ? "\r\n" : "\n";
+  const managed = replacement.replace(/(?:\r?\n)+$/, "").replace(/\r?\n/g, eol);
   const range = blockRange(source, kind);
   if (range) {
     const suffix = source.slice(range.end);
     return {
-      content: `${source.slice(0, range.start)}${managed}${suffix || "\n"}`,
+      content: `${source.slice(0, range.start)}${managed}${suffix || eol}`,
       previous: range.block,
       prefixSep: "",
     };
   }
   const separator = blockSeparator(source);
   return {
-    content: `${source}${separator}${managed}\n`,
+    content: `${source}${separator}${managed}${eol}`,
     previous: null,
     prefixSep: separator,
   };

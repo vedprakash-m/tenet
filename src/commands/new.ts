@@ -8,9 +8,9 @@ export const newCommand: CommandSpec = {
   async run(context) {
     if (context.args.length) return { findings: [usageFinding("new", "positional arguments are not supported")] };
     return workOutcome(() => workNew({
-      title: stringOption(context, "--title", true) ?? "",
-      type: stringOption(context, "--type", true) ?? "",
-      workType: stringOption(context, "--work-type", true) ?? "",
+      title: stringOption(context, "--title", true, "new") ?? "",
+      type: stringOption(context, "--type", true, "new") ?? "",
+      workType: stringOption(context, "--work-type", true, "new") ?? "",
       ...(stringOption(context, "--lane") ? { lane: stringOption(context, "--lane") ?? "" } : {}),
       ...(stringOption(context, "--base") ? { base: stringOption(context, "--base") ?? "" } : {}),
       ...(stringOption(context, "--parent") ? { parent: stringOption(context, "--parent") ?? "" } : {}),

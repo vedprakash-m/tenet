@@ -191,7 +191,7 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 | Codes | Kind | Exit |
 |---|---|---|
 | `TN-USAGE-*`, `TN-USAGE-REF`, `TN-USAGE-BUDGET`, `TN-BLESS-NO-TTY`, `TN-INIT-NO-TTY`, `TN-REMOVE-NO-TTY` | usage | 2 |
-| `TN-ENV-NODE`, `TN-ENV-GIT`, `TN-ENV-NO-COMMIT`, `TN-ENV-NOT-GIT`, `TN-ENV-OFFLINE`, `TN-ENV-REGISTRY`, `TN-POLICY-MISSING` | environment | 3 |
+| `TN-ENV-NODE`, `TN-ENV-GIT`, `TN-ENV-GIT-FAILED`, `TN-ENV-LINE-ENDINGS`, `TN-ENV-NO-COMMIT`, `TN-ENV-NOT-GIT`, `TN-ENV-OFFLINE`, `TN-ENV-REGISTRY`, `TN-POLICY-MISSING` | environment | 3 |
 | `TN-ENV-ADAPTER-UNTESTED`, `TN-ENV-ADAPTER-MISSING` (0.1.0, runner) | environment | 3 |
 | `TN-RUNNER-CONFIG` (0.1.0, runner) | usage | 2 |
 | `TN-RUNNER-BUSY` (0.1.0, runner) | policy refusal | 4 |

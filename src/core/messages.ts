@@ -135,6 +135,14 @@ export const messageTemplates = {
     "message": "Git {found} is below required version 2.40.",
     "fix": "Install Git 2.40 or newer and retry."
   },
+  "TN-ENV-GIT-FAILED": {
+    "message": "Git command `{command}` failed: {detail}.",
+    "fix": "Check repository state, permissions, and Git configuration, then retry."
+  },
+  "TN-ENV-LINE-ENDINGS": {
+    "message": "File {path} has line endings that conflict with Git's `.gitattributes` or `core.safecrlf` settings.",
+    "fix": "Normalize line endings in {path} to match `.gitattributes`, or run `tenet upgrade` and retry."
+  },
   "TN-ENV-NO-COMMIT": {
     "message": "Repository has no commits yet.",
     "fix": "Make a first commit, then run `tenet onboard`."
