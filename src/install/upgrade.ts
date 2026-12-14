@@ -436,6 +436,8 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
       decision = { apply: action !== "kept", action };
       if (sameVersion && decision.apply && write.kind === "block") {
         replaceBlock(manifest, write.path, planned.manifest.blocks.find((item) => item.path === write.path));
+        const updatedCreated = planned.manifest.created.find((item) => item.path === write.path);
+        if (updatedCreated) replaceCreated(manifest, write.path, updatedCreated);
       }
     }
     if (!sameVersion || decision.apply) changes.set(write.path, decision.action);
