@@ -204,9 +204,9 @@ async function verifyRetainedKit(
       finding,
     });
   }
-  let lock: { kit_sha256?: unknown };
+  let parsed: unknown;
   try {
-    lock = JSON.parse(lockText) as { kit_sha256?: unknown };
+    parsed = JSON.parse(lockText);
   } catch {
     const words = message("TN-LOCK-INVALID", { detail: "invalid JSON" });
     const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
@@ -215,6 +215,17 @@ async function verifyRetainedKit(
       finding,
     });
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    const words = message("TN-LOCK-INVALID", {
+      detail: "lock root must be an object",
+    });
+    const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
+    throw Object.assign(new Error(words.message), {
+      code: "TN-LOCK-INVALID",
+      finding,
+    });
+  }
+  const lock = parsed as { kit_sha256?: unknown };
   if (
     typeof lock.kit_sha256 !== "string" ||
     !/^[0-9a-f]{64}$/.test(lock.kit_sha256)
@@ -786,7 +797,7 @@ export async function planWriteSet(
     ? await kitFiles(path.join(cwd, ".tenet", "kit"))
     : null;
   const digest = await kitDigest(retainedFiles ?? allKitFiles);
-  if (retainedFiles && priorManifest) {
+  if (retainedFiles && priorManifest && options.command === "upgrade") {
     await verifyRetainedKit(cwd, priorManifest, digest);
   }
   if (options.vendor) {

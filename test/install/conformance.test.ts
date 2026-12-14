@@ -625,6 +625,28 @@ test("upgrade reports malformed retained kit locks without relocking", async (t)
     { code: "TN-LOCK-INVALID" },
   );
   assert.equal(await readFile(lockPath, "utf8"), "{invalid\n");
+
+  await writeFile(lockPath, "null\n");
+  await assert.rejects(
+    upgrade({ ...setup.options, vendor: false, offline: true }),
+    { code: "TN-LOCK-INVALID" },
+  );
+  assert.equal(await readFile(lockPath, "utf8"), "null\n");
+});
+
+test("init can regenerate a missing lock for a retained kit", async (t) => {
+  const setup = await makeCase("p16-vendor-fresh-clone");
+  t.after(() => dispose(setup));
+  await init(setup.options);
+  const lockPath = path.join(setup.repo.path, "tenet.lock");
+  await rm(lockPath);
+
+  await init({ ...setup.options, force: true });
+
+  const lock = JSON.parse(await readFile(lockPath, "utf8")) as {
+    kit_sha256?: unknown;
+  };
+  assert.match(String(lock.kit_sha256), /^[0-9a-f]{64}$/);
 });
 
 test("removal retains kit attributes while edited kit files remain", async (t) => {
