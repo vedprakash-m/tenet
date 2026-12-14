@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { start } = await import("../../runner/dist/index.js");
+const { start, stopReservation } = await import("../../runner/dist/index.js");
 
 type AdapterName = "command" | "copilot-cli";
 
@@ -23,6 +23,7 @@ export async function runLocalLoop(
 		| "record-start-failure"
 		| "record-start-recovery"
 		| "launch-intent"
+		| "launch-check-failure"
 		| "renew-fence"
 		| "cancelled" = "normal",
 ): Promise<Record<string, unknown>> {
@@ -356,11 +357,38 @@ export async function runLocalLoop(
 							assert.equal(reservation.phase, "launching");
 							assert.equal(reservation.stop_state, "uncertain");
 							assert.equal(reservation.host_identity, null);
+							await assert.rejects(
+								stopReservation(checkout, alias),
+								{ code: "TN-RUNNER-BUSY" },
+							);
 							launchCheckpointObserved = true;
 						},
 					}
+				: scenario === "launch-check-failure"
+					? {
+							beforeHostStart: async () => {
+								const reservation = JSON.parse(
+									await readFile(reservationName, "utf8"),
+								);
+								assert.equal(reservation.phase, "launching");
+								assert.equal(reservation.stop_state, "uncertain");
+								throw new Error("pre-launch check failed");
+							},
+						}
 				: {}),
 		});
+		if (scenario === "launch-check-failure") {
+			assert.equal(after.works[0]?.state, "refused");
+			assert.equal(after.works[0]?.code, "TN-INTERNAL");
+			assert.equal(released, 2);
+			const failedReservation = JSON.parse(
+				await readFile(reservationName, "utf8"),
+			);
+			assert.equal(failedReservation.phase, "launch-failed");
+			assert.equal(failedReservation.stop_state, "released");
+			assert.equal(failedReservation.lease_id, null);
+			return { adapter, released: true };
+		}
 		if (
 			(scenario === "dirty-change" ||
 				scenario === "ignored-change" ||

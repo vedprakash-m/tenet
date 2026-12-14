@@ -523,69 +523,65 @@ async function executeAgentStep(
 	reservation.stop_state = "uncertain";
 	reservation.recovery_action =
 		"Host launch is in progress; stop it before replacing this reservation.";
-	await withReservationStateLock(
+	const launch = await withReservationStateLock(
 		context.checkout,
 		`launch:${work}`,
 		async () => {
 			await saveReservation(context.checkout, reservation);
-		},
-	);
-	let launch: AdapterStart;
-	try {
-		await context.beforeHostStart?.();
-		launch = await context.selected.start({
-			attempt: reservation.attempt,
-			workdir: reservation.worktree,
-			card: assignment.assignment.card,
-			skill: assignment.assignment.skill ?? "",
-			assignment_path: path.resolve(reservation.worktree, assignment.path),
-			...(assignment.assignment.budget_tokens !== undefined
-				? { budget_tokens: assignment.assignment.budget_tokens }
-				: {}),
-			timeout_minutes: context.config.limits.timeout_minutes,
-			...(context.config.limits.usd_per_step !== undefined
-				? { max_budget_usd: context.config.limits.usd_per_step }
-				: {}),
-			keep_transcript: keep,
-			log_path: logPath,
-		});
-	} catch (error) {
-		if (error instanceof HostLaunchStoppedError) {
-			reservation.phase = "launch-failed";
-			reservation.stop_state = "none";
-			reservation.recovery_action = "The failed launch was stopped and confirmed.";
-			await withReservationStateLock(
-				context.checkout,
-				`launch-failed:${work}`,
-				async () => {
-					await saveReservation(context.checkout, reservation);
-				},
-			);
-			throw error.original;
-		}
-		reservation.phase = "stopping-uncertain";
-		reservation.recovery_action =
-			error instanceof UncertainHostStopError
-				? "Adapter launch failed and host termination could not be confirmed."
-				: "Adapter launch failed without a durable host identity; confirm cleanup before retrying.";
-		await withReservationStateLock(
-			context.checkout,
-			`launch-uncertain:${work}`,
-			async () => {
+			try {
+				await context.beforeHostStart?.();
+			} catch (error) {
+				reservation.phase = "launch-failed";
+				reservation.stop_state = "none";
+				reservation.recovery_action =
+					"The pre-launch check failed before the host was started.";
 				await saveReservation(context.checkout, reservation);
-			},
-		);
-		throw error;
-	}
-	reservation.host_identity = launch.process_identity;
-	reservation.phase = "running";
-	reservation.stop_state = "none";
-	reservation.recovery_action = null;
-	await withReservationStateLock(
-		context.checkout,
-		`launch-running:${work}`,
-		async () => {
+				throw error;
+			}
+			let started: AdapterStart;
+			try {
+				started = await context.selected.start({
+					attempt: reservation.attempt,
+					workdir: reservation.worktree,
+					card: assignment.assignment.card,
+					skill: assignment.assignment.skill ?? "",
+					assignment_path: path.resolve(
+						reservation.worktree,
+						assignment.path,
+					),
+					...(assignment.assignment.budget_tokens !== undefined
+						? { budget_tokens: assignment.assignment.budget_tokens }
+						: {}),
+					timeout_minutes: context.config.limits.timeout_minutes,
+					...(context.config.limits.usd_per_step !== undefined
+						? { max_budget_usd: context.config.limits.usd_per_step }
+						: {}),
+					keep_transcript: keep,
+					log_path: logPath,
+				});
+			} catch (error) {
+				if (error instanceof HostLaunchStoppedError) {
+					reservation.phase = "launch-failed";
+					reservation.stop_state = "none";
+					reservation.recovery_action =
+						"The failed launch was stopped and confirmed.";
+					await saveReservation(context.checkout, reservation);
+					throw error.original;
+				}
+				reservation.phase = "stopping-uncertain";
+				reservation.recovery_action =
+					error instanceof UncertainHostStopError
+						? "Adapter launch failed and host termination could not be confirmed."
+						: "Adapter launch failed without a durable host identity; confirm cleanup before retrying.";
+				await saveReservation(context.checkout, reservation);
+				throw error;
+			}
+			reservation.host_identity = started.process_identity;
+			reservation.phase = "running";
+			reservation.stop_state = "none";
+			reservation.recovery_action = null;
 			await saveReservation(context.checkout, reservation);
+			return started;
 		},
 	);
 	let state = await pollAdapter(
