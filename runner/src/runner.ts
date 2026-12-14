@@ -1,0 +1,1305 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+	appendFile,
+	lstat,
+	mkdir,
+	readFile,
+	readlink,
+	stat,
+} from "node:fs/promises";
+import path from "node:path";
+import { selectAdapter } from "./adapters/index.js";
+import { loadConfig } from "./config.js";
+import { type CoreApi, type CoreStreams, loadCoreApi } from "./core-api.js";
+import {
+	asRunnerError,
+	configError,
+	HostLaunchStoppedError,
+	RunnerError,
+	UncertainHostStopError,
+} from "./errors.js";
+import { commandForge, type Forge } from "./forge.js";
+import { inside, safeSegment, writeJsonAtomic } from "./io.js";
+import {
+	endedRecord,
+	recordOnce,
+	replayUnrecordedRequests,
+	startedRecord,
+} from "./run-records.js";
+import {
+	activeReservationLogPaths,
+	assertReservationReplaceable,
+	type Reservation,
+	reserve,
+	saveReservation,
+	statusReservation,
+	stopReservation,
+	withReservationStateLock,
+} from "./state.js";
+import { git, runTool } from "./tools.js";
+import type {
+	Adapter,
+	AdapterStart,
+	AdapterName,
+	AdapterStatus,
+	RunnerConfig,
+	StartResult,
+	Usage,
+	WorkNextResult,
+	WorkStartResult,
+} from "./types.js";
+import {
+	ensureWorktree,
+	moveWorktree,
+	newWorktree,
+	pruneLogs,
+	resolveBranch,
+	resultPath,
+} from "./worktrees.js";
+
+export type StartOptions = {
+	cwd: string;
+	stdin?: NodeJS.ReadableStream;
+	stdout?: NodeJS.WritableStream;
+	now?: () => Date;
+	works?: string[];
+	adapter?: AdapterName;
+	until?: "approval" | "pull-request" | "done";
+	waitMinutes?: number;
+	parallel?: number;
+	allowUntested?: boolean;
+	keepTranscripts?: boolean;
+	beforeHostStart?: () => Promise<void>;
+	newWork?: {
+		title: string;
+		type: string;
+		workType: string;
+		lane?: "quick" | "careful" | "deep";
+		base?: string;
+	};
+	core?: CoreApi;
+	forge?: Forge;
+};
+
+export async function start(options: StartOptions): Promise<StartResult> {
+	const cwd = path.resolve(options.cwd);
+	const loaded = await loadConfig(cwd);
+	const core = options.core ?? (await loadCoreApi());
+	const config = withCliOptions(loaded.config, options);
+	await pruneLogs(
+		loaded.checkout,
+		await activeReservationLogPaths(loaded.checkout),
+	);
+	const requested = options.newWork ? ["--new"] : (options.works ?? []);
+	if (requested.length === 0) {
+		throw new RunnerError(
+			"TN-USAGE-WORK",
+			"Name at least one work item, or use --new.",
+			{
+				exitCode: 2,
+				fix: "Run tenet-runner start <work>... or start --new with its required fields.",
+			},
+		);
+	}
+	const selected = await selectAdapter(
+		config,
+		options.adapter,
+		options.allowUntested ?? false,
+	);
+	if (
+		config.limits.usd_per_step !== undefined &&
+		selected.name !== "claude-code" &&
+		!config.allow_unenforced_usd
+	) {
+		throw configError(
+			loaded.path ?? ".tenet/runner.yaml",
+			`a USD cap is not enforced by ${selected.name}`,
+		);
+	}
+	const results = await pool(requested, options.parallel ?? 1, async (work) => {
+		try {
+			if (options.newWork) {
+				return await startNew({
+					...options,
+					worktreeRoot: loaded.checkout,
+					core,
+					config,
+					selected: selected.adapter,
+					selectedName: selected.name,
+					selectedTested: selected.tested,
+					forge: options.forge ?? commandForge,
+				});
+			}
+			return await startExisting(work, {
+				...options,
+				checkout: loaded.checkout,
+				core,
+				config,
+				selected: selected.adapter,
+				selectedName: selected.name,
+				selectedTested: selected.tested,
+				forge: options.forge ?? commandForge,
+			});
+		} catch (error) {
+			const finding = asRunnerError(error);
+			return {
+				work,
+				state: "refused" as const,
+				attempt: 0,
+				code: finding.code,
+			};
+		}
+	});
+	return { works: results };
+}
+
+type StartContext = StartOptions & {
+	checkout: string;
+	core: CoreApi;
+	config: RunnerConfig;
+	selected: Adapter;
+	selectedName: AdapterName;
+	selectedTested: boolean;
+	forge: Forge;
+};
+
+async function startExisting(
+	work: string,
+	context: StartContext,
+): Promise<WorkStartResult> {
+	const branch = await resolveBranch(context.checkout, work, context.forge);
+	await assertReservationReplaceable(context.checkout, work);
+	const worktree = await ensureWorktree(context.checkout, work, branch);
+	if (worktree.waiting) return worktree.waiting;
+	const leaseExpiry = new Date(
+		(context.now?.() ?? new Date()).getTime() + 30 * 60_000,
+	);
+	const { reservation } = await reserve(
+		context.checkout,
+		work,
+		worktree.path,
+		branch,
+		leaseExpiry,
+	);
+	const streams = coreStreams(context, worktree.path);
+	const lease = await context.core.workLease({
+		...streams,
+		work,
+		minutes: 30,
+	});
+	reservation.fence = lease.lease.id;
+	reservation.lease_id = lease.lease.id;
+	reservation.expires_at = lease.lease.expires;
+	reservation.phase = "leased";
+	return await driveWithLease(work, reservation, context, async () => {
+		await saveReservation(context.checkout, reservation);
+		await replayUnrecordedRequests(
+			context.core,
+			coreStreams(context, reservation.worktree),
+			work,
+		);
+		return await drive(work, reservation, context);
+	});
+}
+
+type NewStartContext = StartOptions & {
+	worktreeRoot: string;
+	core: CoreApi;
+	config: RunnerConfig;
+	selected: Adapter;
+	selectedName: AdapterName;
+	selectedTested: boolean;
+	forge: Forge;
+};
+
+async function startNew(context: NewStartContext): Promise<WorkStartResult> {
+	if (!context.newWork) throw new Error("missing new work inputs");
+	const base =
+		context.newWork.base ?? (await defaultBranch(context.worktreeRoot));
+	const detached = await newWorktree(context.worktreeRoot, base);
+	const creating = `new-${Date.now()}-${randomUUID()}`;
+	const { reservation } = await reserve(
+		context.worktreeRoot,
+		creating,
+		detached,
+		null,
+		new Date((context.now?.() ?? new Date()).getTime() + 30 * 60_000),
+	);
+	const streams = coreStreams(context, detached);
+	const beforeNew = await workingSnapshot(detached);
+	const result = await context.core.workNew({
+		...streams,
+		title: context.newWork.title,
+		type: context.newWork.type,
+		work_type: context.newWork.workType,
+		...(context.newWork.lane ? { lane: context.newWork.lane } : {}),
+		base,
+	});
+	const createdPaths = await workingDelta(
+		detached,
+		beforeNew,
+		await workingSnapshot(detached),
+	);
+	assertCorePaths(createdPaths);
+	if (!result.work?.alias || !result.branch) {
+		reservation.work = result.work?.id ?? "quick";
+		reservation.phase = "waiting-human";
+		reservation.recovery_action =
+			"Quick work has no packet; the first accepted commit opens its pull request.";
+		await saveReservation(context.worktreeRoot, reservation);
+		return {
+			work: reservation.work,
+			state: "waiting-human",
+			attempt: reservation.attempt,
+			code: "TN-USAGE-WORK",
+		};
+	}
+	const work = result.work.alias;
+	const creationReservation = reservationPathKey(
+		reservation.work,
+		context.worktreeRoot,
+	);
+	reservation.work = work;
+	reservation.branch = result.branch;
+	reservation.worktree = await moveWorktree(
+		context.worktreeRoot,
+		detached,
+		work,
+	);
+	await removeCreationReservation(creationReservation);
+	const staged = await git(reservation.worktree, [
+		"diff",
+		"--cached",
+		"--name-only",
+	]);
+	if (staged.stdout.trim()) {
+		throw configError(
+			reservation.worktree,
+			"workNew found unexpected staged files",
+		);
+	}
+	if (createdPaths.length > 0) {
+		await git(reservation.worktree, ["add", "--", ...createdPaths]);
+	}
+	const commit = await gitCommit(
+		reservation.worktree,
+		"Define CP-0055 work packet",
+		[`Tenet-Run: ${randomUUID()}`, `Tenet-Task: ${work}`],
+	);
+	reservation.receipts.commit = commit;
+	await saveReservation(context.worktreeRoot, reservation);
+	await pushAndDraft(context.worktreeRoot, reservation, true, context.forge);
+	const lease = await context.core.workLease({
+		...coreStreams(context, reservation.worktree),
+		work,
+		minutes: 30,
+	});
+	reservation.fence = lease.lease.id;
+	reservation.lease_id = lease.lease.id;
+	reservation.expires_at = lease.lease.expires;
+	reservation.phase = "leased";
+	const driveContext: StartContext = {
+		...context,
+		checkout: context.worktreeRoot,
+		cwd: context.cwd,
+	};
+	return await driveWithLease(work, reservation, driveContext, async () => {
+		await saveReservation(context.worktreeRoot, reservation);
+		return await drive(work, reservation, driveContext);
+	});
+}
+
+async function driveWithLease(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+	operation: () => Promise<WorkStartResult>,
+): Promise<WorkStartResult> {
+	let result: WorkStartResult;
+	try {
+		result = await operation();
+	} catch (failure) {
+		try {
+			await releaseCompletedLease(work, reservation, context);
+		} catch (releaseError) {
+			throw new AggregateError(
+				[failure, releaseError],
+				"The runner failed and could not release its lease.",
+			);
+		}
+		throw failure;
+	}
+	await releaseCompletedLease(work, reservation, context);
+	return result;
+}
+
+async function releaseCompletedLease(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<void> {
+	if (
+		reservation.lease_id === null ||
+		reservation.phase === "running" ||
+		reservation.stop_state === "uncertain"
+	)
+		return;
+	await releaseReservationLease(work, reservation, context);
+	reservation.stop_state = "released";
+	await saveReservation(context.checkout, reservation);
+}
+
+async function drive(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<WorkStartResult> {
+	const limit = Date.now() + (context.waitMinutes ?? 0) * 60_000;
+	const ciDeadline =
+		Date.now() + context.config.limits.ci_wait_minutes * 60_000;
+	while (true) {
+		const next = await pinnedNext(work, reservation, context);
+		reservation.phase = "reading-state";
+		await saveReservation(context.checkout, reservation);
+		if (isClosed(next.work))
+			return await reachedAndReleased(work, reservation, context);
+		const human = next.next_actions.find(
+			(action) => action.who === "person" || action.request !== undefined,
+		);
+		if (human) {
+			if (context.until === "approval") {
+				return await reachedAndReleased(work, reservation, context);
+			}
+			if (Date.now() >= limit) {
+				reservation.phase = "waiting-human";
+				reservation.recovery_action = human.command ?? human.action;
+				await saveReservation(context.checkout, reservation);
+				return {
+					work,
+					state: "waiting-human",
+					attempt: reservation.attempt,
+				};
+			}
+			await sleep(30_000);
+			continue;
+		}
+		if (
+			next.next_actions.some(
+				(action) =>
+					action.action === "ci/wait-for-evidence" ||
+					action.action === "waiting-ci",
+			)
+		) {
+			if (Date.now() >= ciDeadline) {
+				reservation.phase = "waiting-ci";
+				await saveReservation(context.checkout, reservation);
+				return { work, state: "waiting-ci", attempt: reservation.attempt };
+			}
+			await sleep(30_000);
+			continue;
+		}
+		const action = next.next_actions[0];
+		if (!action) return await reachedAndReleased(work, reservation, context);
+		if (action.who === "agent" || action.action.startsWith("agent/")) {
+			const terminal = await executeAgentStep(
+				work,
+				reservation,
+				action.command,
+				context,
+			);
+			if (terminal) return terminal;
+			if (
+				context.until === "pull-request" &&
+				reservation.receipts.pull_request
+			) {
+				await readyPullRequest(reservation, context.forge);
+				return await reachedAndReleased(work, reservation, context);
+			}
+			continue;
+		}
+		if (action.command?.startsWith("tenet ")) {
+			await runTenetScript(reservation.worktree, action.command);
+			continue;
+		}
+		if (context.until === "pull-request" && reservation.receipts.pull_request) {
+			await readyPullRequest(reservation, context.forge);
+			return await reachedAndReleased(work, reservation, context);
+		}
+		if (action.action === "stop/escalate" || action.action === "escalate") {
+			await context.core.workEscalate({
+				...coreStreams(context, reservation.worktree),
+				work,
+				reason: "Runner stop threshold reached.",
+			});
+			reservation.phase = "escalated";
+			await saveReservation(context.checkout, reservation);
+			return { work, state: "escalated", attempt: reservation.attempt };
+		}
+		reservation.phase = "waiting-human";
+		reservation.recovery_action = action.command ?? action.action;
+		await saveReservation(context.checkout, reservation);
+		return { work, state: "waiting-human", attempt: reservation.attempt };
+	}
+}
+
+async function executeAgentStep(
+	work: string,
+	reservation: Reservation,
+	command: string | null,
+	context: StartContext,
+): Promise<WorkStartResult | null> {
+	const step = command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
+	if (!step)
+		throw configError(command ?? "next action", "agent action has no --step");
+	const streams = coreStreams(context, reservation.worktree);
+	const leaseExpiry = Date.parse(reservation.expires_at);
+	if (leaseExpiry - Date.now() < 10 * 60_000) {
+		const renewed = await context.core.workLease({
+			...streams,
+			work,
+			minutes: 30,
+		});
+		reservation.lease_id = renewed.lease.id;
+		reservation.expires_at = renewed.lease.expires;
+		await saveReservation(context.checkout, reservation);
+	}
+	const beforeCore = await workingSnapshot(reservation.worktree);
+	const assignment = await context.core.workAssign({ ...streams, work, step });
+	const actor = assignment.assignment.card;
+	const runId = randomUUID();
+	reservation.adapter = context.selectedName;
+	reservation.phase = "launch-intent";
+	reservation.step = step;
+	reservation.run_id = runId;
+	reservation.launch_intent = {
+		adapter: context.selectedName,
+		station: assignment.assignment.station,
+		step,
+		attempt: assignment.assignment.attempt,
+		assignment_digest: assignment.digest,
+	};
+	await saveReservation(context.checkout, reservation);
+	await recordOnce(
+		context.core,
+		streams,
+		startedRecord(
+			work,
+			runId,
+			context.selectedName,
+			{
+				adapter: context.selectedName,
+				host_version: (await context.selected.version()) ?? "unknown",
+				platform: process.platform,
+				tested: context.selectedTested,
+				allow_untested: context.allowUntested ?? false,
+				usd_cap:
+					context.config.limits.usd_per_step === undefined
+						? null
+						: context.selectedName === "claude-code"
+							? "declared"
+							: "unenforced",
+			},
+			actor,
+		),
+	);
+	const beforeHost = await workingSnapshot(reservation.worktree);
+	const corePaths = await workingDelta(
+		reservation.worktree,
+		beforeCore,
+		beforeHost,
+	);
+	assertCorePaths(corePaths);
+	const keep = context.keepTranscripts ?? context.config.transcripts === "keep";
+	const logPath = path.join(
+		context.checkout,
+		".tenet",
+		"runs",
+		safeSegment(work),
+		"logs",
+		`${step}-${reservation.attempt}.log`,
+	);
+	if (keep) await prepareLog(context.checkout, logPath);
+	reservation.phase = "launching";
+	reservation.stop_state = "uncertain";
+	reservation.recovery_action =
+		"Host launch is in progress; stop it before replacing this reservation.";
+	await withReservationStateLock(
+		context.checkout,
+		`launch:${work}`,
+		async () => {
+			await saveReservation(context.checkout, reservation);
+		},
+	);
+	let launch: AdapterStart;
+	try {
+		await context.beforeHostStart?.();
+		launch = await context.selected.start({
+			attempt: reservation.attempt,
+			workdir: reservation.worktree,
+			card: assignment.assignment.card,
+			skill: assignment.assignment.skill ?? "",
+			assignment_path: path.resolve(reservation.worktree, assignment.path),
+			...(assignment.assignment.budget_tokens !== undefined
+				? { budget_tokens: assignment.assignment.budget_tokens }
+				: {}),
+			timeout_minutes: context.config.limits.timeout_minutes,
+			...(context.config.limits.usd_per_step !== undefined
+				? { max_budget_usd: context.config.limits.usd_per_step }
+				: {}),
+			keep_transcript: keep,
+			log_path: logPath,
+		});
+	} catch (error) {
+		if (error instanceof HostLaunchStoppedError) {
+			reservation.phase = "launch-failed";
+			reservation.stop_state = "none";
+			reservation.recovery_action = "The failed launch was stopped and confirmed.";
+			await withReservationStateLock(
+				context.checkout,
+				`launch-failed:${work}`,
+				async () => {
+					await saveReservation(context.checkout, reservation);
+				},
+			);
+			throw error.original;
+		}
+		reservation.phase = "stopping-uncertain";
+		reservation.recovery_action =
+			error instanceof UncertainHostStopError
+				? "Adapter launch failed and host termination could not be confirmed."
+				: "Adapter launch failed without a durable host identity; confirm cleanup before retrying.";
+		await withReservationStateLock(
+			context.checkout,
+			`launch-uncertain:${work}`,
+			async () => {
+				await saveReservation(context.checkout, reservation);
+			},
+		);
+		throw error;
+	}
+	reservation.host_identity = launch.process_identity;
+	reservation.phase = "running";
+	reservation.stop_state = "none";
+	reservation.recovery_action = null;
+	await withReservationStateLock(
+		context.checkout,
+		`launch-running:${work}`,
+		async () => {
+			await saveReservation(context.checkout, reservation);
+		},
+	);
+	let state = await pollAdapter(
+		context.selected,
+		launch.run_id,
+		context.config.limits.timeout_minutes,
+		context.now,
+	);
+	if (state.state === "running") {
+		await context.selected.cancel(launch.run_id);
+		state = await context.selected.status(launch.run_id);
+		if (state.state === "running") {
+			reservation.phase = "stopping-uncertain";
+			reservation.stop_state = "uncertain";
+			reservation.recovery_action =
+				"The host did not confirm cancellation; inspect and stop it manually.";
+			await saveReservation(context.checkout, reservation);
+			throw new RunnerError("TN-GATE-STOP", `${actor} timed out.`, {
+				exitCode: 1,
+				fix: "Confirm the host is stopped, inspect the local logs, and retry.",
+			});
+		}
+	}
+	reservation.phase = state.state;
+	const subruns = [
+		{
+			step,
+			attempt: assignment.assignment.attempt,
+			assignment_digest: assignment.digest,
+		},
+	];
+	if (state.state === "failed" || state.state === "cancelled") {
+		const terminalState = { ...state, state: state.state };
+		return await terminalAdapterResult(
+			work,
+			reservation,
+			actor,
+			terminalState,
+			subruns,
+			context,
+		);
+	}
+	const output = await context.selected.result(launch.run_id);
+	const afterHost = await workingSnapshot(reservation.worktree);
+	const outputPaths = await validateAdapterOutputs(
+		reservation.worktree,
+		beforeHost,
+		afterHost,
+		output.outputs,
+	);
+	if (keep) {
+		reservation.receipts.transcript = {
+			path: logPath,
+			sha256: await transcriptDigest(logPath),
+		};
+	}
+	const resultFile = path.join(
+		reservation.worktree,
+		".tenet",
+		"runner",
+		"results",
+		`${safeSegment(work)}-${step}-${assignment.assignment.attempt}.json`,
+	);
+	await writeJsonAtomic(resultFile, {
+		work,
+		step,
+		attempt: assignment.assignment.attempt,
+		assignment_digest: assignment.digest,
+		outputs: output.outputs,
+		proposed_events: [],
+	});
+	const accepted = await context.core.workResult({
+		...streams,
+		work,
+		file: resultFile,
+	});
+	if (!accepted.accepted)
+		throw new RunnerError(
+			"TN-WORK-STALE",
+			"The core did not accept the adapter result.",
+			{
+				exitCode: 4,
+				fix: "Discard the stale result and run the current assignment again.",
+			},
+		);
+	const afterCore = await workingSnapshot(reservation.worktree);
+	const acceptedCorePaths = await workingDelta(
+		reservation.worktree,
+		afterHost,
+		afterCore,
+	);
+	assertCorePaths(acceptedCorePaths);
+	await commitAcceptedOutput(reservation.worktree, work, actor, outputPaths, [
+		...new Set([...corePaths, ...acceptedCorePaths]),
+	]);
+	const afterAccepted = await workingSnapshot(reservation.worktree);
+	const acceptedPaths = await workingDelta(
+		reservation.worktree,
+		beforeCore,
+		afterAccepted,
+	);
+	const acceptedPathsSet = new Set([
+		...outputPaths,
+		...corePaths,
+		...acceptedCorePaths,
+	]);
+	for (const filename of acceptedPaths) {
+		if (!acceptedPathsSet.has(filename)) {
+			throw configError(
+				filename,
+				"accepted commit state contained a path outside its validated receipts",
+			);
+		}
+	}
+	reservation.phase = "accepted";
+	reservation.recovery_action =
+		"Accepted result committed; publishing the candidate.";
+	await saveReservation(context.checkout, reservation);
+	await recordOnce(
+		context.core,
+		streams,
+		terminalEndRecord(work, runId, state, subruns),
+	);
+	await pushAndDraft(context.checkout, reservation, false, context.forge);
+	return null;
+}
+
+async function terminalAdapterResult(
+	work: string,
+	reservation: Reservation,
+	actor: string,
+	state: AdapterStatus & { state: "failed" | "cancelled" },
+	subruns: unknown[],
+	context: StartContext,
+): Promise<WorkStartResult> {
+	if (!reservation.run_id)
+		throw configError(`${work}.reservation`, "missing adapter run id");
+	const cancelled = state.state === "cancelled";
+	reservation.phase = cancelled ? "stopped" : "failed";
+	reservation.recovery_action = cancelled
+		? `${actor} was cancelled; files were kept for inspection.`
+		: `${actor} failed; inspect the local state and retry when ready.`;
+	if (cancelled) reservation.stop_state = "stopped";
+	await saveReservation(context.checkout, reservation);
+	try {
+		await recordOnce(
+			context.core,
+			coreStreams(context, reservation.worktree),
+			terminalEndRecord(work, reservation.run_id, state, subruns),
+		);
+	} finally {
+		await releaseReservationLease(work, reservation, context);
+		reservation.stop_state = "stopped";
+		await saveReservation(context.checkout, reservation);
+	}
+	return {
+		work,
+		state: cancelled ? "stopped" : "failed",
+		attempt: reservation.attempt,
+	};
+}
+
+function terminalEndRecord(
+	work: string,
+	runId: string,
+	state: AdapterStatus,
+	subruns: unknown[],
+) {
+	const usage: Usage = state.usage ?? {
+		cost: { amount: null, unit: null, status: "unknown" },
+	};
+	return endedRecord(work, runId, 1, state.state, usage, usage.cost, subruns);
+}
+
+async function pinnedNext(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<WorkNextResult> {
+	if (!reservation.branch)
+		throw configError(`${work}.reservation`, "missing work branch");
+	await git(
+		reservation.worktree,
+		["fetch", "origin", reservation.branch],
+		true,
+	);
+	await git(
+		reservation.worktree,
+		["fetch", "origin", "+refs/tenet/records:refs/tenet/records"],
+		true,
+	);
+	const next = await context.core.workNext({
+		...coreStreams(context, reservation.worktree),
+		work,
+	});
+	const local = await git(
+		reservation.worktree,
+		["rev-parse", "refs/tenet/records"],
+		true,
+	);
+	const expectedRevision = local.code === 0 ? local.stdout.trim() : null;
+	if (next.records_revision !== expectedRevision) {
+		await git(
+			reservation.worktree,
+			["fetch", "origin", "+refs/tenet/records:refs/tenet/records"],
+			true,
+		);
+		const retry = await context.core.workNext({
+			...coreStreams(context, reservation.worktree),
+			work,
+		});
+		const retryLocal = await git(
+			reservation.worktree,
+			["rev-parse", "refs/tenet/records"],
+			true,
+		);
+		const retryExpected =
+			retryLocal.code === 0 ? retryLocal.stdout.trim() : null;
+		if (retry.records_revision !== retryExpected) {
+			reservation.phase = "stale-records";
+			reservation.recovery_action =
+				"Records ref changed during the read; retrying.";
+			await saveReservation(context.checkout, reservation);
+			return await pinnedNext(work, reservation, context);
+		}
+		reservation.records_revision = retry.records_revision;
+		return retry;
+	}
+	reservation.records_revision = next.records_revision;
+	return next;
+}
+
+async function prepareLog(checkout: string, filename: string): Promise<void> {
+	const relative = path.relative(checkout, filename).replaceAll(path.sep, "/");
+	const tracked = await git(
+		checkout,
+		["ls-files", "--error-unmatch", relative],
+		true,
+	);
+	if (tracked.code === 0)
+		throw configError(filename, "tracked log path is not allowed");
+	const ignored = await git(checkout, ["check-ignore", "-q", relative], true);
+	if (ignored.code !== 0) {
+		const common = await git(checkout, ["rev-parse", "--git-common-dir"]);
+		const exclude = path.resolve(
+			checkout,
+			common.stdout.trim(),
+			"info",
+			"exclude",
+		);
+		await mkdir(path.dirname(exclude), { recursive: true });
+		await appendFile(exclude, "\n.tenet/runs/\n", "utf8");
+	}
+	await mkdir(path.dirname(filename), { recursive: true });
+}
+
+async function pushAndDraft(
+	checkout: string,
+	reservation: Reservation,
+	forceDraft: boolean,
+	forge: Forge,
+): Promise<void> {
+	if (!reservation.branch)
+		throw configError("push", "reservation has no branch");
+	const before = await git(reservation.worktree, ["rev-parse", "HEAD"]);
+	const tree = await git(reservation.worktree, ["rev-parse", "HEAD^{tree}"]);
+	const sha = before.stdout.trim();
+	const push = await git(reservation.worktree, [
+		"push",
+		"origin",
+		`HEAD:refs/heads/${reservation.branch}`,
+	]);
+	const confirmed = await git(reservation.worktree, [
+		"ls-remote",
+		"origin",
+		`refs/heads/${reservation.branch}`,
+	]);
+	if (!confirmed.stdout.startsWith(sha)) {
+		throw new Error(`Push receipt did not match ${sha}`);
+	}
+	reservation.receipts.push = {
+		remote: "origin",
+		ref: `refs/heads/${reservation.branch}`,
+		sha,
+	};
+	const base = await defaultBranch(checkout);
+	const rows = await forge.findPullRequests({
+		cwd: reservation.worktree,
+		head: reservation.branch,
+		base,
+	});
+	if (rows.length === 1) {
+		const receipt = rows[0];
+		if (!receipt) throw configError("pull request", "missing matching receipt");
+		reservation.receipts.pull_request = receipt;
+	} else if (rows.length > 1) {
+		throw configError(
+			"pull request",
+			"more than one open pull request matches the branch",
+		);
+	} else if (forceDraft || reservation.receipts.pull_request === undefined) {
+		reservation.receipts.pull_request = await forge.createDraft({
+			cwd: reservation.worktree,
+			head: reservation.branch,
+			base,
+		});
+	}
+	reservation.receipts.commit = {
+		commit: sha,
+		tree: tree.stdout.trim(),
+		paths: await changedPaths(reservation.worktree),
+	};
+	await saveReservation(checkout, reservation);
+	void push;
+}
+
+async function readyPullRequest(
+	reservation: Reservation,
+	forge: Forge,
+): Promise<void> {
+	const pull = reservation.receipts.pull_request;
+	if (!pull) throw configError("pull request", "no draft receipt exists");
+	await forge.ready({ cwd: reservation.worktree, number: pull.number });
+}
+
+async function commitAcceptedOutput(
+	worktree: string,
+	work: string,
+	actor: string,
+	outputs: string[],
+	corePaths: string[],
+): Promise<void> {
+	const allowed = [...new Set([...outputs, ...corePaths])];
+	if (allowed.length === 0) return;
+	await git(worktree, ["add", "--", ...allowed]);
+	const commit = await git(
+		worktree,
+		["diff", "--cached", "--quiet", "--", ...allowed],
+		true,
+	);
+	if (commit.code === 0) return;
+	await git(worktree, [
+		"commit",
+		"--only",
+		"-m",
+		`Build ${work} with ${actor}`,
+		"-m",
+		[`Tenet-Agent: ${actor}`, `Tenet-Run: ${randomUUID()}`].join("\n"),
+		"--",
+		...allowed,
+	]);
+}
+
+type WorkingSnapshot = {
+	head: string;
+	files: Map<string, string>;
+};
+
+async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
+	const head = (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+	const result = await git(cwd, [
+		"ls-files",
+		"-z",
+		"--modified",
+		"--deleted",
+		"--others",
+	]);
+	const snapshot = new Map<string, string>();
+	for (const filename of result.stdout.split("\0").filter(Boolean)) {
+		if (
+			filename.startsWith(".tenet/runner/requests/") ||
+			filename.startsWith(".tenet/runner/results/")
+		)
+			continue;
+		const absolute = path.resolve(cwd, filename);
+		try {
+			const metadata = await lstat(absolute);
+			if (metadata.isSymbolicLink()) {
+				snapshot.set(filename, `symlink:${await readlink(absolute)}`);
+				continue;
+			}
+			const digest = createHash("sha256")
+				.update(await readFile(absolute))
+				.digest("hex");
+			snapshot.set(filename, digest);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			snapshot.set(filename, "deleted");
+		}
+	}
+	return { head, files: snapshot };
+}
+
+async function workingDelta(
+	cwd: string,
+	before: WorkingSnapshot,
+	after: WorkingSnapshot,
+): Promise<string[]> {
+	const paths = new Set([...before.files.keys(), ...after.files.keys()]);
+	const changed = new Set(
+		[...paths].filter(
+			(filename) => before.files.get(filename) !== after.files.get(filename),
+		),
+	);
+	if (before.head !== after.head) {
+		const ancestor = await git(
+			cwd,
+			["merge-base", "--is-ancestor", before.head, after.head],
+			true,
+		);
+		if (ancestor.code !== 0) {
+			throw configError(
+				after.head,
+				"a host rewrote the accepted commit ancestry",
+			);
+		}
+		const commits = await git(cwd, [
+			"log",
+			"--format=%H",
+			`${before.head}..${after.head}`,
+		]);
+		for (const commit of commits.stdout.split(/\r?\n/).filter(Boolean)) {
+			const committed = await git(cwd, [
+				"diff-tree",
+				"--root",
+				"-r",
+				"-m",
+				"--no-commit-id",
+				"--no-renames",
+				"--name-only",
+				"-z",
+				commit,
+			]);
+			for (const filename of committed.stdout.split("\0").filter(Boolean)) {
+				changed.add(filename);
+			}
+		}
+	}
+	return [...changed].sort();
+}
+
+function assertCorePaths(paths: string[]): void {
+	for (const filename of paths) {
+		if (!filename.startsWith("tenet/")) {
+			throw configError(
+				filename,
+				"the core changed a non-packet path without a validated output receipt",
+			);
+		}
+	}
+}
+
+async function validateAdapterOutputs(
+	cwd: string,
+	before: WorkingSnapshot,
+	after: WorkingSnapshot,
+	receipts: string[],
+): Promise<string[]> {
+	const outputs = receipts.map(resultPath);
+	const allowed = new Set(outputs);
+	for (const filename of await workingDelta(cwd, before, after)) {
+		if (!allowed.has(filename)) {
+			throw configError(
+				filename,
+				"adapter changed a path outside its hash-accepted outputs",
+			);
+		}
+	}
+	for (const receipt of receipts) {
+		const match = /^(.*)@sha256:([0-9a-f]{64})$/.exec(receipt);
+		const filename = match?.[1];
+		const expected = match?.[2];
+		if (!filename || !expected)
+			throw configError(receipt, "adapter output receipt is invalid");
+		const absolute = path.resolve(cwd, filename);
+		if (
+			absolute === path.resolve(cwd) ||
+			!inside(path.resolve(cwd), absolute)
+		) {
+			throw configError(receipt, "adapter output path escaped the worktree");
+		}
+		const metadata = await lstat(absolute);
+		if (!metadata.isFile()) {
+			throw configError(receipt, "adapter output is not a regular file");
+		}
+		const actual = createHash("sha256")
+			.update(await readFile(absolute))
+			.digest("hex");
+		if (actual !== expected) {
+			throw configError(
+				receipt,
+				"adapter output digest did not match the file",
+			);
+		}
+	}
+	return outputs;
+}
+
+async function gitCommit(
+	cwd: string,
+	subject: string,
+	trailers: string[],
+): Promise<{ commit: string; tree: string; paths: string[] }> {
+	await git(cwd, ["commit", "-m", subject, "-m", trailers.join("\n")]);
+	const commit = await git(cwd, ["rev-parse", "HEAD"]);
+	const tree = await git(cwd, ["rev-parse", "HEAD^{tree}"]);
+	return {
+		commit: commit.stdout.trim(),
+		tree: tree.stdout.trim(),
+		paths: await changedPaths(cwd),
+	};
+}
+
+async function runTenetScript(cwd: string, command: string): Promise<void> {
+	const words = command.trim().split(/\s+/);
+	if (words.shift() !== "tenet")
+		throw configError(command, "expected a tenet script step");
+	await runTool({ command: "tenet", args: words, cwd });
+}
+
+async function pollAdapter(
+	adapter: Adapter,
+	runId: string,
+	timeoutMinutes: number,
+	now: () => Date = () => new Date(),
+): Promise<AdapterStatus> {
+	const deadline = now().getTime() + timeoutMinutes * 60_000;
+	while (true) {
+		const status = await adapter.status(runId);
+		if (status.state !== "running") return status;
+		if (now().getTime() >= deadline) return { state: "running" as const };
+		await sleep(10_000);
+	}
+}
+
+async function changedPaths(cwd: string): Promise<string[]> {
+	const result = await git(cwd, [
+		"diff-tree",
+		"--no-commit-id",
+		"--name-only",
+		"-r",
+		"HEAD",
+	]);
+	return result.stdout.split(/\r?\n/).filter(Boolean).sort();
+}
+
+async function defaultBranch(cwd: string): Promise<string> {
+	const result = await git(
+		cwd,
+		["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+		true,
+	);
+	if (result.code === 0) return result.stdout.trim().replace(/^origin\//, "");
+	throw new RunnerError("TN-USAGE-WORK", "The base branch is unknown.", {
+		exitCode: 2,
+		fix: "Pass --base <branch> or configure origin/HEAD.",
+	});
+}
+
+function coreStreams(context: StartOptions, cwd: string): CoreStreams {
+	return {
+		cwd,
+		stdin: context.stdin ?? process.stdin,
+		stdout: context.stdout ?? process.stdout,
+		now: context.now ?? (() => new Date()),
+	};
+}
+
+function withCliOptions(
+	config: RunnerConfig,
+	options: StartOptions,
+): RunnerConfig {
+	const copy = structuredClone(config);
+	if (options.keepTranscripts) copy.transcripts = "keep";
+	return copy;
+}
+
+async function reachedAndReleased(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<WorkStartResult> {
+	await releaseReservationLease(work, reservation, context);
+	reservation.phase = "reached";
+	reservation.recovery_action = null;
+	reservation.stop_state = "stopped";
+	await saveReservation(context.checkout, reservation);
+	return { work, state: "reached", attempt: reservation.attempt };
+}
+
+async function releaseReservationLease(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<void> {
+	if (reservation.lease_id !== null) {
+		await context.core.workRelease({
+			...coreStreams(context, reservation.worktree),
+			work,
+			lease: reservation.lease_id,
+		});
+	}
+	reservation.lease_id = null;
+	reservation.fence = null;
+}
+
+function isClosed(work: WorkNextResult["work"]): boolean {
+	return (
+		work.status === "done" || work.status === "closed" || work.endpoint !== null
+	);
+}
+
+export async function status(options: { cwd: string; works: string[] }) {
+	const loaded = await loadConfig(options.cwd);
+	return {
+		works: await Promise.all(
+			options.works.map((work) => statusReservation(loaded.checkout, work)),
+		),
+	};
+}
+
+export async function stop(options: {
+	cwd: string;
+	work: string;
+	releaseUncertain?: boolean;
+}) {
+	const loaded = await loadConfig(options.cwd);
+	return await stopReservation(
+		loaded.checkout,
+		options.work,
+		options.releaseUncertain ?? false,
+	);
+}
+
+export function aggregateExit(result: StartResult): number {
+	const exits = result.works.map((work) => {
+		if (work.state === "reached") return 0;
+		if (work.state === "refused") {
+			if (work.code?.startsWith("TN-USAGE-")) return 2;
+			if (work.code?.startsWith("TN-ENV-")) return 3;
+			if (
+				work.code?.startsWith("TN-RUNNER-") ||
+				work.code?.startsWith("TN-WORK-")
+			)
+				return 4;
+			return 1;
+		}
+		return 1;
+	});
+	if (exits.includes(2)) return 2;
+	if (exits.includes(3)) return 3;
+	if (exits.includes(4)) return 4;
+	if (exits.includes(1)) return 1;
+	return 0;
+}
+
+async function pool<T, R>(
+	values: T[],
+	size: number,
+	run: (value: T) => Promise<R>,
+): Promise<R[]> {
+	if (!Number.isInteger(size) || size < 1) {
+		throw new RunnerError(
+			"TN-USAGE-PARALLEL",
+			"--parallel must be a positive integer.",
+			{ exitCode: 2, fix: "Pass --parallel 1 or another positive integer." },
+		);
+	}
+	const results = new Array<R>(values.length);
+	let next = 0;
+	await Promise.all(
+		Array.from({ length: Math.min(size, values.length) }, async () => {
+			while (true) {
+				const index = next;
+				next += 1;
+				if (index >= values.length) return;
+				results[index] = await run(values[index] as T);
+			}
+		}),
+	);
+	return results;
+}
+
+function sleep(milliseconds: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+export async function transcriptDigest(filename: string): Promise<string> {
+	const contents = await stat(filename);
+	if (!contents.isFile() || !inside(path.dirname(filename), filename)) {
+		throw configError(
+			filename,
+			"transcript path must name a file inside its log directory",
+		);
+	}
+	return createHash("sha256")
+		.update(
+			await import("node:fs/promises").then((fs) => fs.readFile(filename)),
+		)
+		.digest("hex");
+}
+
+function reservationPathKey(work: string, checkout: string): string {
+	return path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"works",
+		`${safeSegment(work)}.json`,
+	);
+}
+
+async function removeCreationReservation(filename: string): Promise<void> {
+	await import("node:fs/promises").then((fs) =>
+		fs.rm(filename, { force: true }),
+	);
+}

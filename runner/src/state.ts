@@ -1,0 +1,519 @@
+import path from "node:path";
+import { readdir, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { configError, RunnerError } from "./errors.js";
+import { pathExists, readJson, safeSegment, writeJsonAtomic } from "./io.js";
+import {
+	captureProcessIdentity,
+	type HolderState,
+	probeProcessIdentity,
+	stopProcessIdentity,
+} from "./process.js";
+import type { AdapterName, ProcessIdentity } from "./types.js";
+
+export type Receipt = {
+	commit?: { commit: string; tree: string; paths: string[] };
+	push?: { remote: string; ref: string; sha: string };
+	pull_request?: { number: number; head: string; base: string };
+	transcript?: { path: string; sha256: string };
+};
+
+export type Reservation = {
+	schema_version: 1;
+	work: string;
+	host: string;
+	boot_id: string;
+	identity: ProcessIdentity;
+	host_identity?: ProcessIdentity | null;
+	attempt: number;
+	fence: string | null;
+	launched_at: string;
+	expires_at: string;
+	branch: string | null;
+	worktree: string;
+	adapter: AdapterName | null;
+	run_id: string | null;
+	phase: string;
+	step: string | null;
+	recovery_action: string | null;
+	records_revision: string | null;
+	stop_state: "none" | "stopped" | "uncertain" | "released";
+	lease_id: string | null;
+	launch_intent?: {
+		adapter: AdapterName;
+		station: string | null;
+		step: string;
+		attempt: number;
+		assignment_digest: string;
+	};
+	receipts: Receipt;
+};
+
+export async function reservationPath(
+	checkout: string,
+	work: string,
+): Promise<string> {
+	return path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"works",
+		`${safeSegment(work)}.json`,
+	);
+}
+
+export async function readReservation(
+	checkout: string,
+	work: string,
+): Promise<Reservation | null> {
+	const filename = await reservationPath(checkout, work);
+	if (!(await pathExists(filename))) return null;
+	return await readJson<Reservation>(filename);
+}
+
+export async function saveReservation(
+	checkout: string,
+	reservation: Reservation,
+): Promise<void> {
+	await writeJsonAtomic(
+		await reservationPath(checkout, reservation.work),
+		reservation,
+	);
+}
+
+export async function reserve(
+	checkout: string,
+	work: string,
+	worktree: string,
+	branch: string | null,
+	leaseExpires: Date,
+	attempt = 1,
+): Promise<{ reservation: Reservation; created: boolean }> {
+	const filename = await reservationPath(checkout, work);
+	return await withReservationStateLock(checkout, work, async (identity) => {
+		const existing = await readExisting(filename);
+		if (existing) await assertReplaceable(existing, checkout);
+		const reservation: Reservation = {
+			schema_version: 1,
+			work,
+			host: identity.host,
+			boot_id: identity.boot_id,
+			identity,
+			host_identity: null,
+			attempt: existing ? existing.attempt + 1 : attempt,
+			fence: null,
+			launched_at: new Date().toISOString(),
+			expires_at: leaseExpires.toISOString(),
+			branch,
+			worktree,
+			adapter: null,
+			run_id: null,
+			phase: "reserved",
+			step: null,
+			recovery_action: null,
+			records_revision: null,
+			stop_state: "none",
+			lease_id: null,
+			receipts: existing?.receipts ?? {},
+		};
+		await writeJsonAtomic(
+			filename,
+			reservation,
+			existing ? "replace" : "exclusive",
+		);
+		return { reservation, created: true };
+	});
+}
+
+export async function activeReservationLogPaths(
+	checkout: string,
+): Promise<Set<string>> {
+	const works = path.join(checkout, ".tenet", "runner", "works");
+	let entries: string[];
+	try {
+		entries = await readdir(works);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Set();
+		throw error;
+	}
+	const protectedPaths = new Set<string>();
+	for (const entry of entries) {
+		if (!entry.endsWith(".json")) continue;
+		const reservation = await readJson<Reservation>(path.join(works, entry));
+		const coordinator = await probeProcessIdentity(
+			reservation.identity,
+			checkout,
+		);
+		const host = reservation.host_identity
+			? await probeProcessIdentity(reservation.host_identity, checkout)
+			: "absent";
+		if (!reservationIsReplaceable(reservation, coordinator, host)) {
+			protectedPaths.add(
+				path.resolve(
+					checkout,
+					".tenet",
+					"runs",
+					safeSegment(reservation.work),
+					"logs",
+				),
+			);
+		}
+	}
+	return protectedPaths;
+}
+
+type StateClaim = {
+	work: string;
+	identity: ProcessIdentity;
+	claim_id: string;
+	ticket: number | null;
+};
+
+export async function withReservationStateLock<T>(
+	checkout: string,
+	work: string,
+	operation: (identity: ProcessIdentity) => Promise<T>,
+): Promise<T> {
+	const identity = await captureProcessIdentity(
+		process.pid,
+		process.argv[1] ?? "tenet-runner",
+		checkout,
+	);
+	const claims = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"state-claims",
+	);
+	const claimId = randomUUID();
+	const choosing = path.join(claims, `${claimId}.choosing.json`);
+	const claimPath = path.join(claims, `${claimId}.json`);
+	const base: StateClaim = {
+		work,
+		identity,
+		claim_id: claimId,
+		ticket: null,
+	};
+	await writeJsonAtomic(choosing, base, "exclusive");
+	try {
+		const active = await cleanStateClaims(claims, checkout);
+		const ticket =
+			Math.max(
+				0,
+				...active
+					.filter((claim) => claim.ticket !== null)
+					.map((claim) => claim.ticket ?? 0),
+			) + 1;
+		const mine: StateClaim = { ...base, ticket };
+		await writeJsonAtomic(claimPath, mine, "exclusive");
+		await rm(choosing, { force: true });
+		const deadline = Date.now() + 30_000;
+		while (true) {
+			const stable = await cleanStateClaims(claims, checkout);
+			const choosingActive = stable.some((claim) => claim.ticket === null);
+			if (choosingActive) {
+				if (Date.now() >= deadline) throw busyClaim(work, "choosing");
+				await new Promise((resolve) => setTimeout(resolve, 25));
+				continue;
+			}
+			const winner = stable
+				.filter((claim) => claim.ticket !== null)
+				.sort(
+					(left, right) =>
+						(left.ticket ?? 0) - (right.ticket ?? 0) ||
+						left.claim_id.localeCompare(right.claim_id),
+				)[0];
+			if (winner?.claim_id !== claimId) throw busyClaim(work, "active");
+			return await operation(identity);
+		}
+	} finally {
+		await rm(choosing, { force: true });
+		await rm(claimPath, { force: true });
+	}
+}
+
+async function cleanStateClaims(
+	claims: string,
+	checkout: string,
+): Promise<StateClaim[]> {
+	let entries: string[];
+	try {
+		entries = await readdir(claims);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+		throw error;
+	}
+	const active: StateClaim[] = [];
+	for (const entry of entries.filter(
+		(name) => name.endsWith(".json") && !name.endsWith(".tmp"),
+	)) {
+		const filename = path.join(claims, entry);
+		let claim: StateClaim | null = null;
+		try {
+			claim = await readJson<StateClaim>(filename);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		}
+		if (!claim) continue;
+		const holder = await probeProcessIdentity(claim.identity, checkout);
+		if (holder === "absent" || holder === "reused") {
+			await rm(filename, { force: true });
+			continue;
+		}
+		active.push(claim);
+	}
+	return active;
+}
+
+function busyClaim(
+	work: string,
+	state: string,
+): RunnerError {
+	return new RunnerError(
+		"TN-RUNNER-BUSY",
+		`${work} has another active runner state claimant (${state}).`,
+		{
+			exitCode: 4,
+			fix: "Wait for the active runner state operation to finish and retry.",
+		},
+	);
+}
+
+/*
+ * Each claim filename is unique, so removing a stale claim cannot unlink a
+ * newer claimant. The ticket and identity checks provide a deterministic
+ * winner while claimants that cannot enter refuse instead of waiting behind it.
+ */
+function reservationIsReplaceable(
+	reservation: Reservation,
+	coordinator: HolderState,
+	host: HolderState,
+): boolean {
+	if (reservation.stop_state === "uncertain") return false;
+	const confirmed =
+		(coordinator === "absent" || coordinator === "reused") &&
+		(host === "absent" || host === "reused");
+	if (
+		reservation.stop_state === "stopped" ||
+		reservation.stop_state === "released"
+	)
+		return confirmed;
+	return confirmed && Date.parse(reservation.expires_at) <= Date.now();
+}
+
+export async function assertReservationReplaceable(
+	checkout: string,
+	work: string,
+): Promise<void> {
+	const existing = await readReservation(checkout, work);
+	if (existing) await assertReplaceable(existing, checkout);
+}
+
+export async function stopReservation(
+	checkout: string,
+	work: string,
+	releaseUncertain = false,
+): Promise<{
+	stopped: boolean;
+	confirmed: boolean;
+	kept_files: string[];
+	stop_state: string;
+}> {
+	return await withReservationStateLock(
+		checkout,
+		`stop:${work}`,
+		async () =>
+			await stopReservationUnlocked(checkout, work, releaseUncertain),
+	);
+}
+
+async function stopReservationUnlocked(
+	checkout: string,
+	work: string,
+	releaseUncertain: boolean,
+): Promise<{
+	stopped: boolean;
+	confirmed: boolean;
+	kept_files: string[];
+	stop_state: string;
+}> {
+	const reservation = await readReservation(checkout, work);
+	if (!reservation) {
+		return {
+			stopped: true,
+			confirmed: true,
+			kept_files: [],
+			stop_state: "stopped",
+		};
+	}
+	if (releaseUncertain && reservation.stop_state === "uncertain") {
+		reservation.stop_state = "released";
+		reservation.recovery_action = "Person confirmed the prior process is gone.";
+		await saveReservation(checkout, reservation);
+		return {
+			stopped: true,
+			confirmed: true,
+			kept_files: [reservation.worktree],
+			stop_state: "released",
+		};
+	}
+	const state = await probeProcessIdentity(reservation.identity, checkout);
+	const coordinatorConfirmed =
+		state === "absent" || state === "reused"
+			? true
+			: state === "live"
+				? await stopProcessIdentity(reservation.identity, checkout)
+				: false;
+	const hostIdentity = reservation.host_identity ?? null;
+	const hostState = hostIdentity
+		? await probeProcessIdentity(hostIdentity, checkout)
+		: null;
+	const hostConfirmed =
+		(hostState === null && reservation.stop_state !== "uncertain") ||
+		((hostState === "absent" || hostState === "reused") &&
+			reservation.host_identity !== null) ||
+		(hostIdentity !== null &&
+			hostState === "live" &&
+			(await stopProcessIdentity(hostIdentity, checkout)));
+	const confirmed = coordinatorConfirmed && hostConfirmed;
+	reservation.stop_state = confirmed ? "stopped" : "uncertain";
+	reservation.phase = "stopped";
+	reservation.recovery_action = confirmed
+		? "Files kept; the attempt may be restarted."
+		: "A person must confirm the old process is gone.";
+	await saveReservation(checkout, reservation);
+	return {
+		stopped: true,
+		confirmed,
+		kept_files: [reservation.worktree],
+		stop_state: reservation.stop_state,
+	};
+}
+
+export async function statusReservation(
+	checkout: string,
+	work: string,
+): Promise<Record<string, unknown>> {
+	const reservation = await readReservation(checkout, work);
+	if (!reservation) {
+		return {
+			work,
+			phase: "not-running",
+			attempt: null,
+			step: null,
+			recovery_action: "No local reservation exists.",
+			lease: null,
+			stop_state: "none",
+		};
+	}
+	const holder_state = await probeProcessIdentity(
+		reservation.identity,
+		checkout,
+	);
+	const host_state = reservation.host_identity
+		? await probeProcessIdentity(reservation.host_identity, checkout)
+		: null;
+	return {
+		work: reservation.work,
+		phase: reservation.phase,
+		attempt: reservation.attempt,
+		step: reservation.step,
+		recovery_action: reservation.recovery_action,
+		lease: reservation.lease_id
+			? {
+					id: reservation.lease_id,
+					fence: reservation.fence,
+					expires: reservation.expires_at,
+				}
+			: null,
+		stop_state: reservation.stop_state,
+		holder_state,
+		host_state,
+		worktree: reservation.worktree,
+	};
+}
+
+async function readExisting(filename: string): Promise<Reservation | null> {
+	return (await pathExists(filename))
+		? await readJson<Reservation>(filename)
+		: null;
+}
+
+function busy(
+	work: string,
+	reservation: Reservation,
+	holder: HolderState | string,
+): RunnerError {
+	return new RunnerError(
+		"TN-RUNNER-BUSY",
+		`${work} is held by attempt ${reservation.attempt} on ${reservation.host} (${holder}) until ${reservation.expires_at}.`,
+		{
+			exitCode: 4,
+			fix: `Wait, run tenet-runner stop ${work}, or confirm the old process is gone with stop --release-uncertain.`,
+		},
+	);
+}
+
+async function assertReplaceable(
+	existing: Reservation,
+	checkout: string,
+): Promise<void> {
+	if (existing.stop_state === "uncertain") {
+		throw busy(existing.work, existing, "stop-uncertain");
+	}
+	const hostIdentity = existing.host_identity ?? null;
+	const host = hostIdentity
+		? await probeProcessIdentity(hostIdentity, checkout)
+		: "absent";
+	const coordinator = await probeProcessIdentity(existing.identity, checkout);
+	if (
+		existing.stop_state === "stopped" ||
+		existing.stop_state === "released"
+	) {
+		const currentProcess = coordinator === "live" &&
+			existing.identity.pid === process.pid;
+		const coordinatorConfirmed =
+			coordinator === "absent" ||
+			coordinator === "reused" ||
+			currentProcess;
+		const hostConfirmed = host === "absent" || host === "reused";
+		if (!coordinatorConfirmed || !hostConfirmed) {
+			throw busy(
+				existing.work,
+				existing,
+				`coordinator-${coordinator}; host-${host}`,
+			);
+		}
+		return;
+	}
+	const confirmed =
+		(coordinator === "absent" || coordinator === "reused") &&
+		(host === "absent" || host === "reused");
+	const expired = Date.parse(existing.expires_at) <= Date.now();
+	if (!confirmed || !expired) {
+		throw busy(
+			existing.work,
+			existing,
+			`coordinator-${coordinator}; host-${host}`,
+		);
+	}
+}
+
+export function validateReservation(
+	reservation: Reservation,
+	expectedWork: string,
+	cwd: string,
+): void {
+	if (reservation.work !== expectedWork) {
+		throw configError(
+			path.join(cwd, ".tenet", "runner"),
+			"reservation work mismatch",
+		);
+	}
+	if (!path.isAbsolute(reservation.worktree)) {
+		throw configError(
+			path.join(cwd, ".tenet", "runner"),
+			"reservation worktree must be absolute",
+		);
+	}
+}

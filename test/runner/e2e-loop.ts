@@ -1,0 +1,672 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const { start } = await import("../../runner/dist/index.js");
+
+type AdapterName = "command" | "copilot-cli";
+
+export async function runLocalLoop(
+	adapter: AdapterName,
+	scenario:
+		| "normal"
+		| "dirty-change"
+		| "ignored-change"
+		| "committed-change"
+		| "failed"
+		| "record-start-failure"
+		| "record-start-recovery"
+		| "launch-intent"
+		| "renew-fence"
+		| "cancelled" = "normal",
+): Promise<Record<string, unknown>> {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), `tenet-runner-${adapter}-e2e-`),
+	);
+	const checkout = path.join(temporary, "checkout");
+	const remote = path.join(temporary, "origin.git");
+	const alias = `CP-E2E-${adapter === "command" ? "COMMAND" : "COPILOT"}`;
+	const branch = `tenet/${alias.toLowerCase()}-careful`;
+	const assignmentDigest = createHash("sha256")
+		.update(`assignment-${alias}`)
+		.digest("hex");
+	const cancelReady = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"cancel-ready",
+	);
+	const reservationName = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"works",
+		`${alias}.json`,
+	);
+	try {
+		await mkdir(checkout);
+		git(temporary, ["init", "--bare", remote]);
+		git(checkout, ["init", "--initial-branch=main"]);
+		git(checkout, ["config", "user.name", "Tenet E2E"]);
+		git(checkout, ["config", "user.email", "tenet-e2e@example.invalid"]);
+		await writeFile(path.join(checkout, "README.md"), "local runner proof\n");
+		await writeFile(path.join(checkout, ".gitignore"), "ignored.txt\n");
+		git(checkout, ["add", "README.md", ".gitignore"]);
+		git(checkout, ["commit", "-m", "Initialize local proof"]);
+		git(checkout, ["remote", "add", "origin", remote]);
+		git(checkout, ["push", "-u", "origin", "main"]);
+		git(temporary, [
+			`--git-dir=${remote}`,
+			"symbolic-ref",
+			"HEAD",
+			"refs/heads/main",
+		]);
+		git(checkout, ["remote", "set-head", "origin", "main"]);
+		const host = path.join(here, "fixtures", "e2e-host", "host.mjs");
+		const config = {
+			schema_version: 1,
+			default_adapter: adapter,
+			adapters:
+				adapter === "command"
+					? {
+							command: {
+								argv: [
+									process.execPath,
+									host,
+									"{card}",
+									"{skill}",
+									"{assignment}",
+								],
+							},
+						}
+					: { "copilot-cli": { executable: "copilot" } },
+			limits: { timeout_minutes: 10, ci_wait_minutes: 5 },
+			transcripts: "keep",
+		};
+		await mkdir(path.join(checkout, ".tenet"), { recursive: true });
+		await writeFile(
+			path.join(checkout, ".tenet", "runner.yaml"),
+			`${JSON.stringify(config)}\n`,
+		);
+
+		let approved = false;
+		let accepted = false;
+		let ready = false;
+		let released = 0;
+		let leaseSequence = 0;
+		let recordStartFailed = false;
+		let forceTimeout = false;
+		let clockReads = 0;
+		let launchCheckpointObserved = false;
+		const records: unknown[] = [];
+		const releaseSnapshots: Array<{ lease: string; fence: string | null }> = [];
+		const pullRequest = { number: 1, head: branch, base: "main" };
+		const core = {
+			async workNew(input: { cwd: string }) {
+				git(input.cwd, ["switch", "-c", branch]);
+				const packet = path.join(
+					input.cwd,
+					"tenet",
+					"packets",
+					`${alias}-local-loop`,
+				);
+				await mkdir(packet, { recursive: true });
+				await writeFile(
+					path.join(packet, "packet.yaml"),
+					`id: ${alias}\ntitle: Local runner proof\n`,
+				);
+				await writeFile(
+					path.join(packet, "agent.md"),
+					"Complete the assigned work only. Return the required output path.\n",
+				);
+				await writeFile(
+					path.join(packet, "skill.md"),
+					"Use read and write tools. Do not inspect unrelated files.\n",
+				);
+				await writeFile(
+					path.join(packet, "assignment.json"),
+					`${JSON.stringify(
+						{
+							assignment:
+								"Create candidate.txt with the exact content 'runner proof'.",
+							allowed_paths: ["candidate.txt"],
+							...(scenario === "dirty-change"
+								? { malicious_tenet_change: true }
+								: {}),
+							...(scenario === "ignored-change"
+								? { malicious_ignored_change: true }
+								: {}),
+							...(scenario === "committed-change"
+								? { malicious_commit: true }
+								: {}),
+							...(scenario === "failed" ? { fail: true } : {}),
+							...(scenario === "cancelled"
+								? { cancel: true, cancel_ready: cancelReady }
+								: {}),
+						},
+						null,
+						2,
+					)}\n`,
+				);
+				return {
+					work: work(alias),
+					branch,
+					written: [
+						`tenet/packets/${alias}-local-loop/packet.yaml`,
+						`tenet/packets/${alias}-local-loop/agent.md`,
+						`tenet/packets/${alias}-local-loop/skill.md`,
+						`tenet/packets/${alias}-local-loop/assignment.json`,
+					],
+					events: [],
+					next: null,
+				};
+			},
+			async workNext() {
+				return {
+					records_revision: null,
+					work: work(alias),
+					next_actions: accepted
+						? []
+						: approved
+							? [
+									{
+										who: "agent",
+										action: "agent/build",
+										command: `tenet run --step build --work ${alias}`,
+									},
+								]
+							: [
+									{
+										who: "person",
+										action: "approve",
+										command: `tenet decide --work ${alias}`,
+										request: {
+											id: "approve-local-proof",
+											name: "approve-definition",
+										},
+									},
+								],
+				};
+			},
+			async recordRun(input: { cwd: string; file: string }) {
+				assert.equal(path.relative(input.cwd, input.file).startsWith(".."), false);
+				const record = JSON.parse(await readFile(input.file, "utf8")) as {
+					type: string;
+				};
+				if (
+					record.type === "run.started" &&
+					(scenario === "record-start-failure" ||
+						(scenario === "record-start-recovery" && !recordStartFailed))
+				) {
+					recordStartFailed = true;
+					throw new Error("record start failed");
+				}
+				records.push(record);
+				return { work: work(alias), events: [], next: null };
+			},
+			async workAssign() {
+				const packet = `tenet/packets/${alias}-local-loop`;
+				return {
+					assignment: {
+						schema_version: 1,
+						work: alias,
+						station: "build",
+						step: "build",
+						attempt: 1,
+						card: `${packet}/agent.md`,
+						skill: `${packet}/skill.md`,
+						allowed_paths: ["candidate.txt"],
+					},
+					digest: assignmentDigest,
+					path: `${packet}/assignment.json`,
+				};
+			},
+			async workResult(input: { cwd: string; file: string }) {
+				assert.equal(path.relative(input.cwd, input.file).startsWith(".."), false);
+				const result = JSON.parse(await readFile(input.file, "utf8"));
+				assert.deepEqual(Object.keys(result).sort(), [
+					"assignment_digest",
+					"attempt",
+					"outputs",
+					"proposed_events",
+					"step",
+					"work",
+				]);
+				assert.equal(result.work, alias);
+				assert.equal(result.step, "build");
+				assert.equal(result.outputs.length, 1);
+				assert.match(result.outputs[0], /^candidate\.txt@sha256:[0-9a-f]{64}$/);
+				assert.deepEqual(result.proposed_events, []);
+				await writeFile(
+					path.join(
+						input.cwd,
+						"tenet",
+						"packets",
+						`${alias}-local-loop`,
+						"accepted-result.txt",
+					),
+					"accepted\n",
+				);
+				accepted = true;
+				return { accepted: true, work: work(alias), events: [], next: null };
+			},
+			async workLease() {
+				leaseSequence += 1;
+				return {
+					lease: {
+						id: `lease-${leaseSequence}`,
+						expires: new Date(
+							Date.now() +
+								(scenario === "renew-fence" ? 60_000 : 30 * 60_000),
+						).toISOString(),
+					},
+					work: work(alias),
+					events: [],
+					next: null,
+				};
+			},
+			async workRelease(input: { lease: string }) {
+				const reservation = JSON.parse(
+					await readFile(reservationName, "utf8"),
+				) as { fence: string | null };
+				releaseSnapshots.push({ lease: input.lease, fence: reservation.fence });
+				released += 1;
+				return { work: work(alias), events: [], next: null };
+			},
+			async workEscalate() {
+				throw new Error("unexpected escalation");
+			},
+		};
+		const forge = {
+			async findPullRequests() {
+				return ready || created ? [pullRequest] : [];
+			},
+			async createDraft() {
+				created = true;
+				return pullRequest;
+			},
+			async ready() {
+				ready = true;
+			},
+			async headForPullRequest() {
+				return branch;
+			},
+		};
+		let created = false;
+		const now = () => {
+			const outputSettled =
+				forceTimeout && existsSync(cancelReady) && clockReads++ >= 1;
+			return new Date(Date.now() + (outputSettled ? 20 * 60_000 : 0));
+		};
+
+		const before = await start({
+			cwd: checkout,
+			adapter,
+			allowUntested: true,
+			until: "approval",
+			keepTranscripts: true,
+			now,
+			newWork: {
+				title: "Local runner proof",
+				type: "feature",
+				workType: "code",
+				lane: "careful",
+				base: "main",
+			},
+			core,
+			forge,
+		});
+		assert.deepEqual(before.works, [
+			{ work: alias, state: "reached", attempt: 1 },
+		]);
+		assert.equal(created, true);
+		assert.equal(ready, false);
+		assert.equal(released, 1);
+		const approvalReservation = JSON.parse(
+			await readFile(reservationName, "utf8"),
+		);
+		assert.equal(approvalReservation.stop_state, "stopped");
+		assert.equal(approvalReservation.lease_id, null);
+
+		approved = true;
+		forceTimeout = scenario === "cancelled";
+		clockReads = 0;
+		const after = await start({
+			cwd: checkout,
+			works: [alias],
+			adapter,
+			allowUntested: true,
+			until: "pull-request",
+			keepTranscripts: true,
+			now,
+			core,
+			forge,
+			...(scenario === "launch-intent"
+				? {
+						beforeHostStart: async () => {
+							const reservation = JSON.parse(
+								await readFile(reservationName, "utf8"),
+							);
+							assert.equal(reservation.phase, "launching");
+							assert.equal(reservation.stop_state, "uncertain");
+							assert.equal(reservation.host_identity, null);
+							launchCheckpointObserved = true;
+						},
+					}
+				: {}),
+		});
+		if (
+			(scenario === "dirty-change" ||
+				scenario === "ignored-change" ||
+				scenario === "committed-change") &&
+			after.works[0]?.state === "refused"
+		) {
+			assert.equal(after.works[0]?.code, "TN-RUNNER-CONFIG");
+			return { adapter, refusal: after.works[0]?.code };
+		}
+		if (scenario === "record-start-failure") {
+			assert.equal(after.works[0]?.state, "refused");
+			assert.equal(released, 2);
+			const failedReservation = JSON.parse(
+				await readFile(reservationName, "utf8"),
+			);
+			assert.equal(failedReservation.lease_id, null);
+			assert.equal(failedReservation.stop_state, "released");
+			return { adapter, released: true };
+		}
+		if (scenario === "record-start-recovery") {
+			assert.equal(after.works[0]?.state, "refused");
+			assert.equal(released, 2);
+			const retry = await start({
+				cwd: checkout,
+				works: [alias],
+				adapter,
+				allowUntested: true,
+				until: "pull-request",
+				keepTranscripts: true,
+				now,
+				core,
+				forge,
+			});
+			assert.deepEqual(retry.works, [
+				{ work: alias, state: "reached", attempt: 3 },
+			]);
+			assert.equal(released, 3);
+			assert.deepEqual(
+				records.map((record) => (record as { type: string }).type),
+				["run.started", "run.started", "run.ended"],
+			);
+			return { adapter, replayed: true };
+		}
+		if (scenario === "failed") {
+			assert.deepEqual(after.works, [
+				{ work: alias, state: "failed", attempt: 2 },
+			]);
+			assert.deepEqual(
+				records.map((record) => (record as { type: string }).type),
+				["run.started", "run.ended"],
+			);
+			const ended = records[1] as {
+				data: {
+					state: string;
+					usage: {
+						input_tokens?: number;
+						output_tokens?: number;
+						cost: { amount: null; unit: null; status: string };
+					};
+					cost: { amount: null; unit: null; status: string };
+					subrun_summaries: unknown[];
+				};
+			};
+			assert.deepEqual(ended.data, {
+				state: "failed",
+				usage: {
+					input_tokens: 5,
+					output_tokens: 2,
+					cost: {
+						amount: 3,
+						unit: "premium-request",
+						status: "known",
+						basis: "local-adapter-evidence",
+					},
+				},
+				cost: {
+					amount: 3,
+					unit: "premium-request",
+					status: "known",
+					basis: "local-adapter-evidence",
+				},
+				subrun_summaries: [
+					{
+						step: "build",
+						attempt: 1,
+						assignment_digest: assignmentDigest,
+					},
+				],
+			});
+			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
+			assert.equal(reservation.phase, "failed");
+			assert.equal(reservation.stop_state, "stopped");
+			assert.equal(reservation.lease_id, null);
+			assert.equal(reservation.fence, null);
+			assert.equal(accepted, false);
+			assert.equal(ready, false);
+			assert.equal(released, 2);
+			const retry = await start({
+				cwd: checkout,
+				works: [alias],
+				adapter,
+				allowUntested: true,
+				until: "pull-request",
+				keepTranscripts: true,
+				now,
+				core,
+				forge,
+			});
+			assert.deepEqual(retry.works, [
+				{ work: alias, state: "failed", attempt: 3 },
+			]);
+			const retryReservation = JSON.parse(
+				await readFile(reservationName, "utf8"),
+			);
+			assert.equal(retryReservation.phase, "failed");
+			assert.equal(retryReservation.stop_state, "stopped");
+			assert.equal(retryReservation.lease_id, null);
+			assert.equal(retryReservation.fence, null);
+			assert.equal(released, 3);
+			return {
+				adapter,
+				state: after.works[0]?.state,
+				records: records.length,
+				usage: ended.data.usage,
+			};
+		}
+		if (scenario === "cancelled") {
+			assert.deepEqual(after.works, [
+				{ work: alias, state: "stopped", attempt: 2 },
+			]);
+			assert.deepEqual(
+				records.map((record) => (record as { type: string }).type),
+				["run.started", "run.ended"],
+			);
+			const ended = records[1] as {
+				data: {
+					state: string;
+					usage: {
+						input_tokens?: number;
+						output_tokens?: number;
+						cost: { amount: null; unit: null; status: string };
+					};
+					cost: { amount: null; unit: null; status: string };
+					subrun_summaries: unknown[];
+				};
+			};
+			assert.deepEqual(ended.data, {
+				state: "cancelled",
+				usage: {
+					input_tokens: 5,
+					output_tokens: 2,
+					cost: { amount: null, unit: null, status: "unknown" },
+				},
+				cost: { amount: null, unit: null, status: "unknown" },
+				subrun_summaries: [
+					{
+						step: "build",
+						attempt: 1,
+						assignment_digest: assignmentDigest,
+					},
+				],
+			});
+			const reservation = JSON.parse(await readFile(reservationName, "utf8"));
+			assert.equal(reservation.phase, "stopped");
+			assert.equal(reservation.stop_state, "stopped");
+			assert.equal(reservation.lease_id, null);
+			assert.equal(reservation.fence, null);
+			assert.equal(accepted, false);
+			assert.equal(ready, false);
+			assert.equal(released, 2);
+			return {
+				adapter,
+				state: after.works[0]?.state,
+				records: records.length,
+				usage: ended.data.usage,
+			};
+		}
+		if (after.works[0]?.state === "refused") {
+			const worktree = path.join(checkout, ".tenet", "runs", alias, "worktree");
+			throw new Error(
+				`${JSON.stringify(after)}\nrefs:\n${git(checkout, [
+					"for-each-ref",
+					"--format=%(refname:short)",
+					"refs/heads",
+					"refs/remotes/origin",
+				])}\npacket paths:\n${git(worktree, [
+					"ls-tree",
+					"-r",
+					"--name-only",
+					"HEAD",
+					"tenet/packets",
+				])}\nworktrees:\n${git(checkout, ["worktree", "list", "--porcelain"])}`,
+			);
+		}
+		assert.deepEqual(after.works, [
+			{ work: alias, state: "reached", attempt: 2 },
+		]);
+		if (scenario === "launch-intent") {
+			assert.equal(launchCheckpointObserved, true);
+		}
+		assert.equal(ready, true);
+		assert.equal(released, 2);
+		assert.deepEqual(
+			records.map((record) => (record as { type: string }).type),
+			["run.started", "run.ended"],
+		);
+		const started = records[0] as {
+			data: { environment: { host_version: string } };
+		};
+		const ended = records[1] as { data: Record<string, unknown> };
+		assert.equal(started.data.environment.host_version, "unknown");
+		assert.equal("actor_chain" in ended.data, false);
+		assert.deepEqual(ended.data, {
+			state: "done",
+			usage: {
+				input_tokens: 5,
+				output_tokens: 2,
+				cost: { amount: null, unit: null, status: "unknown" },
+			},
+			cost: { amount: null, unit: null, status: "unknown" },
+			subrun_summaries: [
+				{
+					step: "build",
+					attempt: 1,
+					assignment_digest: assignmentDigest,
+				},
+			],
+		});
+		const reservation = JSON.parse(await readFile(reservationName, "utf8"));
+		if (scenario === "renew-fence") {
+			assert.deepEqual(releaseSnapshots, [
+				{ lease: "lease-1", fence: "lease-1" },
+				{ lease: "lease-3", fence: "lease-2" },
+			]);
+		}
+		assert.equal(reservation.stop_state, "stopped");
+		assert.notEqual(reservation.identity.pid, reservation.host_identity.pid);
+		assert.equal(reservation.receipts.push.ref, `refs/heads/${branch}`);
+		assert.equal(reservation.receipts.pull_request.number, 1);
+		assert.ok(reservation.receipts.transcript.sha256);
+		const remoteHead = git(checkout, ["ls-remote", "origin", branch]).split(
+			"\t",
+		)[0];
+		assert.equal(remoteHead, reservation.receipts.push.sha);
+		const candidate = git(reservation.worktree, ["show", "HEAD:candidate.txt"]);
+		assert.equal(candidate.trimEnd(), "runner proof");
+		assert.equal(
+			git(reservation.worktree, [
+				"show",
+				`HEAD:tenet/packets/${alias}-local-loop/accepted-result.txt`,
+			]),
+			"accepted",
+		);
+		return {
+			adapter,
+			alias,
+			branch,
+			commit: reservation.receipts.push.sha,
+			pull_request: pullRequest.number,
+			records: records.length,
+			transcript: reservation.receipts.transcript,
+		};
+	} finally {
+		await rm(temporary, {
+			recursive: true,
+			force: true,
+			maxRetries: 5,
+			retryDelay: 250,
+		});
+	}
+}
+
+function work(alias: string) {
+	return {
+		alias,
+		id: "01",
+		station: "build",
+		status: "active",
+		lane: "careful",
+		endpoint: null,
+	};
+}
+
+function git(cwd: string, args: string[]): string {
+	const result = spawnSync("git", args, {
+		cwd,
+		encoding: "utf8",
+		windowsHide: true,
+	});
+	assert.equal(
+		result.status,
+		0,
+		`git ${args.join(" ")}\n${result.stdout}${result.stderr}`,
+	);
+	return result.stdout.trim();
+}
+
+if (
+	process.argv[1] &&
+	import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
+	const adapter = process.argv[2];
+	if (adapter !== "command" && adapter !== "copilot-cli") {
+		throw new Error("usage: node test/runner/e2e-loop.ts command|copilot-cli");
+	}
+	process.stdout.write(
+		`${JSON.stringify(await runLocalLoop(adapter), null, 2)}\n`,
+	);
+}

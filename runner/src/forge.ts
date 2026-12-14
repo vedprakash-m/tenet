@@ -1,0 +1,96 @@
+import { gh } from "./tools.js";
+
+export type PullRequestReceipt = {
+	number: number;
+	head: string;
+	base: string;
+};
+
+export type Forge = {
+	findPullRequests(input: {
+		cwd: string;
+		head: string;
+		base: string;
+	}): Promise<PullRequestReceipt[]>;
+	createDraft(input: {
+		cwd: string;
+		head: string;
+		base: string;
+	}): Promise<PullRequestReceipt>;
+	ready(input: { cwd: string; number: number }): Promise<void>;
+	headForPullRequest(input: { cwd: string; number: number }): Promise<string>;
+};
+
+export const commandForge: Forge = {
+	async findPullRequests(input) {
+		const result = await gh(input.cwd, [
+			"pr",
+			"list",
+			"--head",
+			input.head,
+			"--base",
+			input.base,
+			"--state",
+			"open",
+			"--limit",
+			"10",
+			"--json",
+			"number,headRefName,baseRefName",
+		]);
+		const rows: unknown = JSON.parse(result.stdout);
+		if (!Array.isArray(rows))
+			throw new Error("Forge returned a non-array pull request list");
+		return rows.flatMap((row) => {
+			if (
+				typeof row !== "object" ||
+				row === null ||
+				!("number" in row) ||
+				typeof row.number !== "number" ||
+				!("headRefName" in row) ||
+				typeof row.headRefName !== "string" ||
+				!("baseRefName" in row) ||
+				typeof row.baseRefName !== "string"
+			) {
+				return [];
+			}
+			return [
+				{
+					number: row.number,
+					head: row.headRefName,
+					base: row.baseRefName,
+				},
+			];
+		});
+	},
+	async createDraft(input) {
+		const result = await gh(input.cwd, [
+			"pr",
+			"create",
+			"--draft",
+			"--base",
+			input.base,
+			"--head",
+			input.head,
+			"--fill",
+		]);
+		const match = /\/pull\/(\d+)/.exec(result.stdout);
+		if (!match?.[1])
+			throw new Error("Forge did not return the created pull request");
+		return { number: Number(match[1]), head: input.head, base: input.base };
+	},
+	async ready(input) {
+		await gh(input.cwd, ["pr", "ready", String(input.number)]);
+	},
+	async headForPullRequest(input) {
+		const result = await gh(input.cwd, [
+			"pr",
+			"view",
+			String(input.number),
+			"--json",
+			"headRefName",
+			"--jq",
+			".headRefName",
+		]);
+		return result.stdout.trim();
+	},
+};
