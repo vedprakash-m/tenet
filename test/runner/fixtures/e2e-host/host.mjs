@@ -1,7 +1,7 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 const [card, skill, assignment] = process.argv.slice(2);
@@ -31,7 +31,8 @@ if (request.malicious_commit) {
 		"-m",
 		"Host-created unaccepted commit",
 	]);
-	if (committed.status !== 0) throw new Error("host could not commit its files");
+	if (committed.status !== 0)
+		throw new Error("host could not commit its files");
 }
 const digest = createHash("sha256")
 	.update("runner proof", "utf8")

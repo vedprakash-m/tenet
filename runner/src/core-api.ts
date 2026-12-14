@@ -27,7 +27,9 @@ export type CoreApi = {
 		},
 	): Promise<WorkNewResult>;
 	workNext(input: CoreStreams & { work: string }): Promise<WorkNextResult>;
-	recordRun(input: CoreStreams & { work: string; file: string }): Promise<MutationResult>;
+	recordRun(
+		input: CoreStreams & { work: string; file: string },
+	): Promise<MutationResult>;
 	workAssign(
 		input: CoreStreams & { work: string; step?: string; attempt?: number },
 	): Promise<AssignResult>;
@@ -94,9 +96,7 @@ export async function loadCoreApi(): Promise<CoreApi> {
 					input.work,
 					{
 						...(input.step !== undefined ? { step: input.step } : {}),
-						...(input.attempt !== undefined
-							? { attempt: input.attempt }
-							: {}),
+						...(input.attempt !== undefined ? { attempt: input.attempt } : {}),
 					},
 					streams(input),
 				],
@@ -175,10 +175,7 @@ async function call(
 		);
 	}
 	try {
-		const value = normalize(
-			name,
-			await Reflect.apply(target, module, args),
-		);
+		const value = normalize(name, await Reflect.apply(target, module, args));
 		if (!resultEnvelope) return value;
 		const result = value.result;
 		if (!isRecord(result)) {
