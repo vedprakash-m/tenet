@@ -52,6 +52,8 @@ export async function runLocalLoop(
 		git(checkout, ["init", "--initial-branch=main"]);
 		git(checkout, ["config", "user.name", "Tenet E2E"]);
 		git(checkout, ["config", "user.email", "tenet-e2e@example.invalid"]);
+		git(checkout, ["config", "core.autocrlf", "false"]);
+		git(checkout, ["config", "core.safecrlf", "false"]);
 		await writeFile(path.join(checkout, "README.md"), "local runner proof\n");
 		await writeFile(path.join(checkout, ".gitignore"), "ignored.txt\n");
 		git(checkout, ["add", "README.md", ".gitignore"]);
