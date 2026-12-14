@@ -94,7 +94,7 @@ export function canonicalPath(filename: string): string {
 	try {
 		return realpathSync.native(absolute);
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return absolute;
+		if (isMissingPath(error)) return absolute;
 		throw error;
 	}
 }
