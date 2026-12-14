@@ -30,6 +30,7 @@ import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-
 import { GitEvidence } from "../verify/evidence.js";
 import { subject } from "../kernel/subjects.js";
 import { latestAcceptedResult } from "../work/assignments.js";
+import { refuseQuickPullRequestMutation, selectedWork } from "../work/records.js";
 
 const deps: VerifyDeps = { check, touched, deltas, parseDoc, sectionDigest };
 
@@ -222,6 +223,18 @@ async function runLocalVerify(context: VerifyCommandContext) {
   const work = typeof context.options["--work"] === "string" ? context.options["--work"] : undefined;
   if (context.options["--work"] !== undefined && !work) return usage("--work needs a value");
   if (work) {
+    try {
+      const identity = await selectedWork(cwd, work);
+      refuseQuickPullRequestMutation(
+        identity,
+        context.options["--run-checks"] === true ? "verify --run-checks --local" : "verify --local",
+      );
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && "severity" in error) {
+        return { findings: [error as Finding] };
+      }
+      throw error;
+    }
     const tracked = await git(["status", "--porcelain=v1", "-z", "--untracked-files=no"], { cwd });
     if (tracked) {
       const words = message("TN-WORK-STALE", {
