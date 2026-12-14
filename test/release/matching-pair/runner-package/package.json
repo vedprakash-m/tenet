@@ -1,0 +1,15 @@
+{
+  "name": "@vedprakash-m/tenet-runner",
+  "version": "0.2.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "bin": {
+    "tenet-runner": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@vedprakash-m/tenet": "0.2.0"
+  }
+}
