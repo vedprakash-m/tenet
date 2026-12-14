@@ -564,205 +564,212 @@ async function executeAgentStep(
 		);
 	};
 	try {
-	const beforeHost = await workingSnapshot(reservation.worktree);
-	const corePaths = await workingDelta(
-		reservation.worktree,
-		beforeCore,
-		beforeHost,
-	);
-	assertCorePaths(corePaths);
-	const keep = context.keepTranscripts ?? context.config.transcripts === "keep";
-	const logPath = path.join(
-		context.checkout,
-		".tenet",
-		"runs",
-		safeSegment(work),
-		"logs",
-		`${step}-${reservation.attempt}.log`,
-	);
-	if (keep) await prepareLog(context.checkout, logPath);
-	reservation.phase = "launching";
-	reservation.stop_state = "uncertain";
-	reservation.recovery_action =
-		"Host launch is in progress; stop it before replacing this reservation.";
-	const launch = await withReservationStateLock(
-		context.checkout,
-		`launch:${work}`,
-		async () => {
-			await saveReservation(context.checkout, reservation);
-			try {
-				await context.beforeHostStart?.();
-			} catch (error) {
-				reservation.phase = "launch-failed";
-				reservation.stop_state = "none";
-				reservation.recovery_action =
-					"The pre-launch check failed before the host was started.";
+		const beforeHost = await workingSnapshot(reservation.worktree);
+		const corePaths = await workingDelta(
+			reservation.worktree,
+			beforeCore,
+			beforeHost,
+		);
+		assertCorePaths(corePaths);
+		const keep =
+			context.keepTranscripts ?? context.config.transcripts === "keep";
+		const logPath = path.join(
+			context.checkout,
+			".tenet",
+			"runs",
+			safeSegment(work),
+			"logs",
+			`${step}-${reservation.attempt}.log`,
+		);
+		if (keep) await prepareLog(context.checkout, logPath);
+		reservation.phase = "launching";
+		reservation.stop_state = "uncertain";
+		reservation.recovery_action =
+			"Host launch is in progress; stop it before replacing this reservation.";
+		const launch = await withReservationStateLock(
+			context.checkout,
+			`launch:${work}`,
+			async () => {
 				await saveReservation(context.checkout, reservation);
-				throw error;
-			}
-			let started: AdapterStart;
-			try {
-				started = await context.selected.start({
-					attempt: reservation.attempt,
-					workdir: reservation.worktree,
-					card: assignment.assignment.card,
-					skill: assignment.assignment.skill ?? "",
-					assignment_path: path.resolve(
-						reservation.worktree,
-						assignment.path,
-					),
-					...(assignment.assignment.budget_tokens !== undefined
-						? { budget_tokens: assignment.assignment.budget_tokens }
-						: {}),
-					timeout_minutes: context.config.limits.timeout_minutes,
-					...(context.config.limits.usd_per_step !== undefined
-						? { max_budget_usd: context.config.limits.usd_per_step }
-						: {}),
-					keep_transcript: keep,
-					log_path: logPath,
-				});
-			} catch (error) {
-				if (error instanceof HostLaunchStoppedError) {
+				try {
+					await context.beforeHostStart?.();
+				} catch (error) {
 					reservation.phase = "launch-failed";
 					reservation.stop_state = "none";
 					reservation.recovery_action =
-						"The failed launch was stopped and confirmed.";
+						"The pre-launch check failed before the host was started.";
 					await saveReservation(context.checkout, reservation);
-					throw error.original;
+					throw error;
 				}
-				reservation.phase = "stopping-uncertain";
-				reservation.recovery_action =
-					error instanceof UncertainHostStopError
-						? "Adapter launch failed and host termination could not be confirmed."
-						: "Adapter launch failed without a durable host identity; confirm cleanup before retrying.";
+				let started: AdapterStart;
+				try {
+					started = await context.selected.start({
+						attempt: reservation.attempt,
+						workdir: reservation.worktree,
+						card: assignment.assignment.card,
+						skill: assignment.assignment.skill ?? "",
+						assignment_path: path.resolve(
+							reservation.worktree,
+							assignment.path,
+						),
+						...(assignment.assignment.budget_tokens !== undefined
+							? { budget_tokens: assignment.assignment.budget_tokens }
+							: {}),
+						timeout_minutes: context.config.limits.timeout_minutes,
+						...(context.config.limits.usd_per_step !== undefined
+							? { max_budget_usd: context.config.limits.usd_per_step }
+							: {}),
+						keep_transcript: keep,
+						log_path: logPath,
+					});
+				} catch (error) {
+					if (error instanceof HostLaunchStoppedError) {
+						reservation.phase = "launch-failed";
+						reservation.stop_state = "none";
+						reservation.recovery_action =
+							"The failed launch was stopped and confirmed.";
+						await saveReservation(context.checkout, reservation);
+						throw error.original;
+					}
+					if (error instanceof UncertainHostStopError) {
+						reservation.phase = "stopping-uncertain";
+						reservation.stop_state = "uncertain";
+						reservation.recovery_action =
+							"Adapter launch failed and host termination could not be confirmed.";
+					} else {
+						reservation.phase = "launch-failed";
+						reservation.stop_state = "none";
+						reservation.recovery_action =
+							"Adapter preflight failed before the host was started.";
+					}
+					await saveReservation(context.checkout, reservation);
+					throw error;
+				}
+				reservation.host_identity = started.process_identity;
+				reservation.phase = "running";
+				reservation.stop_state = "none";
+				reservation.recovery_action = null;
 				await saveReservation(context.checkout, reservation);
-				throw error;
-			}
-			reservation.host_identity = started.process_identity;
-			reservation.phase = "running";
-			reservation.stop_state = "none";
-			reservation.recovery_action = null;
-			await saveReservation(context.checkout, reservation);
-			return started;
-		},
-	);
-	let state = await pollAdapter(
-		context.selected,
-		launch.run_id,
-		context.config.limits.timeout_minutes,
-		context.now,
-		async () => {
-			await renewReservationLeaseIfNeeded(work, reservation, context);
-		},
-	);
-	lastState = state;
-	if (state.state === "running") {
-		await context.selected.cancel(launch.run_id);
-		state = await context.selected.status(launch.run_id);
-		lastState = state;
-		if (state.state === "running") {
-			reservation.phase = "stopping-uncertain";
-			reservation.stop_state = "uncertain";
-			reservation.recovery_action =
-				"The host did not confirm cancellation; inspect and stop it manually.";
-			await saveReservation(context.checkout, reservation);
-			throw new RunnerError("TN-GATE-STOP", `${actor} timed out.`, {
-				exitCode: 1,
-				fix: "Confirm the host is stopped, inspect the local logs, and retry.",
-			});
-		}
-	}
-	reservation.phase = state.state;
-	if (state.state === "failed" || state.state === "cancelled") {
-		const terminalState = { ...state, state: state.state };
-		return await terminalAdapterResult(
-			work,
-			reservation,
-			actor,
-			terminalState,
-			recordTerminal,
-			context,
-		);
-	}
-	const output = await context.selected.result(launch.run_id);
-	const afterHost = await workingSnapshot(reservation.worktree);
-	const outputPaths = await validateAdapterOutputs(
-		reservation.worktree,
-		beforeHost,
-		afterHost,
-		output.outputs,
-	);
-	if (keep) {
-		reservation.receipts.transcript = {
-			path: logPath,
-			sha256: await transcriptDigest(logPath),
-		};
-	}
-	const resultFile = path.join(
-		reservation.worktree,
-		".tenet",
-		"runner",
-		"results",
-		`${safeSegment(work)}-${step}-${assignment.assignment.attempt}.json`,
-	);
-	await writeJsonAtomic(resultFile, {
-		work,
-		step,
-		attempt: assignment.assignment.attempt,
-		assignment_digest: assignment.digest,
-		outputs: output.outputs,
-		proposed_events: [],
-	});
-	const accepted = await context.core.workResult({
-		...streams,
-		work,
-		file: resultFile,
-	});
-	if (!accepted.accepted)
-		throw new RunnerError(
-			"TN-WORK-STALE",
-			"The core did not accept the adapter result.",
-			{
-				exitCode: 4,
-				fix: "Discard the stale result and run the current assignment again.",
+				return started;
 			},
 		);
-	const afterCore = await workingSnapshot(reservation.worktree);
-	const acceptedCorePaths = await workingDelta(
-		reservation.worktree,
-		afterHost,
-		afterCore,
-	);
-	assertCorePaths(acceptedCorePaths);
-	await commitAcceptedOutput(reservation.worktree, work, actor, outputPaths, [
-		...new Set([...corePaths, ...acceptedCorePaths]),
-	]);
-	const afterAccepted = await workingSnapshot(reservation.worktree);
-	const acceptedPaths = await workingDelta(
-		reservation.worktree,
-		beforeCore,
-		afterAccepted,
-	);
-	const acceptedPathsSet = new Set([
-		...outputPaths,
-		...corePaths,
-		...acceptedCorePaths,
-	]);
-	for (const filename of acceptedPaths) {
-		if (!acceptedPathsSet.has(filename)) {
-			throw configError(
-				filename,
-				"accepted commit state contained a path outside its validated receipts",
+		let state = await pollAdapter(
+			context.selected,
+			launch.run_id,
+			context.config.limits.timeout_minutes,
+			context.now,
+			async () => {
+				await renewReservationLeaseIfNeeded(work, reservation, context);
+			},
+		);
+		lastState = state;
+		if (state.state === "running") {
+			await context.selected.cancel(launch.run_id);
+			state = await context.selected.status(launch.run_id);
+			lastState = state;
+			if (state.state === "running") {
+				reservation.phase = "stopping-uncertain";
+				reservation.stop_state = "uncertain";
+				reservation.recovery_action =
+					"The host did not confirm cancellation; inspect and stop it manually.";
+				await saveReservation(context.checkout, reservation);
+				throw new RunnerError("TN-GATE-STOP", `${actor} timed out.`, {
+					exitCode: 1,
+					fix: "Confirm the host is stopped, inspect the local logs, and retry.",
+				});
+			}
+		}
+		reservation.phase = state.state;
+		if (state.state === "failed" || state.state === "cancelled") {
+			const terminalState = { ...state, state: state.state };
+			return await terminalAdapterResult(
+				work,
+				reservation,
+				actor,
+				terminalState,
+				recordTerminal,
+				context,
 			);
 		}
-	}
-	reservation.phase = "accepted";
-	reservation.recovery_action =
-		"Accepted result committed; publishing the candidate.";
-	await saveReservation(context.checkout, reservation);
-	await recordTerminal(state);
-	await pushAndDraft(context.checkout, reservation, false, context.forge);
-	return null;
+		const output = await context.selected.result(launch.run_id);
+		const afterHost = await workingSnapshot(reservation.worktree);
+		const outputPaths = await validateAdapterOutputs(
+			reservation.worktree,
+			beforeHost,
+			afterHost,
+			output.outputs,
+		);
+		if (keep) {
+			reservation.receipts.transcript = {
+				path: logPath,
+				sha256: await transcriptDigest(logPath),
+			};
+		}
+		const resultFile = path.join(
+			reservation.worktree,
+			".tenet",
+			"runner",
+			"results",
+			`${safeSegment(work)}-${step}-${assignment.assignment.attempt}.json`,
+		);
+		await writeJsonAtomic(resultFile, {
+			work,
+			step,
+			attempt: assignment.assignment.attempt,
+			assignment_digest: assignment.digest,
+			outputs: output.outputs,
+			proposed_events: [],
+		});
+		const accepted = await context.core.workResult({
+			...streams,
+			work,
+			file: resultFile,
+		});
+		if (!accepted.accepted)
+			throw new RunnerError(
+				"TN-WORK-STALE",
+				"The core did not accept the adapter result.",
+				{
+					exitCode: 4,
+					fix: "Discard the stale result and run the current assignment again.",
+				},
+			);
+		const afterCore = await workingSnapshot(reservation.worktree);
+		const acceptedCorePaths = await workingDelta(
+			reservation.worktree,
+			afterHost,
+			afterCore,
+		);
+		assertCorePaths(acceptedCorePaths);
+		await commitAcceptedOutput(reservation.worktree, work, actor, outputPaths, [
+			...new Set([...corePaths, ...acceptedCorePaths]),
+		]);
+		const afterAccepted = await workingSnapshot(reservation.worktree);
+		const acceptedPaths = await workingDelta(
+			reservation.worktree,
+			beforeCore,
+			afterAccepted,
+		);
+		const acceptedPathsSet = new Set([
+			...outputPaths,
+			...corePaths,
+			...acceptedCorePaths,
+		]);
+		for (const filename of acceptedPaths) {
+			if (!acceptedPathsSet.has(filename)) {
+				throw configError(
+					filename,
+					"accepted commit state contained a path outside its validated receipts",
+				);
+			}
+		}
+		reservation.phase = "accepted";
+		reservation.recovery_action =
+			"Accepted result committed; publishing the candidate.";
+		await saveReservation(context.checkout, reservation);
+		await recordTerminal(state);
+		await pushAndDraft(context.checkout, reservation, false, context.forge);
+		return null;
 	} catch (error) {
 		if (!terminalRecorded) {
 			try {

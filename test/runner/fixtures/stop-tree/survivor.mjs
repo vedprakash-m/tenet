@@ -11,7 +11,7 @@ const child = spawn(
 		"-e",
 		"process.on('SIGTERM', () => {}); setInterval(() => undefined, 60_000);",
 	],
-	{ stdio: "ignore" },
+	{ detached: process.platform === "win32", stdio: "ignore" },
 );
 if (!child.pid) throw new Error("child did not start");
 await writeFile(
@@ -20,7 +20,7 @@ await writeFile(
 	"utf8",
 );
 if (exitLeader) {
-	setTimeout(() => process.exit(0), 1_000);
+	setTimeout(() => process.exit(0), 5_000);
 } else {
 	setInterval(() => undefined, 60_000);
 }

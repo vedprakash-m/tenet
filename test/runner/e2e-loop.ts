@@ -38,12 +38,7 @@ export async function runLocalLoop(
 	const assignmentDigest = createHash("sha256")
 		.update(`assignment-${alias}`)
 		.digest("hex");
-	const cancelReady = path.join(
-		checkout,
-		".tenet",
-		"runner",
-		"cancel-ready",
-	);
+	const cancelReady = path.join(checkout, ".tenet", "runner", "cancel-ready");
 	const reservationName = path.join(
 		checkout,
 		".tenet",
@@ -197,7 +192,10 @@ export async function runLocalLoop(
 				};
 			},
 			async recordRun(input: { cwd: string; file: string }) {
-				assert.equal(path.relative(input.cwd, input.file).startsWith(".."), false);
+				assert.equal(
+					path.relative(input.cwd, input.file).startsWith(".."),
+					false,
+				);
 				const record = JSON.parse(await readFile(input.file, "utf8")) as {
 					type: string;
 				};
@@ -230,7 +228,10 @@ export async function runLocalLoop(
 				};
 			},
 			async workResult(input: { cwd: string; file: string }) {
-				assert.equal(path.relative(input.cwd, input.file).startsWith(".."), false);
+				assert.equal(
+					path.relative(input.cwd, input.file).startsWith(".."),
+					false,
+				);
 				const result = JSON.parse(await readFile(input.file, "utf8"));
 				assert.deepEqual(Object.keys(result).sort(), [
 					"assignment_digest",
@@ -267,8 +268,7 @@ export async function runLocalLoop(
 					lease: {
 						id: `lease-${leaseSequence}`,
 						expires: new Date(
-							Date.now() +
-								(scenario === "renew-fence" ? 60_000 : 30 * 60_000),
+							Date.now() + (scenario === "renew-fence" ? 60_000 : 30 * 60_000),
 						).toISOString(),
 					},
 					work: work(alias),
@@ -361,10 +361,9 @@ export async function runLocalLoop(
 							assert.equal(reservation.phase, "launching");
 							assert.equal(reservation.stop_state, "uncertain");
 							assert.equal(reservation.host_identity, null);
-							await assert.rejects(
-								stopReservation(checkout, alias),
-								{ code: "TN-RUNNER-BUSY" },
-							);
+							await assert.rejects(stopReservation(checkout, alias), {
+								code: "TN-RUNNER-BUSY",
+							});
 							launchCheckpointObserved = true;
 						},
 					}
@@ -379,7 +378,7 @@ export async function runLocalLoop(
 								throw new Error("pre-launch check failed");
 							},
 						}
-				: {}),
+					: {}),
 		});
 		if (scenario === "launch-check-failure") {
 			assert.equal(after.works[0]?.state, "refused");
@@ -473,8 +472,22 @@ export async function runLocalLoop(
 			assert.equal(released, 3);
 			assert.deepEqual(
 				records.map((record) => (record as { type: string }).type),
-				["run.started", "run.started", "run.ended"],
+				["run.started", "run.ended", "run.started", "run.ended"],
 			);
+			const recoveredEnd = records[1] as {
+				data: {
+					state: string;
+					usage: {
+						cost: { amount: null; unit: null; status: string };
+					};
+					subrun_summaries: unknown[];
+				};
+			};
+			assert.equal(recoveredEnd.data.state, "failed");
+			assert.deepEqual(recoveredEnd.data.usage, {
+				cost: { amount: null, unit: null, status: "unknown" },
+			});
+			assert.deepEqual(recoveredEnd.data.subrun_summaries, []);
 			return { adapter, replayed: true };
 		}
 		if (scenario === "failed") {

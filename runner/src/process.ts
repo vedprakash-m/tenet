@@ -91,22 +91,27 @@ async function missingLeaderState(
 	expected: ProcessIdentity,
 	cwd: string,
 ): Promise<HolderState> {
-	if (process.platform === "win32" || expected.pgid === undefined)
-		return "absent";
 	if ((await readBootId(cwd)) !== expected.boot_id) return "reused";
-	const members = new Set(await processGroupMembers(expected.pgid, cwd));
-	if (members.size === 0) return "absent";
-	const recorded = await Promise.all(
+	let recordedLive = false;
+	let recordedReused = false;
+	await Promise.all(
 		(expected.owned_processes ?? []).map(async (owned) => {
-			if (!members.has(owned.pid)) return false;
 			try {
-				return (await readStartedAt(owned.pid, cwd)) === owned.started_at;
+				const startedAt = await readStartedAt(owned.pid, cwd);
+				if (startedAt === owned.started_at) recordedLive = true;
+				else recordedReused = true;
 			} catch {
-				return false;
+				// An absent recorded process does not keep the identity live.
 			}
 		}),
 	);
-	return recorded.some(Boolean) ? "live" : "ambiguous";
+	if (recordedLive) return "live";
+	if (process.platform === "win32")
+		return recordedReused ? "ambiguous" : "absent";
+	if (expected.pgid === undefined) return "absent";
+	const members = await processGroupMembers(expected.pgid, cwd);
+	if (members.length > 0) return "ambiguous";
+	return "absent";
 }
 
 export async function stopProcessIdentity(

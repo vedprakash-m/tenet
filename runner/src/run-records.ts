@@ -76,9 +76,9 @@ export async function replayUnrecordedRequests(
 			.filter((name) => name.endsWith(".json"))
 			.map(async (entry) => {
 				const filename = path.join(directory, entry);
-				const persisted = await readJson<
-					RunRecord & { recorded?: boolean }
-				>(filename);
+				const persisted = await readJson<RunRecord & { recorded?: boolean }>(
+					filename,
+				);
 				const { recorded, ...request } = persisted;
 				return { filename, recorded, request };
 			}),
@@ -98,6 +98,32 @@ export async function replayUnrecordedRequests(
 		}
 		await recordOnce(core, streams, request);
 		replayed += 1;
+	}
+	const terminalRuns = new Set(
+		pending
+			.filter(({ request }) => request.type === "run.ended")
+			.map(({ request }) => request.run_id),
+	);
+	const unknownUsage = {
+		cost: { amount: null, unit: null, status: "unknown" },
+	};
+	for (const { request } of pending) {
+		if (request.type !== "run.started" || terminalRuns.has(request.run_id))
+			continue;
+		await recordOnce(
+			core,
+			streams,
+			endedRecord(
+				request.work,
+				request.run_id,
+				1,
+				"failed",
+				unknownUsage,
+				unknownUsage.cost,
+				[],
+			),
+		);
+		terminalRuns.add(request.run_id);
 	}
 	return replayed;
 }
