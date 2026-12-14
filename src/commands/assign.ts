@@ -9,7 +9,7 @@ export const assignCommand: CommandSpec = {
     if (context.args.length) return { findings: [usageFinding("assign", "positionals are not supported")] };
     const attempt = stringOption(context, "--attempt");
     return workOutcome(() => workAssign(stringOption(context, "--work"), {
-      step: stringOption(context, "--step", true) ?? "",
+      step: stringOption(context, "--step", true, "assign") ?? "",
       ...(attempt !== undefined ? { attempt: Number(attempt) } : {}),
     }, { cwd: context.cwd, now: context.now }));
   },

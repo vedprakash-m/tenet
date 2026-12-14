@@ -18,9 +18,11 @@ import {
   workNew,
   workNext,
   workRelease,
+  workResolve,
   workResume,
   workStatus,
 } from "../../dist/work/operations.js";
+import { workMove } from "../../dist/work/records.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const now = () => new Date("2026-12-11T10:00:00Z");
@@ -31,12 +33,28 @@ async function workFixture<T>(name: string): Promise<T> {
   return JSON.parse(await readFile(path.join("test", "work", name, "fixture.json"), "utf8")) as T;
 }
 
-async function repository(lane = "quick", station = "build") {
+async function fileSnapshot(root: string): Promise<Record<string, string>> {
+  const snapshot: Record<string, string> = {};
+  const visit = async (relative = "") => {
+    for (const entry of await readdir(path.join(root, relative), { withFileTypes: true })) {
+      const next = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        await visit(next);
+      } else if (entry.isFile()) {
+        snapshot[next] = (await readFile(path.join(root, ...next.split("/")))).toString("base64");
+      }
+    }
+  };
+  await visit();
+  return snapshot;
+}
+
+async function repository(lane = "quick", station = "build", vendoredKit = true) {
   const repo = await tmpRepo("work-commands");
-  await cp(path.resolve("kit"), path.join(repo.path, "kit"), { recursive: true });
+  if (vendoredKit) await cp(path.resolve("kit"), path.join(repo.path, "kit"), { recursive: true });
   await repo.write("tenet.yaml", [
     "standard: 0.1.0-alpha.0",
-    "kit_path: kit",
+    ...(vendoredKit ? ["kit_path: kit"] : []),
     "level: observe",
     "paths: {records: tenet}",
     "owners: [{id: owner, name: Owner, roles: [owner]}]",
@@ -724,6 +742,83 @@ test("task, lease, run, status and next commands are idempotent projections", as
       action: "ci/wait-for-evidence",
       command: "tenet verify --run-checks --local --work CP-1234",
     });
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("installed-kit work commands use no project kit and emit executable assignments", async () => {
+  const repo = await repository("quick", "build", false);
+  try {
+    const expected = "tenet assign --step work --work CP-1234";
+    assert.equal(await readFile(path.join(repo.path, "kit/TENET.md"), "utf8").catch(() => null), null);
+
+    const status = await workStatus("CP-1234", { cwd: repo.path, now });
+    assert.equal((status.next as Array<{ command: string | null }>)[0]?.command, expected);
+    const next = await workNext("CP-1234", { cwd: repo.path, now });
+    assert.equal(next.next_actions[0]?.command, expected);
+    const resumed = await workResume("CP-1234", { cwd: repo.path, now, actor: "Builder" });
+    assert.equal(resumed.result.next?.command, expected);
+
+    const assigned = await workAssign("CP-1234", { step: "work" }, {
+      cwd: repo.path,
+      now,
+      actor: "Builder",
+    });
+    assert.equal(assigned.result.assignment.card, "builder");
+    const escalated = await workEscalate("CP-1234", "release audit", undefined, {
+      cwd: repo.path,
+      now,
+      actor: "Builder",
+    });
+    assert.match(
+      await readFile(path.join(repo.path, escalated.result.report), "utf8"),
+      /<!-- tenet:escalation [A-Za-z0-9_-]+ -->/,
+    );
+
+    let stderr = "";
+    const exit = await run(["assign", "--work", "CP-1234"], {
+      cwd: repo.path,
+      stderr: { write: (text) => { stderr += String(text); } },
+    });
+    assert.equal(exit, 2);
+    assert.match(stderr, /tenet assign --help/);
+    assert.doesNotMatch(stderr, /tenet work --help/);
+
+    stderr = "";
+    const repeated = await run([
+      "assign",
+      "--step",
+      "work",
+      "--work",
+      "CP-1234",
+      "--work",
+      "CP-1234",
+    ], {
+      cwd: repo.path,
+      stderr: { write: (text) => { stderr += String(text); } },
+    });
+    assert.equal(repeated, 2);
+    assert.match(stderr, /tenet --help/);
+    assert.doesNotMatch(stderr, /tenet work --help/);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("assign refuses a station with no loop before writing local files", async () => {
+  const repo = await repository("quick", "intake", false);
+  try {
+    await assert.rejects(
+      workAssign("CP-1234", { step: "work" }, { cwd: repo.path, now, actor: "Builder" }),
+      (error: unknown) => {
+        const finding = error as { code?: string; message?: string };
+        assert.equal(finding.code, "TN-USAGE-WORK");
+        assert.match(finding.message ?? "", /Station intake has no loop/);
+        return true;
+      },
+    );
+    assert.equal(repo.git(["status", "--short"]).trim(), "");
   } finally {
     await repo.cleanup();
   }
@@ -1478,17 +1573,17 @@ test("quick pull-request work records local runs and projects next actions", asy
         },
       },
     }, null, 2) + "\n");
-    const run = await recordRun("pr-194", "quick-run.json", {
+    const recordedRun = await recordRun("pr-194", "quick-run.json", {
       cwd: repo.path,
       now,
       actor: "Builder",
     });
-    assert.equal(run.result.work?.alias, "pr-194");
-    assert.equal(run.result.events.length, 1);
+    assert.equal(recordedRun.result.work?.alias, "pr-194");
+    assert.equal(recordedRun.result.events.length, 1);
     const event = JSON.parse(await readFile(path.join(
       repo.path,
       ".tenet/runs/pr-194/events",
-      `${run.result.events[0]}.json`,
+      `${recordedRun.result.events[0]}.json`,
     ), "utf8")) as { work: string };
     assert.equal(event.work, "pr-194");
     const next = await sdkWorkNext({
@@ -1500,6 +1595,113 @@ test("quick pull-request work records local runs and projects next actions", asy
     });
     assert.equal(next.work.alias, "pr-194");
     assert.equal(next.work.lane, "quick");
+    const localRoot = path.join(repo.path, ".tenet/runs/pr-194");
+    const localBefore = await fileSnapshot(localRoot);
+    const refusals: Array<{ name: string; run: () => Promise<unknown> }> = [
+      {
+        name: "assign",
+        run: () => workAssign("pr-194", { step: "work" }, {
+          cwd: repo.path,
+          now,
+          actor: "Builder",
+        }),
+      },
+      { name: "close", run: () => workClose("pr-194", {}, { cwd: repo.path, now, actor: "Owner" }) },
+      {
+        name: "decide",
+        run: () => workDecide("pr-194", "01JDF000000000000000000142", "approve", undefined, {
+          cwd: repo.path,
+          now,
+          actor: "Owner",
+        }),
+      },
+      {
+        name: "escalate",
+        run: () => workEscalate("pr-194", "needs an Owner", undefined, {
+          cwd: repo.path,
+          now,
+          actor: "Builder",
+        }),
+      },
+      {
+        name: "lease",
+        run: () => workLease("pr-194", { minutes: 10 }, { cwd: repo.path, now, actor: "Builder" }),
+      },
+      {
+        name: "move",
+        run: () => workMove("pr-194", "build", "local move", {
+          cwd: repo.path,
+          now,
+          actor: "Builder",
+        }),
+      },
+      {
+        name: "record pin tests",
+        run: () => recordPinTests("pr-194", { cwd: repo.path, now, actor: "Test writer" }),
+      },
+      {
+        name: "release",
+        run: () => workRelease("pr-194", "01JDF000000000000000000143", {
+          cwd: repo.path,
+          now,
+          actor: "Builder",
+        }),
+      },
+      {
+        name: "resolve",
+        run: () => workResolve("pr-194", "01JDF000000000000000000144", "choose this head", {
+          cwd: repo.path,
+          now,
+          actor: "Owner",
+        }),
+      },
+      {
+        name: "result",
+        run: () => workResult("pr-194", "missing-result.json", {
+          cwd: repo.path,
+          now,
+          actor: "Builder",
+        }),
+      },
+      {
+        name: "resume",
+        run: () => workResume("pr-194", { cwd: repo.path, now, actor: "Builder" }),
+      },
+      {
+        name: "task done",
+        run: () => taskDone("pr-194", "T-1", { cwd: repo.path, now, actor: "Builder" }),
+      },
+    ];
+    for (const refusal of refusals) {
+      await assert.rejects(
+        refusal.run(),
+        (error: unknown) => {
+          const finding = error as { code?: string; fix?: string };
+          assert.equal(finding.code, "TN-USAGE-WORK", refusal.name);
+          if (refusal.name === "decide") assert.match(finding.fix ?? "", /\/tenet approve/);
+          return true;
+        },
+      );
+      assert.deepEqual(await fileSnapshot(localRoot), localBefore, refusal.name);
+    }
+    let stdout = "";
+    let stderr = "";
+    const exit = await run([
+      "decide",
+      "01JDF000000000000000000142",
+      "--option",
+      "approve",
+      "--work",
+      "pr-194",
+    ], {
+      cwd: repo.path,
+      stdout: { write: (text) => { stdout += String(text); } },
+      stderr: { write: (text) => { stderr += String(text); } },
+    });
+    assert.equal(exit, 2);
+    assert.equal(stdout, "");
+    assert.match(stderr, /Post `\/tenet approve` on the pull request/);
+    assert.deepEqual(await fileSnapshot(localRoot), localBefore, "decide CLI output");
   } finally {
     await repo.cleanup();
   }
@@ -1681,7 +1883,32 @@ test("independent pin uses the work's configured base and is idempotent", async 
       "tenet/packets/CP-1234-test/pins",
       `${pinned.result.pin.id}.json`,
     );
-    const tampered = JSON.parse(await readFile(pinPath, "utf8")) as {
+    const canonicalPin = await readFile(pinPath, "utf8");
+    await repo.write(
+      pinPath.replace(repo.path + path.sep, "").replaceAll("\\", "/"),
+      canonicalPin.replaceAll("\n", "\r\n"),
+    );
+    const crlfRepeated = await recordPinTests("CP-1234", {
+      cwd: repo.path,
+      now: () => new Date("2026-12-11T10:04:00Z"),
+    });
+    assert.deepEqual(crlfRepeated.result.events, []);
+    assert.equal(crlfRepeated.findings[0]?.code, "TN-WORK-DUPLICATE");
+    await repo.write(
+      "tenet/packets/CP-1234-test/packet.yaml",
+      (await readFile(packetPath, "utf8")).replace("stage: define", "stage: build"),
+    );
+    const assignedForBuild = await workAssign("CP-1234", { step: "work" }, {
+      cwd: repo.path,
+      now: () => new Date("2026-12-11T10:05:00Z"),
+      actor: "Builder",
+    });
+    assert.equal(
+      assignedForBuild.result.assignment.inputs.find((input) => input.name === "tests")?.source,
+      `pin:${pinned.result.pin.id}`,
+    );
+
+    const tampered = JSON.parse(canonicalPin) as {
       baseline: { result: string };
     };
     tampered.baseline.result = "inconclusive";
@@ -1692,10 +1919,6 @@ test("independent pin uses the work's configured base and is idempotent", async 
     await assert.rejects(
       recordPinTests("CP-1234", { cwd: repo.path, now }),
       (error: unknown) => (error as { code?: string }).code === "TN-WORK-PIN",
-    );
-    await repo.write(
-      "tenet/packets/CP-1234-test/packet.yaml",
-      (await readFile(packetPath, "utf8")).replace("stage: define", "stage: build"),
     );
     await assert.rejects(
       workAssign("CP-1234", { step: "work" }, { cwd: repo.path, now, actor: "Builder" }),
@@ -1870,6 +2093,97 @@ test("close records an authorized close-work decision before cancellation", asyn
     assert.equal(decision?.data?.option, "cancelled");
     assert.equal(decision?.data?.target, "CP-1234");
     assert.equal((decision?.data?.subject as { kind?: string })?.kind, "git-tree");
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("verify --run-checks --local --work pr-<n> refuses with TN-USAGE-WORK and writes nothing", async () => {
+  const repo = await repository();
+  try {
+    await repo.write("tenet.yaml", [
+      "standard: 0.1.0-alpha.0",
+      "kit_path: kit",
+      "level: observe",
+      "paths: {records: tenet}",
+      "owners: [{id: owner, name: Owner, roles: [owner]}]",
+      "stop: {failing_evaluations: 3}",
+      "checks:",
+      "  test:",
+      `    run: ${JSON.stringify("node -e \"require('node:fs').writeFileSync('ran.txt', '1')\"")}`,
+      "    report: none",
+      "    report_from: file",
+      "",
+    ].join("\n"));
+    repo.git(["add", "tenet.yaml"]);
+    repo.git(["commit", "--quiet", "-m", "configure check"]);
+
+    const worktreeSnapshot = async () => {
+      const top = await readdir(repo.path, { withFileTypes: true });
+      const entries: Record<string, string> = {};
+      for (const entry of top) {
+        if (entry.name === ".git") continue;
+        const full = path.join(repo.path, entry.name);
+        if (entry.isDirectory()) {
+          for (const [sub, content] of Object.entries(await fileSnapshot(full))) {
+            entries[`${entry.name}/${sub}`] = content;
+          }
+        } else if (entry.isFile()) {
+          entries[entry.name] = (await readFile(full)).toString("base64");
+        }
+      }
+      return entries;
+    };
+
+    const before = await worktreeSnapshot();
+    let stdout = "";
+    let stderr = "";
+    const exit = await run([
+      "verify",
+      "--run-checks",
+      "--local",
+      "--work",
+      "pr-194",
+    ], {
+      cwd: repo.path,
+      now,
+      stdout: { write: (text) => { stdout += String(text); } },
+      stderr: { write: (text) => { stderr += String(text); } },
+    });
+    assert.equal(exit, 2);
+    assert.equal(stdout, "");
+    assert.match(stderr, /TN-USAGE-WORK/);
+    assert.match(stderr, /pull request/);
+    assert.deepEqual(await worktreeSnapshot(), before);
+
+    let jsonOut = "";
+    let jsonErr = "";
+    const jsonExit = await run([
+      "--json",
+      "--offline",
+      "verify",
+      "--run-checks",
+      "--local",
+      "--work",
+      "pr-194",
+    ], {
+      cwd: repo.path,
+      now,
+      stdout: { write: (text) => { jsonOut += String(text); } },
+      stderr: { write: (text) => { jsonErr += String(text); } },
+    });
+    assert.equal(jsonExit, 2);
+    assert.equal(jsonErr, "");
+    const envelope = JSON.parse(jsonOut) as {
+      ok: boolean;
+      command: string;
+      errors: Array<{ code?: string; fix?: string }>;
+    };
+    assert.equal(envelope.ok, false);
+    assert.equal(envelope.command, "verify");
+    assert.equal(envelope.errors[0]?.code, "TN-USAGE-WORK");
+    assert.match(envelope.errors[0]?.fix ?? "", /pull request/);
+    assert.deepEqual(await worktreeSnapshot(), before);
   } finally {
     await repo.cleanup();
   }

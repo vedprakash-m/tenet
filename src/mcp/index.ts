@@ -17,7 +17,7 @@ import {
 } from "../context/index.js";
 import { check } from "../specs/check.js";
 import { validate } from "../core/schema.js";
-import { loadPolicy } from "../policy/index.js";
+import { firstLoopStep, loadPolicy } from "../policy/index.js";
 import type { Event, Packet } from "../types/generated.js";
 import { projectWorkNext } from "../views/next.js";
 
@@ -279,6 +279,7 @@ async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
     const testedRevision = await git(["rev-parse", "--verify", "HEAD^{commit}"], { cwd })
       .then((value) => value.trim(), () => null);
     const policy = await loadPolicy({ cwd });
+    const step = await firstLoopStep(policy, found.definition.stage, found.definition.lane);
     return projectWorkNext(
       found.definition,
       events,
@@ -286,6 +287,7 @@ async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
       card,
       testedRevision,
       policy.stop?.failing_evaluations ?? 3,
+      step?.id,
     );
   }
   for (const key of Object.keys(args)) {
