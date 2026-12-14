@@ -467,6 +467,7 @@ The whole set still waits for the Owner, item by item.
    - `events` lists the IDs appended, in append (ULID) order; it is `[]` when nothing was written.
    - An exact duplicate returns `events: []` and a `TN-WORK-DUPLICATE` finding naming the existing event ID.
    - Quick `new` returns `work: null`, `events: []` and `next: {who: "person", action: "open-pull-request", command: null}`. Tenet names no forge tool (R-003).
+   - A quick pull-request selector (`pr-<n>`) is accepted only by `record --run`, `status`, `next` and `inspect`; every other work command refuses `TN-USAGE-WORK` before a local write and points to the pull request. `decide` prints the forge reply to post.
 3. **Messages and fixes for the new codes** (**Proposed, needs Owner approval**, C §13 and messages §2):
 
 | Code | Exit, severity | Message | Fix |
@@ -650,8 +651,11 @@ The whole set still waits for the Owner, item by item.
 
    - The retry key is (work, run_id, type, seq). A repeat returns `TN-WORK-DUPLICATE`.
    - `data` keys come from a fixed list: actor chain, environment, usage, cost with status, subrun summaries.
+   - `run_id` and the actor chain's card are 1-256 character ASCII identifiers matching `[A-Za-z0-9](?:[A-Za-z0-9_.:@/+-]{0,255})`; `recovery_action` is 1-256 Unicode code points with no C0, DEL or C1 control codes.
+   - `environment.host_version` is `unknown` when no version is available, including for `command`, or exact `MAJOR.MINOR.PATCH`; `environment.usd_cap` is `declared`, `unenforced`, or `null` when no cap is configured.
+   - `cost.unit` is `null` or bounded, control-free, non-secret text; `cost.basis` and each subrun `step` use the same identifier grammar as `run_id`. A subrun has a positive integer `attempt` and a `sha256:` digest over `assignment_digest`; at most 64 summaries are recorded.
    - `transcript` is refused outright, which resolves the conflict with CP-0055 E11: any transcript pointer stays in local runner metadata only, never in an event.
-   - A quick change keeps its events in `.tenet/runs/pr-<n>/events/`, and nothing reads them except local `status` and `inspect`.
+   - A quick change keeps its events in `.tenet/runs/pr-<n>/events/`; only local `status`, `next` and `inspect` read them. `record --run` may append them; every other work command refuses before a local write.
 
 ## Revision 3 (after the drafter's self-check)
 

@@ -41,6 +41,11 @@ import type {
 } from "./types.js";
 import { localProfileRoot, localProfileRoots } from "./environment.js";
 import { localIntegrityWarning, releaseIntegrity, type ReleaseIntegrity } from "./integrity.js";
+import {
+  renderAgentsMdBlock,
+  renderHostPointerBlock,
+  renderMcpValue,
+} from "../bindings/agents-md.js";
 
 export type WritePlanOptions = PreflightOptions & {
   force?: boolean;
@@ -151,32 +156,6 @@ function installedKitPath(): string {
   return fileURLToPath(new URL("../../kit/", import.meta.url));
 }
 
-function taggingLine(runner: RunnerFact | null): string {
-  switch (runner?.kind) {
-    case "pytest":
-      return '`def test_retries_once_tenet_AB_1():` or `record_property("tenet.case", "AB-1")`';
-    case "go":
-      return '`t.Run("[AB-1] retries once", ...)`';
-    case "vitest":
-    case "jest":
-    case "node:test":
-      return '`it("[AB-1] retries once after a timeout", ...)`';
-    default:
-      return "`tenet_<ID with underscores>` in the test name, or the `tenet.case` property";
-  }
-}
-
-function documentsLine(): string {
-  return [
-    "tenet/intent.md (L1) for one-file projects",
-    "tenet/vision.md (L0)",
-    "tenet/specs/prd.md (L1)",
-    "tenet/specs/tech-spec.md (L2)",
-    "tenet/specs/ux-spec.md (L2)",
-    "tenet/specs/plan.md (L2)",
-  ].join(", ");
-}
-
 function templateBody(source: string, bindings: Record<string, string>): string {
   let output = source;
   for (const [name, value] of Object.entries(bindings)) {
@@ -185,24 +164,6 @@ function templateBody(source: string, bindings: Record<string, string>): string 
   const marker = "<!-- tenet:end -->";
   const end = output.indexOf(marker);
   return `${end >= 0 ? output.slice(0, end + marker.length) : output.trimEnd()}\n`;
-}
-
-async function agentsBlock(
-  kitPath: string,
-  version: string,
-  runner: RunnerFact | null,
-): Promise<string> {
-  const template = await readFile(path.join(kitPath, "templates", "agents-block.md"), "utf8");
-  const workingRules = (await readFile(path.join(kitPath, "practices", "default.md"), "utf8")).trimEnd();
-  return templateBody(template, {
-    version,
-    "documents with their levels": documentsLine(),
-    prefix: "R",
-    "tagging line for the detected runner": taggingLine(runner),
-    "L0–L2 documents": "the L0–L2 documents listed above",
-    records: "tenet",
-    "working rules": workingRules,
-  });
 }
 
 async function pullRequestTemplate(kitPath: string, version: string): Promise<string> {
@@ -216,13 +177,6 @@ async function pullRequestBlock(kitPath: string, version: string): Promise<strin
   const start = source.indexOf(`<!-- tenet:begin v${version} -->`);
   const end = source.indexOf("<!-- tenet:end -->", start);
   return start >= 0 && end >= 0 ? `${source.slice(start, end + "<!-- tenet:end -->".length)}\n` : templateBody(source, {});
-}
-
-function hostPointerBlock(version: string): string {
-  return `${blockMarker("markdown", version)}
-Read and follow [AGENTS.md](AGENTS.md).
-<!-- tenet:end -->
-`;
 }
 
 function ignoreBlock(version: string): string {
@@ -551,12 +505,6 @@ function indentBlock(source: string, indentation: string): string {
   return `${source.trimEnd().split(/\r?\n/).map((line) => `${indentation}${line}`).join("\n")}\n`;
 }
 
-function mcpValue(version: string, packageName: string, local: boolean): Record<string, unknown> {
-  const executable = ["-y", `${packageName}@${version}`, "mcp"];
-  if (local) return { command: "cmd", args: ["/c", "npx", ...executable] };
-  return { command: "npx", args: executable };
-}
-
 async function managedManifest(cwd: string): Promise<InstallManifest | null> {
   const filename = await confine(".tenet/manifest.json", cwd).catch((error) => {
     if ((error as { code?: string }).code === "TN-PATH-ESCAPE") pathError(".tenet/manifest.json");
@@ -848,7 +796,7 @@ export async function planWriteSet(
     const { state } = await fileForWrite(cwd, filename, true);
     const root = state.text === null ? {} : decodeJson(state.text);
     const previous = pointerValue(root, key.pointer);
-    const installed = mcpValue(releaseInfo.version, releaseInfo.package, true);
+    const installed = renderMcpValue(releaseInfo.version, releaseInfo.package, true);
     setPointer(root, key.pointer, installed);
     const content = state.text === null
       ? jsonFile(root)
@@ -925,7 +873,7 @@ export async function planWriteSet(
     const source = state.text ?? "";
     let managed: ManagedBlock;
     if (block.path === "AGENTS.md") {
-      const replacement = await agentsBlock(
+      const replacement = await renderAgentsMdBlock(
         kitPath,
         releaseInfo.version,
         preflight.facts.runner,
@@ -957,7 +905,7 @@ export async function planWriteSet(
       block.path === "CLAUDE.md" ||
       block.path === ".github/copilot-instructions.md"
     ) {
-      const replacement = hostPointerBlock(releaseInfo.version);
+      const replacement = renderHostPointerBlock(releaseInfo.version);
       const result = replaceBlock(source, block.kind, `${replacement.trimEnd()}\n`);
       managed = { replacement, target: result.content, previous: result.previous, prefixSep: result.prefixSep };
     } else if (block.path === preflight.facts.ci.selected?.workflow && plan.ci_mode === "existing-ci") {
@@ -1006,7 +954,7 @@ export async function planWriteSet(
     const { state } = await fileForWrite(cwd, key.path);
     const root = state.text === null ? {} : decodeJson(state.text);
     const previous = pointerValue(root, key.pointer);
-    const installed = mcpValue(releaseInfo.version, releaseInfo.package, false);
+    const installed = renderMcpValue(releaseInfo.version, releaseInfo.package, false);
     setPointer(root, key.pointer, installed);
     const content = state.text === null
       ? jsonFile(root)

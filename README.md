@@ -99,7 +99,7 @@ flowchart LR
 New in 0.2.0, Protect:
 
 - **Rules you turn on.** Each rule observes, advises or enforces, set with `tenet level` and `tenet rules`. On a fixed backtest of 100 real pull requests, the two rules it covers wrongly blocked one.
-- **Decisions on pull requests.** Capture is proven against recorded events and independent decision cases until 0.2.1; the live forge replay arrives in 0.2.1.
+- **Decisions on pull requests.** Capture is proven against recorded events and independent decision cases until 0.3.1; the live forge replay arrives in 0.3.1.
 - **Replayable records.** Work, events and decisions are typed records that replay to the same state on any machine.
 - **The full board.** Work, decisions, reviews, runs, friction and 30-day flow, as JSON, Markdown or a self-contained HTML page.
 
@@ -160,8 +160,8 @@ tenet upgrade --offline
 ## Roadmap
 
 - **0.2.0 · Protect (current):** rules you turn on, decisions on pull requests, the full board.
-- **0.2.1:** live decision capture against a second GitHub identity is verified.
-- **0.3.0 · Verify:** signed evidence and a hardened CI verifier.
+- **0.3.0 · Verify:** signed evidence and a hardened CI verifier. An unavailable required control fails its check.
+- **0.3.1 planned:** live override, live decision replay, a second-identity fork, branch protection with `neutral` and `failure`, public Sigstore, and merge-queue observations.
 - **0.4.0 · Careful lane:** reference agents, independently written tests for risky changes, a minimal runner.
 
 Standard milestone names and npm versions are distinct: standard `0.1.0-alpha.1` ships as npm `0.2.0`; alpha.2 ships as npm `0.3.0`; standard `0.1.0` ships as npm `0.4.0`; standard `0.1.x` point releases map to npm `0.4.x` and later point releases.

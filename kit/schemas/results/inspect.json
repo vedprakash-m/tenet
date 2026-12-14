@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/results/inspect.json",
+  "title": "Inspect work result",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "work": { "$ref": "work-common.json#/$defs/work" },
+    "events": {
+      "type": "array",
+      "items": { "$ref": "../event.json" }
+    },
+    "claims": { "type": "array", "items": { "type": "object" } },
+    "decisions": {
+      "type": "array",
+      "items": { "$ref": "../event.json" }
+    },
+    "leases": {
+      "type": "array",
+      "items": { "$ref": "work-common.json#/$defs/lease" }
+    },
+    "runs": {
+      "type": "array",
+      "items": { "$ref": "../event.json" }
+    },
+    "pins": { "type": "array", "items": { "type": "object" } }
+  },
+  "required": ["work", "events", "claims", "decisions", "leases", "runs", "pins"]
+}
