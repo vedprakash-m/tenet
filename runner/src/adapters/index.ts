@@ -32,7 +32,12 @@ export async function selectAdapter(
 	config: RunnerConfig,
 	explicit: AdapterName | undefined,
 	allowUntested: boolean,
-): Promise<{ name: AdapterName; adapter: Adapter; tested: boolean }> {
+): Promise<{
+	name: AdapterName;
+	adapter: Adapter;
+	tested: boolean;
+	version: string | null;
+}> {
 	const adapters = configuredAdapters(config);
 	const selected = explicit ?? config.default_adapter;
 	if (selected !== undefined) {
@@ -45,13 +50,14 @@ export async function selectAdapter(
 		if (!tested && selected !== "command" && !allowUntested) {
 			throw untestedAdapter(selected, version ?? "unknown");
 		}
-		return { name: selected, adapter, tested };
+		return { name: selected, adapter, tested, version };
 	}
 	for (const name of ["claude-code", "copilot-cli"] as const) {
 		const adapter = adapters[name];
 		if (!adapter || !(await adapter.installed())) continue;
 		const version = await adapter.version();
-		if (await isTested(name, version)) return { name, adapter, tested: true };
+		if (await isTested(name, version))
+			return { name, adapter, tested: true, version };
 	}
 	throw new RunnerError(
 		"TN-ENV-ADAPTER-MISSING",

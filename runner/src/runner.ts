@@ -29,6 +29,7 @@ import {
 import {
 	activeReservationLogPaths,
 	assertReservationReplaceable,
+	readReservation,
 	type Reservation,
 	reserve,
 	saveReservation,
@@ -127,6 +128,7 @@ export async function start(options: StartOptions): Promise<StartResult> {
 					selected: selected.adapter,
 					selectedName: selected.name,
 					selectedTested: selected.tested,
+					selectedVersion: selected.version,
 					forge: options.forge ?? commandForge,
 				});
 			}
@@ -138,6 +140,7 @@ export async function start(options: StartOptions): Promise<StartResult> {
 				selected: selected.adapter,
 				selectedName: selected.name,
 				selectedTested: selected.tested,
+				selectedVersion: selected.version,
 				forge: options.forge ?? commandForge,
 			});
 		} catch (error) {
@@ -160,6 +163,7 @@ type StartContext = StartOptions & {
 	selected: Adapter;
 	selectedName: AdapterName;
 	selectedTested: boolean;
+	selectedVersion: string | null;
 	forge: Forge;
 };
 
@@ -209,6 +213,7 @@ type NewStartContext = StartOptions & {
 	selected: Adapter;
 	selectedName: AdapterName;
 	selectedTested: boolean;
+	selectedVersion: string | null;
 	forge: Forge;
 };
 
@@ -358,6 +363,7 @@ async function drive(
 	const ciDeadline =
 		Date.now() + context.config.limits.ci_wait_minutes * 60_000;
 	while (true) {
+		await renewReservationLeaseIfNeeded(work, reservation, context);
 		const next = await pinnedNext(work, reservation, context);
 		reservation.phase = "reading-state";
 		await saveReservation(context.checkout, reservation);
@@ -442,6 +448,47 @@ async function drive(
 	}
 }
 
+async function renewReservationLeaseIfNeeded(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<void> {
+	if (
+		reservation.lease_id === null ||
+		Date.parse(reservation.expires_at) -
+			(context.now?.() ?? new Date()).getTime() >=
+			10 * 60_000
+	)
+		return;
+	await withReservationStateLock(
+		context.checkout,
+		`lease-renewal:${work}`,
+		async () => {
+			const persisted = await readReservation(context.checkout, work);
+			if (
+				!persisted ||
+				persisted.lease_id !== reservation.lease_id ||
+				persisted.fence !== reservation.fence
+			) {
+				throw configError(
+					`${work}.reservation`,
+					"reservation changed while renewing the lease",
+				);
+			}
+			const renewed = await context.core.workLease({
+				...coreStreams(context, reservation.worktree),
+				work,
+				minutes: 30,
+			});
+			persisted.lease_id = renewed.lease.id;
+			persisted.expires_at = renewed.lease.expires;
+			await saveReservation(context.checkout, persisted);
+			reservation.lease_id = renewed.lease.id;
+			reservation.expires_at = renewed.lease.expires;
+		},
+	);
+}
+
 async function executeAgentStep(
 	work: string,
 	reservation: Reservation,
@@ -452,21 +499,18 @@ async function executeAgentStep(
 	if (!step)
 		throw configError(command ?? "next action", "agent action has no --step");
 	const streams = coreStreams(context, reservation.worktree);
-	const leaseExpiry = Date.parse(reservation.expires_at);
-	if (leaseExpiry - Date.now() < 10 * 60_000) {
-		const renewed = await context.core.workLease({
-			...streams,
-			work,
-			minutes: 30,
-		});
-		reservation.lease_id = renewed.lease.id;
-		reservation.expires_at = renewed.lease.expires;
-		await saveReservation(context.checkout, reservation);
-	}
+	await renewReservationLeaseIfNeeded(work, reservation, context);
 	const beforeCore = await workingSnapshot(reservation.worktree);
 	const assignment = await context.core.workAssign({ ...streams, work, step });
 	const actor = assignment.assignment.card;
 	const runId = randomUUID();
+	const subruns = [
+		{
+			step,
+			attempt: assignment.assignment.attempt,
+			assignment_digest: assignment.digest,
+		},
+	];
 	reservation.adapter = context.selectedName;
 	reservation.phase = "launch-intent";
 	reservation.step = step;
@@ -479,6 +523,13 @@ async function executeAgentStep(
 		assignment_digest: assignment.digest,
 	};
 	await saveReservation(context.checkout, reservation);
+	const hostVersion = await context.selected.version();
+	if (hostVersion !== context.selectedVersion) {
+		throw configError(
+			`${context.selectedName}.version`,
+			`adapter version changed from ${context.selectedVersion ?? "unknown"} to ${hostVersion ?? "unknown"}`,
+		);
+	}
 	await recordOnce(
 		context.core,
 		streams,
@@ -488,7 +539,7 @@ async function executeAgentStep(
 			context.selectedName,
 			{
 				adapter: context.selectedName,
-				host_version: (await context.selected.version()) ?? "unknown",
+				host_version: hostVersion ?? "unknown",
 				platform: process.platform,
 				tested: context.selectedTested,
 				allow_untested: context.allowUntested ?? false,
@@ -502,215 +553,236 @@ async function executeAgentStep(
 			actor,
 		),
 	);
-	const beforeHost = await workingSnapshot(reservation.worktree);
-	const corePaths = await workingDelta(
-		reservation.worktree,
-		beforeCore,
-		beforeHost,
-	);
-	assertCorePaths(corePaths);
-	const keep = context.keepTranscripts ?? context.config.transcripts === "keep";
-	const logPath = path.join(
-		context.checkout,
-		".tenet",
-		"runs",
-		safeSegment(work),
-		"logs",
-		`${step}-${reservation.attempt}.log`,
-	);
-	if (keep) await prepareLog(context.checkout, logPath);
-	reservation.phase = "launching";
-	reservation.stop_state = "uncertain";
-	reservation.recovery_action =
-		"Host launch is in progress; stop it before replacing this reservation.";
-	await withReservationStateLock(
-		context.checkout,
-		`launch:${work}`,
-		async () => {
-			await saveReservation(context.checkout, reservation);
-		},
-	);
-	let launch: AdapterStart;
+	let terminalRecorded = false;
+	let lastState: AdapterStatus = { state: "failed" };
+	const recordTerminal = async (state: AdapterStatus): Promise<void> => {
+		terminalRecorded = true;
+		await recordOnce(
+			context.core,
+			streams,
+			terminalEndRecord(work, runId, state, subruns),
+		);
+	};
 	try {
-		await context.beforeHostStart?.();
-		launch = await context.selected.start({
-			attempt: reservation.attempt,
-			workdir: reservation.worktree,
-			card: assignment.assignment.card,
-			skill: assignment.assignment.skill ?? "",
-			assignment_path: path.resolve(reservation.worktree, assignment.path),
-			...(assignment.assignment.budget_tokens !== undefined
-				? { budget_tokens: assignment.assignment.budget_tokens }
-				: {}),
-			timeout_minutes: context.config.limits.timeout_minutes,
-			...(context.config.limits.usd_per_step !== undefined
-				? { max_budget_usd: context.config.limits.usd_per_step }
-				: {}),
-			keep_transcript: keep,
-			log_path: logPath,
-		});
-	} catch (error) {
-		if (error instanceof HostLaunchStoppedError) {
-			reservation.phase = "launch-failed";
-			reservation.stop_state = "none";
-			reservation.recovery_action = "The failed launch was stopped and confirmed.";
-			await withReservationStateLock(
-				context.checkout,
-				`launch-failed:${work}`,
-				async () => {
-					await saveReservation(context.checkout, reservation);
-				},
-			);
-			throw error.original;
-		}
-		reservation.phase = "stopping-uncertain";
-		reservation.recovery_action =
-			error instanceof UncertainHostStopError
-				? "Adapter launch failed and host termination could not be confirmed."
-				: "Adapter launch failed without a durable host identity; confirm cleanup before retrying.";
-		await withReservationStateLock(
+		const beforeHost = await workingSnapshot(reservation.worktree);
+		const corePaths = await workingDelta(
+			reservation.worktree,
+			beforeCore,
+			beforeHost,
+		);
+		assertCorePaths(corePaths);
+		const keep =
+			context.keepTranscripts ?? context.config.transcripts === "keep";
+		const logPath = path.join(
 			context.checkout,
-			`launch-uncertain:${work}`,
+			".tenet",
+			"runs",
+			safeSegment(work),
+			"logs",
+			`${step}-${reservation.attempt}.log`,
+		);
+		if (keep) await prepareLog(context.checkout, logPath);
+		reservation.phase = "launching";
+		reservation.stop_state = "uncertain";
+		reservation.recovery_action =
+			"Host launch is in progress; stop it before replacing this reservation.";
+		const launch = await withReservationStateLock(
+			context.checkout,
+			`launch:${work}`,
 			async () => {
 				await saveReservation(context.checkout, reservation);
+				try {
+					await context.beforeHostStart?.();
+				} catch (error) {
+					reservation.phase = "launch-failed";
+					reservation.stop_state = "none";
+					reservation.recovery_action =
+						"The pre-launch check failed before the host was started.";
+					await saveReservation(context.checkout, reservation);
+					throw error;
+				}
+				let started: AdapterStart;
+				try {
+					started = await context.selected.start({
+						attempt: reservation.attempt,
+						workdir: reservation.worktree,
+						card: assignment.assignment.card,
+						skill: assignment.assignment.skill ?? "",
+						assignment_path: path.resolve(
+							reservation.worktree,
+							assignment.path,
+						),
+						...(assignment.assignment.budget_tokens !== undefined
+							? { budget_tokens: assignment.assignment.budget_tokens }
+							: {}),
+						timeout_minutes: context.config.limits.timeout_minutes,
+						...(context.config.limits.usd_per_step !== undefined
+							? { max_budget_usd: context.config.limits.usd_per_step }
+							: {}),
+						keep_transcript: keep,
+						log_path: logPath,
+					});
+				} catch (error) {
+					if (error instanceof HostLaunchStoppedError) {
+						reservation.phase = "launch-failed";
+						reservation.stop_state = "none";
+						reservation.recovery_action =
+							"The failed launch was stopped and confirmed.";
+						await saveReservation(context.checkout, reservation);
+						throw error.original;
+					}
+					if (error instanceof UncertainHostStopError) {
+						reservation.phase = "stopping-uncertain";
+						reservation.stop_state = "uncertain";
+						reservation.recovery_action =
+							"Adapter launch failed and host termination could not be confirmed.";
+					} else {
+						reservation.phase = "launch-failed";
+						reservation.stop_state = "none";
+						reservation.recovery_action =
+							"Adapter preflight failed before the host was started.";
+					}
+					await saveReservation(context.checkout, reservation);
+					throw error;
+				}
+				reservation.host_identity = started.process_identity;
+				reservation.phase = "running";
+				reservation.stop_state = "none";
+				reservation.recovery_action = null;
+				await saveReservation(context.checkout, reservation);
+				return started;
 			},
 		);
-		throw error;
-	}
-	reservation.host_identity = launch.process_identity;
-	reservation.phase = "running";
-	reservation.stop_state = "none";
-	reservation.recovery_action = null;
-	await withReservationStateLock(
-		context.checkout,
-		`launch-running:${work}`,
-		async () => {
-			await saveReservation(context.checkout, reservation);
-		},
-	);
-	let state = await pollAdapter(
-		context.selected,
-		launch.run_id,
-		context.config.limits.timeout_minutes,
-		context.now,
-	);
-	if (state.state === "running") {
-		await context.selected.cancel(launch.run_id);
-		state = await context.selected.status(launch.run_id);
+		let state = await pollAdapter(
+			context.selected,
+			launch.run_id,
+			context.config.limits.timeout_minutes,
+			context.now,
+			async () => {
+				await renewReservationLeaseIfNeeded(work, reservation, context);
+			},
+		);
+		lastState = state;
 		if (state.state === "running") {
-			reservation.phase = "stopping-uncertain";
-			reservation.stop_state = "uncertain";
-			reservation.recovery_action =
-				"The host did not confirm cancellation; inspect and stop it manually.";
-			await saveReservation(context.checkout, reservation);
-			throw new RunnerError("TN-GATE-STOP", `${actor} timed out.`, {
-				exitCode: 1,
-				fix: "Confirm the host is stopped, inspect the local logs, and retry.",
-			});
+			await context.selected.cancel(launch.run_id);
+			state = await context.selected.status(launch.run_id);
+			lastState = state;
+			if (state.state === "running") {
+				reservation.phase = "stopping-uncertain";
+				reservation.stop_state = "uncertain";
+				reservation.recovery_action =
+					"The host did not confirm cancellation; inspect and stop it manually.";
+				await saveReservation(context.checkout, reservation);
+				throw new RunnerError("TN-GATE-STOP", `${actor} timed out.`, {
+					exitCode: 1,
+					fix: "Confirm the host is stopped, inspect the local logs, and retry.",
+				});
+			}
 		}
-	}
-	reservation.phase = state.state;
-	const subruns = [
-		{
+		reservation.phase = state.state;
+		if (state.state === "failed" || state.state === "cancelled") {
+			const terminalState = { ...state, state: state.state };
+			return await terminalAdapterResult(
+				work,
+				reservation,
+				actor,
+				terminalState,
+				recordTerminal,
+				context,
+			);
+		}
+		const output = await context.selected.result(launch.run_id);
+		const afterHost = await workingSnapshot(reservation.worktree);
+		const outputPaths = await validateAdapterOutputs(
+			reservation.worktree,
+			beforeHost,
+			afterHost,
+			output.outputs,
+		);
+		if (keep) {
+			reservation.receipts.transcript = {
+				path: logPath,
+				sha256: await transcriptDigest(logPath),
+			};
+		}
+		const resultFile = path.join(
+			reservation.worktree,
+			".tenet",
+			"runner",
+			"results",
+			`${safeSegment(work)}-${step}-${assignment.assignment.attempt}.json`,
+		);
+		await writeJsonAtomic(resultFile, {
+			work,
 			step,
 			attempt: assignment.assignment.attempt,
 			assignment_digest: assignment.digest,
-		},
-	];
-	if (state.state === "failed" || state.state === "cancelled") {
-		const terminalState = { ...state, state: state.state };
-		return await terminalAdapterResult(
+			outputs: output.outputs,
+			proposed_events: [],
+		});
+		const accepted = await context.core.workResult({
+			...streams,
 			work,
-			reservation,
-			actor,
-			terminalState,
-			subruns,
-			context,
-		);
-	}
-	const output = await context.selected.result(launch.run_id);
-	const afterHost = await workingSnapshot(reservation.worktree);
-	const outputPaths = await validateAdapterOutputs(
-		reservation.worktree,
-		beforeHost,
-		afterHost,
-		output.outputs,
-	);
-	if (keep) {
-		reservation.receipts.transcript = {
-			path: logPath,
-			sha256: await transcriptDigest(logPath),
-		};
-	}
-	const resultFile = path.join(
-		reservation.worktree,
-		".tenet",
-		"runner",
-		"results",
-		`${safeSegment(work)}-${step}-${assignment.assignment.attempt}.json`,
-	);
-	await writeJsonAtomic(resultFile, {
-		work,
-		step,
-		attempt: assignment.assignment.attempt,
-		assignment_digest: assignment.digest,
-		outputs: output.outputs,
-		proposed_events: [],
-	});
-	const accepted = await context.core.workResult({
-		...streams,
-		work,
-		file: resultFile,
-	});
-	if (!accepted.accepted)
-		throw new RunnerError(
-			"TN-WORK-STALE",
-			"The core did not accept the adapter result.",
-			{
-				exitCode: 4,
-				fix: "Discard the stale result and run the current assignment again.",
-			},
-		);
-	const afterCore = await workingSnapshot(reservation.worktree);
-	const acceptedCorePaths = await workingDelta(
-		reservation.worktree,
-		afterHost,
-		afterCore,
-	);
-	assertCorePaths(acceptedCorePaths);
-	await commitAcceptedOutput(reservation.worktree, work, actor, outputPaths, [
-		...new Set([...corePaths, ...acceptedCorePaths]),
-	]);
-	const afterAccepted = await workingSnapshot(reservation.worktree);
-	const acceptedPaths = await workingDelta(
-		reservation.worktree,
-		beforeCore,
-		afterAccepted,
-	);
-	const acceptedPathsSet = new Set([
-		...outputPaths,
-		...corePaths,
-		...acceptedCorePaths,
-	]);
-	for (const filename of acceptedPaths) {
-		if (!acceptedPathsSet.has(filename)) {
-			throw configError(
-				filename,
-				"accepted commit state contained a path outside its validated receipts",
+			file: resultFile,
+		});
+		if (!accepted.accepted)
+			throw new RunnerError(
+				"TN-WORK-STALE",
+				"The core did not accept the adapter result.",
+				{
+					exitCode: 4,
+					fix: "Discard the stale result and run the current assignment again.",
+				},
 			);
+		const afterCore = await workingSnapshot(reservation.worktree);
+		const acceptedCorePaths = await workingDelta(
+			reservation.worktree,
+			afterHost,
+			afterCore,
+		);
+		assertCorePaths(acceptedCorePaths);
+		await commitAcceptedOutput(reservation.worktree, work, actor, outputPaths, [
+			...new Set([...corePaths, ...acceptedCorePaths]),
+		]);
+		const afterAccepted = await workingSnapshot(reservation.worktree);
+		const acceptedPaths = await workingDelta(
+			reservation.worktree,
+			beforeCore,
+			afterAccepted,
+		);
+		const acceptedPathsSet = new Set([
+			...outputPaths,
+			...corePaths,
+			...acceptedCorePaths,
+		]);
+		for (const filename of acceptedPaths) {
+			if (!acceptedPathsSet.has(filename)) {
+				throw configError(
+					filename,
+					"accepted commit state contained a path outside its validated receipts",
+				);
+			}
 		}
+		reservation.phase = "accepted";
+		reservation.recovery_action =
+			"Accepted result committed; publishing the candidate.";
+		await saveReservation(context.checkout, reservation);
+		await recordTerminal(state);
+		await pushAndDraft(context.checkout, reservation, false, context.forge);
+		return null;
+	} catch (error) {
+		if (!terminalRecorded) {
+			try {
+				await recordTerminal({ ...lastState, state: "failed" });
+			} catch (recordError) {
+				throw new AggregateError(
+					[error, recordError],
+					"Runner step failed and its terminal record could not be written.",
+				);
+			}
+		}
+		throw error;
 	}
-	reservation.phase = "accepted";
-	reservation.recovery_action =
-		"Accepted result committed; publishing the candidate.";
-	await saveReservation(context.checkout, reservation);
-	await recordOnce(
-		context.core,
-		streams,
-		terminalEndRecord(work, runId, state, subruns),
-	);
-	await pushAndDraft(context.checkout, reservation, false, context.forge);
-	return null;
 }
 
 async function terminalAdapterResult(
@@ -718,7 +790,7 @@ async function terminalAdapterResult(
 	reservation: Reservation,
 	actor: string,
 	state: AdapterStatus & { state: "failed" | "cancelled" },
-	subruns: unknown[],
+	recordTerminal: (state: AdapterStatus) => Promise<void>,
 	context: StartContext,
 ): Promise<WorkStartResult> {
 	if (!reservation.run_id)
@@ -731,11 +803,7 @@ async function terminalAdapterResult(
 	if (cancelled) reservation.stop_state = "stopped";
 	await saveReservation(context.checkout, reservation);
 	try {
-		await recordOnce(
-			context.core,
-			coreStreams(context, reservation.worktree),
-			terminalEndRecord(work, reservation.run_id, state, subruns),
-		);
+		await recordTerminal(state);
 	} finally {
 		await releaseReservationLease(work, reservation, context);
 		reservation.stop_state = "stopped";
@@ -1111,9 +1179,11 @@ async function pollAdapter(
 	runId: string,
 	timeoutMinutes: number,
 	now: () => Date = () => new Date(),
+	heartbeat: () => Promise<void> = async () => {},
 ): Promise<AdapterStatus> {
 	const deadline = now().getTime() + timeoutMinutes * 60_000;
 	while (true) {
+		await heartbeat();
 		const status = await adapter.status(runId);
 		if (status.state !== "running") return status;
 		if (now().getTime() >= deadline) return { state: "running" as const };
