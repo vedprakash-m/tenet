@@ -639,9 +639,19 @@ test("init can regenerate a missing lock for a retained kit", async (t) => {
   t.after(() => dispose(setup));
   await init(setup.options);
   const lockPath = path.join(setup.repo.path, "tenet.lock");
+  const kitFile = path.join(setup.repo.path, ".tenet", "kit", "TENET.md");
+  const kitBefore = await readFile(kitFile);
   await rm(lockPath);
+  await writeFile(kitFile, `${kitBefore}\nowner edit\n`);
 
-  await init({ ...setup.options, force: true });
+  await assert.rejects(
+    init({ ...setup.options, vendor: false, force: true }),
+    { code: "TN-KIT-EDITED" },
+  );
+  await assert.rejects(readFile(lockPath), { code: "ENOENT" });
+
+  await writeFile(kitFile, kitBefore);
+  await init({ ...setup.options, vendor: false, force: true });
 
   const lock = JSON.parse(await readFile(lockPath, "utf8")) as {
     kit_sha256?: unknown;

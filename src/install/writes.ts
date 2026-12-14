@@ -191,55 +191,59 @@ async function verifyRetainedKit(
   cwd: string,
   manifest: InstallManifest,
   actual: string,
+  verifyLock: boolean,
 ): Promise<void> {
-  let lockText: string;
-  try {
-    lockText = await readFile(path.join(cwd, "tenet.lock"), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    const words = message("TN-LOCK-MISSING");
-    const finding = { ...fail("TN-LOCK-MISSING", words.message, words.fix), file: "tenet.lock" };
-    throw Object.assign(new Error(words.message), {
-      code: "TN-LOCK-MISSING",
-      finding,
-    });
+  let expectedLock: string | null = null;
+  if (verifyLock) {
+    let lockText: string;
+    try {
+      lockText = await readFile(path.join(cwd, "tenet.lock"), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      const words = message("TN-LOCK-MISSING");
+      const finding = { ...fail("TN-LOCK-MISSING", words.message, words.fix), file: "tenet.lock" };
+      throw Object.assign(new Error(words.message), {
+        code: "TN-LOCK-MISSING",
+        finding,
+      });
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(lockText);
+    } catch {
+      const words = message("TN-LOCK-INVALID", { detail: "invalid JSON" });
+      const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
+      throw Object.assign(new Error(words.message), {
+        code: "TN-LOCK-INVALID",
+        finding,
+      });
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      const words = message("TN-LOCK-INVALID", {
+        detail: "lock root must be an object",
+      });
+      const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
+      throw Object.assign(new Error(words.message), {
+        code: "TN-LOCK-INVALID",
+        finding,
+      });
+    }
+    const lock = parsed as { kit_sha256?: unknown };
+    if (
+      typeof lock.kit_sha256 !== "string" ||
+      !/^[0-9a-f]{64}$/.test(lock.kit_sha256)
+    ) {
+      const words = message("TN-LOCK-INVALID", {
+        detail: "kit_sha256 must be a 64-character lowercase hexadecimal digest",
+      });
+      const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
+      throw Object.assign(new Error(words.message), {
+        code: "TN-LOCK-INVALID",
+        finding,
+      });
+    }
+    expectedLock = lock.kit_sha256;
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(lockText);
-  } catch {
-    const words = message("TN-LOCK-INVALID", { detail: "invalid JSON" });
-    const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
-    throw Object.assign(new Error(words.message), {
-      code: "TN-LOCK-INVALID",
-      finding,
-    });
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    const words = message("TN-LOCK-INVALID", {
-      detail: "lock root must be an object",
-    });
-    const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
-    throw Object.assign(new Error(words.message), {
-      code: "TN-LOCK-INVALID",
-      finding,
-    });
-  }
-  const lock = parsed as { kit_sha256?: unknown };
-  if (
-    typeof lock.kit_sha256 !== "string" ||
-    !/^[0-9a-f]{64}$/.test(lock.kit_sha256)
-  ) {
-    const words = message("TN-LOCK-INVALID", {
-      detail: "kit_sha256 must be a 64-character lowercase hexadecimal digest",
-    });
-    const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
-    throw Object.assign(new Error(words.message), {
-      code: "TN-LOCK-INVALID",
-      finding,
-    });
-  }
-  const expectedLock = lock.kit_sha256;
   const manifestFiles = manifest.created
     .filter((item) => item.path.startsWith(".tenet/kit/"))
     .map((item) => ({
@@ -247,8 +251,10 @@ async function verifyRetainedKit(
       hash: item.sha256,
     }));
   const expectedManifest = digestKitRows(manifestFiles);
-  if (actual === expectedLock && actual === expectedManifest) return;
-  const expected = expectedManifest || expectedLock;
+  if (actual === expectedManifest && (!verifyLock || actual === expectedLock)) return;
+    const expected = actual === expectedManifest && expectedLock !== null
+      ? expectedLock
+      : expectedManifest;
   const words = message("TN-KIT-EDITED", { actual, expected });
   const finding = {
     ...fail("TN-KIT-EDITED", words.message, words.fix),
@@ -797,8 +803,8 @@ export async function planWriteSet(
     ? await kitFiles(path.join(cwd, ".tenet", "kit"))
     : null;
   const digest = await kitDigest(retainedFiles ?? allKitFiles);
-  if (retainedFiles && priorManifest && options.command === "upgrade") {
-    await verifyRetainedKit(cwd, priorManifest, digest);
+  if (retainedFiles && priorManifest) {
+    await verifyRetainedKit(cwd, priorManifest, digest, options.command === "upgrade");
   }
   if (options.vendor) {
     for (const file of allKitFiles) plan.created.push(`.tenet/kit/${file.path}`);
