@@ -25,7 +25,10 @@ export async function documentedNewProjectCommands(filename = journeyPath) {
 
 function candidateArgument(arguments_) {
   const index = arguments_.indexOf("--candidate");
-  if (index < 0) return null;
+  if (index < 0) {
+    if (arguments_.length > 0) throw new Error(`Unknown arguments: ${arguments_.join(" ")}`);
+    return null;
+  }
   if (index === arguments_.length - 1) throw new Error("--candidate requires a path.");
   if (arguments_.filter((argument) => argument === "--candidate").length !== 1) {
     throw new Error("--candidate may be supplied only once.");
@@ -68,34 +71,34 @@ async function packedCandidate(destination) {
 async function main() {
   const requestedCandidate = candidateArgument(process.argv.slice(2));
   const scratch = await mkdtemp(path.join(tmpdir(), "tenet-quick-start-"));
-  const packDirectory = path.join(scratch, "pack");
-  const project = path.join(scratch, "new-project");
-  const prefix = path.join(scratch, "npm-prefix");
-  await mkdir(packDirectory);
-  await mkdir(project);
-  await mkdir(prefix);
-  const candidate = requestedCandidate ?? await packedCandidate(packDirectory);
-  if (candidate.includes("\"")) throw new Error("The candidate path cannot contain a double quote.");
-  const bytes = await readFile(candidate);
-  const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
-  const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
-  const npmPrefixKey = Object.keys(process.env).find(
-    (key) => key.toLowerCase() === "npm_config_prefix",
-  ) ?? "npm_config_prefix";
-  const globalBin = process.platform === "win32" ? prefix : path.join(prefix, "bin");
-  const environment = {
-    ...process.env,
-    GIT_AUTHOR_NAME: "Quick Start Fixture",
-    GIT_AUTHOR_EMAIL: "quick-start@example.invalid",
-    GIT_COMMITTER_NAME: "Quick Start Fixture",
-    GIT_COMMITTER_EMAIL: "quick-start@example.invalid",
-    TENET_INSTALL_INTEGRITY: integrity,
-    npm_config_audit: "false",
-    npm_config_fund: "false",
-    [npmPrefixKey]: prefix,
-    [pathKey]: `${globalBin}${path.delimiter}${process.env[pathKey] ?? ""}`,
-  };
   try {
+    const packDirectory = path.join(scratch, "pack");
+    const project = path.join(scratch, "new-project");
+    const prefix = path.join(scratch, "npm-prefix");
+    await mkdir(packDirectory);
+    await mkdir(project);
+    await mkdir(prefix);
+    const candidate = requestedCandidate ?? await packedCandidate(packDirectory);
+    if (candidate.includes("\"")) throw new Error("The candidate path cannot contain a double quote.");
+    const bytes = await readFile(candidate);
+    const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+    const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
+    const npmPrefixKey = Object.keys(process.env).find(
+      (key) => key.toLowerCase() === "npm_config_prefix",
+    ) ?? "npm_config_prefix";
+    const globalBin = process.platform === "win32" ? prefix : path.join(prefix, "bin");
+    const environment = {
+      ...process.env,
+      GIT_AUTHOR_NAME: "Quick Start Fixture",
+      GIT_AUTHOR_EMAIL: "quick-start@example.invalid",
+      GIT_COMMITTER_NAME: "Quick Start Fixture",
+      GIT_COMMITTER_EMAIL: "quick-start@example.invalid",
+      TENET_INSTALL_INTEGRITY: integrity,
+      npm_config_audit: "false",
+      npm_config_fund: "false",
+      [npmPrefixKey]: prefix,
+      [pathKey]: `${globalBin}${path.delimiter}${process.env[pathKey] ?? ""}`,
+    };
     for (const documented of await documentedNewProjectCommands()) {
       const command = documented.startsWith("npm install --global ")
         ? `npm install --global "${candidate}"`
