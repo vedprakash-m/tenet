@@ -210,7 +210,9 @@ export async function claudeChangedOutputs(
 			const fileDigest =
 				digest?.startsWith("file:") === true
 					? digest.slice("file:".length)
-					: createHash("sha256").update(await readFile(absolute)).digest("hex");
+					: createHash("sha256")
+							.update(await readFile(absolute))
+							.digest("hex");
 			outputs.push(`${filename}@sha256:${fileDigest}`);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;

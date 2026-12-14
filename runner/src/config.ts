@@ -1,5 +1,5 @@
-import path from "node:path";
 import { realpath } from "node:fs/promises";
+import path from "node:path";
 import { readYaml } from "@vedprakash-m/tenet";
 import { configError } from "./errors.js";
 import { pathExists } from "./io.js";
