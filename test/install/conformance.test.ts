@@ -571,6 +571,27 @@ test("vendored CRLF kit survives a Git round-trip byte-for-byte", async (t) => {
   );
 });
 
+test("direct removal preserves a rule added after the managed attributes block", async (t) => {
+  const setup = await makeCase("p16-vendor-fresh-clone");
+  t.after(() => dispose(setup));
+  const attributesPath = path.join(setup.repo.path, ".gitattributes");
+  await writeFile(attributesPath, "* text=auto eol=lf");
+  setup.repo.git(["add", ".gitattributes"]);
+  setup.repo.git(["commit", "-qm", "normalize text files"]);
+
+  await init(setup.options);
+  await writeFile(
+    attributesPath,
+    `${await readFile(attributesPath, "utf8")}* text=auto eol=lf\n`,
+  );
+  await remove(setup.options);
+
+  assert.equal(
+    await readFile(attributesPath, "utf8"),
+    "* text=auto eol=lf\n* text=auto eol=lf\n",
+  );
+});
+
 test("resumed init keeps the clean local-integrity finding", async (t) => {
   const clean = await makeCase("p11-interrupted-install-resumes");
   const interrupted = await makeCase("p11-interrupted-install-resumes");

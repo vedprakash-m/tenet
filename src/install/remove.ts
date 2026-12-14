@@ -650,9 +650,13 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
       kept.set(block.path, "edited-by-you");
       continue;
     }
+    const prefixSep = block.path === ".gitattributes" &&
+      source.slice(range.end).trim().length > 0
+      ? ""
+      : block.prefix_sep;
     let target = block.previous_block !== undefined && block.previous_block !== null
       ? `${source.slice(0, range.start)}${block.previous_block}${source.slice(range.end)}`
-      : removeAppendedBlock(source, range.start, range.end, block.prefix_sep);
+      : removeAppendedBlock(source, range.start, range.end, prefixSep);
     if (block.previous_block === "" && (target === "\n" || target === "\r\n")) target = "";
     const previousExisted = block.previous_existed ??
       (block.previous_block !== undefined && block.previous_block !== null);
