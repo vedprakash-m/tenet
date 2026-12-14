@@ -49,12 +49,12 @@ async function fileSnapshot(root: string): Promise<Record<string, string>> {
   return snapshot;
 }
 
-async function repository(lane = "quick", station = "build") {
+async function repository(lane = "quick", station = "build", vendoredKit = true) {
   const repo = await tmpRepo("work-commands");
-  await cp(path.resolve("kit"), path.join(repo.path, "kit"), { recursive: true });
+  if (vendoredKit) await cp(path.resolve("kit"), path.join(repo.path, "kit"), { recursive: true });
   await repo.write("tenet.yaml", [
     "standard: 0.1.0-alpha.0",
-    "kit_path: kit",
+    ...(vendoredKit ? ["kit_path: kit"] : []),
     "level: observe",
     "paths: {records: tenet}",
     "owners: [{id: owner, name: Owner, roles: [owner]}]",
@@ -742,6 +742,83 @@ test("task, lease, run, status and next commands are idempotent projections", as
       action: "ci/wait-for-evidence",
       command: "tenet verify --run-checks --local --work CP-1234",
     });
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("installed-kit work commands use no project kit and emit executable assignments", async () => {
+  const repo = await repository("quick", "build", false);
+  try {
+    const expected = "tenet assign --step work --work CP-1234";
+    assert.equal(await readFile(path.join(repo.path, "kit/TENET.md"), "utf8").catch(() => null), null);
+
+    const status = await workStatus("CP-1234", { cwd: repo.path, now });
+    assert.equal((status.next as Array<{ command: string | null }>)[0]?.command, expected);
+    const next = await workNext("CP-1234", { cwd: repo.path, now });
+    assert.equal(next.next_actions[0]?.command, expected);
+    const resumed = await workResume("CP-1234", { cwd: repo.path, now, actor: "Builder" });
+    assert.equal(resumed.result.next?.command, expected);
+
+    const assigned = await workAssign("CP-1234", { step: "work" }, {
+      cwd: repo.path,
+      now,
+      actor: "Builder",
+    });
+    assert.equal(assigned.result.assignment.card, "builder");
+    const escalated = await workEscalate("CP-1234", "release audit", undefined, {
+      cwd: repo.path,
+      now,
+      actor: "Builder",
+    });
+    assert.match(
+      await readFile(path.join(repo.path, escalated.result.report), "utf8"),
+      /<!-- tenet:escalation [A-Za-z0-9_-]+ -->/,
+    );
+
+    let stderr = "";
+    const exit = await run(["assign", "--work", "CP-1234"], {
+      cwd: repo.path,
+      stderr: { write: (text) => { stderr += String(text); } },
+    });
+    assert.equal(exit, 2);
+    assert.match(stderr, /tenet assign --help/);
+    assert.doesNotMatch(stderr, /tenet work --help/);
+
+    stderr = "";
+    const repeated = await run([
+      "assign",
+      "--step",
+      "work",
+      "--work",
+      "CP-1234",
+      "--work",
+      "CP-1234",
+    ], {
+      cwd: repo.path,
+      stderr: { write: (text) => { stderr += String(text); } },
+    });
+    assert.equal(repeated, 2);
+    assert.match(stderr, /tenet --help/);
+    assert.doesNotMatch(stderr, /tenet work --help/);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("assign refuses a station with no loop before writing local files", async () => {
+  const repo = await repository("quick", "intake", false);
+  try {
+    await assert.rejects(
+      workAssign("CP-1234", { step: "work" }, { cwd: repo.path, now, actor: "Builder" }),
+      (error: unknown) => {
+        const finding = error as { code?: string; message?: string };
+        assert.equal(finding.code, "TN-USAGE-WORK");
+        assert.match(finding.message ?? "", /Station intake has no loop/);
+        return true;
+      },
+    );
+    assert.equal(repo.git(["status", "--short"]).trim(), "");
   } finally {
     await repo.cleanup();
   }

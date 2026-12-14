@@ -92,6 +92,7 @@ export function projectNextActions(
   events: readonly Event[],
   card?: Record<string, unknown>,
   testedRevision?: string | null,
+  assignmentStep?: string,
 ): NextAction[] {
   const terminal = ["done", "cancelled", "superseded"].includes(work.status ?? "");
   if (terminal) return [];
@@ -142,7 +143,7 @@ export function projectNextActions(
       action: hasAccepted ? "verify" : "assign",
       command: hasAccepted
         ? `tenet status --work ${work.alias}`
-        : `tenet assign --work ${work.alias}`,
+        : assignmentStep ? `tenet assign --step ${assignmentStep} --work ${work.alias}` : null,
       card: {
         ...(typeof card.evaluation === "string" ? { evaluation: card.evaluation } : {}),
         tested_revision: card.tested_revision,
@@ -156,7 +157,7 @@ export function projectNextActions(
   return [{
     who: "agent",
     action: action === "close" ? "close" : "run-loop",
-    command: `tenet assign --work ${work.alias}`,
+    command: assignmentStep ? `tenet assign --step ${assignmentStep} --work ${work.alias}` : null,
   }];
 }
 
@@ -167,12 +168,13 @@ export function projectWorkNext(
   card?: Record<string, unknown>,
   testedRevision?: string | null,
   failingEvaluations = 3,
+  assignmentStep?: string,
 ): ProjectedWorkNext {
   const work = projectWork(packet);
   const projected = {
     records_revision: recordsRevision,
     work,
-    next_actions: projectNextActions(work, events, card, testedRevision),
+    next_actions: projectNextActions(work, events, card, testedRevision, assignmentStep),
   };
   const station = packet.stage;
   const trigger = thresholdGate(events, station, failingEvaluations);

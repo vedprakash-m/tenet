@@ -9,7 +9,7 @@ export const escalateCommand: CommandSpec = {
     if (context.args.length) return { findings: [usageFinding("escalate", "positionals are not supported")] };
     return workOutcome(() => workEscalate(
       stringOption(context, "--work"),
-      stringOption(context, "--reason", true) ?? "",
+      stringOption(context, "--reason", true, "escalate") ?? "",
       stringOption(context, "--trigger"),
       { cwd: context.cwd, now: context.now },
     ));
