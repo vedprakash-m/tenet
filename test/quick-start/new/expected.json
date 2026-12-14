@@ -1,9 +1,12 @@
 {
   "name": "new",
   "initArguments": ["--yes", "--offline"],
+  "commitBeforeInit": false,
+  "checkAfterOnboard": true,
   "required": [
     "tenet.yaml",
     "tenet.lock",
+    "tenet/intent.md",
     "AGENTS.md",
     ".github/workflows/tenet.yml"
   ],

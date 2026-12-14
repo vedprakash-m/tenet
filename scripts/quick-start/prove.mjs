@@ -147,8 +147,10 @@ async function copyFixture(directory, expectation, scratch) {
 		"origin",
 		`https://github.com/tenet-quick-start/${expectation.name}.git`,
 	);
-	git(repository, "add", ".");
-	git(repository, "commit", "-qm", "Create quick-start fixture");
+	if (expectation.commitBeforeInit !== false) {
+		git(repository, "add", ".");
+		git(repository, "commit", "-qm", "Create quick-start fixture");
+	}
 	return repository;
 }
 
@@ -185,6 +187,25 @@ async function verifyFixture(repository, expectation, before) {
 	}
 }
 
+function commitAfterInit(repository, expectation) {
+	if (expectation.commitBeforeInit !== false) return;
+	git(repository, "add", ".");
+	git(repository, "commit", "-qm", "Initialize quick-start project");
+	console.log(`PASS ${expectation.name}: create the first project commit`);
+}
+
+function checkAfterOnboard(installedCli, repository, expectation) {
+	if (expectation.checkAfterOnboard !== true) return;
+	const check = tenetJson(installedCli, repository, "check");
+	if (
+		check.command !== "check" ||
+		(check.result?.errors?.length ?? check.errors?.length) !== 0
+	) {
+		fail(`${expectation.name}: check reported findings`);
+	}
+	console.log(`PASS ${expectation.name}: check reads the seeded specification`);
+}
+
 async function proveFixture(fixture, installedCli, scratch) {
 	const { directory, expectation } = fixture;
 	const repository = await copyFixture(directory, expectation, scratch);
@@ -203,6 +224,8 @@ async function proveFixture(fixture, installedCli, scratch) {
 		fail(`${expectation.name}: init command mismatch`);
 	console.log(`PASS ${expectation.name}: initialize from packed candidate`);
 
+	commitAfterInit(repository, expectation);
+
 	const doctor = tenetJson(installedCli, repository, "doctor");
 	if (doctor.command !== "doctor") {
 		fail(`${expectation.name}: doctor command mismatch`);
@@ -220,6 +243,8 @@ async function proveFixture(fixture, installedCli, scratch) {
 	}
 	await access(path.join(repository, ".tenet", "onboard", "assignment.json"));
 	console.log(`PASS ${expectation.name}: onboarding inventory is generated`);
+
+	checkAfterOnboard(installedCli, repository, expectation);
 
 	const board = tenetJson(installedCli, repository, "board");
 	if (

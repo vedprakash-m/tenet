@@ -4,31 +4,30 @@ Use this journey when the project is not governed yet. A starter repository can
 save setup time, but this local journey also works from an empty Git
 repository.
 
-## 1. Create the first commit
+## 1. Prepare the project and install the packed candidate
 
 ```sh
 git init -b main
-git add -A
-git commit -m "Start project"
-```
-
-Add a project README and the smallest useful source or configuration before the
-commit. Tenet needs a Git repository with a revision it can inspect.
-
-## 2. Install and run the packed candidate
-
-```sh
 npm install --global ./vedprakash-m-tenet-<version>.tgz
 tenet --version
 tenet init
 ```
 
-Answer the purpose and project-kind prompts. Tenet writes the draft intent and
-repository setup but leaves the draft unblessed.
+Add a project README and the smallest useful source or configuration before the
+first commit. Answer the purpose and project-kind prompts. Tenet writes the draft
+intent and repository setup but leaves the draft unblessed.
 
-Commit the initialized project to `main` if this is a new private project and
-your policy permits it. On a shared repository, use a setup branch and merge
-the change through review.
+## 2. Create the first commit
+
+```sh
+git add -A
+git commit -m "Start project"
+```
+
+Tenet needs a Git repository with a revision before onboarding. Commit the
+initialized project to `main` if this is a new private project and your policy
+permits it. On a shared repository, use a setup branch and merge the change
+through review.
 
 ## 3. Draft the first specification
 

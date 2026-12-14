@@ -26,9 +26,10 @@ it on a branch, and open a pull request. Ask your agent to follow the installed
 `tenet-draft-specs` skill, review every citation and conflict, then bless the
 sections yourself. Never ask the agent to bless on your behalf.
 
-For a new project, create its first commit and use the same `init` command, or
-copy [the starter repository][starter]. If a global install is unavailable,
-use the same version with `npx -y @vedprakash-m/tenet@<version>`.
+For a new project, run the same `init` command before its first commit, then
+commit the initialized project, or copy [the starter repository][starter]. If
+a global install is unavailable, use the same version with
+`npx -y @vedprakash-m/tenet@<version>`.
 
 The [quick-start journeys][quick-start] cover existing repositories, new
 projects, existing CI, local settings, agent prompts, and packed candidates.
