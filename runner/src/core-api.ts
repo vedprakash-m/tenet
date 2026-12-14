@@ -16,6 +16,10 @@ export type CoreStreams = {
 };
 
 export type CoreApi = {
+	pathMatches?(
+		allowedPaths: string[],
+		filename: string,
+	): Promise<boolean>;
 	workNew(
 		input: CoreStreams & {
 			title: string;
@@ -62,6 +66,12 @@ export class CoreApiError extends Error {
 export async function loadCoreApi(): Promise<CoreApi> {
 	const module: unknown = await import("@vedprakash-m/tenet");
 	return {
+		pathMatches: async (allowedPaths, filename) =>
+			await callBoolean(
+				"pathMatches",
+				module,
+				[allowedPaths, filename],
+			),
 		workNew: async (input) =>
 			(await call(
 				"workNew",
@@ -138,6 +148,42 @@ export async function loadCoreApi(): Promise<CoreApi> {
 				true,
 			)) as MutationResult & { report: string },
 	};
+}
+
+async function callBoolean(
+	name: string,
+	module: unknown,
+	args: unknown[],
+): Promise<boolean> {
+	if (typeof module !== "object" || module === null) {
+		throw new CoreApiError(
+			"TN-ENV-REGISTRY",
+			"The published Tenet SDK did not load.",
+			3,
+		);
+	}
+	const target: unknown = Reflect.get(module, name);
+	if (typeof target !== "function") {
+		throw new CoreApiError(
+			"TN-ENV-REGISTRY",
+			`The installed Tenet SDK has no ${name} export.`,
+			3,
+		);
+	}
+	try {
+		const value: unknown = await Reflect.apply(target, module, args);
+		if (typeof value !== "boolean") {
+			throw new CoreApiError(
+				"TN-INTERNAL",
+				`${name} returned a non-boolean result.`,
+				1,
+			);
+		}
+		return value;
+	} catch (error) {
+		if (error instanceof CoreApiError) throw error;
+		throw error;
+	}
 }
 
 function streams(input: CoreStreams): CoreStreams {

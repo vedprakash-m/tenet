@@ -219,8 +219,26 @@ async function pruneLogsUnlocked(
 }
 
 export function resultPath(value: string): string {
-	const match = /^(.*)@sha256:([0-9a-f]{64})$/.exec(value);
-	if (!match?.[1])
-		throw configError(value, "adapter output must be <path>@sha256:<hex>");
-	return match[1];
+	const receipt = parseOutputReceipt(value);
+	if (!receipt) {
+		throw configError(
+			value,
+			"adapter output must be <path>@sha256:<hex> or <path>@deleted",
+		);
+	}
+	return receipt.path;
+}
+
+export type OutputReceipt =
+	| { path: string; kind: "file"; digest: string }
+	| { path: string; kind: "deleted" };
+
+export function parseOutputReceipt(value: string): OutputReceipt | undefined {
+	const hashed = /^(.*)@sha256:([0-9a-f]{64})$/.exec(value);
+	if (hashed?.[1] && hashed[2]) {
+		return { path: hashed[1], kind: "file", digest: hashed[2] };
+	}
+	const deleted = /^(.*)@deleted$/.exec(value);
+	if (deleted?.[1]) return { path: deleted[1], kind: "deleted" };
+	return undefined;
 }

@@ -7,6 +7,7 @@ import {
 	mkdtemp,
 	readdir,
 	readFile,
+	rename,
 	rm,
 	stat,
 	symlink,
@@ -23,6 +24,21 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
 const runner = path.join(root, "runner");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+
+function copilotResult(filesModified: string[]): string {
+	return `${JSON.stringify({
+		type: "result",
+		exitCode: 0,
+		usage: { codeChanges: { filesModified } },
+	})}\n`;
+}
+
+async function exactPathMatches(
+	allowedPaths: string[],
+	filename: string,
+): Promise<boolean> {
+	return allowedPaths.includes(filename);
+}
 
 const build = spawnSync(npm, ["run", "build", "--workspace", "runner"], {
 	cwd: root,
@@ -56,7 +72,11 @@ const {
 	managedStatus,
 	startManaged,
 } = await import("../../runner/dist/adapters/managed.js");
-const { persistStartedRun } = await import("../../runner/dist/runner.js");
+const {
+	commitAcceptedOutput,
+	persistStartedRun,
+	validateAdapterOutputs,
+} = await import("../../runner/dist/runner.js");
 
 test("runner package pins the exact core version and only the core at runtime", async () => {
 	const core = JSON.parse(
@@ -71,6 +91,51 @@ test("runner package pins the exact core version and only the core at runtime", 
 	});
 	assert.deepEqual(manifest.files, ["dist", "schema", "adapters"]);
 	assert.equal(manifest.bin["tenet-runner"], "dist/cli.js");
+});
+
+test("runner preserves literal Git receipt paths at commit", async () => {
+	const repo = await tmpRepo("runner-literal-receipt");
+	try {
+		await repo.write("file1.txt", "old one\n");
+		await repo.write("file2.txt", "old two\n");
+		await repo.write("file[12].txt", "old literal\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "--quiet", "-m", "fixture"]);
+		await repo.write("file1.txt", "new one\n");
+		await repo.write("file2.txt", "new two\n");
+		await repo.write("file[12].txt", "new literal\n");
+		await commitAcceptedOutput(
+			repo.path,
+			"CP-TEST",
+			"test-adapter",
+			["file[12].txt"],
+			[],
+		);
+		assert.equal(
+			repo.git(["show", "HEAD:file[12].txt"]),
+			"new literal\n",
+		);
+		assert.equal(repo.git(["show", "HEAD:file1.txt"]), "old one\n");
+		assert.equal(repo.git(["show", "HEAD:file2.txt"]), "old two\n");
+		assert.match(repo.git(["status", "--short"]), /file1\.txt/);
+		assert.match(repo.git(["status", "--short"]), /file2\.txt/);
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("runner core path matching includes dotfiles", async () => {
+	const { pathMatches } = await import("../../dist/sdk.js");
+	assert.equal(pathMatches(["**"], ".env"), true);
+	assert.equal(
+		pathMatches(["src/**"], "src/.generated/config.json"),
+		true,
+	);
+	assert.equal(pathMatches(["src/**", "!src/.private/**"], ".env"), false);
+	assert.equal(
+		pathMatches(["src/**", "!src/.private/**"], "src/.private/key.json"),
+		false,
+	);
 });
 
 test("runner canonicalizes a symlinked checkout before reserving paths", async (t) => {
@@ -178,6 +243,264 @@ test("Claude adapter preserves usage and hashes host worktree changes", async ()
 				},
 			],
 		});
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("Claude adapter emits and validates a deletion tombstone", async () => {
+	const { claudeChangedOutputs, claudeWorktreeSnapshot } = await import(
+		"../../runner/dist/adapters/claude-code.js"
+	);
+	const repo = await tmpRepo("claude-delete-output");
+	try {
+		await repo.write("deleted.txt", "remove me\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "--quiet", "-m", "fixture"]);
+		const before = await claudeWorktreeSnapshot(repo.path);
+		await rm(path.join(repo.path, "deleted.txt"));
+		repo.git(["add", "-A"]);
+		const staged = await claudeWorktreeSnapshot(repo.path);
+		const stagedOutputs = await claudeChangedOutputs(repo.path, before);
+		assert.deepEqual(stagedOutputs, ["deleted.txt@deleted"]);
+		assert.deepEqual(
+			await validateAdapterOutputs(
+				repo.path,
+				before,
+				staged,
+				stagedOutputs,
+				["deleted.txt"],
+				exactPathMatches,
+			),
+			{ paths: ["deleted.txt"], resultReceipts: [] },
+		);
+		repo.git(["commit", "--quiet", "-m", "delete output"]);
+		const after = await claudeWorktreeSnapshot(repo.path);
+		const outputs = await claudeChangedOutputs(repo.path, before);
+		assert.deepEqual(outputs, ["deleted.txt@deleted"]);
+		assert.deepEqual(
+			await validateAdapterOutputs(
+				repo.path,
+				before,
+				after,
+				outputs,
+				["deleted.txt"],
+				exactPathMatches,
+			),
+			{ paths: ["deleted.txt"], resultReceipts: [] },
+		);
+		await assert.rejects(
+			validateAdapterOutputs(
+				repo.path,
+				before,
+				after,
+				outputs,
+				["other.txt"],
+				exactPathMatches,
+			),
+			/outside the assignment allowed paths/,
+		);
+		await repo.write("deleted.txt", "restored\n");
+		await assert.rejects(
+			validateAdapterOutputs(
+				repo.path,
+				before,
+				after,
+				outputs,
+				["deleted.txt"],
+				exactPathMatches,
+			),
+			/existing path/,
+		);
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("Claude adapter emits a tombstone and hash for a rename", async () => {
+	const { claudeChangedOutputs, claudeWorktreeSnapshot } = await import(
+		"../../runner/dist/adapters/claude-code.js"
+	);
+	const repo = await tmpRepo("claude-rename-output");
+	try {
+		await repo.write("old.txt", "rename me\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "--quiet", "-m", "fixture"]);
+		const before = await claudeWorktreeSnapshot(repo.path);
+		await rename(
+			path.join(repo.path, "old.txt"),
+			path.join(repo.path, "new.txt"),
+		);
+		repo.git(["add", "-A"]);
+		const staged = await claudeWorktreeSnapshot(repo.path);
+		const stagedOutputs = await claudeChangedOutputs(repo.path, before);
+		assert.ok(stagedOutputs.includes("old.txt@deleted"));
+		assert.ok(
+			stagedOutputs.some((output) =>
+				/^new\.txt@sha256:[0-9a-f]{64}$/.test(output),
+			),
+		);
+		await validateAdapterOutputs(
+			repo.path,
+			before,
+			staged,
+			stagedOutputs,
+			["new.txt", "old.txt"],
+			exactPathMatches,
+		);
+		repo.git(["commit", "--quiet", "-m", "rename output"]);
+		const after = await claudeWorktreeSnapshot(repo.path);
+		const outputs = await claudeChangedOutputs(repo.path, before);
+		assert.equal(outputs.length, 2);
+		assert.ok(outputs.includes("old.txt@deleted"));
+		assert.ok(
+			outputs.some((output) =>
+				/^new\.txt@sha256:[0-9a-f]{64}$/.test(output),
+			),
+		);
+		const validated = await validateAdapterOutputs(
+			repo.path,
+			before,
+			after,
+			outputs,
+			["new.txt", "old.txt"],
+			exactPathMatches,
+		);
+		assert.deepEqual(validated.paths, ["new.txt", "old.txt"]);
+		assert.deepEqual(validated.resultReceipts, [
+			outputs.find((output) => output.startsWith("new.txt@")),
+		]);
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("Copilot adapter emits and validates a deletion tombstone", async () => {
+	const { parseCopilotOutput } = await import(
+		"../../runner/dist/adapters/copilot-cli.js"
+	);
+	const { claudeWorktreeSnapshot } = await import(
+		"../../runner/dist/adapters/claude-code.js"
+	);
+	const repo = await tmpRepo("copilot-delete-output");
+	try {
+		await repo.write("deleted.txt", "remove me\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "--quiet", "-m", "fixture"]);
+		const before = await claudeWorktreeSnapshot(repo.path);
+		await rm(path.join(repo.path, "deleted.txt"));
+		repo.git(["add", "-A"]);
+		const staged = await claudeWorktreeSnapshot(repo.path);
+		const stagedParsed = parseCopilotOutput(
+			copilotResult(["deleted.txt"]),
+			0,
+			repo.path,
+		);
+		assert.deepEqual(
+			await validateAdapterOutputs(
+				repo.path,
+				before,
+				staged,
+				stagedParsed.output.outputs,
+				["deleted.txt"],
+				exactPathMatches,
+			),
+			{ paths: ["deleted.txt"], resultReceipts: [] },
+		);
+		repo.git(["commit", "--quiet", "-m", "delete output"]);
+		const after = await claudeWorktreeSnapshot(repo.path);
+		const parsed = parseCopilotOutput(
+			copilotResult(["deleted.txt"]),
+			0,
+			repo.path,
+		);
+		assert.deepEqual(parsed.output.outputs, ["deleted.txt@deleted"]);
+		assert.deepEqual(
+			await validateAdapterOutputs(
+				repo.path,
+				before,
+				after,
+				parsed.output.outputs,
+				["deleted.txt"],
+				exactPathMatches,
+			),
+			{ paths: ["deleted.txt"], resultReceipts: [] },
+		);
+		await repo.write("deleted.txt", "restored\n");
+		await assert.rejects(
+			validateAdapterOutputs(
+				repo.path,
+				before,
+				after,
+				parsed.output.outputs,
+				["deleted.txt"],
+				exactPathMatches,
+			),
+			/existing path/,
+		);
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("Copilot adapter emits a tombstone and hash for a rename", async () => {
+	const { parseCopilotOutput } = await import(
+		"../../runner/dist/adapters/copilot-cli.js"
+	);
+	const { claudeWorktreeSnapshot } = await import(
+		"../../runner/dist/adapters/claude-code.js"
+	);
+	const repo = await tmpRepo("copilot-rename-output");
+	try {
+		await repo.write("old.txt", "rename me\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "--quiet", "-m", "fixture"]);
+		const before = await claudeWorktreeSnapshot(repo.path);
+		await rename(
+			path.join(repo.path, "old.txt"),
+			path.join(repo.path, "new.txt"),
+		);
+		repo.git(["add", "-A"]);
+		const staged = await claudeWorktreeSnapshot(repo.path);
+		const stagedParsed = parseCopilotOutput(
+			copilotResult(["new.txt", "old.txt"]),
+			0,
+			repo.path,
+		);
+		await validateAdapterOutputs(
+			repo.path,
+			before,
+			staged,
+			stagedParsed.output.outputs,
+			["new.txt", "old.txt"],
+			exactPathMatches,
+		);
+		repo.git(["commit", "--quiet", "-m", "rename output"]);
+		const after = await claudeWorktreeSnapshot(repo.path);
+		const parsed = parseCopilotOutput(
+			copilotResult(["new.txt", "old.txt"]),
+			0,
+			repo.path,
+		);
+		assert.equal(parsed.output.outputs.length, 2);
+		assert.ok(parsed.output.outputs.includes("old.txt@deleted"));
+		assert.ok(
+			parsed.output.outputs.some((output) =>
+				/^new\.txt@sha256:[0-9a-f]{64}$/.test(output),
+			),
+		);
+		const validated = await validateAdapterOutputs(
+			repo.path,
+			before,
+			after,
+			parsed.output.outputs,
+			["new.txt", "old.txt"],
+			exactPathMatches,
+		);
+		assert.deepEqual(validated.paths, ["new.txt", "old.txt"]);
+		assert.deepEqual(validated.resultReceipts, [
+			parsed.output.outputs.find((output) => output.startsWith("new.txt@")),
+		]);
 	} finally {
 		await repo.cleanup();
 	}

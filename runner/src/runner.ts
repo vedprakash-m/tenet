@@ -19,6 +19,7 @@ import {
 	UncertainHostStopError,
 } from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
+import { indexSnapshot } from "./git-snapshot.js";
 import { inside, safeSegment, writeJsonAtomic } from "./io.js";
 import {
 	endedRecord,
@@ -53,6 +54,7 @@ import {
 	ensureWorktree,
 	moveWorktree,
 	newWorktree,
+	parseOutputReceipt,
 	pruneLogs,
 	resolveBranch,
 	resultPath,
@@ -698,11 +700,13 @@ async function executeAgentStep(
 		}
 		const output = await context.selected.result(launch.run_id);
 		const afterHost = await workingSnapshot(reservation.worktree);
-		const outputPaths = await validateAdapterOutputs(
+		const validatedOutputs = await validateAdapterOutputs(
 			reservation.worktree,
 			beforeHost,
 			afterHost,
 			output.outputs,
+			assignment.assignment.allowed_paths,
+			context.core.pathMatches,
 		);
 		if (keep) {
 			reservation.receipts.transcript = {
@@ -722,7 +726,7 @@ async function executeAgentStep(
 			step,
 			attempt: assignment.assignment.attempt,
 			assignment_digest: assignment.digest,
-			outputs: output.outputs,
+			outputs: validatedOutputs.resultReceipts,
 			proposed_events: [],
 		});
 		const accepted = await context.core.workResult({
@@ -746,9 +750,13 @@ async function executeAgentStep(
 			afterCore,
 		);
 		assertCorePaths(acceptedCorePaths);
-		await commitAcceptedOutput(reservation.worktree, work, actor, outputPaths, [
-			...new Set([...corePaths, ...acceptedCorePaths]),
-		]);
+		await commitAcceptedOutput(
+			reservation.worktree,
+			work,
+			actor,
+			validatedOutputs.paths,
+			[...new Set([...corePaths, ...acceptedCorePaths])],
+		);
 		const afterAccepted = await workingSnapshot(reservation.worktree);
 		const acceptedPaths = await workingDelta(
 			reservation.worktree,
@@ -756,7 +764,7 @@ async function executeAgentStep(
 			afterAccepted,
 		);
 		const acceptedPathsSet = new Set([
-			...outputPaths,
+			...validatedOutputs.paths,
 			...corePaths,
 			...acceptedCorePaths,
 		]);
@@ -1037,7 +1045,7 @@ async function readyPullRequest(
 	await forge.ready({ cwd: reservation.worktree, number: pull.number });
 }
 
-async function commitAcceptedOutput(
+export async function commitAcceptedOutput(
 	worktree: string,
 	work: string,
 	actor: string,
@@ -1046,14 +1054,22 @@ async function commitAcceptedOutput(
 ): Promise<void> {
 	const allowed = [...new Set([...outputs, ...corePaths])];
 	if (allowed.length === 0) return;
-	await git(worktree, ["add", "--", ...allowed]);
+	await git(worktree, ["--literal-pathspecs", "add", "--", ...allowed]);
 	const commit = await git(
 		worktree,
-		["diff", "--cached", "--quiet", "--", ...allowed],
+		[
+			"--literal-pathspecs",
+			"diff",
+			"--cached",
+			"--quiet",
+			"--",
+			...allowed,
+		],
 		true,
 	);
 	if (commit.code === 0) return;
 	await git(worktree, [
+		"--literal-pathspecs",
 		"commit",
 		"--only",
 		"-m",
@@ -1068,6 +1084,7 @@ async function commitAcceptedOutput(
 type WorkingSnapshot = {
 	head: string;
 	files: Map<string, string>;
+	index: Map<string, string>;
 };
 
 async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
@@ -1102,7 +1119,7 @@ async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 			snapshot.set(filename, "deleted");
 		}
 	}
-	return { head, files: snapshot };
+	return { head, files: snapshot, index: await indexSnapshot(cwd) };
 }
 
 async function workingDelta(
@@ -1110,10 +1127,17 @@ async function workingDelta(
 	before: WorkingSnapshot,
 	after: WorkingSnapshot,
 ): Promise<string[]> {
-	const paths = new Set([...before.files.keys(), ...after.files.keys()]);
+	const paths = new Set([
+		...before.files.keys(),
+		...after.files.keys(),
+		...before.index.keys(),
+		...after.index.keys(),
+	]);
 	const changed = new Set(
 		[...paths].filter(
-			(filename) => before.files.get(filename) !== after.files.get(filename),
+			(filename) =>
+				before.files.get(filename) !== after.files.get(filename) ||
+				before.index.get(filename) !== after.index.get(filename),
 		),
 	);
 	if (before.head !== after.head) {
@@ -1164,12 +1188,17 @@ function assertCorePaths(paths: string[]): void {
 	}
 }
 
-async function validateAdapterOutputs(
+export async function validateAdapterOutputs(
 	cwd: string,
 	before: WorkingSnapshot,
 	after: WorkingSnapshot,
 	receipts: string[],
-): Promise<string[]> {
+	allowedPaths: string[],
+	pathMatches?: (
+		allowedPaths: string[],
+		filename: string,
+	) => Promise<boolean>,
+): Promise<{ paths: string[]; resultReceipts: string[] }> {
 	const outputs = receipts.map(resultPath);
 	const allowed = new Set(outputs);
 	for (const filename of await workingDelta(cwd, before, after)) {
@@ -1180,12 +1209,25 @@ async function validateAdapterOutputs(
 			);
 		}
 	}
+	const resultReceipts: string[] = [];
 	for (const receipt of receipts) {
-		const match = /^(.*)@sha256:([0-9a-f]{64})$/.exec(receipt);
-		const filename = match?.[1];
-		const expected = match?.[2];
-		if (!filename || !expected)
+		const parsed = parseOutputReceipt(receipt);
+		if (!parsed) {
 			throw configError(receipt, "adapter output receipt is invalid");
+		}
+		const filename = parsed.path;
+		const allowed =
+			pathMatches === undefined
+				? parsed.kind === "file"
+				: await pathMatches(allowedPaths, filename);
+		if (!allowed) {
+			throw configError(
+				receipt,
+				pathMatches === undefined
+					? "the installed core cannot authorize deletion receipts"
+					: "adapter output is outside the assignment allowed paths",
+			);
+		}
 		const absolute = path.resolve(cwd, filename);
 		if (
 			absolute === path.resolve(cwd) ||
@@ -1193,21 +1235,35 @@ async function validateAdapterOutputs(
 		) {
 			throw configError(receipt, "adapter output path escaped the worktree");
 		}
-		const metadata = await lstat(absolute);
+		let metadata: Awaited<ReturnType<typeof lstat>>;
+		try {
+			metadata = await lstat(absolute);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			if (parsed.kind === "deleted") continue;
+			throw configError(receipt, "adapter output is missing");
+		}
+		if (parsed.kind === "deleted") {
+			throw configError(
+				receipt,
+				"adapter deletion receipt refers to an existing path",
+			);
+		}
 		if (!metadata.isFile()) {
 			throw configError(receipt, "adapter output is not a regular file");
 		}
 		const actual = createHash("sha256")
 			.update(await readFile(absolute))
 			.digest("hex");
-		if (actual !== expected) {
+		if (actual !== parsed.digest) {
 			throw configError(
 				receipt,
 				"adapter output digest did not match the file",
 			);
 		}
+		resultReceipts.push(receipt);
 	}
-	return outputs;
+	return { paths: outputs, resultReceipts };
 }
 
 async function gitCommit(

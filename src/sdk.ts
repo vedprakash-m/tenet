@@ -22,6 +22,7 @@ export type {
 export { level } from "./commands/level.js";
 export { rules } from "./commands/rules.js";
 export { ruleMode } from "./policy/modes.js";
+export { match as pathMatches } from "./policy/selectors.js";
 export { gateConclusion, type GateOutcome } from "./verify/record.js";
 export {
   signReceipt,

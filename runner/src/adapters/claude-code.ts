@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstat, readFile, readlink } from "node:fs/promises";
 import path from "node:path";
+import { indexSnapshot } from "../git-snapshot.js";
 import { executableExists, git, runTool } from "../tools.js";
 import type {
 	Adapter,
@@ -139,6 +140,7 @@ export function parseClaudeOutput(
 type ClaudeWorktreeSnapshot = {
 	head: string;
 	files: Map<string, string>;
+	index: Map<string, string>;
 };
 
 export async function claudeWorktreeSnapshot(
@@ -175,7 +177,7 @@ export async function claudeWorktreeSnapshot(
 			files.set(filename, "deleted");
 		}
 	}
-	return { head, files };
+	return { head, files, index: await indexSnapshot(cwd) };
 }
 
 export async function claudeChangedOutputs(
@@ -184,14 +186,24 @@ export async function claudeChangedOutputs(
 ): Promise<string[]> {
 	const after = await claudeWorktreeSnapshot(cwd);
 	const changed = new Set(
-		[...new Set([...before.files.keys(), ...after.files.keys()])].filter(
-			(filename) => before.files.get(filename) !== after.files.get(filename),
+		[
+			...new Set([
+				...before.files.keys(),
+				...after.files.keys(),
+				...before.index.keys(),
+				...after.index.keys(),
+			]),
+		].filter(
+			(filename) =>
+				before.files.get(filename) !== after.files.get(filename) ||
+				before.index.get(filename) !== after.index.get(filename),
 		),
 	);
 	if (before.head !== after.head) {
 		const committed = await git(cwd, [
 			"diff",
 			"--name-only",
+			"--no-renames",
 			"-z",
 			before.head,
 			after.head,
@@ -216,6 +228,7 @@ export async function claudeChangedOutputs(
 			outputs.push(`${filename}@sha256:${fileDigest}`);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			outputs.push(`${filename}@deleted`);
 		}
 	}
 	return outputs;

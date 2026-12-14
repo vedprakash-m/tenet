@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { executableExists, runTool } from "../tools.js";
 import type {
@@ -69,7 +69,8 @@ export function copilotCliAdapter(executable = "copilot"): Adapter {
 					"-s",
 				],
 				input,
-				(stdout, exitCode) => parseOutput(stdout, exitCode, input.workdir),
+				(stdout, exitCode) =>
+					parseCopilotOutput(stdout, exitCode, input.workdir),
 			);
 		},
 		async status(runId: string): Promise<AdapterStatus> {
@@ -107,7 +108,11 @@ function prompt(input: AdapterLaunch): string {
 	].join("\n");
 }
 
-function parseOutput(stdout: string, exitCode: number, workdir: string) {
+export function parseCopilotOutput(
+	stdout: string,
+	exitCode: number,
+	workdir: string,
+) {
 	const events = stdout
 		.split(/\r?\n/)
 		.map((line) => line.trim())
@@ -155,10 +160,23 @@ function parseOutput(stdout: string, exitCode: number, workdir: string) {
 				`Copilot CLI changed a path outside its worktree: ${filename}`,
 			);
 		}
+		const portable = relative.split(path.sep).join("/");
+		let metadata: ReturnType<typeof lstatSync>;
+		try {
+			metadata = lstatSync(absolute);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			return `${portable}@deleted`;
+		}
+		if (!metadata.isFile()) {
+			throw new Error(
+				`Copilot CLI changed a non-regular path: ${filename}`,
+			);
+		}
 		const digest = createHash("sha256")
 			.update(readFileSync(absolute))
 			.digest("hex");
-		return `${relative.split(path.sep).join("/")}@sha256:${digest}`;
+		return `${portable}@sha256:${digest}`;
 	});
 	const finalData =
 		isRecord(finalMessage) && isRecord(finalMessage.data)
