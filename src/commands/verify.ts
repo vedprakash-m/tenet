@@ -7,7 +7,7 @@ import { git } from "../core/git.js";
 import { mapDiff } from "../core/diff-mapper.js";
 import { sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
-import { version } from "../core/output.js";
+import { errorFinding, fail, version } from "../core/output.js";
 import { signingKeyFromEnvironment } from "../core/sign.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
@@ -145,9 +145,84 @@ async function localDefaultBranch(cwd: string): Promise<string> {
   return await gitOptional(["branch", "--show-current"], cwd) ?? "HEAD";
 }
 
+function parsePorcelainPaths(output: string): string[] {
+  const tokens = output.split("\0");
+  const paths: string[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const entry = tokens[index];
+    if (!entry || entry.length < 4) continue;
+    const xy = entry.slice(0, 2);
+    paths.push(entry.slice(3));
+    if (xy[0] === "R" || xy[0] === "C" || xy[1] === "R" || xy[1] === "C") index += 1;
+  }
+  return [...new Set(paths)].sort();
+}
+
+function parseCheckAttrs(output: string): Map<string, { text?: string; eol?: string }> {
+  const tokens = output.split("\0");
+  const attrs = new Map<string, { text?: string; eol?: string }>();
+  for (let index = 0; index + 2 < tokens.length; index += 3) {
+    const filePath = tokens[index];
+    const name = tokens[index + 1];
+    const value = tokens[index + 2];
+    if (!filePath || !name || value === undefined) continue;
+    const current = attrs.get(filePath) ?? {};
+    if (name === "text") current.text = value;
+    else if (name === "eol") current.eol = value;
+    attrs.set(filePath, current);
+  }
+  return attrs;
+}
+
+function hasLineEndingConflict(
+  bytes: Buffer,
+  attr: { text?: string; eol?: string } | undefined,
+  autocrlf: string,
+): boolean {
+  let hasCrlf = false;
+  let hasBareLf = false;
+  for (let index = 0; index < bytes.length; index += 1) {
+    if (bytes[index] !== 10) continue;
+    if (index > 0 && bytes[index - 1] === 13) hasCrlf = true;
+    else hasBareLf = true;
+  }
+  const eol = attr?.eol;
+  if (eol === "lf") return hasCrlf;
+  if (eol === "crlf") return hasBareLf;
+  if (eol !== undefined && eol !== "unspecified") return false;
+  const textManaged = attr?.text === "set" || attr?.text === "auto";
+  if (autocrlf === "true" && hasBareLf) return true;
+  return textManaged && hasCrlf && hasBareLf;
+}
+
+async function findLineEndingConflict(cwd: string, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const safecrlf = (await gitOptional(["config", "--get", "--bool", "core.safecrlf"], cwd))?.toLowerCase();
+  if (safecrlf !== "true") return null;
+  const autocrlf = (await gitOptional(["config", "--get", "core.autocrlf"], cwd))?.toLowerCase() ?? "false";
+  const scratchStatus = await git(["status", "--porcelain=v1", "-z", "-uall"], { cwd, env }).catch(() => "");
+  const candidates = parsePorcelainPaths(scratchStatus);
+  if (candidates.length === 0) return null;
+  const attrOutput = await git(["check-attr", "-z", "text", "eol", "--stdin"], {
+    cwd,
+    env,
+    input: `${candidates.join("\0")}\0`,
+  }).catch(() => "");
+  const attrs = parseCheckAttrs(attrOutput);
+  for (const filePath of candidates) {
+    const attr = attrs.get(filePath);
+    if (attr?.text === "unset") continue;
+    const bytes = await readFile(path.join(cwd, ...filePath.split("/"))).catch(() => null);
+    if (!bytes || bytes.includes(0)) continue;
+    if (hasLineEndingConflict(bytes, attr, autocrlf)) return filePath;
+  }
+  return null;
+}
+
 async function workingTreePreviewCommit(cwd: string, head: string, now: () => Date): Promise<string> {
   const scratch = await mkdtemp(path.join(tmpdir(), "tenet-local-index-"));
   const env: NodeJS.ProcessEnv = {
+    LC_ALL: "C",
+    LANG: "C",
     GIT_INDEX_FILE: path.join(scratch, "index"),
     GIT_AUTHOR_NAME: "Tenet Local Preview",
     GIT_AUTHOR_EMAIL: "local@tenet.invalid",
@@ -158,7 +233,16 @@ async function workingTreePreviewCommit(cwd: string, head: string, now: () => Da
   };
   try {
     await git(["read-tree", head], { cwd, env });
-    await git(["add", "-A"], { cwd, env });
+    try {
+      await git(["add", "-A"], { cwd, env });
+    } catch (error) {
+      const conflictPath = await findLineEndingConflict(cwd, env).catch(() => null);
+      if (conflictPath) {
+        const words = message("TN-ENV-LINE-ENDINGS", { path: conflictPath });
+        throw { ...fail("TN-ENV-LINE-ENDINGS", words.message, words.fix), file: conflictPath };
+      }
+      throw error;
+    }
     const tree = (await git(["write-tree"], { cwd, env })).trim();
     const headTree = (await git(["rev-parse", `${head}^{tree}`], { cwd })).trim();
     if (tree === headTree) return head;
@@ -209,125 +293,137 @@ function memoryRecords(): RecordsStore {
   };
 }
 
+function localVerifyErrorFinding(error: unknown): Finding {
+  const existing = errorFinding(error);
+  if (existing) return existing;
+  const detail = error instanceof Error && error.message ? error.message : String(error);
+  if (error instanceof Error && typeof (error as { code?: unknown }).code === "number") {
+    const words = message("TN-ENV-GIT-FAILED", { command: "git", detail });
+    return fail("TN-ENV-GIT-FAILED", words.message, words.fix);
+  }
+  return fail(
+    "TN-INTERNAL",
+    `Local verification failed: ${detail}`,
+    "Check repository configuration, test command, and local state, then re-run `tenet verify --local`.",
+  );
+}
+
 async function runLocalVerify(context: VerifyCommandContext) {
   const cwd = context.cwd;
-  const head = await gitOptional(["rev-parse", "--verify", "HEAD^{commit}"], cwd);
-  if (!head) {
-    const words = message("TN-ENV-NO-COMMIT");
-    return { findings: [{ code: "TN-ENV-NO-COMMIT", severity: "error" as const, rule: null, file: null, line: null, ...words }], exitCode: 3 };
-  }
-  const branch = await localDefaultBranch(cwd);
-  const base = await gitOptional(["merge-base", head, branch], cwd)
-    ?? await gitOptional(["rev-parse", "--verify", `${branch}^{commit}`], cwd)
-    ?? head;
-  const work = typeof context.options["--work"] === "string" ? context.options["--work"] : undefined;
-  if (context.options["--work"] !== undefined && !work) return usage("--work needs a value");
-  if (work) {
-    try {
+  try {
+    const head = await gitOptional(["rev-parse", "--verify", "HEAD^{commit}"], cwd);
+    if (!head) {
+      const words = message("TN-ENV-NO-COMMIT");
+      return { findings: [{ code: "TN-ENV-NO-COMMIT", severity: "error" as const, rule: null, file: null, line: null, ...words }], exitCode: 3 };
+    }
+    const branch = await localDefaultBranch(cwd);
+    const base = await gitOptional(["merge-base", head, branch], cwd)
+      ?? await gitOptional(["rev-parse", "--verify", `${branch}^{commit}`], cwd)
+      ?? head;
+    const work = typeof context.options["--work"] === "string" ? context.options["--work"] : undefined;
+    if (context.options["--work"] !== undefined && !work) return usage("--work needs a value");
+    if (work) {
       const identity = await selectedWork(cwd, work);
       refuseQuickPullRequestMutation(
         identity,
         context.options["--run-checks"] === true ? "verify --run-checks --local" : "verify --local",
       );
-    } catch (error) {
-      if (error && typeof error === "object" && "code" in error && "severity" in error) {
-        return { findings: [error as Finding] };
+      const tracked = await git(["status", "--porcelain=v1", "-z", "--untracked-files=no"], { cwd });
+      if (tracked) {
+        const words = message("TN-WORK-STALE", {
+          what: "Tracked files",
+          when: "HEAD",
+          expected: "clean",
+          actual: "modified",
+        });
+        return {
+          findings: [{ code: "TN-WORK-STALE", severity: "error", rule: null, file: null, line: null, ...words }],
+          exitCode: 4,
+        };
       }
-      throw error;
     }
-    const tracked = await git(["status", "--porcelain=v1", "-z", "--untracked-files=no"], { cwd });
-    if (tracked) {
-      const words = message("TN-WORK-STALE", {
-        what: "Tracked files",
-        when: "HEAD",
-        expected: "clean",
-        actual: "modified",
-      });
-      return {
-        findings: [{ code: "TN-WORK-STALE", severity: "error", rule: null, file: null, line: null, ...words }],
-        exitCode: 4,
-      };
-    }
-  }
-  const previewCommit = work ? head : await workingTreePreviewCommit(cwd, head, context.now);
-  const workingPolicy = await loadPolicy({ cwd });
-  await verifyLock({ cwd });
-  const hasBasePolicy = await git(["cat-file", "-e", `${base}:tenet.yaml`], { cwd }).then(() => true, () => false);
-  const basePolicy = hasBasePolicy ? await loadPolicy({ cwd, ref: base }) : null;
-  const checksPolicy = basePolicy ?? workingPolicy;
-  const bundleDir = `.tenet/runs/local-preview-${process.pid}`;
-  const localWorkflowFile = configuredWorkflowFile(checksPolicy.ci?.test_workflow ?? "Tenet tests");
-  try {
-    const bundleData = await runChecks(checksPolicy, {
-      cwd,
-      repository: "local/preview",
-      ci: false,
-      directory: bundleDir,
-      tested: { commit: previewCommit, kind: "head", head: previewCommit, base },
-      run: { id: "1", attempt: 1, workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests", job: "local", index: 0 },
-    }, deps);
-    const decoded = decodeBundle(bundleData.files);
-    const localDeps: VerifyDeps = {
-      ...deps,
-      policy: async (ref) => ref === base && basePolicy ? basePolicy : workingPolicy,
-      verifyLock: async () => {},
-    };
-    const evaluated = await record({
-      kind: "workflow_run",
-      repository: "local/preview",
-      base,
-      run: {
-        id: "1",
-        attempt: 1,
-        workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests",
-        ...(localWorkflowFile ? { path: localWorkflowFile } : {}),
-        head: previewCommit,
+    const previewCommit = work ? head : await workingTreePreviewCommit(cwd, head, context.now);
+    const workingPolicy = await loadPolicy({ cwd });
+    await verifyLock({ cwd });
+    const hasBasePolicy = await git(["cat-file", "-e", `${base}:tenet.yaml`], { cwd }).then(() => true, () => false);
+    const basePolicy = hasBasePolicy ? await loadPolicy({ cwd, ref: base }) : null;
+    const checksPolicy = basePolicy ?? workingPolicy;
+    const bundleDir = `.tenet/runs/local-preview-${process.pid}`;
+    const localWorkflowFile = configuredWorkflowFile(checksPolicy.ci?.test_workflow ?? "Tenet tests");
+    try {
+      const bundleData = await runChecks(checksPolicy, {
+        cwd,
         repository: "local/preview",
-        startedAt: context.now().toISOString(),
-      },
-      pulls: [],
-    }, localDeps, {
-      cwd,
-      version,
-      now: context.now,
-      render: renderCheckSummary,
-      checkout: async () => ({ cwd, stale: false, close: async () => {} }),
-      policyBlob: async (ref, dir) => basePolicy
-        ? (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd: dir })).trim()
-        : (await git(["hash-object", "tenet.yaml"], { cwd: dir })).trim(),
-      forge: localForge(decoded),
-      records: memoryRecords(),
-    });
-    const card = { ...evaluated.card, "x-local-preview": true } as ProofCard;
-    const cardText = renderCard(card);
-    const findings = checkFindings(bundleData.bundle, checksPolicy);
-    const exitCode = bundleData.bundle.checks.some((entry) => entry.outcome !== "success") ? 1 : 0;
-    const written: string[] = [];
-    if (work) {
-      const accepted = await latestAcceptedResult(work, { cwd, now: context.now });
-      const policy = await loadPolicy({ cwd });
-      const cardPath = `.tenet/runs/${work}/card.json`;
-      const absoluteCard = path.join(cwd, ...cardPath.split("/"));
-      await mkdir(path.dirname(absoluteCard), { recursive: true });
-      await writeFile(absoluteCard, JSON.stringify({
-        schema_version: 1,
-        work,
-        result: { id: accepted.id, digest: accepted.digest },
-        tested_revision: head,
-        subject: await subject(head, { records_dir: policy.paths.records }, { cwd }),
-        card,
-      }, null, 2) + "\n");
-      written.push(cardPath);
-    }
-    if (context.json) {
-      return {
-        result: { card, markdown: cardText, conclusion: evaluated.conclusion, bundle: bundleData.bundle, written },
-        findings, exitCode,
+        ci: false,
+        directory: bundleDir,
+        tested: { commit: previewCommit, kind: "head", head: previewCommit, base },
+        run: { id: "1", attempt: 1, workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests", job: "local", index: 0 },
+      }, deps);
+      const decoded = decodeBundle(bundleData.files);
+      const localDeps: VerifyDeps = {
+        ...deps,
+        policy: async (ref) => ref === base && basePolicy ? basePolicy : workingPolicy,
+        verifyLock: async () => {},
       };
+      const evaluated = await record({
+        kind: "workflow_run",
+        repository: "local/preview",
+        base,
+        run: {
+          id: "1",
+          attempt: 1,
+          workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests",
+          ...(localWorkflowFile ? { path: localWorkflowFile } : {}),
+          head: previewCommit,
+          repository: "local/preview",
+          startedAt: context.now().toISOString(),
+        },
+        pulls: [],
+      }, localDeps, {
+        cwd,
+        version,
+        now: context.now,
+        render: renderCheckSummary,
+        checkout: async () => ({ cwd, stale: false, close: async () => {} }),
+        policyBlob: async (ref, dir) => basePolicy
+          ? (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd: dir })).trim()
+          : (await git(["hash-object", "tenet.yaml"], { cwd: dir })).trim(),
+        forge: localForge(decoded),
+        records: memoryRecords(),
+      });
+      const card = { ...evaluated.card, "x-local-preview": true } as ProofCard;
+      const cardText = renderCard(card);
+      const findings = checkFindings(bundleData.bundle, checksPolicy);
+      const exitCode = bundleData.bundle.checks.some((entry) => entry.outcome !== "success") ? 1 : 0;
+      const written: string[] = [];
+      if (work) {
+        const accepted = await latestAcceptedResult(work, { cwd, now: context.now });
+        const policy = await loadPolicy({ cwd });
+        const cardPath = `.tenet/runs/${work}/card.json`;
+        const absoluteCard = path.join(cwd, ...cardPath.split("/"));
+        await mkdir(path.dirname(absoluteCard), { recursive: true });
+        await writeFile(absoluteCard, JSON.stringify({
+          schema_version: 1,
+          work,
+          result: { id: accepted.id, digest: accepted.digest },
+          tested_revision: head,
+          subject: await subject(head, { records_dir: policy.paths.records }, { cwd }),
+          card,
+        }, null, 2) + "\n");
+        written.push(cardPath);
+      }
+      if (context.json) {
+        return {
+          result: { card, markdown: cardText, conclusion: evaluated.conclusion, bundle: bundleData.bundle, written },
+          findings, exitCode,
+        };
+      }
+      return { value: cardText.trimEnd(), findings, exitCode };
+    } finally {
+      await rm(path.join(cwd, ...bundleDir.split("/")), { recursive: true, force: true }).catch(() => {});
     }
-    return { value: cardText.trimEnd(), findings, exitCode };
-  } finally {
-    await rm(path.join(cwd, ...bundleDir.split("/")), { recursive: true, force: true }).catch(() => {});
+  } catch (error) {
+    return { findings: [localVerifyErrorFinding(error)] };
   }
 }
 

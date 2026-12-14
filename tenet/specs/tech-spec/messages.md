@@ -53,6 +53,8 @@ sections:
 | `TN-DEC-SELF-VERIFY` | Actor {actor} cannot approve their own pull request at level {level}. | Have another owner or reviewer submit the decision. |
 | `TN-DEC-STALE` | Reply targets evaluation {actual}, but current evaluation is {expected}. | Review the latest card and reply against {expected}. |
 | `TN-ENV-GIT` | Git {found} is below required version 2.40. | Install Git 2.40 or newer and retry. |
+| `TN-ENV-GIT-FAILED` | Git command `{command}` failed: {detail}. | Check repository state, permissions, and Git configuration, then retry. |
+| `TN-ENV-LINE-ENDINGS` | File {path} has line endings that conflict with Git's `.gitattributes` or `core.safecrlf` settings. | Normalize line endings in {path} to match `.gitattributes`, or run `tenet upgrade` and retry. |
 | `TN-ENV-NO-COMMIT` | Repository has no commits yet. | Make a first commit, then run `tenet onboard`. |
 | `TN-ENV-NODE` | Node.js {found} is below required version 22. | Install Node.js 22 LTS or newer and retry. |
 | `TN-ENV-NOT-GIT` | Directory {path} is not a Git repository. | Run `git init` or run from inside a Git repository. |

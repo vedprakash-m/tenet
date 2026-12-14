@@ -35,8 +35,8 @@
           {
             "path": ".gitattributes",
             "kind": "config",
-            "sha256": "f74abd2df83fbaea5b531134af2188a02e6fecc875c7e92a4a2c27dad1a1a94f",
-            "lines": 12
+            "sha256": "db7c918d0a05ff664d6cdbcb6df23076e4a2a95d896c59614877437565f51bff",
+            "lines": 13
           },
           {
             "path": ".gitignore",
