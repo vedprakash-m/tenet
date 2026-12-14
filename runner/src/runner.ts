@@ -29,6 +29,7 @@ import {
 import {
 	activeReservationLogPaths,
 	assertReservationReplaceable,
+	readReservation,
 	type Reservation,
 	reserve,
 	saveReservation,
@@ -127,6 +128,7 @@ export async function start(options: StartOptions): Promise<StartResult> {
 					selected: selected.adapter,
 					selectedName: selected.name,
 					selectedTested: selected.tested,
+					selectedVersion: selected.version,
 					forge: options.forge ?? commandForge,
 				});
 			}
@@ -138,6 +140,7 @@ export async function start(options: StartOptions): Promise<StartResult> {
 				selected: selected.adapter,
 				selectedName: selected.name,
 				selectedTested: selected.tested,
+				selectedVersion: selected.version,
 				forge: options.forge ?? commandForge,
 			});
 		} catch (error) {
@@ -160,6 +163,7 @@ type StartContext = StartOptions & {
 	selected: Adapter;
 	selectedName: AdapterName;
 	selectedTested: boolean;
+	selectedVersion: string | null;
 	forge: Forge;
 };
 
@@ -209,6 +213,7 @@ type NewStartContext = StartOptions & {
 	selected: Adapter;
 	selectedName: AdapterName;
 	selectedTested: boolean;
+	selectedVersion: string | null;
 	forge: Forge;
 };
 
@@ -358,6 +363,7 @@ async function drive(
 	const ciDeadline =
 		Date.now() + context.config.limits.ci_wait_minutes * 60_000;
 	while (true) {
+		await renewReservationLeaseIfNeeded(work, reservation, context);
 		const next = await pinnedNext(work, reservation, context);
 		reservation.phase = "reading-state";
 		await saveReservation(context.checkout, reservation);
@@ -442,6 +448,47 @@ async function drive(
 	}
 }
 
+async function renewReservationLeaseIfNeeded(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<void> {
+	if (
+		reservation.lease_id === null ||
+		Date.parse(reservation.expires_at) -
+			(context.now?.() ?? new Date()).getTime() >=
+			10 * 60_000
+	)
+		return;
+	await withReservationStateLock(
+		context.checkout,
+		`lease-renewal:${work}`,
+		async () => {
+			const persisted = await readReservation(context.checkout, work);
+			if (
+				!persisted ||
+				persisted.lease_id !== reservation.lease_id ||
+				persisted.fence !== reservation.fence
+			) {
+				throw configError(
+					`${work}.reservation`,
+					"reservation changed while renewing the lease",
+				);
+			}
+			const renewed = await context.core.workLease({
+				...coreStreams(context, reservation.worktree),
+				work,
+				minutes: 30,
+			});
+			persisted.lease_id = renewed.lease.id;
+			persisted.expires_at = renewed.lease.expires;
+			await saveReservation(context.checkout, persisted);
+			reservation.lease_id = renewed.lease.id;
+			reservation.expires_at = renewed.lease.expires;
+		},
+	);
+}
+
 async function executeAgentStep(
 	work: string,
 	reservation: Reservation,
@@ -452,21 +499,18 @@ async function executeAgentStep(
 	if (!step)
 		throw configError(command ?? "next action", "agent action has no --step");
 	const streams = coreStreams(context, reservation.worktree);
-	const leaseExpiry = Date.parse(reservation.expires_at);
-	if (leaseExpiry - Date.now() < 10 * 60_000) {
-		const renewed = await context.core.workLease({
-			...streams,
-			work,
-			minutes: 30,
-		});
-		reservation.lease_id = renewed.lease.id;
-		reservation.expires_at = renewed.lease.expires;
-		await saveReservation(context.checkout, reservation);
-	}
+	await renewReservationLeaseIfNeeded(work, reservation, context);
 	const beforeCore = await workingSnapshot(reservation.worktree);
 	const assignment = await context.core.workAssign({ ...streams, work, step });
 	const actor = assignment.assignment.card;
 	const runId = randomUUID();
+	const subruns = [
+		{
+			step,
+			attempt: assignment.assignment.attempt,
+			assignment_digest: assignment.digest,
+		},
+	];
 	reservation.adapter = context.selectedName;
 	reservation.phase = "launch-intent";
 	reservation.step = step;
@@ -479,6 +523,13 @@ async function executeAgentStep(
 		assignment_digest: assignment.digest,
 	};
 	await saveReservation(context.checkout, reservation);
+	const hostVersion = await context.selected.version();
+	if (hostVersion !== context.selectedVersion) {
+		throw configError(
+			`${context.selectedName}.version`,
+			`adapter version changed from ${context.selectedVersion ?? "unknown"} to ${hostVersion ?? "unknown"}`,
+		);
+	}
 	await recordOnce(
 		context.core,
 		streams,
@@ -488,7 +539,7 @@ async function executeAgentStep(
 			context.selectedName,
 			{
 				adapter: context.selectedName,
-				host_version: (await context.selected.version()) ?? "unknown",
+				host_version: hostVersion ?? "unknown",
 				platform: process.platform,
 				tested: context.selectedTested,
 				allow_untested: context.allowUntested ?? false,
@@ -502,6 +553,17 @@ async function executeAgentStep(
 			actor,
 		),
 	);
+	let terminalRecorded = false;
+	let lastState: AdapterStatus = { state: "failed" };
+	const recordTerminal = async (state: AdapterStatus): Promise<void> => {
+		terminalRecorded = true;
+		await recordOnce(
+			context.core,
+			streams,
+			terminalEndRecord(work, runId, state, subruns),
+		);
+	};
+	try {
 	const beforeHost = await workingSnapshot(reservation.worktree);
 	const corePaths = await workingDelta(
 		reservation.worktree,
@@ -589,10 +651,15 @@ async function executeAgentStep(
 		launch.run_id,
 		context.config.limits.timeout_minutes,
 		context.now,
+		async () => {
+			await renewReservationLeaseIfNeeded(work, reservation, context);
+		},
 	);
+	lastState = state;
 	if (state.state === "running") {
 		await context.selected.cancel(launch.run_id);
 		state = await context.selected.status(launch.run_id);
+		lastState = state;
 		if (state.state === "running") {
 			reservation.phase = "stopping-uncertain";
 			reservation.stop_state = "uncertain";
@@ -606,13 +673,6 @@ async function executeAgentStep(
 		}
 	}
 	reservation.phase = state.state;
-	const subruns = [
-		{
-			step,
-			attempt: assignment.assignment.attempt,
-			assignment_digest: assignment.digest,
-		},
-	];
 	if (state.state === "failed" || state.state === "cancelled") {
 		const terminalState = { ...state, state: state.state };
 		return await terminalAdapterResult(
@@ -620,7 +680,7 @@ async function executeAgentStep(
 			reservation,
 			actor,
 			terminalState,
-			subruns,
+			recordTerminal,
 			context,
 		);
 	}
@@ -700,13 +760,22 @@ async function executeAgentStep(
 	reservation.recovery_action =
 		"Accepted result committed; publishing the candidate.";
 	await saveReservation(context.checkout, reservation);
-	await recordOnce(
-		context.core,
-		streams,
-		terminalEndRecord(work, runId, state, subruns),
-	);
+	await recordTerminal(state);
 	await pushAndDraft(context.checkout, reservation, false, context.forge);
 	return null;
+	} catch (error) {
+		if (!terminalRecorded) {
+			try {
+				await recordTerminal({ ...lastState, state: "failed" });
+			} catch (recordError) {
+				throw new AggregateError(
+					[error, recordError],
+					"Runner step failed and its terminal record could not be written.",
+				);
+			}
+		}
+		throw error;
+	}
 }
 
 async function terminalAdapterResult(
@@ -714,7 +783,7 @@ async function terminalAdapterResult(
 	reservation: Reservation,
 	actor: string,
 	state: AdapterStatus & { state: "failed" | "cancelled" },
-	subruns: unknown[],
+	recordTerminal: (state: AdapterStatus) => Promise<void>,
 	context: StartContext,
 ): Promise<WorkStartResult> {
 	if (!reservation.run_id)
@@ -727,11 +796,7 @@ async function terminalAdapterResult(
 	if (cancelled) reservation.stop_state = "stopped";
 	await saveReservation(context.checkout, reservation);
 	try {
-		await recordOnce(
-			context.core,
-			coreStreams(context, reservation.worktree),
-			terminalEndRecord(work, reservation.run_id, state, subruns),
-		);
+		await recordTerminal(state);
 	} finally {
 		await releaseReservationLease(work, reservation, context);
 		reservation.stop_state = "stopped";
@@ -1107,9 +1172,11 @@ async function pollAdapter(
 	runId: string,
 	timeoutMinutes: number,
 	now: () => Date = () => new Date(),
+	heartbeat: () => Promise<void> = async () => {},
 ): Promise<AdapterStatus> {
 	const deadline = now().getTime() + timeoutMinutes * 60_000;
 	while (true) {
+		await heartbeat();
 		const status = await adapter.status(runId);
 		if (status.state !== "running") return status;
 		if (now().getTime() >= deadline) return { state: "running" as const };

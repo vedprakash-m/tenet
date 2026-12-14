@@ -24,6 +24,7 @@ export async function runLocalLoop(
 		| "record-start-recovery"
 		| "launch-intent"
 		| "launch-check-failure"
+		| "result-refused"
 		| "renew-fence"
 		| "cancelled" = "normal",
 ): Promise<Record<string, unknown>> {
@@ -244,6 +245,9 @@ export async function runLocalLoop(
 				assert.equal(result.outputs.length, 1);
 				assert.match(result.outputs[0], /^candidate\.txt@sha256:[0-9a-f]{64}$/);
 				assert.deepEqual(result.proposed_events, []);
+				if (scenario === "result-refused") {
+					return { accepted: false, work: work(alias), events: [], next: null };
+				}
 				await writeFile(
 					path.join(
 						input.cwd,
@@ -303,7 +307,7 @@ export async function runLocalLoop(
 		const now = () => {
 			const outputSettled =
 				forceTimeout && existsSync(cancelReady) && clockReads++ >= 1;
-			return new Date(Date.now() + (outputSettled ? 20 * 60_000 : 0));
+			return new Date(Date.now() + (outputSettled ? 21 * 60_000 : 0));
 		};
 
 		const before = await start({
@@ -387,7 +391,48 @@ export async function runLocalLoop(
 			assert.equal(failedReservation.phase, "launch-failed");
 			assert.equal(failedReservation.stop_state, "released");
 			assert.equal(failedReservation.lease_id, null);
+			assert.deepEqual(
+				records.map((record) => (record as { type: string }).type),
+				["run.started", "run.ended"],
+			);
+			const ended = records[1] as {
+				data: { state: string; subrun_summaries: unknown[] };
+			};
+			assert.equal(ended.data.state, "failed");
+			assert.deepEqual(ended.data.subrun_summaries, [
+				{
+					step: "build",
+					attempt: 1,
+					assignment_digest: assignmentDigest,
+				},
+			]);
 			return { adapter, released: true };
+		}
+		if (scenario === "result-refused") {
+			assert.deepEqual(after.works, [
+				{
+					work: alias,
+					state: "refused",
+					attempt: 0,
+					code: "TN-WORK-STALE",
+				},
+			]);
+			assert.deepEqual(
+				records.map((record) => (record as { type: string }).type),
+				["run.started", "run.ended"],
+			);
+			const ended = records[1] as {
+				data: { state: string; subrun_summaries: unknown[] };
+			};
+			assert.equal(ended.data.state, "failed");
+			assert.deepEqual(ended.data.subrun_summaries, [
+				{
+					step: "build",
+					attempt: 1,
+					assignment_digest: assignmentDigest,
+				},
+			]);
+			return { adapter, records: records.length };
 		}
 		if (
 			(scenario === "dirty-change" ||
@@ -559,11 +604,13 @@ export async function runLocalLoop(
 			assert.equal(accepted, false);
 			assert.equal(ready, false);
 			assert.equal(released, 2);
+			assert.equal(leaseSequence, 3);
 			return {
 				adapter,
 				state: after.works[0]?.state,
 				records: records.length,
 				usage: ended.data.usage,
+				leaseSequence,
 			};
 		}
 		if (after.works[0]?.state === "refused") {

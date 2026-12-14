@@ -778,6 +778,7 @@ test("runner records cancelled adapters as terminal without reading a result", a
 	const proof = await runLocalLoop("command", "cancelled");
 	assert.equal(proof.state, "stopped");
 	assert.equal(proof.records, 2);
+	assert.equal(proof.leaseSequence, 3);
 	assert.deepEqual(proof.usage, {
 		input_tokens: 5,
 		output_tokens: 2,
@@ -800,6 +801,7 @@ test("selection fails closed and never discovers command", async () => {
 	const chosen = await selectAdapter(commandConfig, "command", false);
 	assert.equal(chosen.name, "command");
 	assert.equal(chosen.tested, false);
+	assert.equal(chosen.version, null);
 	await assert.rejects(
 		selectAdapter(commandConfig, undefined, false),
 		/No installed and tested named adapter/,
@@ -1365,6 +1367,71 @@ test("process identity stops only the recorded live process", async () => {
 		await rm(temporary, { recursive: true, force: true });
 	}
 });
+
+test(
+	"process identity keeps a live process group after its leader exits",
+	{ skip: process.platform === "win32" },
+	async () => {
+		const script = path.join(here, "fixtures", "stop-tree", "survivor.mjs");
+		const temporary = await mkdtemp(
+			path.join(os.tmpdir(), "tenet-runner-stop-group-"),
+		);
+		const stateFile = path.join(temporary, "processes.json");
+		const child = spawn(
+			process.execPath,
+			[script, stateFile, "leader-exit"],
+			{
+				detached: true,
+				stdio: "ignore",
+			},
+		);
+		assert.ok(child.pid);
+		const deadline = Date.now() + 5_000;
+		let state: { root: number; child: number } | null = null;
+		while (Date.now() < deadline) {
+			try {
+				state = JSON.parse(await readFile(stateFile, "utf8"));
+				break;
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+		}
+		assert.ok(state);
+		const identity = await captureProcessIdentity(
+			state.root,
+			process.execPath,
+			root,
+			true,
+		);
+		const descendant = await captureProcessIdentity(
+			state.child,
+			process.execPath,
+			root,
+		);
+		try {
+			while (Date.now() < deadline) {
+				try {
+					process.kill(state.root, 0);
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code === "ESRCH") break;
+					throw error;
+				}
+			}
+			assert.equal(await probeProcessIdentity(identity, root), "live");
+			assert.equal(await stopProcessIdentity(identity, root), true);
+			assert.notEqual(await probeProcessIdentity(descendant, root), "live");
+		} finally {
+			if (
+				(await probeProcessIdentity(identity, root)) === "live"
+			) {
+				await stopProcessIdentity(identity, root);
+			}
+			await rm(temporary, { recursive: true, force: true });
+		}
+	},
+);
 
 test("aggregate exit follows the C section 8 precedence", () => {
 	assert.equal(

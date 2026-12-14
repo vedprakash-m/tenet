@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises";
 
 const state = process.argv[2];
 if (!state) throw new Error("state path is required");
+const exitLeader = process.argv[3] === "leader-exit";
 const child = spawn(
 	process.execPath,
 	[
@@ -18,4 +19,8 @@ await writeFile(
 	`${JSON.stringify({ root: process.pid, child: child.pid })}\n`,
 	"utf8",
 );
-setInterval(() => undefined, 60_000);
+if (exitLeader) {
+	setTimeout(() => process.exit(0), 1_000);
+} else {
+	setInterval(() => undefined, 60_000);
+}
