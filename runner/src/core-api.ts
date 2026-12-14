@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import path from "node:path";
 import type {
 	AssignResult,
@@ -67,11 +68,7 @@ export async function loadCoreApi(): Promise<CoreApi> {
 	const module: unknown = await import("@vedprakash-m/tenet");
 	return {
 		pathMatches: async (allowedPaths, filename) =>
-			await callBoolean(
-				"pathMatches",
-				module,
-				[allowedPaths, filename],
-			),
+			corePathMatches(allowedPaths, filename),
 		workNew: async (input) =>
 			(await call(
 				"workNew",
@@ -150,40 +147,56 @@ export async function loadCoreApi(): Promise<CoreApi> {
 	};
 }
 
-async function callBoolean(
-	name: string,
-	module: unknown,
-	args: unknown[],
-): Promise<boolean> {
-	if (typeof module !== "object" || module === null) {
-		throw new CoreApiError(
-			"TN-ENV-REGISTRY",
-			"The published Tenet SDK did not load.",
-			3,
-		);
-	}
-	const target: unknown = Reflect.get(module, name);
-	if (typeof target !== "function") {
-		throw new CoreApiError(
-			"TN-ENV-REGISTRY",
-			`The installed Tenet SDK has no ${name} export.`,
-			3,
-		);
-	}
+type PathMatcher = (
+	pattern: string,
+	options: { dot: boolean; nocase: boolean },
+) => (filename: string) => boolean;
+
+let loadedPathMatcher: PathMatcher | undefined;
+
+function corePathMatches(allowedPaths: string[], filename: string): boolean {
+	loadedPathMatcher ??= loadCorePathMatcher();
+	const normalize = (value: string) =>
+		value.replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/^\/+/, "");
+	const patterns = allowedPaths.map(normalize);
+	const includes = patterns.filter((pattern) => !pattern.startsWith("!"));
+	const excludes = patterns
+		.filter((pattern) => pattern.startsWith("!"))
+		.map((pattern) => pattern.slice(1));
+	const matches = (pattern: string) =>
+		loadedPathMatcher?.(pattern.endsWith("/") ? `${pattern}**` : pattern, {
+			dot: true,
+			nocase: false,
+		})(normalize(filename)) === true;
+	return includes.some(matches) && !excludes.some(matches);
+}
+
+function loadCorePathMatcher(): PathMatcher {
 	try {
-		const value: unknown = await Reflect.apply(target, module, args);
-		if (typeof value !== "boolean") {
-			throw new CoreApiError(
-				"TN-INTERNAL",
-				`${name} returned a non-boolean result.`,
-				1,
-			);
-		}
-		return value;
+		const coreRequire = createRequire(
+			import.meta.resolve("@vedprakash-m/tenet"),
+		);
+		const loaded: unknown = coreRequire("picomatch");
+		if (typeof loaded === "function") return loaded as PathMatcher;
+		const defaultExport: unknown =
+			typeof loaded === "object" && loaded !== null
+				? Reflect.get(loaded, "default")
+				: undefined;
+		if (typeof defaultExport === "function") return defaultExport as PathMatcher;
 	} catch (error) {
-		if (error instanceof CoreApiError) throw error;
-		throw error;
+		throw new CoreApiError(
+			"TN-ENV-REGISTRY",
+			`The installed Tenet SDK cannot load its path matcher: ${
+				error instanceof Error ? error.message : String(error)
+			}`,
+			3,
+		);
 	}
+	throw new CoreApiError(
+		"TN-ENV-REGISTRY",
+		"The installed Tenet SDK returned an invalid path matcher.",
+		3,
+	);
 }
 
 function streams(input: CoreStreams): CoreStreams {

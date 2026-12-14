@@ -125,15 +125,22 @@ test("runner preserves literal Git receipt paths at commit", async () => {
 });
 
 test("runner core path matching includes dotfiles", async () => {
-	const { pathMatches } = await import("../../dist/sdk.js");
-	assert.equal(pathMatches(["**"], ".env"), true);
+	const core = await loadCoreApi();
+	assert.ok(core.pathMatches);
+	assert.equal(await core.pathMatches(["**"], ".env"), true);
 	assert.equal(
-		pathMatches(["src/**"], "src/.generated/config.json"),
+		await core.pathMatches(["src/**"], "src/.generated/config.json"),
 		true,
 	);
-	assert.equal(pathMatches(["src/**", "!src/.private/**"], ".env"), false);
 	assert.equal(
-		pathMatches(["src/**", "!src/.private/**"], "src/.private/key.json"),
+		await core.pathMatches(["src/**", "!src/.private/**"], ".env"),
+		false,
+	);
+	assert.equal(
+		await core.pathMatches(
+			["src/**", "!src/.private/**"],
+			"src/.private/key.json",
+		),
 		false,
 	);
 });
