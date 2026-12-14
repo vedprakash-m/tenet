@@ -10,6 +10,7 @@ import {
   blockRange,
   decodeJson,
   deleteJsonPointerBytes,
+  kitAttributesRange,
   pointerParts,
   pointerValue,
   setPointer,
@@ -627,8 +628,23 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
       continue;
     }
     const filename = await confine(block.path, cwd);
-    const source = await optionalText(filename);
+    let source = await optionalText(filename);
     if (source === null) continue;
+    if (block.path === ".gitattributes") {
+      const kitRange = kitAttributesRange(source);
+      if (kitRange && block.kit_prefix_sep === undefined) {
+        kept.set(block.path, "edited-by-you");
+        continue;
+      }
+      if (kitRange) {
+        source = removeAppendedBlock(
+          source,
+          kitRange.start,
+          kitRange.end,
+          block.kit_prefix_sep,
+        );
+      }
+    }
     const range = blockRange(source, block.kind);
     if (!range) {
       kept.set(block.path, "edited-by-you");

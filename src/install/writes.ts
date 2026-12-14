@@ -11,8 +11,11 @@ import { compareUtf16 } from "./hosts.js";
 import { preflight as runPreflight } from "./preflight.js";
 import {
   blockMarker,
+  blockRange,
+  blockSeparator,
   decodeJson,
   jsonFile,
+  kitAttributesRange,
   localManifestJson,
   manifestJson,
   pendingJson,
@@ -95,6 +98,7 @@ type ManagedBlock = {
   target: string;
   previous: string | null;
   prefixSep: "" | "\n" | "\r\n";
+  kitPrefixSep?: "" | "\n" | "\r\n";
 };
 
 type PlannedFile = {
@@ -213,6 +217,40 @@ ${"# tenet:end"}
 
 function normalizeLineEndings(text: string): string {
   return text.replace(/\r\n/g, "\n");
+}
+
+function replaceAttributesBlock(
+  source: string,
+  replacement: string,
+  version: string,
+  includeKit: boolean,
+  prior: ManifestBlock | undefined,
+): ReturnType<typeof replaceBlock> & { kitPrefixSep?: "" | "\n" | "\r\n" } {
+  let base = source;
+  const kitRange = kitAttributesRange(base);
+  if (kitRange) {
+    const suffix = base.slice(kitRange.end);
+    const newline = suffix.startsWith("\r\n")
+      ? "\r\n"
+      : suffix.startsWith("\n") ? "\n" : "";
+    base = `${base.slice(0, kitRange.start)}${suffix.slice(newline.length)}`;
+  }
+  const mainRange = blockRange(base, "yaml");
+  const replaced = replaceBlock(base, "yaml", replacement);
+  if (prior && mainRange && base.slice(mainRange.end).trim().length > 0) {
+    replaced.prefixSep = "";
+  } else if (prior?.prefix_sep !== undefined) {
+    replaced.prefixSep = prior.prefix_sep;
+  }
+  if (!includeKit) return replaced;
+  const eol = /\r\n/.test(base) ? "\r\n" : "\n";
+  const prefixSep = blockSeparator(replaced.content);
+  const kitBlock = `# tenet:kit-begin v${version}\n.tenet/kit/** -text\n# tenet:kit-end`;
+  return {
+    ...replaced,
+    content: `${replaced.content}${prefixSep}${kitBlock.replace(/\n/g, eol)}${eol}`,
+    kitPrefixSep: prefixSep,
+  };
 }
 
 function attributesBlock(version: string, paths: string[]): string {
@@ -1018,6 +1056,9 @@ export async function planWriteSet(
   const attributesUseCrlf = /\r\n/.test(attributesSource);
 
   const attributePaths: string[] = [`${await recordsDirectory(cwd)}/packets/**`];
+  if (managedPaths.some((itemPath) => itemPath.startsWith(".tenet/kit/"))) {
+    attributePaths.push(".tenet/kit/**");
+  }
   for (const itemPath of managedPaths) {
     if (itemPath === ".tenet/manifest.json" || itemPath === ".tenet/manifest.local.json") {
       attributePaths.push(itemPath);
@@ -1047,7 +1088,16 @@ export async function planWriteSet(
   }
   if (existingAttributes) {
     const replacement = attributesBlock(releaseInfo.version, attributePaths);
-    const result = replaceBlock(attributesSource, "yaml", `${replacement.trimEnd()}\n`);
+    const priorAttributes = priorManifest?.blocks.find(
+      (block) => block.path === ".gitattributes",
+    );
+    const result = replaceAttributesBlock(
+      attributesSource,
+      `${replacement.trimEnd()}\n`,
+      releaseInfo.version,
+      attributePaths.includes(".tenet/kit/**"),
+      priorAttributes,
+    );
     plannedBlocks.set(".gitattributes", {
       state: existingAttributes.state,
       managed: {
@@ -1055,6 +1105,9 @@ export async function planWriteSet(
         target: result.content,
         previous: result.previous,
         prefixSep: result.prefixSep,
+        ...(result.kitPrefixSep !== undefined
+          ? { kitPrefixSep: result.kitPrefixSep }
+          : {}),
       },
     });
   }
@@ -1081,6 +1134,9 @@ export async function planWriteSet(
           (previousMetadata.previous_existed ? "" : null)
         : managed.previous ?? (state.exists && state.text === "" ? "" : null),
       prefix_sep: currentIsInstalled ? previousMetadata.prefix_sep ?? "" : managed.prefixSep,
+      ...(managed.kitPrefixSep !== undefined
+        ? { kit_prefix_sep: managed.kitPrefixSep }
+        : {}),
     });
     writes.push({
       id: `block:${String(++writeIndex).padStart(3, "0")}:${block.path}`,

@@ -499,6 +499,12 @@ test("vendored CRLF kit survives a Git round-trip byte-for-byte", async (t) => {
     (await readFile(file, "utf8")).replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"),
   );
   await writeFile(file, crlf);
+  await writeFile(
+    path.join(setup.repo.path, ".gitattributes"),
+    "* text=auto eol=lf",
+  );
+  setup.repo.git(["add", ".gitattributes"]);
+  setup.repo.git(["commit", "-qm", "normalize text files"]);
   const options = {
     ...setup.options,
     environment: {
@@ -507,10 +513,21 @@ test("vendored CRLF kit survives a Git round-trip byte-for-byte", async (t) => {
     },
   };
   await init(options);
+  const attributes = await readFile(
+    path.join(setup.repo.path, ".gitattributes"),
+    "utf8",
+  );
+  assert.match(attributes, /^\.tenet\/kit\/\*\* -text$/m);
   const vendored = path.join(setup.repo.path, ".tenet", "kit", "TENET.md");
   assert.deepEqual(await readFile(vendored), crlf);
   setup.repo.git(["add", "-A"]);
   setup.repo.git(["commit", "-qm", "vendor CRLF kit"]);
+  await writeFile(
+    path.join(setup.repo.path, ".gitattributes"),
+    `${attributes}* text=auto eol=lf\n`,
+  );
+  setup.repo.git(["add", ".gitattributes"]);
+  setup.repo.git(["commit", "-qm", "add later normalization rule"]);
   for (const installedVersion of ["0.3.1", "0.3.2"]) {
     await upgrade({
       ...options,
@@ -533,12 +550,25 @@ test("vendored CRLF kit survives a Git round-trip byte-for-byte", async (t) => {
         };
       },
     });
+    const upgradedAttributes = await readFile(
+      path.join(setup.repo.path, ".gitattributes"),
+      "utf8",
+    );
+    assert.ok(
+      upgradedAttributes.lastIndexOf(".tenet/kit/** -text") >
+        upgradedAttributes.lastIndexOf("* text=auto eol=lf"),
+    );
     setup.repo.git(["add", "-A"]);
     setup.repo.git(["commit", "-qm", `upgrade to ${installedVersion}`]);
     await rm(vendored);
     setup.repo.git(["checkout", "HEAD", "--", ".tenet/kit/TENET.md"]);
     assert.deepEqual(await readFile(vendored), crlf);
   }
+  await remove(options);
+  assert.equal(
+    await readFile(path.join(setup.repo.path, ".gitattributes"), "utf8"),
+    "* text=auto eol=lf\n* text=auto eol=lf\n",
+  );
 });
 
 test("resumed init keeps the clean local-integrity finding", async (t) => {
