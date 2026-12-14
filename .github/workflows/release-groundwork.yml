@@ -21,11 +21,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Pack the actual core with the fake runner fixture
-        run: |
-          npm run pack:release -- \
-            --destination "$RUNNER_TEMP/tenet-release-pair" \
-            --runner test/release/matching-pair/runner-package
+      - run: npm run build --workspace runner
+      - name: Check the starter with the candidate CLI
+        run: node dist/cli.js --cwd examples/starter --offline doctor
+      - name: Pack the core and reference runner once
+        run: npm run pack:release -- --destination "$RUNNER_TEMP/tenet-release-pair"
       - uses: actions/upload-artifact@v4
         with:
           name: tenet-release-groundwork-pair
