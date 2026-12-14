@@ -242,7 +242,7 @@ async function proveFixture(fixture, installedCli, scratch) {
 	}
 }
 
-async function proveStarter(installedCli, scratch) {
+async function proveStarter(installedCli, scratch, candidateVersion) {
 	const repository = path.join(scratch, "repositories", "starter");
 	await mkdir(path.dirname(repository), { recursive: true });
 	await cp(path.join(projectRoot, "examples", "starter"), repository, {
@@ -261,6 +261,10 @@ async function proveStarter(installedCli, scratch) {
 	git(repository, "add", ".");
 	git(repository, "commit", "-qm", "Create starter proof repository");
 
+	const lock = JSON.parse(await readFile(path.join(repository, "tenet.lock"), "utf8"));
+	if (lock.version !== candidateVersion) {
+		tenetJson(installedCli, repository, "upgrade", "--offline");
+	}
 	const doctor = tenetJson(installedCli, repository, "doctor");
 	if (doctor.command !== "doctor") fail("starter: doctor command mismatch");
 
@@ -346,7 +350,7 @@ async function main() {
 		for (const name of selected) {
 			await proveFixture(await readFixture(name), installedCli, scratch);
 		}
-		await proveStarter(installedCli, scratch);
+		await proveStarter(installedCli, scratch, installed.version);
 		completed = true;
 		if (options.requireAll) {
 			fail(
