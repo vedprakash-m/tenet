@@ -189,12 +189,31 @@ ${"# tenet:end"}
 `;
 }
 
+function normalizeLineEndings(text: string): string {
+  return text.replace(/\r\n/g, "\n");
+}
+
 function attributesBlock(version: string, paths: string[]): string {
   const lines = [...new Set(paths)].sort(compareUtf16).map((itemPath) => `${itemPath} text eol=lf`);
   return `${blockMarker("yaml", version)}
 ${lines.join("\n")}
 # tenet:end
 `;
+}
+
+async function recordsDirectory(cwd: string): Promise<string> {
+  const state = await fileState(path.join(cwd, "tenet.yaml"));
+  if (state.text === null) return "tenet";
+  try {
+    const document = parseDocument(state.text, { prettyErrors: true, uniqueKeys: true });
+    if (document.errors.length > 0) return "tenet";
+    const data = document.toJS({ maxAliasCount: 100 }) as { paths?: { records?: unknown } } | null;
+    const records = typeof data?.paths?.records === "string" ? data.paths.records.trim() : "";
+    const normalized = records.replaceAll("\\", "/").replace(/\/+$/, "");
+    return normalized || "tenet";
+  } catch {
+    return "tenet";
+  }
 }
 
 async function priorManagedPaths(cwd: string, manifest: InstallManifest | null): Promise<string[]> {
@@ -749,7 +768,10 @@ export async function planWriteSet(
       testWorkflowName = gitHubWorkflowName(existing, selected.workflow);
     }
     const capture = ".github/workflows/tenet-decision-capture.yml";
-    files.set(capture, { path: capture, content: await readFile(path.join(kitPath, "workflows", "tenet-decision-capture.yml"), "utf8") });
+    files.set(capture, {
+      path: capture,
+      content: normalizeLineEndings(await readFile(path.join(kitPath, "workflows", "tenet-decision-capture.yml"), "utf8")),
+    });
     const recorder = await readFile(path.join(kitPath, "workflows", "tenet.yml"), "utf8");
     files.set(".github/workflows/tenet.yml", {
       path: ".github/workflows/tenet.yml",
@@ -868,7 +890,9 @@ export async function planWriteSet(
     ...plan.keys.map((key) => key.path),
     ...await priorManagedPaths(cwd, priorManifest),
   ])].sort(compareUtf16);
+  const plannedBlocks = new Map<string, { state: FileState; managed: ManagedBlock }>();
   for (const block of plan.blocks) {
+    if (block.path === ".gitattributes") continue;
     const { state } = await fileForWrite(cwd, block.path);
     const source = state.text ?? "";
     let managed: ManagedBlock;
@@ -882,12 +906,13 @@ export async function planWriteSet(
       managed = { replacement, target: result.content, previous: result.previous, prefixSep: result.prefixSep };
     } else if (block.path === ".gitignore") {
       const replacement = ignoreBlock(releaseInfo.version);
-      const result = replaceBlock(source, block.kind, `${replacement.trimEnd()}\n`);
-      managed = { replacement, target: result.content, previous: result.previous, prefixSep: result.prefixSep };
-    } else if (block.path === ".gitattributes") {
-      const replacement = attributesBlock(releaseInfo.version, managedPaths);
-      const result = replaceBlock(source, block.kind, `${replacement.trimEnd()}\n`);
-      managed = { replacement, target: result.content, previous: result.previous, prefixSep: result.prefixSep };
+      const result = replaceBlock(normalizeLineEndings(source), block.kind, `${replacement.trimEnd()}\n`);
+      managed = {
+        replacement,
+        target: normalizeLineEndings(result.content),
+        previous: result.previous,
+        prefixSep: result.prefixSep,
+      };
     } else if (block.path.toLowerCase() === ".github/pull_request_template.md") {
       const replacement = await pullRequestBlock(kitPath, releaseInfo.version);
       if (state.text === null) {
@@ -921,10 +946,94 @@ export async function planWriteSet(
     } else {
       throw new Error(`No block content was planned for ${block.path}.`);
     }
+    plannedBlocks.set(block.path, { state, managed });
+  }
+
+  const plannedKeys: Array<{
+    key: InitPlan["keys"][number];
+    state: FileState;
+    metadata: ManifestKey;
+    finalContent: string;
+  }> = [];
+  for (const key of plan.keys) {
+    const { state } = await fileForWrite(cwd, key.path);
+    const root = state.text === null ? {} : decodeJson(state.text);
+    const previous = pointerValue(root, key.pointer);
+    const installed = renderMcpValue(releaseInfo.version, releaseInfo.package, false);
+    setPointer(root, key.pointer, installed);
+    const content = state.text === null
+      ? jsonFile(root)
+      : setJsonPointerBytes(state.text, key.pointer, installed);
+    const prior = reusedKey(priorManifest, key.path, key.pointer);
+    const installedAlready = prior !== undefined &&
+      state.text !== null &&
+      (JSON.stringify(previous) === JSON.stringify(prior.installed) ||
+        JSON.stringify(previous) === JSON.stringify(installed));
+    const metadata: ManifestKey = {
+      path: key.path,
+      pointer: key.pointer,
+      previous: installedAlready ? prior.previous : previous ?? null,
+      installed,
+      ...(installedAlready
+        ? prior.previous_raw !== undefined ? { previous_raw: prior.previous_raw } : {}
+        : state.text !== null ? { previous_raw: state.text } : {}),
+    };
+    const contentUnchanged = state.text !== null && isDeepStrictEqual(previous, installed);
+    const finalContent = contentUnchanged ? state.text ?? content : content;
+    plannedKeys.push({ key, state, metadata, finalContent });
+  }
+  const plannedKeyContents = new Map<string, string>();
+  for (const entry of plannedKeys) plannedKeyContents.set(entry.key.path, entry.finalContent);
+
+  const attributePaths: string[] = [`${await recordsDirectory(cwd)}/packets/**`];
+  for (const itemPath of managedPaths) {
+    if (itemPath === ".gitattributes" || itemPath === ".gitignore" ||
+      itemPath === ".tenet/manifest.json" || itemPath === ".tenet/manifest.local.json") {
+      attributePaths.push(itemPath);
+      continue;
+    }
+    const createdFile = files.get(itemPath);
+    if (createdFile) {
+      if (!createdFile.content.includes("\r\n")) attributePaths.push(itemPath);
+      continue;
+    }
+    const blockFile = plannedBlocks.get(itemPath);
+    if (blockFile) {
+      if (!blockFile.managed.target.includes("\r\n")) attributePaths.push(itemPath);
+      continue;
+    }
+    const keyContent = plannedKeyContents.get(itemPath);
+    if (keyContent !== undefined) {
+      if (!keyContent.includes("\r\n")) attributePaths.push(itemPath);
+      continue;
+    }
+    const { state } = await fileForWrite(cwd, itemPath);
+    if (state.text !== null && !state.text.includes("\r\n")) attributePaths.push(itemPath);
+  }
+  if (plan.blocks.some((block) => block.path === ".gitattributes")) {
+    const { state } = await fileForWrite(cwd, ".gitattributes");
+    const source = normalizeLineEndings(state.text ?? "");
+    const replacement = attributesBlock(releaseInfo.version, attributePaths);
+    const result = replaceBlock(source, "yaml", `${replacement.trimEnd()}\n`);
+    plannedBlocks.set(".gitattributes", {
+      state,
+      managed: {
+        replacement,
+        target: normalizeLineEndings(result.content),
+        previous: result.previous,
+        prefixSep: result.prefixSep,
+      },
+    });
+  }
+
+  for (const block of plan.blocks) {
+    const planned = plannedBlocks.get(block.path);
+    if (!planned) throw new Error(`No block content was planned for ${block.path}.`);
+    const { state, managed } = planned;
     const previousMetadata = reusedBlock(priorManifest, block.path);
     const priorCreated = priorManifest?.created.find((item) => item.path === block.path);
     const currentIsInstalled = previousMetadata !== undefined &&
-      source === managed.target;
+      state.text === managed.target;
     if (state.text === null || priorCreated) {
       const created = { path: block.path, sha256: sha256Bytes(Buffer.from(managed.target, "utf8")) };
       manifest.created = manifest.created.filter((item) => item.path !== block.path);
@@ -950,32 +1059,8 @@ export async function planWriteSet(
     });
   }
 
-  for (const key of plan.keys) {
-    const { state } = await fileForWrite(cwd, key.path);
-    const root = state.text === null ? {} : decodeJson(state.text);
-    const previous = pointerValue(root, key.pointer);
-    const installed = renderMcpValue(releaseInfo.version, releaseInfo.package, false);
-    setPointer(root, key.pointer, installed);
-    const content = state.text === null
-      ? jsonFile(root)
-      : setJsonPointerBytes(state.text, key.pointer, installed);
-    const prior = reusedKey(priorManifest, key.path, key.pointer);
-    const installedAlready = prior !== undefined &&
-      state.text !== null &&
-      (JSON.stringify(previous) === JSON.stringify(prior.installed) ||
-        JSON.stringify(previous) === JSON.stringify(installed));
-    const metadata: ManifestKey = {
-      path: key.path,
-      pointer: key.pointer,
-      previous: installedAlready ? prior.previous : previous ?? null,
-      installed,
-      ...(installedAlready
-        ? prior.previous_raw !== undefined ? { previous_raw: prior.previous_raw } : {}
-        : state.text !== null ? { previous_raw: state.text } : {}),
-    };
+  for (const { key, state, metadata, finalContent } of plannedKeys) {
     manifest.keys.push(metadata);
-    const contentUnchanged = state.text !== null && isDeepStrictEqual(previous, installed);
-    const finalContent = contentUnchanged ? state.text ?? content : content;
     writes.push({
       id: `key:${String(++writeIndex).padStart(3, "0")}:${key.path}:${key.pointer}`,
       kind: "key",

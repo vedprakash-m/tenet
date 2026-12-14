@@ -7,7 +7,7 @@ import { git } from "../core/git.js";
 import { mapDiff } from "../core/diff-mapper.js";
 import { sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
-import { version } from "../core/output.js";
+import { errorFinding, fail, version } from "../core/output.js";
 import { signingKeyFromEnvironment } from "../core/sign.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
@@ -209,125 +209,156 @@ function memoryRecords(): RecordsStore {
   };
 }
 
+function localVerifyErrorFinding(error: unknown, cwd: string): Finding {
+  const existing = errorFinding(error);
+  if (existing) return existing;
+  const detail = error instanceof Error && error.message ? error.message : String(error);
+  const lineEndingMatch = /(?:CRLF|LF) would be replaced by (?:LF|CRLF) in (.+?)\.?$/m.exec(detail);
+  if (lineEndingMatch?.[1]) {
+    const filePath = lineEndingMatch[1].trim().replaceAll("\\", "/");
+    return {
+      ...fail(
+        "TN-ENV-GIT",
+        `Local verification could not stage ${filePath} because its line endings conflict with Git's \`core.safecrlf\` / \`.gitattributes\` settings.`,
+        `Normalize line endings in ${filePath} to match \`.gitattributes\` (or run \`tenet init --force\` / \`tenet upgrade\`), then re-run \`tenet verify --local\`.`,
+      ),
+      file: filePath,
+    };
+  }
+  if (/not a git repository/i.test(detail)) {
+    const words = message("TN-ENV-NOT-GIT", { path: cwd });
+    return fail("TN-ENV-NOT-GIT", words.message, words.fix);
+  }
+  if (error instanceof Error && typeof (error as { code?: unknown }).code === "number") {
+    return fail(
+      "TN-ENV-GIT",
+      `Local verification could not run Git on the working tree: ${detail}.`,
+      "Check Git repository state, line endings, and permissions, then re-run `tenet verify --local`.",
+    );
+  }
+  return fail(
+    "TN-INTERNAL",
+    `Local verification failed: ${detail}`,
+    "Check repository configuration, test command, and local state, then re-run `tenet verify --local`.",
+  );
+}
+
 async function runLocalVerify(context: VerifyCommandContext) {
   const cwd = context.cwd;
-  const head = await gitOptional(["rev-parse", "--verify", "HEAD^{commit}"], cwd);
-  if (!head) {
-    const words = message("TN-ENV-NO-COMMIT");
-    return { findings: [{ code: "TN-ENV-NO-COMMIT", severity: "error" as const, rule: null, file: null, line: null, ...words }], exitCode: 3 };
-  }
-  const branch = await localDefaultBranch(cwd);
-  const base = await gitOptional(["merge-base", head, branch], cwd)
-    ?? await gitOptional(["rev-parse", "--verify", `${branch}^{commit}`], cwd)
-    ?? head;
-  const work = typeof context.options["--work"] === "string" ? context.options["--work"] : undefined;
-  if (context.options["--work"] !== undefined && !work) return usage("--work needs a value");
-  if (work) {
-    try {
+  try {
+    const head = await gitOptional(["rev-parse", "--verify", "HEAD^{commit}"], cwd);
+    if (!head) {
+      const words = message("TN-ENV-NO-COMMIT");
+      return { findings: [{ code: "TN-ENV-NO-COMMIT", severity: "error" as const, rule: null, file: null, line: null, ...words }], exitCode: 3 };
+    }
+    const branch = await localDefaultBranch(cwd);
+    const base = await gitOptional(["merge-base", head, branch], cwd)
+      ?? await gitOptional(["rev-parse", "--verify", `${branch}^{commit}`], cwd)
+      ?? head;
+    const work = typeof context.options["--work"] === "string" ? context.options["--work"] : undefined;
+    if (context.options["--work"] !== undefined && !work) return usage("--work needs a value");
+    if (work) {
       const identity = await selectedWork(cwd, work);
       refuseQuickPullRequestMutation(
         identity,
         context.options["--run-checks"] === true ? "verify --run-checks --local" : "verify --local",
       );
-    } catch (error) {
-      if (error && typeof error === "object" && "code" in error && "severity" in error) {
-        return { findings: [error as Finding] };
+      const tracked = await git(["status", "--porcelain=v1", "-z", "--untracked-files=no"], { cwd });
+      if (tracked) {
+        const words = message("TN-WORK-STALE", {
+          what: "Tracked files",
+          when: "HEAD",
+          expected: "clean",
+          actual: "modified",
+        });
+        return {
+          findings: [{ code: "TN-WORK-STALE", severity: "error", rule: null, file: null, line: null, ...words }],
+          exitCode: 4,
+        };
       }
-      throw error;
     }
-    const tracked = await git(["status", "--porcelain=v1", "-z", "--untracked-files=no"], { cwd });
-    if (tracked) {
-      const words = message("TN-WORK-STALE", {
-        what: "Tracked files",
-        when: "HEAD",
-        expected: "clean",
-        actual: "modified",
-      });
-      return {
-        findings: [{ code: "TN-WORK-STALE", severity: "error", rule: null, file: null, line: null, ...words }],
-        exitCode: 4,
-      };
-    }
-  }
-  const previewCommit = work ? head : await workingTreePreviewCommit(cwd, head, context.now);
-  const workingPolicy = await loadPolicy({ cwd });
-  await verifyLock({ cwd });
-  const hasBasePolicy = await git(["cat-file", "-e", `${base}:tenet.yaml`], { cwd }).then(() => true, () => false);
-  const basePolicy = hasBasePolicy ? await loadPolicy({ cwd, ref: base }) : null;
-  const checksPolicy = basePolicy ?? workingPolicy;
-  const bundleDir = `.tenet/runs/local-preview-${process.pid}`;
-  const localWorkflowFile = configuredWorkflowFile(checksPolicy.ci?.test_workflow ?? "Tenet tests");
-  try {
-    const bundleData = await runChecks(checksPolicy, {
-      cwd,
-      repository: "local/preview",
-      ci: false,
-      directory: bundleDir,
-      tested: { commit: previewCommit, kind: "head", head: previewCommit, base },
-      run: { id: "1", attempt: 1, workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests", job: "local", index: 0 },
-    }, deps);
-    const decoded = decodeBundle(bundleData.files);
-    const localDeps: VerifyDeps = {
-      ...deps,
-      policy: async (ref) => ref === base && basePolicy ? basePolicy : workingPolicy,
-      verifyLock: async () => {},
-    };
-    const evaluated = await record({
-      kind: "workflow_run",
-      repository: "local/preview",
-      base,
-      run: {
-        id: "1",
-        attempt: 1,
-        workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests",
-        ...(localWorkflowFile ? { path: localWorkflowFile } : {}),
-        head: previewCommit,
+    const previewCommit = work ? head : await workingTreePreviewCommit(cwd, head, context.now);
+    const workingPolicy = await loadPolicy({ cwd });
+    await verifyLock({ cwd });
+    const hasBasePolicy = await git(["cat-file", "-e", `${base}:tenet.yaml`], { cwd }).then(() => true, () => false);
+    const basePolicy = hasBasePolicy ? await loadPolicy({ cwd, ref: base }) : null;
+    const checksPolicy = basePolicy ?? workingPolicy;
+    const bundleDir = `.tenet/runs/local-preview-${process.pid}`;
+    const localWorkflowFile = configuredWorkflowFile(checksPolicy.ci?.test_workflow ?? "Tenet tests");
+    try {
+      const bundleData = await runChecks(checksPolicy, {
+        cwd,
         repository: "local/preview",
-        startedAt: context.now().toISOString(),
-      },
-      pulls: [],
-    }, localDeps, {
-      cwd,
-      version,
-      now: context.now,
-      render: renderCheckSummary,
-      checkout: async () => ({ cwd, stale: false, close: async () => {} }),
-      policyBlob: async (ref, dir) => basePolicy
-        ? (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd: dir })).trim()
-        : (await git(["hash-object", "tenet.yaml"], { cwd: dir })).trim(),
-      forge: localForge(decoded),
-      records: memoryRecords(),
-    });
-    const card = { ...evaluated.card, "x-local-preview": true } as ProofCard;
-    const cardText = renderCard(card);
-    const findings = checkFindings(bundleData.bundle, checksPolicy);
-    const exitCode = bundleData.bundle.checks.some((entry) => entry.outcome !== "success") ? 1 : 0;
-    const written: string[] = [];
-    if (work) {
-      const accepted = await latestAcceptedResult(work, { cwd, now: context.now });
-      const policy = await loadPolicy({ cwd });
-      const cardPath = `.tenet/runs/${work}/card.json`;
-      const absoluteCard = path.join(cwd, ...cardPath.split("/"));
-      await mkdir(path.dirname(absoluteCard), { recursive: true });
-      await writeFile(absoluteCard, JSON.stringify({
-        schema_version: 1,
-        work,
-        result: { id: accepted.id, digest: accepted.digest },
-        tested_revision: head,
-        subject: await subject(head, { records_dir: policy.paths.records }, { cwd }),
-        card,
-      }, null, 2) + "\n");
-      written.push(cardPath);
-    }
-    if (context.json) {
-      return {
-        result: { card, markdown: cardText, conclusion: evaluated.conclusion, bundle: bundleData.bundle, written },
-        findings, exitCode,
+        ci: false,
+        directory: bundleDir,
+        tested: { commit: previewCommit, kind: "head", head: previewCommit, base },
+        run: { id: "1", attempt: 1, workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests", job: "local", index: 0 },
+      }, deps);
+      const decoded = decodeBundle(bundleData.files);
+      const localDeps: VerifyDeps = {
+        ...deps,
+        policy: async (ref) => ref === base && basePolicy ? basePolicy : workingPolicy,
+        verifyLock: async () => {},
       };
+      const evaluated = await record({
+        kind: "workflow_run",
+        repository: "local/preview",
+        base,
+        run: {
+          id: "1",
+          attempt: 1,
+          workflow: checksPolicy.ci?.test_workflow ?? "Tenet tests",
+          ...(localWorkflowFile ? { path: localWorkflowFile } : {}),
+          head: previewCommit,
+          repository: "local/preview",
+          startedAt: context.now().toISOString(),
+        },
+        pulls: [],
+      }, localDeps, {
+        cwd,
+        version,
+        now: context.now,
+        render: renderCheckSummary,
+        checkout: async () => ({ cwd, stale: false, close: async () => {} }),
+        policyBlob: async (ref, dir) => basePolicy
+          ? (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd: dir })).trim()
+          : (await git(["hash-object", "tenet.yaml"], { cwd: dir })).trim(),
+        forge: localForge(decoded),
+        records: memoryRecords(),
+      });
+      const card = { ...evaluated.card, "x-local-preview": true } as ProofCard;
+      const cardText = renderCard(card);
+      const findings = checkFindings(bundleData.bundle, checksPolicy);
+      const exitCode = bundleData.bundle.checks.some((entry) => entry.outcome !== "success") ? 1 : 0;
+      const written: string[] = [];
+      if (work) {
+        const accepted = await latestAcceptedResult(work, { cwd, now: context.now });
+        const policy = await loadPolicy({ cwd });
+        const cardPath = `.tenet/runs/${work}/card.json`;
+        const absoluteCard = path.join(cwd, ...cardPath.split("/"));
+        await mkdir(path.dirname(absoluteCard), { recursive: true });
+        await writeFile(absoluteCard, JSON.stringify({
+          schema_version: 1,
+          work,
+          result: { id: accepted.id, digest: accepted.digest },
+          tested_revision: head,
+          subject: await subject(head, { records_dir: policy.paths.records }, { cwd }),
+          card,
+        }, null, 2) + "\n");
+        written.push(cardPath);
+      }
+      if (context.json) {
+        return {
+          result: { card, markdown: cardText, conclusion: evaluated.conclusion, bundle: bundleData.bundle, written },
+          findings, exitCode,
+        };
+      }
+      return { value: cardText.trimEnd(), findings, exitCode };
+    } finally {
+      await rm(path.join(cwd, ...bundleDir.split("/")), { recursive: true, force: true }).catch(() => {});
     }
-    return { value: cardText.trimEnd(), findings, exitCode };
-  } finally {
-    await rm(path.join(cwd, ...bundleDir.split("/")), { recursive: true, force: true }).catch(() => {});
+  } catch (error) {
+    return { findings: [localVerifyErrorFinding(error, cwd)] };
   }
 }
 

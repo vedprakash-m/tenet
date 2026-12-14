@@ -624,3 +624,44 @@ test("[AC-B1] [R2-15] first setup exempts only manifest paths in the proof card"
   assert.doesNotMatch(later.stdout, /First-time setup/);
   assert.match(later.stdout, /protected files modified: tenet\.yaml/, later.stderr);
 });
+
+test("verify --local turns working-tree staging crashes into a clear finding instead of TN-INTERNAL", async (t) => {
+  const repo = await tmpRepo("verify-local-safecrlf-finding");
+  t.after(repo.cleanup);
+  repo.git(["config", "user.name", "Fixture Owner"]);
+  repo.git(["config", "user.email", "fixture@example.invalid"]);
+  repo.git(["config", "core.autocrlf", "true"]);
+  repo.git(["config", "core.safecrlf", "true"]);
+  await repo.write("README.md", "# Notes\r\n");
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "base"]);
+
+  const setup = runCli(repo.path, ["--offline", "init", "--yes"]);
+  assert.equal(setup.status, 0, setup.stderr);
+  const existingAttrs = await readFile(path.join(repo.path, ".gitattributes"), "utf8");
+  await repo.write(".gitattributes", `${existingAttrs}crlf-conflict.txt text eol=lf\n`);
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "setup"]);
+
+  await repo.write("crlf-conflict.txt", "line1\r\nline2\r\n");
+
+  const human = runCli(repo.path, ["--offline", "verify", "--local"]);
+  assert.equal(human.status, 3, human.stderr);
+  assert.doesNotMatch(human.stderr, /Internal failure/);
+  assert.doesNotMatch(human.stderr, /TN-INTERNAL/);
+  assert.match(human.stderr, /TN-ENV-GIT/);
+  assert.match(human.stderr, /crlf-conflict\.txt/);
+
+  const jsonRun = runCli(repo.path, ["--offline", "--json", "verify", "--local"]);
+  assert.equal(jsonRun.status, 3, jsonRun.stderr);
+  const envelope = JSON.parse(jsonRun.stdout) as {
+    ok: boolean;
+    command: string;
+    errors: Array<{ code?: string; file?: string | null; message?: string; fix?: string }>;
+  };
+  assert.equal(envelope.ok, false);
+  assert.equal(envelope.command, "verify");
+  assert.equal(envelope.errors[0]?.code, "TN-ENV-GIT");
+  assert.equal(envelope.errors[0]?.file, "crlf-conflict.txt");
+  assert.match(envelope.errors[0]?.fix ?? "", /crlf-conflict\.txt/);
+});

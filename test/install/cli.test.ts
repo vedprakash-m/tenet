@@ -644,3 +644,56 @@ test("local-host consent writes only Windows cmd shims and removes them", async 
     }
   }
 });
+
+test("init normalizes attribute-managed files like CRLF .gitignore and covers tenet/packets/** for safecrlf", async (t) => {
+  const repo = await tmpRepo("install-crlf-safecrlf");
+  t.after(repo.cleanup);
+  repo.git(["config", "user.name", "Fixture Owner"]);
+  repo.git(["config", "user.email", "fixture@example.invalid"]);
+  repo.git(["config", "core.autocrlf", "true"]);
+  repo.git(["config", "core.safecrlf", "true"]);
+  await repo.write(".gitignore", "node_modules/\r\n");
+  await repo.write("README.md", "# CRLF fixture\r\n");
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "fixture"]);
+  const baseBranch = repo.git(["branch", "--show-current"]).trim();
+
+  const initialized = run(repo.path, "init", "--yes", "--offline");
+  assert.equal(initialized.child.status, 0, initialized.child.stderr);
+
+  const gitignore = await readFile(path.join(repo.path, ".gitignore"), "utf8");
+  assert.equal(gitignore.includes("\r"), false);
+  assert.match(gitignore, /^node_modules\/$/m);
+  assert.match(gitignore, /^\.tenet\/\*$/m);
+
+  const gitattributes = await readFile(path.join(repo.path, ".gitattributes"), "utf8");
+  assert.equal(gitattributes.includes("\r"), false);
+  assert.match(gitattributes, /^\.gitignore text eol=lf$/m);
+  assert.match(gitattributes, /^tenet\/packets\/\*\* text eol=lf$/m);
+
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "set up tenet"]);
+
+  const created = run(
+    repo.path,
+    "new",
+    "--title",
+    "Add packet",
+    "--type",
+    "feature",
+    "--work-type",
+    "feature",
+    "--lane",
+    "careful",
+    "--base",
+    baseBranch,
+  );
+  assert.equal(created.child.status, 0, created.child.stderr);
+
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "add packet"]);
+
+  const verified = run(repo.path, "--offline", "verify", "--local");
+  assert.equal(verified.child.status, 0, verified.child.stderr);
+  assert.equal(verified.envelope.ok, true);
+});
