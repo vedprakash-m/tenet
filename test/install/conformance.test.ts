@@ -32,6 +32,9 @@ assert.equal(compile.status, 0, compile.stderr || compile.stdout);
 const { init, planWriteSet, preflight, remove, upgrade } = await import(
   pathToFileURL(path.join(output, "install", "index.js")).href
 );
+const { previewRemoval } = await import(
+  pathToFileURL(path.join(output, "install", "remove.js")).href
+);
 const { exitCodeFor } = await import(pathToFileURL(path.join(output, "core", "output.js")).href);
 const { loadKit } = await import(pathToFileURL(path.join(output, "policy", "kit.js")).href);
 const { loadPolicy } = await import(pathToFileURL(path.join(output, "policy", "load.js")).href);
@@ -590,6 +593,73 @@ test("direct removal preserves a rule added after the managed attributes block",
     await readFile(attributesPath, "utf8"),
     "* text=auto eol=lf\n* text=auto eol=lf\n",
   );
+});
+
+test("upgrade refuses to relock edited retained kit bytes", async (t) => {
+  const setup = await makeCase("p16-vendor-fresh-clone");
+  t.after(() => dispose(setup));
+  await init(setup.options);
+  const lockPath = path.join(setup.repo.path, "tenet.lock");
+  const before = await readFile(lockPath, "utf8");
+  await writeFile(
+    path.join(setup.repo.path, ".tenet", "kit", "TENET.md"),
+    `${await readFile(path.join(setup.repo.path, ".tenet", "kit", "TENET.md"), "utf8")}\nowner edit\n`,
+  );
+
+  await assert.rejects(
+    upgrade({ ...setup.options, vendor: false, offline: true }),
+    { code: "TN-KIT-EDITED" },
+  );
+  assert.equal(await readFile(lockPath, "utf8"), before);
+});
+
+test("upgrade reports malformed retained kit locks without relocking", async (t) => {
+  const setup = await makeCase("p16-vendor-fresh-clone");
+  t.after(() => dispose(setup));
+  await init(setup.options);
+  const lockPath = path.join(setup.repo.path, "tenet.lock");
+  await writeFile(lockPath, "{invalid\n");
+
+  await assert.rejects(
+    upgrade({ ...setup.options, vendor: false, offline: true }),
+    { code: "TN-LOCK-INVALID" },
+  );
+  assert.equal(await readFile(lockPath, "utf8"), "{invalid\n");
+});
+
+test("removal retains kit attributes while edited kit files remain", async (t) => {
+  const setup = await makeCase("p16-vendor-fresh-clone");
+  t.after(() => dispose(setup));
+  await init(setup.options);
+  const vendored = path.join(setup.repo.path, ".tenet", "kit", "TENET.md");
+  await writeFile(vendored, `${await readFile(vendored, "utf8")}\nowner edit\n`);
+
+  await remove(setup.options);
+
+  const attributes = await readFile(
+    path.join(setup.repo.path, ".gitattributes"),
+    "utf8",
+  );
+  assert.match(attributes, /^\.tenet\/kit\/\*\* -text$/m);
+  assert.match(attributes, /# tenet:kit-begin v/);
+  assert.equal((await readFile(vendored, "utf8")).includes("owner edit"), true);
+});
+
+test("removal preview plans clean kit attributes for deletion", async (t) => {
+  const setup = await makeCase("p16-vendor-fresh-clone");
+  t.after(() => dispose(setup));
+  await init(setup.options);
+
+  const result = await previewRemoval(setup.options);
+
+  assert.ok(result.removed.some(
+    (item: { path: string; kind: string }) =>
+      item.path === ".gitattributes" && item.kind === "file",
+  ));
+  await assert.doesNotReject(readFile(
+    path.join(setup.repo.path, ".gitattributes"),
+    "utf8",
+  ));
 });
 
 test("resumed init keeps the clean local-integrity finding", async (t) => {

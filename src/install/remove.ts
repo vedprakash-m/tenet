@@ -340,6 +340,32 @@ async function removeEmptyManagedDirectories(cwd: string, directories: string[])
   }
 }
 
+async function containsFiles(
+  filename: string,
+  ignored: Set<string>,
+  cwd: string,
+): Promise<boolean> {
+  try {
+    const stat = await lstat(filename);
+    if (!stat.isDirectory()) return true;
+    for (const entry of await readdir(filename, { withFileTypes: true })) {
+      const child = path.join(filename, entry.name);
+      const relative = path.relative(cwd, child).replaceAll("\\", "/");
+      if (ignored.has(relative)) continue;
+      if (
+        entry.isFile() ||
+        entry.isSymbolicLink() ||
+        await containsFiles(child, ignored, cwd)
+      ) {
+        return true;
+      }
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return false;
+}
+
 function configuredReportPaths(source: string | null, caseInsensitive: boolean): string[] {
   if (source === null) return [];
   try {
@@ -599,7 +625,22 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
 
   const keptCreated = new Set<string>();
   const removedCreated = new Set<string>();
-  for (const item of manifest.created) {
+  const created = [...manifest.created].sort((left, right) => {
+    if (left.path === ".gitattributes") return 1;
+    if (right.path === ".gitattributes") return -1;
+    return 0;
+  });
+  for (const item of created) {
+    if (
+      item.path === ".gitattributes" &&
+      await containsFiles(
+        path.join(cwd, ".tenet", "kit"),
+        removedCreated,
+        cwd,
+      )
+    ) {
+      continue;
+    }
     if (await unlinkRecordedPath(cwd, item.path, preview)) {
       removed.push({ path: item.path, kind: "file" });
       removedCreated.add(item.path);
@@ -632,11 +673,16 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
     if (source === null) continue;
     if (block.path === ".gitattributes") {
       const kitRange = kitAttributesRange(source);
-      if (kitRange && block.kit_prefix_sep === undefined) {
+      const keepKitAttributes = await containsFiles(
+        path.join(cwd, ".tenet", "kit"),
+        removedCreated,
+        cwd,
+      );
+      if (kitRange && !keepKitAttributes && block.kit_prefix_sep === undefined) {
         kept.set(block.path, "edited-by-you");
         continue;
       }
-      if (kitRange) {
+      if (kitRange && !keepKitAttributes) {
         source = removeAppendedBlock(
           source,
           kitRange.start,
