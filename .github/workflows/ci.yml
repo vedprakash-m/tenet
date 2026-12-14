@@ -43,6 +43,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Prove the new-project quick start
+        run: npm run prove:quick-start
       - run: npm run check:examples
       - name: Generate health snapshot
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.os == 'ubuntu-latest'

@@ -200,7 +200,9 @@ onboard:
 
 ## Start a new project
 
-Run these commands inside an empty project folder. If you already created the Git repository, continue with `tenet init`.
+Run these commands inside an empty project folder. The [new-project quick start](quick-start/new-project.md)
+shows the complete ordered sequence and its release proof. If you already created the Git repository but have
+not made its first commit, continue with `tenet init`.
 
 ~~~sh
 git init -b main

@@ -3,6 +3,7 @@
 Version 0.3.0 includes signed evidence and the two-job verifier. Live override is planned for 0.3.1.
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
+- [New-project quick start](quick-start/new-project.md) - create a repository whose first commit contains a valid Tenet setup
 - [Commands](commands.md) - command options and output
 - [Concepts](concepts.md) - specifications, blessing and proof cards
 - [FAQ](faq.md) - common questions
