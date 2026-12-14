@@ -5,8 +5,8 @@ import {
 	cp,
 	mkdir,
 	mkdtemp,
-	readFile,
 	readdir,
+	readFile,
 	rm,
 	stat,
 	symlink,
@@ -457,6 +457,100 @@ test("managed transcript writes drain before terminal status and result", async 
 		assert.match(source, /\[stderr\] stderr settled/);
 	} finally {
 		releaseWrite();
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed Windows launch kills descendants spawned after launch", {
+	skip: process.platform !== "win32",
+}, async () => {
+	const script = path.join(here, "fixtures", "stop-tree", "survivor.mjs");
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-windows-job-"),
+	);
+	const stateFile = path.join(temporary, "processes.json");
+	try {
+		const launch = await startManaged(
+			process.execPath,
+			[script, stateFile, "leader-exit"],
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: path.join(temporary, "assignment.json"),
+				timeout_minutes: 1,
+				keep_transcript: false,
+				log_path: path.join(temporary, "step.log"),
+			},
+			(_stdout, exitCode) => ({
+				output: { outputs: [], summary: null },
+				status: {
+					state: exitCode === 0 ? "done" : "failed",
+					exit_code: exitCode,
+				},
+			}),
+		);
+		await waitForPath(stateFile);
+		const state = JSON.parse(await readFile(stateFile, "utf8")) as {
+			child: number;
+		};
+		const descendant = await captureProcessIdentity(
+			state.child,
+			process.execPath,
+			temporary,
+		);
+		const final = await waitForTerminal(
+			{ status: managedStatus },
+			launch.run_id,
+		);
+		assert.equal(final.state, "done");
+		assert.notEqual(await probeProcessIdentity(descendant, temporary), "live");
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed Windows launch preserves trailing backslashes in quoted arguments", {
+	skip: process.platform !== "win32",
+}, async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-windows-args-"),
+	);
+	const expected = ["C:\\directory with space\\", 'C:\\quoted "directory\\'];
+	let captured: string[] = [];
+	try {
+		const launch = await startManaged(
+			process.execPath,
+			[
+				"-e",
+				"process.stdout.write(JSON.stringify(process.argv.slice(1)))",
+				...expected,
+			],
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: path.join(temporary, "assignment.json"),
+				timeout_minutes: 1,
+				keep_transcript: false,
+				log_path: path.join(temporary, "step.log"),
+			},
+			(stdout, exitCode) => {
+				captured = JSON.parse(stdout) as string[];
+				return {
+					output: { outputs: [], summary: "arguments captured" },
+					status: {
+						state: exitCode === 0 ? "done" : "failed",
+						exit_code: exitCode,
+					},
+				};
+			},
+		);
+		await waitForTerminal({ status: managedStatus }, launch.run_id);
+		assert.deepEqual(captured, expected);
+	} finally {
 		await rm(temporary, { recursive: true, force: true });
 	}
 });
@@ -1210,6 +1304,7 @@ test("runner preserves a durable fenced state while spawning the host", async ()
 	const { runLocalLoop } = await import("./e2e-loop.ts");
 	const proof = await runLocalLoop("command", "launch-intent");
 	assert.equal(proof.records, 2);
+	assert.equal(proof.hostIdentityPersisted, true);
 });
 
 test("runner replays an unrecorded start request after restart", async () => {
@@ -1736,7 +1831,7 @@ test("stop cannot overwrite a launch transition behind the state lock", async ()
 	};
 	try {
 		await saveReservation(checkout, reservation);
-		await withReservationStateLock(checkout, "launch-transition", async () => {
+		await withReservationStateLock(checkout, reservation.work, async () => {
 			await assert.rejects(stopReservation(checkout, reservation.work), {
 				code: "TN-RUNNER-BUSY",
 			});
@@ -1825,8 +1920,7 @@ test("process identity stops only the recorded live process", async () => {
 	assert.ok(
 		identity.owned_processes?.some(
 			(owned) =>
-				owned.pid === state.child &&
-				owned.started_at === descendant.started_at,
+				owned.pid === state.child && owned.started_at === descendant.started_at,
 		),
 	);
 	try {

@@ -9,25 +9,14 @@ import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
 import { activeLeases } from "../kernel/leases.js";
 import { subject } from "../kernel/subjects.js";
-import { loadKit, loadPolicy, match } from "../policy/index.js";
+import { loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
-import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
+import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
 
 type JsonObject = Record<string, unknown>;
 type AssignmentOperation = { assignment: StepAssignment; digest: string; path: string };
 type Shared = { result: MutationResult & { accepted?: boolean; pin?: { id: string; digest: string } }; findings: Finding[] };
-
-type LoopStep = {
-  id: string;
-  kind: string;
-  card?: string;
-  inputs?: string[];
-  "x-lane-inputs"?: Record<string, string[]>;
-  outputs?: string[];
-  tools?: string;
-  lanes?: string[];
-};
 
 type Receipt = {
   assignment_digest: string;
@@ -55,6 +44,10 @@ function portable(cwd: string, filename: string): string {
 
 function isObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeJsonNewlines(text: string): string {
+  return text.replaceAll("\r\n", "\n");
 }
 
 function validateAssignmentCard(text: string, step: LoopStep): AgentCard {
@@ -174,31 +167,6 @@ async function acceptedResultFor(identity: WorkIdentity) {
     value: selected.value,
     path: portable(identity.cwd, selected.filename),
   };
-}
-
-async function currentLoop(identity: WorkIdentity): Promise<{ step: LoopStep; loop: JsonObject }> {
-  const policy = await loadPolicy({ cwd: identity.cwd });
-  const kit = await loadKit(policy);
-  const filename = path.join(kit.path, "loops", `${identity.packet.stage}.yaml`);
-  const loop = parse(await readFile(filename, "utf8")) as JsonObject;
-  return { loop, step: { id: "", kind: "" } };
-}
-
-async function loopStep(identity: WorkIdentity, stepId: string): Promise<LoopStep> {
-  const policy = await loadPolicy({ cwd: identity.cwd });
-  const kit = await loadKit(policy);
-  const filename = path.join(kit.path, "loops", `${identity.packet.stage}.yaml`);
-  const loop = parse(await readFile(filename, "utf8")) as JsonObject;
-  const steps = Array.isArray(loop.steps) ? loop.steps : [];
-  const step = steps.find((entry) => isObject(entry) && entry.id === stepId);
-  if (!step || !isObject(step) || typeof step.kind !== "string") {
-    throw problem(
-      "TN-USAGE-WORK",
-      `Loop ${identity.packet.stage} has no step ${stepId}.`,
-      "Choose an agent step from the work's station loop.",
-    );
-  }
-  return step as LoopStep;
 }
 
 function newestAttempt(files: readonly string[]): { station: string; step: string; attempt: number } | undefined {
@@ -382,9 +350,11 @@ export async function workAssign(
   options: WorkContext = {},
 ): Promise<{ result: AssignmentOperation; findings: Finding[] }> {
   const { identity } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "assign");
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const step = await loopStep(policy, identity.packet.stage, input.step);
   return withWorkLock(identity, async () => {
     const events = await packetEvents(identity);
-    const step = await loopStep(identity, input.step);
     if (step.kind !== "agent" || !step.card) {
       throw problem("TN-USAGE-WORK", `${input.step} is not an agent step.`, "Choose an agent step.");
     }
@@ -399,7 +369,6 @@ export async function workAssign(
       const resolved = await hashInput(identity, name, identity.packet.lane ?? undefined);
       if (resolved) inputs.push(resolved);
     }
-    const policy = await loadPolicy({ cwd: identity.cwd });
     const kit = await loadKit(policy);
     const cardPath = path.join(kit.path, "agents", `${step.card}.md`);
     const cardText = await readFile(cardPath, "utf8").catch(() => {
@@ -590,6 +559,7 @@ export async function workResult(
   options: WorkContext = {},
 ): Promise<Shared> {
   const { identity } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "result");
   return withWorkLock(identity, async () => {
     const filename = await confine(resultFile, identity.cwd);
     const parsed = await readJson(filename);
@@ -774,7 +744,7 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
         value.id !== sha256(value.assignment_digest + value.definition_digest) ||
         typeof value.digest !== "string" ||
         !Array.isArray(value.tests) ||
-        text !== `${JSON.stringify(value, null, 2)}\n`) continue;
+        normalizeJsonNewlines(text) !== `${JSON.stringify(value, null, 2)}\n`) continue;
     const withoutDigest = { ...value };
     delete withoutDigest.digest;
     const digest = "sha256:" + sha256(jcs(withoutDigest));
@@ -806,6 +776,7 @@ export async function recordPinTests(
   options: WorkContext = {},
 ): Promise<{ result: MutationResult & { pin: { id: string; digest: string } }; findings: Finding[] }> {
   const { identity } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "record --pin-tests");
   const assignmentDirectory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "assignments");
   const assignmentNames = await listJson(assignmentDirectory);
   const writerNames = assignmentNames.filter((name) => !name.endsWith(".receipt.json")).sort();
@@ -909,7 +880,7 @@ export async function recordPinTests(
     throw error;
   });
   if (existing !== undefined) {
-    if (existing !== canonical) {
+    if (normalizeJsonNewlines(existing) !== canonical) {
       throw problem(
         "TN-WORK-PIN",
         `Independent pin ${pin.id} has conflicting bytes.`,

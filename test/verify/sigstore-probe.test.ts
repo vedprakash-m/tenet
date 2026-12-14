@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -13,7 +14,8 @@ const probe = fileURLToPath(new URL(
 
 function tamperProbe(t: import("node:test").TestContext) {
   const directory = mkdtempSync(path.join(os.tmpdir(), "tenet-sigstore-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  // Windows can briefly hold the fake gh executable after its process exits.
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const receipt = path.join(directory, "receipt.json");
   const output = path.join(directory, "result.json");
   const repo = "example/synthetic";

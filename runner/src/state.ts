@@ -1,6 +1,6 @@
-import path from "node:path";
-import { readdir, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { readdir, rm } from "node:fs/promises";
+import path from "node:path";
 import { configError, RunnerError } from "./errors.js";
 import { pathExists, readJson, safeSegment, writeJsonAtomic } from "./io.js";
 import {
@@ -179,12 +179,7 @@ export async function withReservationStateLock<T>(
 		process.argv[1] ?? "tenet-runner",
 		checkout,
 	);
-	const claims = path.join(
-		checkout,
-		".tenet",
-		"runner",
-		"state-claims",
-	);
+	const claims = path.join(checkout, ".tenet", "runner", "state-claims");
 	const claimId = randomUUID();
 	const choosing = path.join(claims, `${claimId}.choosing.json`);
 	const claimPath = path.join(claims, `${claimId}.json`);
@@ -201,7 +196,10 @@ export async function withReservationStateLock<T>(
 			Math.max(
 				0,
 				...active
-					.filter((claim) => claim.ticket !== null)
+					.filter(
+						(claim) =>
+							conflictingClaim(claim.work, work) && claim.ticket !== null,
+					)
 					.map((claim) => claim.ticket ?? 0),
 			) + 1;
 		const mine: StateClaim = { ...base, ticket };
@@ -210,14 +208,19 @@ export async function withReservationStateLock<T>(
 		const deadline = Date.now() + 30_000;
 		while (true) {
 			const stable = await cleanStateClaims(claims, checkout);
-			const choosingActive = stable.some((claim) => claim.ticket === null);
+			const choosingActive = stable.some(
+				(claim) => conflictingClaim(claim.work, work) && claim.ticket === null,
+			);
 			if (choosingActive) {
 				if (Date.now() >= deadline) throw busyClaim(work, "choosing");
 				await new Promise((resolve) => setTimeout(resolve, 25));
 				continue;
 			}
 			const winner = stable
-				.filter((claim) => claim.ticket !== null)
+				.filter(
+					(claim) =>
+						conflictingClaim(claim.work, work) && claim.ticket !== null,
+				)
 				.sort(
 					(left, right) =>
 						(left.ticket ?? 0) - (right.ticket ?? 0) ||
@@ -230,6 +233,10 @@ export async function withReservationStateLock<T>(
 		await rm(choosing, { force: true });
 		await rm(claimPath, { force: true });
 	}
+}
+
+function conflictingClaim(left: string, right: string): boolean {
+	return left === right || left === "global" || right === "global";
 }
 
 async function cleanStateClaims(
@@ -265,10 +272,7 @@ async function cleanStateClaims(
 	return active;
 }
 
-function busyClaim(
-	work: string,
-	state: string,
-): RunnerError {
+function busyClaim(work: string, state: string): RunnerError {
 	return new RunnerError(
 		"TN-RUNNER-BUSY",
 		`${work} has another active runner state claimant (${state}).`,
@@ -321,9 +325,8 @@ export async function stopReservation(
 }> {
 	return await withReservationStateLock(
 		checkout,
-		`stop:${work}`,
-		async () =>
-			await stopReservationUnlocked(checkout, work, releaseUncertain),
+		work,
+		async () => await stopReservationUnlocked(checkout, work, releaseUncertain),
 	);
 }
 
@@ -466,16 +469,11 @@ async function assertReplaceable(
 		? await probeProcessIdentity(hostIdentity, checkout)
 		: "absent";
 	const coordinator = await probeProcessIdentity(existing.identity, checkout);
-	if (
-		existing.stop_state === "stopped" ||
-		existing.stop_state === "released"
-	) {
-		const currentProcess = coordinator === "live" &&
-			existing.identity.pid === process.pid;
+	if (existing.stop_state === "stopped" || existing.stop_state === "released") {
+		const currentProcess =
+			coordinator === "live" && existing.identity.pid === process.pid;
 		const coordinatorConfirmed =
-			coordinator === "absent" ||
-			coordinator === "reused" ||
-			currentProcess;
+			coordinator === "absent" || coordinator === "reused" || currentProcess;
 		const hostConfirmed = host === "absent" || host === "reused";
 		if (!coordinatorConfirmed || !hostConfirmed) {
 			throw busy(

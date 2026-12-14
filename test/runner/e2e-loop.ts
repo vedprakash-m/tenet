@@ -98,8 +98,8 @@ export async function runLocalLoop(
 		let released = 0;
 		let leaseSequence = 0;
 		let recordStartFailed = false;
-		let forceTimeout = false;
-		let clockReads = 0;
+		let clockAdvanced = false;
+		let clockMillis = Date.now();
 		let launchCheckpointObserved = false;
 		const records: unknown[] = [];
 		const releaseSnapshots: Array<{ lease: string; fence: string | null }> = [];
@@ -264,11 +264,13 @@ export async function runLocalLoop(
 			},
 			async workLease() {
 				leaseSequence += 1;
+				const shortLease =
+					scenario === "renew-fence" && leaseSequence % 2 === 1;
 				return {
 					lease: {
 						id: `lease-${leaseSequence}`,
 						expires: new Date(
-							Date.now() + (scenario === "renew-fence" ? 60_000 : 30 * 60_000),
+							now().getTime() + (shortLease ? 60_000 : 30 * 60_000),
 						).toISOString(),
 					},
 					work: work(alias),
@@ -304,11 +306,7 @@ export async function runLocalLoop(
 			},
 		};
 		let created = false;
-		const now = () => {
-			const outputSettled =
-				forceTimeout && existsSync(cancelReady) && clockReads++ >= 1;
-			return new Date(Date.now() + (outputSettled ? 21 * 60_000 : 0));
-		};
+		const now = () => new Date(clockMillis);
 
 		const before = await start({
 			cwd: checkout,
@@ -340,8 +338,8 @@ export async function runLocalLoop(
 		assert.equal(approvalReservation.lease_id, null);
 
 		approved = true;
-		forceTimeout = scenario === "cancelled";
-		clockReads = 0;
+		clockAdvanced = false;
+		clockMillis = Date.now();
 		const after = await start({
 			cwd: checkout,
 			works: [alias],
@@ -379,6 +377,22 @@ export async function runLocalLoop(
 							},
 						}
 					: {}),
+			...(scenario === "cancelled"
+				? {
+						beforeHostPoll: async () => {
+							const deadline = Date.now() + 30_000;
+							while (!existsSync(cancelReady)) {
+								if (Date.now() >= deadline)
+									throw new Error("cancel-ready marker was not created");
+								await new Promise((resolve) => setTimeout(resolve, 25));
+							}
+							if (!clockAdvanced) {
+								clockMillis += 21 * 60_000;
+								clockAdvanced = true;
+							}
+						},
+					}
+				: {}),
 		});
 		if (scenario === "launch-check-failure") {
 			assert.equal(after.works[0]?.state, "refused");
@@ -681,7 +695,7 @@ export async function runLocalLoop(
 		if (scenario === "renew-fence") {
 			assert.deepEqual(releaseSnapshots, [
 				{ lease: "lease-2", fence: "lease-1" },
-				{ lease: "lease-6", fence: "lease-3" },
+				{ lease: "lease-4", fence: "lease-3" },
 			]);
 		}
 		assert.equal(reservation.stop_state, "stopped");
@@ -710,6 +724,240 @@ export async function runLocalLoop(
 			pull_request: pullRequest.number,
 			records: records.length,
 			transcript: reservation.receipts.transcript,
+			hostIdentityPersisted: reservation.host_identity !== null,
+		};
+	} finally {
+		await rm(temporary, {
+			recursive: true,
+			force: true,
+			maxRetries: 5,
+			retryDelay: 250,
+		});
+	}
+}
+
+export async function runParallelLoop(): Promise<Record<string, unknown>> {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-parallel-e2e-"),
+	);
+	const checkout = path.join(temporary, "checkout");
+	const remote = path.join(temporary, "origin.git");
+	const aliases = ["CP-A", "CP-B"];
+	const branches = new Map(
+		aliases.map((alias) => [alias, `tenet/${alias.toLowerCase()}-parallel`]),
+	);
+	try {
+		await mkdir(checkout);
+		git(temporary, ["init", "--bare", remote]);
+		git(checkout, ["init", "--initial-branch=main"]);
+		git(checkout, ["config", "user.name", "Tenet E2E"]);
+		git(checkout, ["config", "user.email", "tenet-e2e@example.invalid"]);
+		const host = path.join(here, "fixtures", "e2e-host", "host.mjs");
+		const config = {
+			schema_version: 1,
+			default_adapter: "command",
+			adapters: {
+				command: {
+					argv: [process.execPath, host, "{card}", "{skill}", "{assignment}"],
+				},
+			},
+			limits: { timeout_minutes: 10, ci_wait_minutes: 5 },
+			transcripts: "keep",
+		};
+		await mkdir(path.join(checkout, ".tenet"), { recursive: true });
+		await writeFile(
+			path.join(checkout, ".tenet", "runner.yaml"),
+			`${JSON.stringify(config)}\n`,
+		);
+		for (const alias of aliases) {
+			const packet = path.join(
+				checkout,
+				"tenet",
+				"packets",
+				`${alias}-parallel`,
+			);
+			await mkdir(packet, { recursive: true });
+			await writeFile(
+				path.join(packet, "packet.yaml"),
+				`id: ${alias}\ntitle: Parallel runner proof\n`,
+			);
+			await writeFile(
+				path.join(packet, "agent.md"),
+				"Complete the assigned work only. Return the required output path.\n",
+			);
+			await writeFile(
+				path.join(packet, "skill.md"),
+				"Use read and write tools. Do not inspect unrelated files.\n",
+			);
+			await writeFile(
+				path.join(packet, "assignment.json"),
+				`${JSON.stringify(
+					{
+						assignment:
+							"Create candidate.txt with the exact content 'runner proof'.",
+						allowed_paths: ["candidate.txt"],
+					},
+					null,
+					2,
+				)}\n`,
+			);
+		}
+		git(checkout, ["add", "tenet/packets"]);
+		git(checkout, ["commit", "-m", "Initialize parallel proof"]);
+		git(checkout, ["remote", "add", "origin", remote]);
+		for (const branch of branches.values()) {
+			git(checkout, ["branch", branch]);
+			git(checkout, ["push", "origin", branch]);
+		}
+		git(checkout, ["push", "-u", "origin", "main"]);
+		git(temporary, [
+			`--git-dir=${remote}`,
+			"symbolic-ref",
+			"HEAD",
+			"refs/heads/main",
+		]);
+		git(checkout, ["remote", "set-head", "origin", "main"]);
+
+		const accepted = new Set<string>();
+		const records: unknown[] = [];
+		let launchCount = 0;
+		let releaseCount = 0;
+		let releaseBarrier!: () => void;
+		const bothLaunching = new Promise<void>((resolve) => {
+			releaseBarrier = resolve;
+		});
+		const core = {
+			async workNext(input: { work: string }) {
+				return {
+					records_revision: null,
+					work: work(input.work),
+					next_actions: accepted.has(input.work)
+						? []
+						: [
+								{
+									who: "agent",
+									action: "agent/build",
+									command: `tenet run --step build --work ${input.work}`,
+								},
+							],
+				};
+			},
+			async recordRun(input: { file: string }) {
+				records.push(JSON.parse(await readFile(input.file, "utf8")));
+				return { work: work(aliases[0] ?? ""), events: [], next: null };
+			},
+			async workAssign(input: { work: string }) {
+				const packet = `tenet/packets/${input.work}-parallel`;
+				return {
+					assignment: {
+						schema_version: 1,
+						work: input.work,
+						station: "build",
+						step: "build",
+						attempt: 1,
+						card: `${packet}/agent.md`,
+						skill: `${packet}/skill.md`,
+						allowed_paths: ["candidate.txt"],
+					},
+					digest: createHash("sha256")
+						.update(`assignment-${input.work}`)
+						.digest("hex"),
+					path: `${packet}/assignment.json`,
+				};
+			},
+			async workResult(input: { work: string }) {
+				accepted.add(input.work);
+				return {
+					accepted: true,
+					work: work(input.work),
+					events: [],
+					next: null,
+				};
+			},
+			async workLease(input: { work: string }) {
+				return {
+					lease: {
+						id: `lease-${input.work}`,
+						expires: new Date(Date.now() + 30 * 60_000).toISOString(),
+					},
+					work: work(input.work),
+					events: [],
+					next: null,
+				};
+			},
+			async workRelease(input: { work: string }) {
+				releaseCount += 1;
+				return { work: work(input.work), events: [], next: null };
+			},
+			async workEscalate() {
+				throw new Error("unexpected escalation");
+			},
+		};
+		const pullRequests = new Map<
+			string,
+			{ number: number; head: string; base: string }
+		>();
+		const forge = {
+			async findPullRequests(input: { head: string }) {
+				const pullRequest = pullRequests.get(input.head);
+				return pullRequest ? [pullRequest] : [];
+			},
+			async createDraft(input: { head: string; base: string }) {
+				const pullRequest = {
+					number: pullRequests.size + 1,
+					head: input.head,
+					base: input.base,
+				};
+				pullRequests.set(input.head, pullRequest);
+				return pullRequest;
+			},
+			async ready() {},
+		};
+		const result = await start({
+			cwd: checkout,
+			works: aliases,
+			parallel: 2,
+			adapter: "command",
+			allowUntested: true,
+			until: "done",
+			core,
+			forge,
+			beforeHostStart: async () => {
+				launchCount += 1;
+				if (launchCount === 2) {
+					releaseBarrier();
+					return;
+				}
+				const timeout = new Promise<never>((_resolve, reject) => {
+					setTimeout(
+						() =>
+							reject(
+								new Error(
+									"second work did not enter the host launch transition",
+								),
+							),
+						60_000,
+					);
+				});
+				await Promise.race([bothLaunching, timeout]);
+			},
+		});
+		assert.equal(releaseCount, 2);
+		const reservations = await Promise.all(
+			aliases.map(async (alias) =>
+				JSON.parse(
+					await readFile(
+						path.join(checkout, ".tenet", "runner", "works", `${alias}.json`),
+						"utf8",
+					),
+				),
+			),
+		);
+		return {
+			works: result.works,
+			concurrentLaunches: launchCount,
+			records: records.length,
+			reservations,
 		};
 	} finally {
 		await rm(temporary, {

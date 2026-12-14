@@ -58,13 +58,19 @@ export async function probeProcessIdentity(
 	try {
 		const boot_id = await readBootId(cwd);
 		const started_at = await readStartedAt(expected.pid, cwd);
-		if (boot_id !== expected.boot_id || started_at !== expected.started_at) {
+		if (boot_id !== expected.boot_id) {
 			return "reused";
+		}
+		if (started_at !== expected.started_at) {
+			const descendants = await missingLeaderState(expected, cwd);
+			return descendants === "absent" ? "reused" : descendants;
 		}
 		if (process.platform === "darwin") {
 			const command = await readCommand(expected.pid, cwd, true);
-			if (command === null) return await missingLeaderState(expected, cwd);
-			if (command !== expected.command) return "reused";
+			if (command === null || command !== expected.command) {
+				const descendants = await missingLeaderState(expected, cwd);
+				return descendants === "absent" ? "reused" : descendants;
+			}
 		}
 		return "live";
 	} catch (error) {

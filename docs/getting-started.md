@@ -5,11 +5,16 @@ Use Node.js 22 or later and Git 2.40 or later. Set your Git name and email befor
 ## Install
 
 ~~~sh
-npm install --global @vedprakash-m/tenet
+npm install --global @vedprakash-m/tenet@0.3.0
 tenet --version
 ~~~
 
-For a project-local install use `npm install --save-dev @vedprakash-m/tenet` and use `npx tenet` in the examples. If you want to run without either install, use `npx -y @vedprakash-m/tenet` in place of `tenet`.
+For a project-local 0.3.0 install:
+
+~~~sh
+npm install --save-dev @vedprakash-m/tenet@0.3.0
+npx tenet --version
+~~~
 
 npm and npx need registry access to fetch uncached packages. With Tenet already installed, `init` and `upgrade` normally get package integrity from npm. If Tenet reports `TN-ENV-REGISTRY` or you know the registry is blocked, use `tenet init --offline` or `tenet upgrade --offline`. These commands record local package integrity. The flag belongs to Tenet and works after the tool and its dependencies are installed. You can run `tenet doctor` to check the lock and available tools.
 
@@ -39,6 +44,54 @@ tenet init --offline
 ~~~
 
 Run `tenet upgrade` once online so CI can verify the package. If no checks appear on a pull request, check that GitHub Actions can run on the account.
+
+## Upgrade from 0.2.0
+
+Install 0.3.0, then run the upgrade in the repository:
+
+~~~sh
+npm install --global @vedprakash-m/tenet@0.3.0
+tenet upgrade
+tenet doctor
+~~~
+
+Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock and managed setup files for the installed package version. Commit the regenerated lock and workflows before opening a new pull request.
+
+### Configure 0.3.0 signing
+
+The recorder workflow reads these GitHub Actions values:
+
+- `TENET_SIGNING_BACKEND`: a repository variable; it defaults to `ed25519` when unset, or set it explicitly to `ed25519` for the 0.3.0 private-key path.
+- `TENET_SIGNING_KEY`: a protected repository secret containing an Ed25519 private key in PEM form.
+- `TENET_SIGNING_KEY_ID`: an optional repository variable. If set, it becomes the receipt's explicit key ID.
+
+Generate a key outside the repository and keep the private PEM out of `tenet.yaml`, Git, logs and pull-request text. One example:
+
+~~~sh
+openssl genpkey -algorithm Ed25519 -out tenet-signing-key.pem
+~~~
+
+Store the PEM file contents only in `TENET_SIGNING_KEY`. Do not put a real private key in examples or documentation.
+
+Setting `TENET_SIGNING_BACKEND=sigstore` or `oidc` does not activate those fallbacks in the 0.3.0 recorder. With only the private-key environment path, that setting makes signing unusable and can produce `unsigned` with `failure` at `verify` or `assure`.
+
+### First verify run
+
+After setup and signing are configured:
+
+~~~sh
+tenet verify --local
+~~~
+
+Then open a pull request. The recorder reads the target lock, validates the test bundle and posts the `Tenet` check. At `verify` or `assure`, missing or unusable signing and evidence-store failures are explicit; lower levels do not add the `unsigned` signing result.
+
+To move a project to `verify`:
+
+~~~sh
+tenet level verify
+~~~
+
+The level command checks whether a stricter rule mode needs an approved `change-policy` decision. If it reports `TN-POLICY-RULE-DECISION`, record that decision through the repository's approved workflow before running `tenet level verify` again. See [Troubleshooting](troubleshooting.md) for recorder and signing diagnostics.
 
 ## Use Tenet in an existing repository
 
@@ -164,7 +217,7 @@ On GitHub, do this work on a branch so you can open a setup pull request. You ca
 
 1. Ask your coding agent to run `tenet onboard`, open `.tenet/onboard/assignment.json` and follow the installed `tenet-draft-specs` skill. Tell it to ask you about unclear intent and cite the sources it uses. Your agent or its provider may receive project content.
 2. Read the drafts and commit the setup and draft files. Run `tenet onboard --card` to check that citations resolve and print the onboarding summary. Commit the files it lists. If you have opened a setup pull request, rerun with `--pr <number>` and paste the card into its description.
-3. Run `tenet bless` in your terminal. Review the vision first, then bless the requirements in the PRD or the Requirements section of `tenet/intent.md`. Link each vision item to a requirement or include it in a section called `Not yet in scope` and bless that section. Review design, experience and plan after the requirements. Open conflicts and questions block only the sections they apply to. Answer a question, mark it as not a blocker, or skip its section and come back later. Run `tenet check` and `tenet board` to see structural issues and what still needs review. With 0.2.0 installed, use `tenet board --since <rev>`, `--fetch` or `--open` for the fuller board. Use `tenet level` and `tenet rules` after the approved policy decision required for stricter rule modes. Commit the blessing changes. On GitHub, push your changes and merge the setup pull request after review.
+3. Run `tenet bless` in your terminal. Review the vision first, then bless the requirements in the PRD or the Requirements section of `tenet/intent.md`. Link each vision item to a requirement or include it in a section called `Not yet in scope` and bless that section. Review design, experience and plan after the requirements. Open conflicts and questions block only the sections they apply to. Answer a question, mark it as not a blocker, or skip its section and come back later. Run `tenet check` and `tenet board` to see structural issues and what still needs review. Board history and fetch options are available in 0.2.0 and later releases. Use `tenet level` and `tenet rules` after the approved policy decision required for stricter rule modes. Commit the blessing changes. On GitHub, push your changes and merge the setup pull request after review.
 
 For the setup pull request, keep the acceptance block independent of any implementation:
 
@@ -181,7 +234,7 @@ For a small repository the assignment can select `tenet/intent.md`. For a larger
 
 Ask your agent to run `tenet context` with the paths or requirement IDs involved. A compatible agent can get the same context through the local MCP server. The default MCP entries generated by init may use npx to launch Tenet. Configure your host to launch an installed `tenet mcp` if registry access is unavailable.
 
-On GitHub, merge setup before opening the next pull request. Ask your agent to include acceptance items and tag the tests that show them. Review the proof card when the configured workflows complete. Check which commit was tested, which requirements it touches, what evidence was missing and, in 0.2.0, whether an advise or enforce rule mode would block or blocked the change. Use `tenet board` for work, decisions, reviews, runs, friction and specification debt. Repository branch protection remains under your control.
+On GitHub, merge setup before opening the next pull request. Ask your agent to include acceptance items and tag the tests that show them. Review the proof card when the configured workflows complete. Check which commit was tested, which requirements it touches, what evidence was missing and whether an advise or enforce rule mode would block or blocked the change. Use `tenet board` for work, decisions, reviews, runs, friction and specification debt. Repository branch protection remains under your control.
 
 ## Maintain the setup
 

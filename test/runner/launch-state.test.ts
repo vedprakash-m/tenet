@@ -25,3 +25,18 @@ test("runner records an ended event when the result is refused", async () => {
 	const proof = await runLocalLoop("command", "result-refused");
 	assert.equal(proof.records, 2);
 });
+
+test("runner launches two works concurrently with parallel 2", async () => {
+	const { runParallelLoop } = await import("./e2e-loop.ts");
+	const proof = await runParallelLoop();
+	assert.equal(proof.concurrentLaunches, 2);
+	assert.deepEqual(
+		proof.works,
+		[
+			{ work: "CP-A", state: "reached", attempt: 1 },
+			{ work: "CP-B", state: "reached", attempt: 1 },
+		],
+		JSON.stringify(proof.reservations),
+	);
+	assert.equal(proof.records, 4);
+});

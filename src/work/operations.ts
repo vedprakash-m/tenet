@@ -10,7 +10,7 @@ import { validate } from "../core/schema.js";
 import { activeLeases } from "../kernel/leases.js";
 import { replay } from "../kernel/replay.js";
 import { subject } from "../kernel/subjects.js";
-import { loadPolicy } from "../policy/index.js";
+import { firstLoopStep, loadKit, loadPolicy } from "../policy/index.js";
 import type { Event, Loop, Packet } from "../types/generated.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
@@ -20,6 +20,7 @@ import {
   packetEvents,
   projectWork,
   readWork,
+  refuseQuickPullRequestMutation,
   selectedWork,
   updatePacket,
   type MutationResult,
@@ -96,8 +97,10 @@ function shared(identity: WorkIdentity, events: string[] = []): MutationResult {
   };
 }
 
-function nextSummary(identity: WorkIdentity, events: Event[]): MutationResult["next"] {
-  const action = projectNextActions(projectWork(identity.packet), events)[0];
+async function nextSummary(identity: WorkIdentity, events: Event[]): Promise<MutationResult["next"]> {
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const step = await firstLoopStep(policy, identity.packet.stage, identity.packet.lane);
+  const action = projectNextActions(projectWork(identity.packet), events, undefined, undefined, step?.id)[0];
   return action ? { who: action.who, action: action.action, command: action.command } : null;
 }
 
@@ -416,7 +419,9 @@ export async function workStatus(
       name: event.data?.name ?? "decision",
       options: event.data?.options ?? [],
     }));
-  const next = projectNextActions(projectWork(identity.packet), events);
+  const policy = await loadPolicy({ cwd: identity.cwd });
+  const step = await firstLoopStep(policy, identity.packet.stage, identity.packet.lane);
+  const next = projectNextActions(projectWork(identity.packet), events, undefined, undefined, step?.id);
   return {
     work: projectWork(identity.packet),
     next,
@@ -451,6 +456,7 @@ export async function workNext(
   }
   const policy = await loadPolicy({ cwd: identity.cwd });
   const limit = policy.stop?.failing_evaluations ?? 3;
+  const step = await firstLoopStep(policy, identity.packet.stage, identity.packet.lane);
   const projected = projectWorkNext(
     identity.packet,
     events,
@@ -458,6 +464,7 @@ export async function workNext(
     card,
     await optionalGit(["rev-parse", "--verify", "HEAD^{commit}"], identity.cwd),
     limit,
+    step?.id,
   );
   return projected;
 }
@@ -468,6 +475,7 @@ export async function taskDone(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "task done");
   const tasksPath = path.join(identity.directory, "tasks.yaml");
   const raw = parse(await readFile(tasksPath, "utf8")) as { tasks?: Array<{ id?: unknown }> };
   const ids = raw.tasks?.map((task) => task.id);
@@ -477,10 +485,10 @@ export async function taskDone(
   const existing = events.find((event) =>
     event.type === "work.changed" && Array.isArray(event.data?.tasks_done) &&
     event.data.tasks_done.includes(taskId));
-  if (existing) return duplicate(existing.id, { ...shared(identity), next: nextSummary(identity, events) });
+  if (existing) return duplicate(existing.id, { ...shared(identity), next: await nextSummary(identity, events) });
   const event = await appendWorkEvent(identity, "work.changed", { tasks_done: [taskId] }, options);
   return {
-    result: { ...shared(identity, [event.id]), next: nextSummary(identity, [...events, event]) },
+    result: { ...shared(identity, [event.id]), next: await nextSummary(identity, [...events, event]) },
     findings: [],
   };
 }
@@ -491,6 +499,7 @@ export async function workClose(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "close");
   const replayed = replay(events, { work: identity.packet.id }, (options.now?.() ?? new Date()).toISOString());
   const existing = replayed.state?.endpoint
     ? events.find((event) => event.type === "work.closed")
@@ -598,6 +607,7 @@ export async function workLease(
   options: WorkContext = {},
 ): Promise<SharedOperation & { result: MutationResult & { lease: { id: string; expires: string } } }> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "lease");
   const minutes = input.minutes ?? 30;
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
     throw issue("TN-USAGE-WORK", "Lease minutes must be an integer from 1 to 240.", "Pass --minutes between 1 and 240.");
@@ -649,6 +659,7 @@ export async function workRelease(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "release");
   const take = events.find((event) => event.id === leaseId && event.type === "lease.taken");
   if (!take) throw issue("TN-WORK-STALE", `Lease ${leaseId} was not found.`, "Pass the lease take ID.");
   const actor = options.actor ?? await actorFor(identity.cwd);
@@ -671,12 +682,29 @@ export async function workDecide(
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
   const request = events.find((event) => event.id === requestId && event.type === "decision.requested");
+  const explicitReply = request?.data?.reply;
+  const choices = Array.isArray(request?.data?.options) ? request.data.options : [];
+  const choiceIndex = choices.indexOf(option);
+  const reply = typeof explicitReply === "string"
+    ? explicitReply
+    : option === "approve"
+      ? "/tenet approve"
+      : /^[1-9]\d*$/.test(option)
+        ? `/tenet pick ${option}`
+        : choiceIndex >= 0
+          ? `/tenet pick ${choiceIndex + 1}`
+          : `/tenet pick <n> for "${option}"`;
+  refuseQuickPullRequestMutation(
+    identity,
+    "decide",
+    `Post \`${reply}\` on the pull request; quick-work decisions are not recorded locally.`,
+  );
   if (!request) throw issue("TN-WORK-STALE", `Decision request ${requestId} is open nowhere.`, "Choose an open request from tenet status.");
   const answered = events.find((event) =>
     event.type === "decision.made" && event.data?.request === requestId);
   if (answered) return duplicate(answered.id, shared(identity));
-  const choices = Array.isArray(request.data?.options) ? request.data.options : [];
-  if (!choices.includes(option)) {
+  const requestChoices = Array.isArray(request.data?.options) ? request.data.options : [];
+  if (!requestChoices.includes(option)) {
     throw issue("TN-WORK-AUTHORITY", `${option} is not one of this request's options.`, "Choose a listed option.");
   }
   const policy = await loadPolicy({ cwd: identity.cwd });
@@ -896,6 +924,7 @@ export async function workResolve(
   options: WorkContext = {},
 ): Promise<SharedOperation> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "resolve");
   const heads = events.filter((event) => !events.some((other) => other.prev.includes(event.id))).map((event) => event.id);
   if (!heads.includes(keep)) throw issue("TN-WORK-STALE", `${keep} is not a competing head.`, "Pass --keep <event-id> from the conflict.");
   const conflict = "sha256:" + sha256(jcs([...heads].sort()));
@@ -930,6 +959,7 @@ export async function workEscalate(
   options: WorkContext = {},
 ): Promise<SharedOperation & { result: MutationResult & { report: string } }> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "escalate");
   const policy = await loadPolicy({ cwd: identity.cwd });
   const failureThreshold = policy.stop?.failing_evaluations ?? 3;
   if (trigger) {
@@ -955,10 +985,8 @@ export async function workEscalate(
       result: { ...shared(identity), report: "" },
     };
   }
-  const kitPath = policy.kit_path
-    ? path.join(identity.cwd, ...policy.kit_path.split("/"))
-    : path.join(identity.cwd, "kit");
-  const template = await readFile(path.join(kitPath, "templates", "escalation.md"), "utf8");
+  const kit = await loadKit(policy);
+  const template = await readFile(path.join(kit.path, "templates", "escalation.md"), "utf8");
   const filename = path.join(identity.directory, "escalations", "escalation-" + sha256(key).slice(0, 16) + ".md");
   const report = template
     .replaceAll("{{work}}", identity.packet.id)
@@ -1003,6 +1031,7 @@ export async function workResume(
   options: WorkContext = {},
 ): Promise<SharedOperation & { result: MutationResult & { actions: Array<{ effect: string; state: string; action: string }> } }> {
   const { identity, events } = await readWork(selector, options);
+  refuseQuickPullRequestMutation(identity, "resume");
   const actions: Array<{ effect: string; state: string; action: string }> = [];
   const appended: string[] = [];
   let currentPacket = identity.packet;
@@ -1155,7 +1184,7 @@ export async function workResume(
     result: {
       work: projectWork(currentPacket),
       events: appended,
-      next: nextSummary({ ...identity, packet: currentPacket }, escalationEvents),
+      next: await nextSummary({ ...identity, packet: currentPacket }, escalationEvents),
       actions,
     },
     findings: [],
