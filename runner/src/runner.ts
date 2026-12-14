@@ -29,8 +29,8 @@ import {
 import {
 	activeReservationLogPaths,
 	assertReservationReplaceable,
-	readReservation,
 	type Reservation,
+	readReservation,
 	reserve,
 	saveReservation,
 	statusReservation,
@@ -40,8 +40,8 @@ import {
 import { git, runTool } from "./tools.js";
 import type {
 	Adapter,
-	AdapterStart,
 	AdapterName,
+	AdapterStart,
 	AdapterStatus,
 	RunnerConfig,
 	StartResult,
@@ -460,33 +460,29 @@ async function renewReservationLeaseIfNeeded(
 			10 * 60_000
 	)
 		return;
-	await withReservationStateLock(
-		context.checkout,
-		`lease-renewal:${work}`,
-		async () => {
-			const persisted = await readReservation(context.checkout, work);
-			if (
-				!persisted ||
-				persisted.lease_id !== reservation.lease_id ||
-				persisted.fence !== reservation.fence
-			) {
-				throw configError(
-					`${work}.reservation`,
-					"reservation changed while renewing the lease",
-				);
-			}
-			const renewed = await context.core.workLease({
-				...coreStreams(context, reservation.worktree),
-				work,
-				minutes: 30,
-			});
-			persisted.lease_id = renewed.lease.id;
-			persisted.expires_at = renewed.lease.expires;
-			await saveReservation(context.checkout, persisted);
-			reservation.lease_id = renewed.lease.id;
-			reservation.expires_at = renewed.lease.expires;
-		},
-	);
+	await withReservationStateLock(context.checkout, work, async () => {
+		const persisted = await readReservation(context.checkout, work);
+		if (
+			!persisted ||
+			persisted.lease_id !== reservation.lease_id ||
+			persisted.fence !== reservation.fence
+		) {
+			throw configError(
+				`${work}.reservation`,
+				"reservation changed while renewing the lease",
+			);
+		}
+		const renewed = await context.core.workLease({
+			...coreStreams(context, reservation.worktree),
+			work,
+			minutes: 30,
+		});
+		persisted.lease_id = renewed.lease.id;
+		persisted.expires_at = renewed.lease.expires;
+		await saveReservation(context.checkout, persisted);
+		reservation.lease_id = renewed.lease.id;
+		reservation.expires_at = renewed.lease.expires;
+	});
 }
 
 async function executeAgentStep(
@@ -588,7 +584,7 @@ async function executeAgentStep(
 			"Host launch is in progress; stop it before replacing this reservation.";
 		const launch = await withReservationStateLock(
 			context.checkout,
-			`launch:${work}`,
+			work,
 			async () => {
 				await saveReservation(context.checkout, reservation);
 				try {

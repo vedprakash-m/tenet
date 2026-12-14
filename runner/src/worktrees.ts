@@ -93,10 +93,7 @@ export async function ensureWorktree(
 	);
 	const entries = await listWorktrees(checkout);
 	const holder = entries.find((entry) => entry.branch === branch);
-	if (
-		holder &&
-		canonicalPath(holder.path) !== canonicalPath(owned)
-	) {
+	if (holder && canonicalPath(holder.path) !== canonicalPath(owned)) {
 		return {
 			path: holder.path,
 			waiting: {
@@ -109,9 +106,7 @@ export async function ensureWorktree(
 	}
 	await mkdir(path.dirname(owned), { recursive: true });
 	if (
-		!entries.some(
-			(entry) => canonicalPath(entry.path) === canonicalPath(owned),
-		)
+		!entries.some((entry) => canonicalPath(entry.path) === canonicalPath(owned))
 	) {
 		await git(checkout, ["worktree", "add", owned, branch]);
 	}
@@ -178,13 +173,9 @@ export async function pruneLogs(
 	livePaths: Set<string>,
 	now = Date.now(),
 ): Promise<void> {
-	await withReservationStateLock(checkout, "log-prune", async () => {
+	await withReservationStateLock(checkout, "global", async () => {
 		const active = await activeReservationLogPaths(checkout);
-		await pruneLogsUnlocked(
-			checkout,
-			new Set([...livePaths, ...active]),
-			now,
-		);
+		await pruneLogsUnlocked(checkout, new Set([...livePaths, ...active]), now);
 	});
 }
 
