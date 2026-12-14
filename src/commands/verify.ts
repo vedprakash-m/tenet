@@ -145,9 +145,84 @@ async function localDefaultBranch(cwd: string): Promise<string> {
   return await gitOptional(["branch", "--show-current"], cwd) ?? "HEAD";
 }
 
+function parsePorcelainPaths(output: string): string[] {
+  const tokens = output.split("\0");
+  const paths: string[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const entry = tokens[index];
+    if (!entry || entry.length < 4) continue;
+    const xy = entry.slice(0, 2);
+    paths.push(entry.slice(3));
+    if (xy[0] === "R" || xy[0] === "C" || xy[1] === "R" || xy[1] === "C") index += 1;
+  }
+  return [...new Set(paths)].sort();
+}
+
+function parseCheckAttrs(output: string): Map<string, { text?: string; eol?: string }> {
+  const tokens = output.split("\0");
+  const attrs = new Map<string, { text?: string; eol?: string }>();
+  for (let index = 0; index + 2 < tokens.length; index += 3) {
+    const filePath = tokens[index];
+    const name = tokens[index + 1];
+    const value = tokens[index + 2];
+    if (!filePath || !name || value === undefined) continue;
+    const current = attrs.get(filePath) ?? {};
+    if (name === "text") current.text = value;
+    else if (name === "eol") current.eol = value;
+    attrs.set(filePath, current);
+  }
+  return attrs;
+}
+
+function hasLineEndingConflict(
+  bytes: Buffer,
+  attr: { text?: string; eol?: string } | undefined,
+  autocrlf: string,
+): boolean {
+  let hasCrlf = false;
+  let hasBareLf = false;
+  for (let index = 0; index < bytes.length; index += 1) {
+    if (bytes[index] !== 10) continue;
+    if (index > 0 && bytes[index - 1] === 13) hasCrlf = true;
+    else hasBareLf = true;
+  }
+  const eol = attr?.eol;
+  if (eol === "lf") return hasCrlf;
+  if (eol === "crlf") return hasBareLf;
+  if (eol !== undefined && eol !== "unspecified") return false;
+  const textManaged = attr?.text === "set" || attr?.text === "auto";
+  if (autocrlf === "true" && hasBareLf) return true;
+  return textManaged && hasCrlf && hasBareLf;
+}
+
+async function findLineEndingConflict(cwd: string, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const safecrlf = (await gitOptional(["config", "--get", "--bool", "core.safecrlf"], cwd))?.toLowerCase();
+  if (safecrlf !== "true") return null;
+  const autocrlf = (await gitOptional(["config", "--get", "core.autocrlf"], cwd))?.toLowerCase() ?? "false";
+  const scratchStatus = await git(["status", "--porcelain=v1", "-z", "-uall"], { cwd, env }).catch(() => "");
+  const candidates = parsePorcelainPaths(scratchStatus);
+  if (candidates.length === 0) return null;
+  const attrOutput = await git(["check-attr", "-z", "text", "eol", "--stdin"], {
+    cwd,
+    env,
+    input: `${candidates.join("\0")}\0`,
+  }).catch(() => "");
+  const attrs = parseCheckAttrs(attrOutput);
+  for (const filePath of candidates) {
+    const attr = attrs.get(filePath);
+    if (attr?.text === "unset") continue;
+    const bytes = await readFile(path.join(cwd, ...filePath.split("/"))).catch(() => null);
+    if (!bytes || bytes.includes(0)) continue;
+    if (hasLineEndingConflict(bytes, attr, autocrlf)) return filePath;
+  }
+  return null;
+}
+
 async function workingTreePreviewCommit(cwd: string, head: string, now: () => Date): Promise<string> {
   const scratch = await mkdtemp(path.join(tmpdir(), "tenet-local-index-"));
   const env: NodeJS.ProcessEnv = {
+    LC_ALL: "C",
+    LANG: "C",
     GIT_INDEX_FILE: path.join(scratch, "index"),
     GIT_AUTHOR_NAME: "Tenet Local Preview",
     GIT_AUTHOR_EMAIL: "local@tenet.invalid",
@@ -158,7 +233,16 @@ async function workingTreePreviewCommit(cwd: string, head: string, now: () => Da
   };
   try {
     await git(["read-tree", head], { cwd, env });
-    await git(["add", "-A"], { cwd, env });
+    try {
+      await git(["add", "-A"], { cwd, env });
+    } catch (error) {
+      const conflictPath = await findLineEndingConflict(cwd, env).catch(() => null);
+      if (conflictPath) {
+        const words = message("TN-ENV-LINE-ENDINGS", { path: conflictPath });
+        throw { ...fail("TN-ENV-LINE-ENDINGS", words.message, words.fix), file: conflictPath };
+      }
+      throw error;
+    }
     const tree = (await git(["write-tree"], { cwd, env })).trim();
     const headTree = (await git(["rev-parse", `${head}^{tree}`], { cwd })).trim();
     if (tree === headTree) return head;
@@ -209,32 +293,13 @@ function memoryRecords(): RecordsStore {
   };
 }
 
-function localVerifyErrorFinding(error: unknown, cwd: string): Finding {
+function localVerifyErrorFinding(error: unknown): Finding {
   const existing = errorFinding(error);
   if (existing) return existing;
   const detail = error instanceof Error && error.message ? error.message : String(error);
-  const lineEndingMatch = /(?:CRLF|LF) would be replaced by (?:LF|CRLF) in (.+?)\.?$/m.exec(detail);
-  if (lineEndingMatch?.[1]) {
-    const filePath = lineEndingMatch[1].trim().replaceAll("\\", "/");
-    return {
-      ...fail(
-        "TN-ENV-GIT",
-        `Local verification could not stage ${filePath} because its line endings conflict with Git's \`core.safecrlf\` / \`.gitattributes\` settings.`,
-        `Normalize line endings in ${filePath} to match \`.gitattributes\` (or run \`tenet init --force\` / \`tenet upgrade\`), then re-run \`tenet verify --local\`.`,
-      ),
-      file: filePath,
-    };
-  }
-  if (/not a git repository/i.test(detail)) {
-    const words = message("TN-ENV-NOT-GIT", { path: cwd });
-    return fail("TN-ENV-NOT-GIT", words.message, words.fix);
-  }
   if (error instanceof Error && typeof (error as { code?: unknown }).code === "number") {
-    return fail(
-      "TN-ENV-GIT",
-      `Local verification could not run Git on the working tree: ${detail}.`,
-      "Check Git repository state, line endings, and permissions, then re-run `tenet verify --local`.",
-    );
+    const words = message("TN-ENV-GIT-FAILED", { command: "git", detail });
+    return fail("TN-ENV-GIT-FAILED", words.message, words.fix);
   }
   return fail(
     "TN-INTERNAL",
@@ -358,7 +423,7 @@ async function runLocalVerify(context: VerifyCommandContext) {
       await rm(path.join(cwd, ...bundleDir.split("/")), { recursive: true, force: true }).catch(() => {});
     }
   } catch (error) {
-    return { findings: [localVerifyErrorFinding(error, cwd)] };
+    return { findings: [localVerifyErrorFinding(error)] };
   }
 }
 

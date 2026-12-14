@@ -625,7 +625,7 @@ test("[AC-B1] [R2-15] first setup exempts only manifest paths in the proof card"
   assert.match(later.stdout, /protected files modified: tenet\.yaml/, later.stderr);
 });
 
-test("verify --local turns working-tree staging crashes into a clear finding instead of TN-INTERNAL", async (t) => {
+test("verify --local turns working-tree staging crashes into TN-ENV-LINE-ENDINGS regardless of locale", async (t) => {
   const repo = await tmpRepo("verify-local-safecrlf-finding");
   t.after(repo.cleanup);
   repo.git(["config", "user.name", "Fixture Owner"]);
@@ -645,14 +645,16 @@ test("verify --local turns working-tree staging crashes into a clear finding ins
 
   await repo.write("crlf-conflict.txt", "line1\r\nline2\r\n");
 
-  const human = runCli(repo.path, ["--offline", "verify", "--local"]);
+  const nonEnglishEnv = { LANG: "de_DE.UTF-8", LC_ALL: "de_DE.UTF-8", LANGUAGE: "de" };
+  const human = runCli(repo.path, ["--offline", "verify", "--local"], nonEnglishEnv);
   assert.equal(human.status, 3, human.stderr);
   assert.doesNotMatch(human.stderr, /Internal failure/);
   assert.doesNotMatch(human.stderr, /TN-INTERNAL/);
-  assert.match(human.stderr, /TN-ENV-GIT/);
+  assert.doesNotMatch(human.stderr, /TN-ENV-GIT\b/);
+  assert.match(human.stderr, /TN-ENV-LINE-ENDINGS/);
   assert.match(human.stderr, /crlf-conflict\.txt/);
 
-  const jsonRun = runCli(repo.path, ["--offline", "--json", "verify", "--local"]);
+  const jsonRun = runCli(repo.path, ["--offline", "--json", "verify", "--local"], nonEnglishEnv);
   assert.equal(jsonRun.status, 3, jsonRun.stderr);
   const envelope = JSON.parse(jsonRun.stdout) as {
     ok: boolean;
@@ -661,7 +663,7 @@ test("verify --local turns working-tree staging crashes into a clear finding ins
   };
   assert.equal(envelope.ok, false);
   assert.equal(envelope.command, "verify");
-  assert.equal(envelope.errors[0]?.code, "TN-ENV-GIT");
+  assert.equal(envelope.errors[0]?.code, "TN-ENV-LINE-ENDINGS");
   assert.equal(envelope.errors[0]?.file, "crlf-conflict.txt");
   assert.match(envelope.errors[0]?.fix ?? "", /crlf-conflict\.txt/);
 });

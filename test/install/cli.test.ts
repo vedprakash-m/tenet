@@ -645,14 +645,15 @@ test("local-host consent writes only Windows cmd shims and removes them", async 
   }
 });
 
-test("init normalizes attribute-managed files like CRLF .gitignore and covers tenet/packets/** for safecrlf", async (t) => {
+test("init keeps CRLF user lines outside its block, omits CRLF files from eol=lf, and covers tenet/packets/** for safecrlf", async (t) => {
   const repo = await tmpRepo("install-crlf-safecrlf");
   t.after(repo.cleanup);
   repo.git(["config", "user.name", "Fixture Owner"]);
   repo.git(["config", "user.email", "fixture@example.invalid"]);
   repo.git(["config", "core.autocrlf", "true"]);
   repo.git(["config", "core.safecrlf", "true"]);
-  await repo.write(".gitignore", "node_modules/\r\n");
+  const originalGitignore = "node_modules/\r\n*.log\r\n";
+  await repo.write(".gitignore", originalGitignore);
   await repo.write("README.md", "# CRLF fixture\r\n");
   repo.git(["add", "-A"]);
   repo.git(["commit", "-qm", "fixture"]);
@@ -662,13 +663,12 @@ test("init normalizes attribute-managed files like CRLF .gitignore and covers te
   assert.equal(initialized.child.status, 0, initialized.child.stderr);
 
   const gitignore = await readFile(path.join(repo.path, ".gitignore"), "utf8");
-  assert.equal(gitignore.includes("\r"), false);
-  assert.match(gitignore, /^node_modules\/$/m);
-  assert.match(gitignore, /^\.tenet\/\*$/m);
+  assert.ok(gitignore.startsWith(originalGitignore));
+  assert.match(gitignore, /^\.tenet\/\*\r$/m);
 
   const gitattributes = await readFile(path.join(repo.path, ".gitattributes"), "utf8");
   assert.equal(gitattributes.includes("\r"), false);
-  assert.match(gitattributes, /^\.gitignore text eol=lf$/m);
+  assert.doesNotMatch(gitattributes, /^\.gitignore text eol=lf$/m);
   assert.match(gitattributes, /^tenet\/packets\/\*\* text eol=lf$/m);
 
   repo.git(["add", "-A"]);
@@ -696,4 +696,39 @@ test("init normalizes attribute-managed files like CRLF .gitignore and covers te
   const verified = run(repo.path, "--offline", "verify", "--local");
   assert.equal(verified.child.status, 0, verified.child.stderr);
   assert.equal(verified.envelope.ok, true);
+});
+
+test("running init twice over a CRLF .gitignore then remove restores the original bytes", async (t) => {
+  const repo = await tmpRepo("install-crlf-reinit-remove");
+  t.after(repo.cleanup);
+  repo.git(["config", "user.name", "Fixture Owner"]);
+  repo.git(["config", "user.email", "fixture@example.invalid"]);
+  repo.git(["config", "core.autocrlf", "true"]);
+  repo.git(["config", "core.safecrlf", "true"]);
+  const original = "node_modules/\r\n*.log\r\n";
+  await repo.write(".gitignore", original);
+  await repo.write("README.md", "# CRLF re-init\r\n");
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "fixture"]);
+
+  const first = run(repo.path, "init", "--yes", "--offline");
+  assert.equal(first.child.status, 0, first.child.stderr);
+  const afterFirst = await readFile(path.join(repo.path, ".gitignore"), "utf8");
+  assert.ok(afterFirst.startsWith(original));
+
+  // Simulate an earlier Windows install that appended an LF Tenet block onto CRLF user lines.
+  const mixed = afterFirst.replace(/(# tenet:begin [\s\S]*# tenet:end)\r?\n$/, (_, block: string) =>
+    `${block.replaceAll("\r\n", "\n")}\n`);
+  await repo.write(".gitignore", mixed);
+
+  const second = run(repo.path, "init", "--yes", "--offline");
+  assert.equal(second.child.status, 0, second.child.stderr);
+  const afterSecond = await readFile(path.join(repo.path, ".gitignore"), "utf8");
+  assert.ok(afterSecond.startsWith(original));
+
+  const removed = run(repo.path, "remove", "--yes");
+  assert.equal(removed.child.status, 0, removed.child.stderr);
+  const afterRemove = await readFile(path.join(repo.path, ".gitignore"), "utf8");
+  assert.equal(afterRemove, original);
+  assert.doesNotMatch(afterRemove, /tenet:begin/);
 });

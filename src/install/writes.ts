@@ -906,13 +906,8 @@ export async function planWriteSet(
       managed = { replacement, target: result.content, previous: result.previous, prefixSep: result.prefixSep };
     } else if (block.path === ".gitignore") {
       const replacement = ignoreBlock(releaseInfo.version);
-      const result = replaceBlock(normalizeLineEndings(source), block.kind, `${replacement.trimEnd()}\n`);
-      managed = {
-        replacement,
-        target: normalizeLineEndings(result.content),
-        previous: result.previous,
-        prefixSep: result.prefixSep,
-      };
+      const result = replaceBlock(source, block.kind, `${replacement.trimEnd()}\n`);
+      managed = { replacement, target: result.content, previous: result.previous, prefixSep: result.prefixSep };
     } else if (block.path.toLowerCase() === ".github/pull_request_template.md") {
       const replacement = await pullRequestBlock(kitPath, releaseInfo.version);
       if (state.text === null) {
@@ -985,11 +980,20 @@ export async function planWriteSet(
   const plannedKeyContents = new Map<string, string>();
   for (const entry of plannedKeys) plannedKeyContents.set(entry.key.path, entry.finalContent);
 
+  const existingAttributes = plan.blocks.some((block) => block.path === ".gitattributes")
+    ? await fileForWrite(cwd, ".gitattributes")
+    : null;
+  const attributesSource = existingAttributes?.state.text ?? "";
+  const attributesUseCrlf = /\r\n/.test(attributesSource);
+
   const attributePaths: string[] = [`${await recordsDirectory(cwd)}/packets/**`];
   for (const itemPath of managedPaths) {
-    if (itemPath === ".gitattributes" || itemPath === ".gitignore" ||
-      itemPath === ".tenet/manifest.json" || itemPath === ".tenet/manifest.local.json") {
+    if (itemPath === ".tenet/manifest.json" || itemPath === ".tenet/manifest.local.json") {
       attributePaths.push(itemPath);
+      continue;
+    }
+    if (itemPath === ".gitattributes") {
+      if (!attributesUseCrlf) attributePaths.push(itemPath);
       continue;
     }
     const createdFile = files.get(itemPath);
@@ -1010,16 +1014,14 @@ export async function planWriteSet(
     const { state } = await fileForWrite(cwd, itemPath);
     if (state.text !== null && !state.text.includes("\r\n")) attributePaths.push(itemPath);
   }
-  if (plan.blocks.some((block) => block.path === ".gitattributes")) {
-    const { state } = await fileForWrite(cwd, ".gitattributes");
-    const source = normalizeLineEndings(state.text ?? "");
+  if (existingAttributes) {
     const replacement = attributesBlock(releaseInfo.version, attributePaths);
-    const result = replaceBlock(source, "yaml", `${replacement.trimEnd()}\n`);
+    const result = replaceBlock(attributesSource, "yaml", `${replacement.trimEnd()}\n`);
     plannedBlocks.set(".gitattributes", {
-      state,
+      state: existingAttributes.state,
       managed: {
         replacement,
-        target: normalizeLineEndings(result.content),
+        target: result.content,
         previous: result.previous,
         prefixSep: result.prefixSep,
       },
@@ -1033,7 +1035,7 @@ export async function planWriteSet(
     const previousMetadata = reusedBlock(priorManifest, block.path);
     const priorCreated = priorManifest?.created.find((item) => item.path === block.path);
     const currentIsInstalled = previousMetadata !== undefined &&
-      state.text === managed.target;
+      normalizeLineEndings(state.text ?? "") === normalizeLineEndings(managed.target);
     if (state.text === null || priorCreated) {
       const created = { path: block.path, sha256: sha256Bytes(Buffer.from(managed.target, "utf8")) };
       manifest.created = manifest.created.filter((item) => item.path !== block.path);
