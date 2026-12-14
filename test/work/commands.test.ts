@@ -2021,3 +2021,94 @@ test("close records an authorized close-work decision before cancellation", asyn
   }
 });
 
+test("verify --run-checks --local --work pr-<n> refuses with TN-USAGE-WORK and writes nothing", async () => {
+  const repo = await repository();
+  try {
+    await repo.write("tenet.yaml", [
+      "standard: 0.1.0-alpha.0",
+      "kit_path: kit",
+      "level: observe",
+      "paths: {records: tenet}",
+      "owners: [{id: owner, name: Owner, roles: [owner]}]",
+      "stop: {failing_evaluations: 3}",
+      "checks:",
+      "  test:",
+      `    run: ${JSON.stringify("node -e \"require('node:fs').writeFileSync('ran.txt', '1')\"")}`,
+      "    report: none",
+      "    report_from: file",
+      "",
+    ].join("\n"));
+    repo.git(["add", "tenet.yaml"]);
+    repo.git(["commit", "--quiet", "-m", "configure check"]);
+
+    const worktreeSnapshot = async () => {
+      const top = await readdir(repo.path, { withFileTypes: true });
+      const entries: Record<string, string> = {};
+      for (const entry of top) {
+        if (entry.name === ".git") continue;
+        const full = path.join(repo.path, entry.name);
+        if (entry.isDirectory()) {
+          for (const [sub, content] of Object.entries(await fileSnapshot(full))) {
+            entries[`${entry.name}/${sub}`] = content;
+          }
+        } else if (entry.isFile()) {
+          entries[entry.name] = (await readFile(full)).toString("base64");
+        }
+      }
+      return entries;
+    };
+
+    const before = await worktreeSnapshot();
+    let stdout = "";
+    let stderr = "";
+    const exit = await run([
+      "verify",
+      "--run-checks",
+      "--local",
+      "--work",
+      "pr-194",
+    ], {
+      cwd: repo.path,
+      now,
+      stdout: { write: (text) => { stdout += String(text); } },
+      stderr: { write: (text) => { stderr += String(text); } },
+    });
+    assert.equal(exit, 2);
+    assert.equal(stdout, "");
+    assert.match(stderr, /TN-USAGE-WORK/);
+    assert.match(stderr, /pull request/);
+    assert.deepEqual(await worktreeSnapshot(), before);
+
+    let jsonOut = "";
+    let jsonErr = "";
+    const jsonExit = await run([
+      "--json",
+      "--offline",
+      "verify",
+      "--run-checks",
+      "--local",
+      "--work",
+      "pr-194",
+    ], {
+      cwd: repo.path,
+      now,
+      stdout: { write: (text) => { jsonOut += String(text); } },
+      stderr: { write: (text) => { jsonErr += String(text); } },
+    });
+    assert.equal(jsonExit, 2);
+    assert.equal(jsonErr, "");
+    const envelope = JSON.parse(jsonOut) as {
+      ok: boolean;
+      command: string;
+      errors: Array<{ code?: string; fix?: string }>;
+    };
+    assert.equal(envelope.ok, false);
+    assert.equal(envelope.command, "verify");
+    assert.equal(envelope.errors[0]?.code, "TN-USAGE-WORK");
+    assert.match(envelope.errors[0]?.fix ?? "", /pull request/);
+    assert.deepEqual(await worktreeSnapshot(), before);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
