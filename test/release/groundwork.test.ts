@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import {
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -404,6 +411,20 @@ test("packed core records the canonical kit digest from its tarball", async (t) 
 	assert.match(record.kit_sha256, /^[0-9a-f]{64}$/);
 });
 
+test("kit digest preserves exact CRLF file bytes", async (t) => {
+	const kit = await mkdtemp(path.join(os.tmpdir(), "tenet-kit-digest-"));
+	t.after(() => rm(kit, { recursive: true, force: true }));
+	const contents = Buffer.from("first\r\nsecond\r\n");
+	await writeFile(path.join(kit, "example.txt"), contents);
+	const fileHash = createHash("sha256").update(contents).digest("hex");
+	const expected = createHash("sha256")
+		.update(`example.txt\0${fileHash}`)
+		.digest("hex");
+	assert.equal(await kitDigest(kit), expected);
+	await writeFile(path.join(kit, "example.txt"), "first\nsecond\n");
+	assert.notEqual(await kitDigest(kit), expected);
+});
+
 test("fake runner fixture packs with the contracted exact dependency and licence", async (t) => {
 	const destination = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-pack-"),
@@ -415,8 +436,8 @@ test("fake runner fixture packs with the contracted exact dependency and licence
 		destination,
 	);
 	assert.equal(record.name, "@vedprakash-m/tenet-runner");
-	assert.equal(record.version, "0.2.0");
-	assert.deepEqual(record.dependencies, { "@vedprakash-m/tenet": "0.2.0" });
+	assert.equal(record.version, "0.3.0");
+	assert.deepEqual(record.dependencies, { "@vedprakash-m/tenet": "0.3.0" });
 	assert.ok(record.files.includes("LICENSE"));
 	assert.ok(record.files.includes("dist/cli.js"));
 });

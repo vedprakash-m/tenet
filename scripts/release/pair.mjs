@@ -98,10 +98,7 @@ export async function kitDigest(root) {
 	const lines = files
 		.map((file) => ({
 			name: file.name.replaceAll("\\", "/"),
-			contents: file.contents
-				.toString("utf8")
-				.replaceAll("\r\n", "\n")
-				.replaceAll("\r", "\n"),
+			contents: file.contents,
 		}))
 		.sort((left, right) =>
 			Buffer.compare(
