@@ -74,7 +74,7 @@ test("work command result schemas accept the exact public shapes", async () => {
     next_actions: [{
       who: "agent",
       action: "assign",
-      command: "tenet assign --work CP-1234",
+      command: "tenet assign --step work --work CP-1234",
       card: {
         tested_revision: "c".repeat(40),
         run: "local",
