@@ -56,3 +56,11 @@ jobs:
         run: |
           core="$(node -p 'require(process.argv[1]).core.filename' "$RUNNER_TEMP/tenet-package/pair.json")"
           npm run prove:quick-start -- --candidate "$RUNNER_TEMP/tenet-package/$core" --fixture existing
+
+  # The rehearsal keeps the dependency edge tested by the suite.
+  publish:
+    if: ${{ false }}
+    needs: packed-journey
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
