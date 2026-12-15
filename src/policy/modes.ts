@@ -143,5 +143,12 @@ export function changeRule(
     Object.assign(error, { code: "TN-POLICY-RULE", rule });
     throw error;
   }
+  const effective = effectivePolicyLevel(policy.level, policy.standard ?? "0.1.0");
+  const floor = rawRuleDefaults(effective)[rule];
+  if (floor !== undefined && modeRank[mode] < modeRank[floor]) {
+    const error = new Error(`Policy layer tenet.yaml cannot loosen ${rule} below level ${effective} (${floor}).`);
+    Object.assign(error, { code: "TN-POLICY-LOOSEN", rule, floor });
+    throw error;
+  }
   return { rule, previous_mode: previous, mode };
 }
