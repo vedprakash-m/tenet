@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, watch, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const [card, skill, assignment] = process.argv.slice(2);
@@ -9,6 +9,32 @@ if (!card || !assignment) {
 	throw new Error("card and assignment are required");
 }
 const request = JSON.parse(await readFile(assignment, "utf8"));
+if (typeof request.release_file === "string") {
+	const released = async () => {
+		try {
+			await access(request.release_file);
+			return true;
+		} catch (error) {
+			if (error.code !== "ENOENT") throw error;
+			return false;
+		}
+	};
+	const stopWatching = new AbortController();
+	const changes = watch(path.dirname(request.release_file), {
+		signal: AbortSignal.any([stopWatching.signal, AbortSignal.timeout(60_000)]),
+	});
+	const nextChange = changes.next();
+	try {
+		if (!(await released())) {
+			await nextChange;
+			while (!(await released())) await changes.next();
+		}
+	} finally {
+		stopWatching.abort();
+		await nextChange.catch(() => {});
+		await changes.return();
+	}
+}
 await writeFile("candidate.txt", "runner proof", "utf8");
 if (request.malicious_tenet_change) {
 	await mkdir("tenet/packets", { recursive: true });

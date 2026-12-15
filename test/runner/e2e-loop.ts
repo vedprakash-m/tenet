@@ -762,6 +762,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 	);
 	const checkout = path.join(temporary, "checkout");
 	const remote = path.join(temporary, "origin.git");
+	const releaseFile = path.join(temporary, "release-hosts");
 	const aliases = ["CP-A", "CP-B"];
 	const branches = new Map(
 		aliases.map((alias) => [alias, `tenet/${alias.toLowerCase()}-parallel`]),
@@ -772,6 +773,8 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 		git(checkout, ["init", "--initial-branch=main"]);
 		git(checkout, ["config", "user.name", "Tenet E2E"]);
 		git(checkout, ["config", "user.email", "tenet-e2e@example.invalid"]);
+		git(checkout, ["config", "core.autocrlf", "false"]);
+		git(checkout, ["config", "core.safecrlf", "false"]);
 		const host = path.join(here, "fixtures", "e2e-host", "host.mjs");
 		const config = {
 			schema_version: 1,
@@ -816,6 +819,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 						assignment:
 							"Create candidate.txt with the exact content 'runner proof'.",
 						allowed_paths: ["candidate.txt"],
+					release_file: releaseFile,
 					},
 					null,
 					2,
@@ -842,7 +846,22 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 		const records: unknown[] = [];
 		let launchCount = 0;
 		let releaseCount = 0;
+		let hostsCaptured = 0;
 		let releaseBarrier!: () => void;
+		let releaseCapture!: () => void;
+		const bothCaptured = new Promise<void>((resolve) => {
+			releaseCapture = resolve;
+		});
+		async function waitForBarrier(barrier: Promise<void>, message: string) {
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			try {
+				await Promise.race([barrier, new Promise<never>((_resolve, reject) => {
+					timer = setTimeout(() => reject(new Error(message)), 60_000);
+				})]);
+			} finally {
+				clearTimeout(timer);
+			}
+		}
 		const bothLaunching = new Promise<void>((resolve) => {
 			releaseBarrier = resolve;
 		});
@@ -878,6 +897,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 						card: `${packet}/agent.md`,
 						skill: `${packet}/skill.md`,
 						allowed_paths: ["candidate.txt"],
+					release_file: releaseFile,
 					},
 					digest: createHash("sha256")
 						.update(`assignment-${input.work}`)
@@ -942,24 +962,21 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 			until: "pull-request",
 			core,
 			forge,
+			beforeHostPoll: async () => {
+				hostsCaptured += 1;
+				if (hostsCaptured === aliases.length) {
+					await writeFile(releaseFile, "");
+					releaseCapture();
+				}
+				await waitForBarrier(bothCaptured, "second work did not capture its host identity");
+			},
 			beforeHostStart: async () => {
 				launchCount += 1;
 				if (launchCount === 2) {
 					releaseBarrier();
 					return;
 				}
-				const timeout = new Promise<never>((_resolve, reject) => {
-					setTimeout(
-						() =>
-							reject(
-								new Error(
-									"second work did not enter the host launch transition",
-								),
-							),
-						60_000,
-					);
-				});
-				await Promise.race([bothLaunching, timeout]);
+				await waitForBarrier(bothLaunching, "second work did not enter the host launch transition");
 			},
 		});
 		assert.equal(releaseCount, 2);
