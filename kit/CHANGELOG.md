@@ -2,25 +2,27 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
-## 0.3.0
+## 0.4.0
+
+> The live real-sandbox careful-lane proof remains pending under L-0061 decision 4. It is not claimed as observed or passed.
 
 ### Added
 
-- **CP-0021 · Adversarial conformance suite draft:** adds the red-team declaration runner, script and CI job with explicit future-case milestones. Runtime observation remains pending the independent fixture/execution decision. Requirements: R-063, R-106.
-- **CP-0042 · Replay, trust and safe failure:** adds historical replay, trust observation and safe failure when required controls are unavailable. Requirements: R-026, R-035, R-110, R-217.
-- **CP-0046 · Signed evidence and candidate checks:** adds receipt signing, sealed-runner checks and exact merge-candidate binding. Requirement: R-100.
-- **CP-0022 · Reference agent cards:** adds the shaper, test-writer, builder and judge cards, independent-definition skills, careful-build criteria and `tenet agent check`. Requirements: R-012, R-013, R-015.
+- **CP-0020 · Work commands:** PR #194 adds local work commands for next actions, station moves, result acceptance, decisions, escalation and resume. Mutations return work state and next actions; resume reconciles local effects without launching a host or writing the forge.
+- **CP-0055 · Reference runner:** PR #189 implements the draft reference runner for existing work and explicit new-work creation. PR #203 adds a draft reference-runner guide. It supports the settled command shape, adapter qualification, leases, local run records and opt-in transcripts.
+- **CP-0013 · Quick start:** PR #190 adds existing-repository and new-project journeys, a quick-start agent prompt and local candidate proving. Qualifying-host and careful-lane outcomes remain pending until CP-0020 and CP-0055 prove them.
+- **CP-0024 · Release pair:** PR #193 adds matching core and runner package groundwork, starter `kit_sha256` verification, provenance-gated reused publications, partial-publication reconciliation and starter-pair fixtures.
+- PR #193's starter verification currently checks package, version and tarball integrity. Kit digest and reused-publication provenance checks remain pending while that PR is in progress.
 
 ### Changed
 
-- L-0058 D1 gates publication on the private signed path and three-platform Proving. Live observations for sealed network denial, hardware presence and additional signing backends remain pending.
-- CP-0022 is in the release base; its seven reference-agent kit files and activation checks are included while host execution and qualification remain out of scope.
-- Per L-0058 D2, the CP-0019 live decision replay, second-identity fork, real branch protection, public Sigstore and merge-queue observations move to 0.3.1.
-- Live Owner override moves to 0.3.1. At verify and assure, an unavailable required control still fails the check in 0.3.0.
+- Work commands expose local next, move, result, decide, escalate and resume flows instead of requiring an operator to infer station effects manually.
+- Reference runner transcripts remain local and opt-in. Default run records keep only allowlisted structured diagnostics.
+- Release procedures validate core and runner versions, tarball digests, starter pins and partial publication as one matching pair.
 
 ### Migrations
 
-- None.
+- No migration is established by the ready PRs in this draft entry. Update this section after the 0.4.0 packets merge.
 
 ## 0.2.0
 
