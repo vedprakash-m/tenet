@@ -4,6 +4,7 @@ import { lstat, readFile, readdir, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { confine, writeAtomic } from "../core/fs.js";
+import { git } from "../core/git.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import {
@@ -320,6 +321,52 @@ function removeAppendedBlock(
   return `${source.slice(0, from)}${source.slice(through)}`;
 }
 
+function strippedLfAttributePaths(source: string | null): string[] {
+  if (source === null) return [];
+  const range = blockRange(source, "yaml");
+  const blockText = range ? range.block : source;
+  const paths: string[] = [];
+  for (const rawLine of blockText.split(/\r?\n/)) {
+    const match = /^(.+?)\s+text\s+eol=lf$/.exec(rawLine.trim());
+    if (!match?.[1]) continue;
+    const itemPath = match[1].trim();
+    if (!/[*?[\]]/.test(itemPath)) paths.push(itemPath);
+  }
+  return [...new Set(paths)];
+}
+
+async function gitAutoCrlfEnabled(cwd: string): Promise<boolean> {
+  try {
+    const value = await git(["config", "--get", "--bool", "core.autocrlf"], { cwd });
+    return value.trim() === "true";
+  } catch {
+    return false;
+  }
+}
+
+async function keepsLfAttribute(cwd: string, itemPath: string): Promise<boolean> {
+  try {
+    const out = await git(["check-attr", "text", "eol", "--", itemPath], { cwd });
+    const eolMatch = /: eol: ([^\r\n]+)$/m.exec(out);
+    const textMatch = /: text: ([^\r\n]+)$/m.exec(out);
+    if (textMatch?.[1] === "unset") return true;
+    return eolMatch?.[1] === "lf";
+  } catch {
+    return false;
+  }
+}
+
+async function normalizeStrippedLfFiles(cwd: string, paths: string[]): Promise<void> {
+  if (paths.length === 0 || !(await gitAutoCrlfEnabled(cwd))) return;
+  for (const itemPath of paths) {
+    const filename = await confine(itemPath, cwd);
+    const source = await optionalText(filename);
+    if (source === null || !source.includes("\n") || source.includes("\r\n")) continue;
+    if (await keepsLfAttribute(cwd, itemPath)) continue;
+    await writeAtomic(filename, source.replace(/\n/g, "\r\n"));
+  }
+}
+
 async function removeEmptyManagedDirectories(cwd: string, directories: string[]): Promise<void> {
   for (const candidate of [...new Set(directories)].sort((left, right) => right.length - left.length)) {
     const link = await symlinkPath(cwd, candidate);
@@ -596,6 +643,12 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
     localManifest,
   );
 
+  const gitattributesRemoved = manifest.created.some((item) => samePath(item.path, ".gitattributes", caseInsensitive)) ||
+    manifest.blocks.some((block) => samePath(block.path, ".gitattributes", caseInsensitive));
+  const candidateLfPaths = gitattributesRemoved
+    ? strippedLfAttributePaths(await optionalText(await confine(".gitattributes", cwd)))
+    : [];
+
   const keptCreated = new Set<string>();
   const removedCreated = new Set<string>();
   for (const item of manifest.created) {
@@ -608,6 +661,10 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
     try {
       const bytes = await readFile(filename);
       if (sha256Bytes(bytes) !== item.sha256) {
+        const block = manifest.blocks.find((entry) => samePath(entry.path, item.path, caseInsensitive));
+        if (block && blockRange(bytes.toString("utf8"), block.kind) !== null) {
+          continue;
+        }
         kept.set(item.path, "edited-by-you");
         keptCreated.add(item.path);
         continue;
@@ -645,6 +702,13 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
       else await writeAtomic(filename, target);
     }
     removed.push({ path: block.path, kind: "block" });
+  }
+  if (
+    !preview &&
+    candidateLfPaths.length > 0 &&
+    removed.some((item) => samePath(item.path, ".gitattributes", caseInsensitive))
+  ) {
+    await normalizeStrippedLfFiles(cwd, candidateLfPaths);
   }
 
   for (const key of manifest.keys) {
