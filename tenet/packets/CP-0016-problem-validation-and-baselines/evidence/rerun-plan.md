@@ -1,0 +1,64 @@
+# V-M1 rerun plan
+
+This rerun can start as soon as the Owner approves records publication and the published ref passes the checks below. The first two trials remain frozen evidence; do not alter their answers, timing rows or scoring.
+
+## Entry gate
+
+The Captain records all of the following before recruiting:
+
+1. `origin` serves a commit at `refs/tenet/records`.
+2. `git fetch --no-tags origin +refs/tenet/records:refs/tenet/records` exits 0.
+3. `tenet board --fetch` completes without `TN-INTERNAL` and its header names the fetched records tip.
+4. The board exposes C1 and C3 work/candidate records, exact-head proof, and any decision-review state rather than only specification drafts.
+5. The MCP host either prefetches the ref or has an explicitly approved pinned-records handoff. Do not start the Tenet-first condition with a local stale ref.
+6. The sealed answer-key SHA-256 is still `6F3A23D6E4E6809FD9FDB54F7188411B4DF85246C5A1780DAB1F42630ACA523E`. The Captain retains the key outside the repository.
+7. The case set in `case-pack.md` is unchanged: C1 and C3 use their original final heads and decision times.
+
+If any gate fails, record it and wait. Do not open a participant session or substitute GitHub recovery.
+
+## Participants
+
+- Use one fresh participant for C1 and one different fresh participant for C3.
+- Neither participant may be one of the first-trial sessions, may read `cold-results-2026-12-14.md`, or may read the other participant's submission.
+- Give each participant only the applicable case row, the four-question brief, repository access and the Tenet-first restriction in `case-pack.md`.
+- Use the exact C1 and C3 kickoff prompts in `rerun-prompts.md`; do not add PR comments, review content or the sealed key.
+- Keep the previous-tools condition out of the first rerun so the first result measures whether publication fixes Tenet reconstruction directly.
+- Stop at ten minutes or final submission, whichever comes first.
+
+## Capture
+
+For each participant record:
+
+- session/participant ID;
+- exact start and end UTC;
+- elapsed minutes and timeout;
+- the four answers exactly as submitted;
+- exact cited records and SHAs;
+- missing records, if any;
+- confidence 0-3 for each answer; and
+- whether the participant needed a GitHub fallback. A fallback is recorded separately and is not counted as a Tenet-first answer.
+
+Append one row per participant to `timing-sheet.csv`; never replace the 2026-12-14 rows.
+
+## Scoring
+
+After both submissions are sealed:
+
+1. Verify the out-of-repository key's SHA-256.
+2. Score one point per question only when every required fact matches the key.
+3. Report 0-4 per case, per-question correctness, all-four rate and elapsed medians.
+4. Compare with the first run:
+   - C1: 3.24 minutes, 1/4, no correct decision.
+   - C3: 3.39 minutes, 1/4, no correct decision.
+5. Add new failures to the CP-0016 backlog in causal order. Do not rewrite the first-run failure to make the publication improvement appear larger.
+
+## First proving questions
+
+The rerun tests only one north-star repair if records publication supplies all required facts:
+
+- Can a fresh maintainer reconstruct exact-head authorization from the records ref?
+- Can the same ref reconstruct expected, executed and passing checks at that revision?
+- Does the records/board distinction between "merge may proceed" and "packet remains open" survive?
+- Can the record identify the Owner or evidence producer responsible for each unknown?
+
+If those still fail, add the missing record producer or projector before recruiting another set of participants.
