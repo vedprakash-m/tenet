@@ -92,11 +92,10 @@ test("result with a missing result file returns TN-USAGE-WORK instead of TN-INTE
 test("rules refuses to loosen a rule below the active level floor instead of bricking tenet.yaml", async (t) => {
   const repo = await tmpRepo("audit-rules-loosen");
   t.after(repo.cleanup);
-  await repo.write("README.md", "# Rules Loosen\n");
-  repo.git(["add", "-A"]);
-  repo.git(["commit", "-qm", "initial"]);
 
   assert.equal(runCli(repo.path, "init", "--yes", "--offline").status, 0);
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "initial"]);
   const beforeYaml = await readFile(path.join(repo.path, "tenet.yaml"), "utf8");
 
   const loosened = runCli(repo.path, "rules", "acceptance-passed", "observe");

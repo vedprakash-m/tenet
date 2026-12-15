@@ -55,15 +55,24 @@ async function recordsTip(cwd: string): Promise<string | null> {
 }
 
 async function fetchRecords(cwd: string): Promise<void> {
-	await git(
-		[
-			"fetch",
-			"--no-tags",
-			"origin",
-			"+refs/tenet/records:refs/tenet/records",
-		],
-		{ cwd },
-	);
+	try {
+		await git(
+			[
+				"fetch",
+				"--no-tags",
+				"origin",
+				"+refs/tenet/records:refs/tenet/records",
+			],
+			{ cwd },
+		);
+	} catch (error) {
+		const detail = error instanceof Error ? error.message.trim() : String(error);
+		const words = message("TN-ENV-GIT-FAILED", {
+			command: "git fetch origin +refs/tenet/records:refs/tenet/records",
+			detail: detail || "unknown error",
+		});
+		throw fail("TN-ENV-GIT-FAILED", words.message, words.fix);
+	}
 }
 
 function jsonValue(contents: Uint8Array | string, filename: string): unknown {
@@ -471,6 +480,7 @@ export const boardCommand = {
 		const resolvedSince = since ? await sinceCommit(since, context.cwd) : undefined;
 		const fetch = context.options["--fetch"] === true;
 		const open = context.options["--open"] === true;
+		const policy = await loadPolicy({ cwd: context.cwd });
 		if (fetch) await fetchRecords(context.cwd);
 
 		const now = context.now();
@@ -479,7 +489,6 @@ export const boardCommand = {
 			all: context.options["--all"] === true,
 			now,
 		});
-		const policy = await loadPolicy({ cwd: context.cwd });
 		const tip = await recordsTip(context.cwd);
 		const full = tip !== null || fetch || open || since !== undefined;
 
