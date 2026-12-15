@@ -17,7 +17,7 @@ tenet --version
 In an existing repository, preview and apply the setup, then take stock:
 
 ~~~sh
-tenet init
+tenet init --yes --offline
 tenet onboard --inventory-only
 ~~~
 

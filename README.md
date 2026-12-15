@@ -52,7 +52,7 @@ tenet --version
 In an existing repository, preview and apply the setup, then take stock:
 
 ~~~sh
-tenet init
+tenet init --yes --offline
 tenet onboard --inventory-only
 ~~~
 
@@ -66,7 +66,7 @@ writes the starter `tenet/intent.md`, then check the initialized commit:
 
 ~~~sh
 git init -b main
-tenet init
+tenet init --yes --offline
 git add -A
 git commit -m "Start project"
 tenet check

@@ -20,7 +20,7 @@ with `npx tenet`.
 Run `init` at the repository root:
 
 ```sh
-tenet init
+tenet init --yes --offline
 ```
 
 Review every path and edit in the plan. `init` creates repository policy and

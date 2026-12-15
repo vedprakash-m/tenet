@@ -151,11 +151,16 @@ function git(cwd, ...arguments_) {
 	).trim();
 }
 
-function tenetJson(cli, repository, ...arguments_) {
+function gitWithWindowsDefaults(cwd, ...arguments_) {
+	return command("git", arguments_, cwd).trim();
+}
+
+function tenetJsonWithEnvironment(cli, repository, environment, ...arguments_) {
 	const output = command(
 		process.execPath,
 		[cli, "--json", "--cwd", repository, ...arguments_],
 		repository,
+		environment,
 	);
 	const envelope = JSON.parse(output);
 	if (envelope.ok !== true) {
@@ -164,6 +169,49 @@ function tenetJson(cli, repository, ...arguments_) {
 		);
 	}
 	return envelope;
+}
+
+function tenetJson(cli, repository, ...arguments_) {
+	return tenetJsonWithEnvironment(
+		cli,
+		repository,
+		process.env,
+		...arguments_,
+	);
+}
+
+async function kitDigest(root, relative = "") {
+	const directory = path.join(root, ...relative.split("/").filter(Boolean));
+	const files = [];
+	for (const entry of await readdir(directory, { withFileTypes: true })) {
+		const name = relative ? `${relative}/${entry.name}` : entry.name;
+		if (entry.isDirectory()) {
+			files.push(...(await kitDigest(root, name)));
+		} else if (entry.isFile()) {
+			const contents = await readFile(path.join(root, ...name.split("/")));
+			files.push({
+				name: name.replaceAll("\\", "/"),
+				contents,
+			});
+		} else {
+			fail(`Candidate kit contains an unsupported file at ${name}`);
+		}
+	}
+	if (relative) return files;
+	const lines = files
+		.sort((left, right) =>
+			Buffer.compare(
+				Buffer.from(left.name, "utf8"),
+				Buffer.from(right.name, "utf8"),
+			),
+		)
+		.map(
+			(file) =>
+				`${file.name}\0${createHash("sha256")
+					.update(file.contents)
+					.digest("hex")}`,
+		);
+	return createHash("sha256").update(lines.join("\n")).digest("hex");
 }
 
 async function readFixture(name) {
@@ -323,7 +371,13 @@ async function proveFixture(fixture, installedCli, scratch) {
 	}
 }
 
-async function proveStarter(installedCli, scratch) {
+async function proveStarter(
+	installedCli,
+	installedRoot,
+	installedVersion,
+	candidateIntegrity,
+	scratch,
+) {
 	const repository = path.join(scratch, "repositories", "starter");
 	await mkdir(path.dirname(repository), { recursive: true });
 	await cp(path.join(projectRoot, "examples", "starter"), repository, {
@@ -332,6 +386,8 @@ async function proveStarter(installedCli, scratch) {
 	git(repository, "init", "--quiet");
 	git(repository, "config", "user.name", "Tenet Quick Start");
 	git(repository, "config", "user.email", "quick-start@example.invalid");
+	git(repository, "config", "core.autocrlf", "true");
+	git(repository, "config", "core.safecrlf", "true");
 	git(
 		repository,
 		"remote",
@@ -339,8 +395,50 @@ async function proveStarter(installedCli, scratch) {
 		"origin",
 		"https://github.com/tenet-quick-start/starter.git",
 	);
-	git(repository, "add", ".");
+	gitWithWindowsDefaults(repository, "add", ".");
 	git(repository, "commit", "-qm", "Create starter proof repository");
+
+	const lockPath = path.join(repository, "tenet.lock");
+	const starterLock = JSON.parse(await readFile(lockPath, "utf8"));
+	if (starterLock.version !== installedVersion) {
+		const upgraded = tenetJsonWithEnvironment(
+			installedCli,
+			repository,
+			{
+				...process.env,
+				TENET_INSTALL_INTEGRITY: candidateIntegrity,
+			},
+			"upgrade",
+			"--offline",
+		);
+		if (
+			upgraded.command !== "upgrade" ||
+			upgraded.result?.from !== starterLock.version ||
+			upgraded.result?.to !== installedVersion
+		) {
+			fail("starter: upgrade did not move the disposable lock to the candidate");
+		}
+	}
+
+	const candidateLock = JSON.parse(await readFile(lockPath, "utf8"));
+	candidateLock.version = installedVersion;
+	candidateLock.integrity = candidateIntegrity;
+	candidateLock.kit_sha256 = await kitDigest(path.join(installedRoot, "kit"));
+	delete candidateLock["x-integrity-source"];
+	const lockBytes = `${JSON.stringify(candidateLock, null, 2)}\n`;
+	await writeFile(lockPath, lockBytes);
+
+	const manifestPath = path.join(repository, ".tenet", "manifest.json");
+	const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+	const lockEntry = manifest.created?.find(
+		(entry) => entry.path === "tenet.lock",
+	);
+	if (!lockEntry) fail("starter: manifest does not record tenet.lock");
+	lockEntry.sha256 = createHash("sha256").update(lockBytes).digest("hex");
+	await writeFile(
+		manifestPath,
+		`${JSON.stringify(manifest, null, 2)}\n`,
+	);
 
 	const doctor = tenetJson(installedCli, repository, "doctor");
 	if (doctor.command !== "doctor") fail("starter: doctor command mismatch");
@@ -492,12 +590,21 @@ async function main() {
 			`PASS candidate: ${installed.name}@${installed.version} from ${path.basename(candidate)}`,
 		);
 
+		const candidateIntegrity = `sha512-${createHash("sha512")
+			.update(await readFile(candidate))
+			.digest("base64")}`;
 		await proveDocumentedNewProject(candidate, scratch);
 		const selected = await fixtureNames(options.fixtures);
 		for (const name of selected) {
 			await proveFixture(await readFixture(name), installedCli, scratch);
 		}
-		await proveStarter(installedCli, scratch);
+		await proveStarter(
+			installedCli,
+			installedRoot,
+			installed.version,
+			candidateIntegrity,
+			scratch,
+		);
 		completed = true;
 		if (options.requireAll) {
 			fail(
