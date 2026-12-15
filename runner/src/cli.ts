@@ -2,7 +2,12 @@
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { asRunnerError, RunnerError } from "./errors.js";
+import {
+	asRunnerError,
+	findingFor,
+	type RunnerFinding,
+	RunnerError,
+} from "./errors.js";
 import type { AdapterName } from "./types.js";
 
 export type CliOptions = {
@@ -58,6 +63,7 @@ export async function runCli(options: CliOptions): Promise<number> {
 		}
 		let result: unknown;
 		let exitCode = 0;
+		const errors: RunnerFinding[] = [];
 		if (parsed.command === "start") {
 			const { aggregateExit, start } = await import("./runner.js");
 			const adapter = parsed.values.get("--adapter") as AdapterName | undefined;
@@ -113,6 +119,7 @@ export async function runCli(options: CliOptions): Promise<number> {
 				parallel,
 				allowUntested: parsed.flags.has("--allow-untested"),
 				keepTranscripts: parsed.flags.has("--keep-transcripts"),
+				onError: (error) => errors.push(findingFor(error)),
 				...(newInput ? { newWork: newInput } : {}),
 			});
 			exitCode = aggregateExit(result as Parameters<typeof aggregateExit>[0]);
@@ -154,11 +161,12 @@ export async function runCli(options: CliOptions): Promise<number> {
 					command: `tenet-runner ${parsed.command}`,
 					version: version(),
 					result,
-					errors: [],
+					errors,
 				})}\n`,
 			);
 		} else {
-			stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+			stderr.write(humanResult(result));
+			for (const error of errors) stderr.write(humanFinding(error));
 		}
 		return exitCode;
 	} catch (error) {
@@ -170,17 +178,7 @@ export async function runCli(options: CliOptions): Promise<number> {
 					command: "tenet-runner",
 					version: version(),
 					result: null,
-					errors: [
-						{
-							code: failure.code,
-							severity: "error",
-							rule: null,
-							file: failure.file,
-							line: null,
-							message: failure.message,
-							fix: failure.fix,
-						},
-					],
+					errors: [findingFor(failure)],
 				})}\n`,
 			);
 		} else {
@@ -295,9 +293,85 @@ export function help(): string {
 		"  stop <work> [--release-uncertain]",
 		"  doctor [--qualify <adapter>]",
 		"",
-		"Options: --wait-minutes <n> --parallel <n> --allow-untested --keep-transcripts --json --cwd <path>",
+		"Start options:",
+		"  --adapter claude-code|copilot-cli|command",
+		"  --until approval|pull-request|done",
+		"  --wait-minutes <n>       zero or a positive integer (default 0)",
+		"  --parallel <n>           positive integer (default 1)",
+		"  --allow-untested         allow an installed host absent from tested.json",
+		"  --keep-transcripts       keep the local masked host transcript",
+		"  --new                    create a work item instead of naming one",
+		"  --title <title>          required with --new",
+		"  --type <type>            required with --new",
+		"  --work-type <type>       required with --new",
+		"  --lane quick|careful|deep required with --new only when not defaulted",
+		"  --base <branch>          base for --new (otherwise the default branch)",
+		"",
+		"Other command options:",
+		"  stop --release-uncertain",
+		"  doctor --qualify claude-code|copilot-cli",
+		"",
+		"Global options:",
+		"  --json                   standard result envelope",
+		"  --cwd <path>             checkout to use",
+		"  --version                print the installed version",
+		"  --help, -h               print this help",
+		"",
+		"Configuration: .tenet/runner.yaml",
+		"  schema_version: 1",
+		"  default_adapter: claude-code|copilot-cli|command",
+		"  adapters.claude-code.executable: <non-empty string>",
+		"  adapters.copilot-cli.executable: <non-empty string>",
+		"  adapters.command.argv: [<executable>, <arg>, ...]",
+		"  limits.timeout_minutes: 1..240 (default 30)",
+		"  limits.ci_wait_minutes: 1..1440 (default 60)",
+		"  limits.usd_per_step: <positive number>",
+		"  allow_unenforced_usd: true|false (default false)",
+		"  transcripts: drop|keep (default drop)",
+		"",
+		"Example:",
+		"  schema_version: 1",
+		"  default_adapter: command",
+		"  adapters:",
+		"    command:",
+		'      argv: ["node", "path/to/host.mjs", "{card}", "{skill}", "{assignment}"]',
+		"  limits: {timeout_minutes: 30, ci_wait_minutes: 60}",
+		"  transcripts: drop",
 		"",
 	].join("\n");
+}
+
+function humanResult(value: unknown, indent = ""): string {
+	if (Array.isArray(value)) {
+		return value
+			.map(
+				(item, index) =>
+					`${indent}${index + 1}:\n${humanResult(item, `${indent}  `)}`,
+			)
+			.join("");
+	}
+	if (typeof value === "object" && value !== null) {
+		return Object.entries(value)
+			.map(([key, item]) => {
+				if (typeof item === "object" && item !== null) {
+					return `${indent}${key}:\n${humanResult(item, `${indent}  `)}`;
+				}
+				return `${indent}${key}: ${humanScalar(item)}\n`;
+			})
+			.join("");
+	}
+	return `${indent}${humanScalar(value)}\n`;
+}
+
+function humanScalar(value: unknown): string {
+	if (value === null) return "none";
+	if (typeof value === "boolean") return value ? "yes" : "no";
+	if (typeof value === "string") return value;
+	return String(value);
+}
+
+function humanFinding(error: RunnerFinding): string {
+	return `${error.code}: ${error.message}\nFix: ${error.fix}\n`;
 }
 
 const isEntrypoint =

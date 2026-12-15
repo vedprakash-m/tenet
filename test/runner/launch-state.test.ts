@@ -18,6 +18,7 @@ test("runner releases a lease when the pre-launch check fails", async () => {
 	const { runLocalLoop } = await import("./e2e-loop.ts");
 	const proof = await runLocalLoop("command", "launch-check-failure");
 	assert.equal(proof.released, true);
+	assert.equal(proof.restored, true);
 });
 
 test("runner records an ended event when the result is refused", async () => {

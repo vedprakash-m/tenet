@@ -401,9 +401,7 @@ export async function runLocalLoop(
 			const failedReservation = JSON.parse(
 				await readFile(reservationName, "utf8"),
 			);
-			assert.equal(failedReservation.phase, "launch-failed");
-			assert.equal(failedReservation.stop_state, "released");
-			assert.equal(failedReservation.lease_id, null);
+			assert.deepEqual(failedReservation, approvalReservation);
 			assert.deepEqual(
 				records.map((record) => (record as { type: string }).type),
 				["run.started", "run.ended"],
@@ -419,7 +417,7 @@ export async function runLocalLoop(
 					assignment_digest: assignmentDigest,
 				},
 			]);
-			return { adapter, released: true };
+			return { adapter, released: true, restored: true };
 		}
 		if (scenario === "result-refused") {
 			assert.deepEqual(after.works, [
@@ -462,9 +460,8 @@ export async function runLocalLoop(
 			const failedReservation = JSON.parse(
 				await readFile(reservationName, "utf8"),
 			);
-			assert.equal(failedReservation.lease_id, null);
-			assert.equal(failedReservation.stop_state, "released");
-			return { adapter, released: true };
+			assert.deepEqual(failedReservation, approvalReservation);
+			return { adapter, released: true, restored: true };
 		}
 		if (scenario === "record-start-recovery") {
 			assert.equal(after.works[0]?.state, "refused");
@@ -481,7 +478,7 @@ export async function runLocalLoop(
 				forge,
 			});
 			assert.deepEqual(retry.works, [
-				{ work: alias, state: "reached", attempt: 3 },
+				{ work: alias, state: "reached", attempt: 2 },
 			]);
 			assert.equal(released, 3);
 			assert.deepEqual(
