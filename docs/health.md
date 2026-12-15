@@ -1,0 +1,118 @@
+# Health indicators
+
+Tenet health indicators compare the tested change with a committed baseline. They report holding, improved or regressed conditions instead of treating any analyzer result as an independent pass or fail.
+
+## Current status
+
+The core health indicator evaluator is built:
+
+- baseline and report schemas;
+- `observe`, `advise` and `enforce` modes;
+- scalar, finding-set and architecture indicators;
+- changed-file and changed-line scope;
+- waivers and tamper checks.
+
+Additional health features have different status:
+
+| Feature | Status |
+|---|---|
+| Matrix and multi-run reduction | Implemented in the evaluator and tests; it needs a protected, complete CI setup before every result has enforce credit. |
+| Automatic baseline tightening | Reducer and signed snapshot modules exist, but automatic writes are not a running main-branch workflow. |
+| Paired-hunk finding ratchet | Implemented and tested for opted-in finding indicators; it is not enabled for every finding. |
+| 30-day durability view | Not built. |
+| Merge-time atomicity | Not built. |
+| Protected runner supervision | Not built. |
+
+## Indicator inputs
+
+An indicator declares:
+
+- an area;
+- a check;
+- a kind: `scalar` or `finding_set`;
+- a scope;
+- an optional rule mode;
+- a baseline limit or allowance.
+
+Tenet reads the check report and tool identity from the pinned target policy. It does not trust report-declared tool identity or thresholds. The main report formats are:
+
+- `tenet-health-json`;
+- SARIF;
+- LCOV;
+- Cobertura.
+
+`tenet-health-json` and SARIF can provide enforceable results. Raw LCOV and Cobertura results are advisory only; they do not earn enforce credit.
+
+## Baseline and ratchet
+
+The committed baseline is `.tenet/health-baseline.json`. It contains a limit or allowed finding count for each applicable indicator. Tenet reads the baseline from the pinned target commit, not from the change under review.
+
+A scalar indicator compares a current ratio or count with the baseline. Tenet uses exact rational arithmetic and the declared tolerance. An improved result can improve or hold the indicator according to the pinned direction.
+
+A finding-set indicator compares exact findings in scope. The baseline allows a fixed count for each fingerprint. `max_new` sets how many unallowed findings may appear.
+
+The baseline ratchet prevents an indicator from becoming weaker accidentally. Missing baselines, report configuration drift and incomplete coverage return a health or gate finding. A finding that falls below its previous allowance can be reported as `baseline stale`.
+
+## Modes
+
+Modes answer what Tenet does with a result:
+
+- `observe` records the result.
+- `advise` reports what enforcement would have blocked.
+- `enforce` can block when the indicator applies.
+
+The effective mode is the least strict of the health ratchet rule, the indicator mode and the report's capability. Some inputs are intentionally capped at `advise`, including:
+
+- scalar indicators with touched or sampled populations;
+- finding indicators scoped to touched lines unless paired-hunk evidence is opted in;
+- raw LCOV and Cobertura reports.
+
+An enforce indicator is required when a lane requires it or it applies to the change. Missing, malformed or failed required checks become gate findings. `enforce` does not override repository branch protection; the repository decides whether a failed check blocks merge.
+
+## Changed-line coverage
+
+Tenet uses the merge base of the target and tested revisions as the diff base. It maps renamed and changed files and reports changed hunks.
+
+For finding indicators:
+
+- `touched_files` counts findings in changed files;
+- `area` counts findings in an area;
+- `touched_lines` checks findings that overlap new or changed hunks.
+
+This is not a sample-size shortcut: a low count does not skip enforced checks. It is reported as low-sample data when the change has less than the configured minimum.
+
+The paired-hunk ratchet can give credit to an existing finding that was edited in place. It requires:
+
+- complete base and tested reports;
+- matching target, base and tested revisions;
+- an occurrence map that matches the diff;
+- the same pinned check and scope.
+
+Missing or mismatched evidence does not earn gate credit. Findings outside the matched hunks stay subject to the normal count rule.
+
+## Waivers
+
+A person can waive a health regression with `accept-health-regression`. A waiver must:
+
+- name the current evaluation;
+- identify the area and indicator;
+- give a reason;
+- name an authorized forge account;
+- carry forge-verified or person-present proof;
+- stay within the configured expiry window.
+
+The default expiry is 30 days. An expired waiver is not usable. A waiver for another evaluation is stale and grants no gate credit.
+
+At `verify` or `assure`, the change author or committer cannot waive their own regression. The lower observe/protect paths can record a labelled `self-waived` result, but that label is an observation, not a verified exception.
+
+## Tamper checks
+
+Tenet watches protected policy and baseline files, test and suppression changes, and health configuration. Changes to baseline, `tenet.yaml`, workflows, CODEOWNERS or `.gitattributes` can route to a protected-surface decision.
+
+The ratchet does not allow a check change or suppression pattern to hide a regression silently. A tamper watch appears when added lines look like disabling, ignoring or suppressing checks or when test mechanics change outside the allowed path.
+
+## Build boundary
+
+The core health evaluator and changed-line diff mapping are built. Matrix reduction and paired-hunk reduction are also implemented and covered by tests, but protection and live CI completeness remain separate concerns.
+
+Automatic baseline overlay tightening, merge-time atomicity, durability and protected runner supervision are proposed follow-on contracts until their implementation and release proof are complete.

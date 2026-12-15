@@ -9,20 +9,15 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 ### Added
 
 - **CP-0020 · Work commands:** PR #194 adds local work commands for next actions, station moves, result acceptance, decisions, escalation and resume. Mutations return work state and next actions; resume reconciles local effects without launching a host or writing the forge.
-- **CP-0055 · Reference runner:** PR #189 implements the draft reference runner for existing work and explicit new-work creation. PR #203 adds a draft reference-runner guide. It supports the settled command shape, adapter qualification, leases, local run records and opt-in transcripts.
+- **CP-0055 · Reference runner:** PR #189 implements the draft reference runner for existing work and explicit new-work creation. It supports the settled command shape, adapter qualification, leases, local run records and opt-in transcripts.
 - **CP-0013 · Quick start:** PR #190 adds existing-repository and new-project journeys, a quick-start agent prompt and local candidate proving. Qualifying-host and careful-lane outcomes remain pending until CP-0020 and CP-0055 prove them.
-- **CP-0024 · Release pair:** PR #193 adds matching core and runner package groundwork, starter `kit_sha256` verification, provenance-gated reused publications, partial-publication reconciliation and starter-pair fixtures.
-- PR #193's starter verification currently checks package, version and tarball integrity. Kit digest and reused-publication provenance checks remain pending while that PR is in progress.
+- **CP-0024 · Release pair:** PR #193 adds matching core and runner package groundwork, package and kit digests, provenance-gated reused publications, partial-publication reconciliation and starter-pair fixtures.
 
 ### Changed
 
 - Work commands expose local next, move, result, decide, escalate and resume flows instead of requiring an operator to infer station effects manually.
 - Reference runner transcripts remain local and opt-in. Default run records keep only allowlisted structured diagnostics.
 - Release procedures validate core and runner versions, tarball digests, starter pins and partial publication as one matching pair.
-
-### Migrations
-
-- No migration is established by the ready PRs in this draft entry. Update this section after the 0.4.0 packets merge.
 
 ## 0.2.0
 
