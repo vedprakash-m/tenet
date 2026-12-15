@@ -4,6 +4,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const suiteRunner = fileURLToPath(new URL("../../scripts/run-tests.mjs", import.meta.url));
 
 test("the suite runner reports and fails an active test timeout", {
 	timeout: 15_000,
@@ -37,14 +40,16 @@ test("the suite watchdog terminates the owned process tree", {
 	await writeFile(
 		path.join(root, "test", "suite-never-finishes.test.js"),
 		`import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { rename, writeFile } from "node:fs/promises";
 import test from "node:test";
 
 const descendant = spawn(process.execPath, ["-e", "setInterval(() => {}, 10_000)"], {
 	stdio: "ignore",
 	windowsHide: true,
 });
-await writeFile(${JSON.stringify(descendantPidPath)}, String(descendant.pid));
+const pidPath = ${JSON.stringify(descendantPidPath)};
+await writeFile(pidPath + ".tmp", String(descendant.pid));
+await rename(pidPath + ".tmp", pidPath);
 test("suite never finishes", async () => new Promise(() => {}));
 `,
 	);
@@ -58,7 +63,7 @@ test("suite never finishes", async () => new Promise(() => {}));
 	const output = `${child.stdout}${child.stderr}`;
 	assert.match(output, /Tenet test suite timed out after 3000 ms/);
 
-	const descendantPid = Number(await readFile(descendantPidPath, "utf8"));
+	const descendantPid = await readPid(descendantPidPath);
 	t.after(() => {
 		try {
 			process.kill(descendantPid, "SIGKILL");
@@ -78,22 +83,24 @@ if (process.platform !== "win32") {
 		await writeFile(
 			path.join(root, "test", "signal-never-finishes.test.js"),
 			`import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { rename, writeFile } from "node:fs/promises";
 import test from "node:test";
 
 const descendant = spawn(process.execPath, ["-e", "setInterval(() => {}, 10_000)"], {
 	stdio: "ignore",
 	windowsHide: true,
 });
-await writeFile(${JSON.stringify(descendantPidPath)}, String(descendant.pid));
+const pidPath = ${JSON.stringify(descendantPidPath)};
+await writeFile(pidPath + ".tmp", String(descendant.pid));
+await rename(pidPath + ".tmp", pidPath);
 test("signal never finishes", async () => new Promise(() => {}));
 `,
 		);
 		const child = spawn(
 			process.execPath,
-			[path.resolve("scripts/run-tests.mjs"), path.join(root, "test")],
+			[suiteRunner, path.join(root, "test")],
 			{
-				cwd: process.cwd(),
+				cwd: root,
 				env: fixtureEnvironment({
 					TENET_TEST_TIMEOUT_MS: "10000",
 					TENET_TEST_SUITE_TIMEOUT_MS: "10000",
@@ -126,6 +133,13 @@ test("signal never finishes", async () => new Promise(() => {}));
 	});
 }
 
+test("an empty watchdog PID file cannot target a process group", async (t) => {
+	const root = await temporaryTestRoot(t);
+	const marker = path.join(root, "descendant.pid");
+	await writeFile(marker, "");
+	await assert.rejects(waitForPid(marker), /invalid watchdog descendant PID/);
+});
+
 async function temporaryTestRoot(t: TestContext) {
 	const root = await mkdtemp(path.join(os.tmpdir(), "tenet-test-timeout-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
@@ -136,9 +150,9 @@ async function temporaryTestRoot(t: TestContext) {
 function runFixture(root: string, overrides: Record<string, string>) {
 	return spawnSync(
 		process.execPath,
-		[path.resolve("scripts/run-tests.mjs"), path.join(root, "test")],
+		[suiteRunner, path.join(root, "test")],
 		{
-			cwd: process.cwd(),
+			cwd: root,
 			encoding: "utf8",
 			env: fixtureEnvironment(overrides),
 			shell: false,
@@ -167,10 +181,19 @@ function waitForChildClose(child: ReturnType<typeof spawn>) {
 	);
 }
 
+async function readPid(filename: string) {
+	const text = await readFile(filename, "utf8");
+	const pid = Number(text);
+	if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(pid) || pid <= 1) {
+		throw new Error("invalid watchdog descendant PID");
+	}
+	return pid;
+}
+
 async function waitForPid(filename: string) {
 	for (let attempt = 0; attempt < 50; attempt += 1) {
 		try {
-			return Number(await readFile(filename, "utf8"));
+			return await readPid(filename);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		}
