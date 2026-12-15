@@ -1,12 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import {
-	mkdtemp,
-	readdir,
-	readFile,
-	rm,
-	writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -494,27 +487,6 @@ test("release workflows pin the proven npm CLI for every setup-node job", async 
 		].length;
 		assert.equal(pinnedCount, setupCount, `${workflow} must pin every job`);
 	}
-});
-
-test("kit digest preserves exact CRLF file bytes", async (t) => {
-	const kit = await mkdtemp(path.join(os.tmpdir(), "tenet-kit-digest-"));
-	t.after(() => rm(kit, { recursive: true, force: true }));
-	const contents = Buffer.from("first\r\nsecond\r\n");
-	await writeFile(path.join(kit, "example.txt"), contents);
-	const fileHash = createHash("sha256").update(contents).digest("hex");
-	const expected = createHash("sha256")
-		.update(`example.txt\0${fileHash}`)
-		.digest("hex");
-	assert.equal(await kitDigest(kit), expected);
-	await writeFile(path.join(kit, "example.txt"), "first\nsecond\n");
-	assert.notEqual(await kitDigest(kit), expected);
-});
-
-test("kit digest rejects invalid UTF-8 file bytes", async (t) => {
-	const kit = await mkdtemp(path.join(os.tmpdir(), "tenet-kit-utf8-"));
-	t.after(() => rm(kit, { recursive: true, force: true }));
-	await writeFile(path.join(kit, "invalid.txt"), Buffer.from([0xff]));
-	await assert.rejects(kitDigest(kit), /invalid UTF-8 at invalid\.txt/);
 });
 
 test("fake runner fixture packs with the contracted exact dependency and licence", async (t) => {

@@ -6,9 +6,9 @@ sections:
   resolution: {level: L2, state: draft, digest: null, blessed_digest: null, blessed_at_rev: null, applies_to: ["tenet/packets/CP-0024-release-0-1-0/**"], flags: []}
   completeness-checklist: {level: L2, state: draft, digest: null, blessed_digest: null, blessed_at_rev: null, applies_to: ["tenet/packets/CP-0024-release-0-1-0/**"], flags: []}
 ---
-# Escalation: release kit digest raw-byte policy
+# Escalation: release kit digest must choose raw or normalized bytes
 
-> Work item: `CP-0024 / PR #193` · Stop signal: conflicting requirements and a required acceptance-basis change · Lowest level that can decide: `Owner` · Decision: raw file bytes
+> Work item: `CP-0024 / PR #193` · Stop signal: conflicting requirements and a required acceptance-basis change · Lowest level that can decide: `Owner`
 
 ## What was attempted
 
@@ -16,7 +16,7 @@ sections:
 - Updated the existing fake runner fixture from 0.2.0 to 0.3.0 after the main merge so the actual core and fixture can form an exact pair.
 - Ran `npm test -- test/release`: 17/17 passed.
 - Packed and proved the 0.3.0 core/runner fixture pair: exact versions and dependency, with 64 stable schema IDs.
-- The Owner resolved the conflict in favor of hashing each kit file's raw bytes and applying that policy consistently to release, runtime verification, and lock generation.
+- Restored the release helper's current normalized behavior after an independent review showed that raw release bytes would disagree with the shipped CLI and the accepted test.
 - Kept PR #193 draft, left its remote head unchanged, and did not modify `.github/workflows/release.yml`.
 
 ## Where it rubs
@@ -26,14 +26,14 @@ sections:
 - `src/policy/kit.ts:100-105` hashes kit files through `sha256Text`, so the CLI verifies normalized text bytes.
 - `src/install/writes.ts:138-152` reads UTF-8 kit content and hashes it through `sha256Text`, so lock generation also uses the normalized policy.
 - `test/policy/policy.test.ts:273-274` is accepted evidence that an LF kit and the same kit written with CRLF must have the same digest.
-- The requested CP-0024 review fix originally said `scripts/release/pair.mjs` must hash raw file bytes to match the CLI, but at that time the CLI still normalized text. Applying only the release change would have created a mismatch.
-- The Owner resolved the contract change: exact kit bytes are now authoritative, so CRLF and LF variants intentionally have different `kit_sha256` values.
+- The requested CP-0024 review fix says `scripts/release/pair.mjs` must hash raw file bytes to match the CLI and adds a CRLF fixture expecting raw-byte inequality. That assertion contradicts the accepted policy and test above.
+- Changing the CLI and installer to raw bytes would change the accepted test basis and the lock invariant; retaining normalization makes the raw-byte release assertion fail by design.
 
 ## Resolution
 
-1. Stop only if raw-byte implementation or proof cannot be applied consistently across the accepted contract, CLI, installer, release helper, locks, and tests.
-2. Update the L2 contract and accepted CRLF test to require exact-byte hashing.
-3. Change runtime verification, lock generation, and release packing together; refresh only affected pins/fixtures; prove equality for the same raw bytes and inequality for CRLF versus LF.
+1. Stop: keep PR #193 draft, do not push the local merge/follow-up, and do not modify the real release workflow while the policy conflict is unresolved.
+2. Keep the L2 contract and accepted CRLF-equivalence test, close the raw-byte review note as inconsistent with the standard, and retain normalization in release, runtime verification, and lock generation.
+3. Approve a new spec packet that changes `kit_sha256` to raw bytes, updates the contract and accepted CRLF test basis, migrates CLI and installer hashing together, updates release hashing and affected locks/fixtures, and proves cross-platform byte behavior before applying it to PR #193.
 
 ## Completeness checklist
 

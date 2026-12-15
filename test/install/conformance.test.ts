@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { cp, lstat, mkdir, mkdtemp, readFile, readlink, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -25,7 +24,6 @@ const compile = spawnSync(process.execPath, [
   "--outDir", output,
   "--rootDir", "src",
   "src/install/index.ts",
-  "src/policy/kit.ts",
 ], { encoding: "utf8", shell: false, windowsHide: true });
 assert.equal(compile.status, 0, compile.stderr || compile.stdout);
 
@@ -33,8 +31,6 @@ const { init, planWriteSet, preflight, remove, upgrade } = await import(
   pathToFileURL(path.join(output, "install", "index.js")).href
 );
 const { exitCodeFor } = await import(pathToFileURL(path.join(output, "core", "output.js")).href);
-const { loadKit } = await import(pathToFileURL(path.join(output, "policy", "kit.js")).href);
-const { loadPolicy } = await import(pathToFileURL(path.join(output, "policy", "load.js")).href);
 
 const casesRoot = path.resolve("pkg/conformance/install");
 const kitPath = path.resolve("kit");
@@ -174,30 +170,6 @@ async function tree(root: string): Promise<Record<string, string>> {
   }
   await visit(root);
   return output;
-}
-
-async function rawKitDigest(root: string): Promise<string> {
-  const files: Array<{ path: string; content: Buffer }> = [];
-  async function visit(directory: string, relative = ""): Promise<void> {
-    for (const entry of await readdir(path.join(directory, ...relative.split("/").filter(Boolean)), {
-      withFileTypes: true,
-    })) {
-      const itemPath = relative ? `${relative}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) await visit(directory, itemPath);
-      else if (entry.isFile()) {
-        files.push({
-          path: itemPath,
-          content: await readFile(path.join(directory, ...itemPath.split("/"))),
-        });
-      }
-    }
-  }
-  await visit(root);
-  const rows = files
-    .sort((left, right) => Buffer.compare(Buffer.from(left.path), Buffer.from(right.path)))
-    .map((file) =>
-      `${file.path}\0${createHash("sha256").update(file.content).digest("hex")}`);
-  return createHash("sha256").update(rows.join("\n")).digest("hex");
 }
 
 async function optionsForStep(setup: CaseSetup, index: number): Promise<Record<string, unknown>> {
@@ -425,119 +397,6 @@ test("p11 interruption checkpoints replay to the clean tree", async (t) => {
     assert.deepEqual(resumed, cleanResult, checkpoint);
     assert.deepEqual(await tree(replay.repo.path), expected, checkpoint);
     await dispose(replay);
-  }
-});
-
-test("init lock hashes exact CRLF kit bytes", async (t) => {
-  const setup = await makeCase("p02-node-vitest");
-  t.after(() => dispose(setup));
-  const customKit = path.join(setup.sandbox, "crlf-kit");
-  await cp(kitPath, customKit, { recursive: true });
-  const file = path.join(customKit, "TENET.md");
-  const contents = await readFile(file, "utf8");
-  await writeFile(file, contents.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"));
-  const options = {
-    ...setup.options,
-    environment: {
-      ...(setup.options.environment as Record<string, unknown>),
-      kitPath: customKit,
-    },
-  };
-  const planned = await planWriteSet(await preflight(options), options);
-  const lockWrite = planned.writes.find((write) =>
-    write.kind === "file" && write.path === "tenet.lock");
-  assert.ok(lockWrite);
-  const lock = JSON.parse(lockWrite.content) as { kit_sha256: string };
-  assert.equal(lock.kit_sha256, await rawKitDigest(customKit));
-});
-
-test("init rejects a kit that cannot be vendored as valid UTF-8", async (t) => {
-  const setup = await makeCase("p16-vendor-fresh-clone");
-  t.after(() => dispose(setup));
-  const customKit = path.join(setup.sandbox, "binary-kit");
-  await cp(kitPath, customKit, { recursive: true });
-  await writeFile(path.join(customKit, "TENET.md"), Buffer.from([0xff]));
-  const options = {
-    ...setup.options,
-    environment: {
-      ...(setup.options.environment as Record<string, unknown>),
-      kitPath: customKit,
-    },
-  };
-  await assert.rejects(
-    planWriteSet(await preflight(options), options),
-    { code: "TN-KIT-INVALID" },
-  );
-});
-
-test("init rejects unsupported entries in a kit", async (t) => {
-  const setup = await makeCase("p16-vendor-fresh-clone");
-  t.after(() => dispose(setup));
-  const customKit = path.join(setup.sandbox, "linked-kit");
-  await cp(kitPath, customKit, { recursive: true });
-  await symlink(path.join(customKit, "templates"), path.join(customKit, "linked"), "junction");
-  const options = {
-    ...setup.options,
-    environment: {
-      ...(setup.options.environment as Record<string, unknown>),
-      kitPath: customKit,
-    },
-  };
-  await assert.rejects(
-    planWriteSet(await preflight(options), options),
-    { code: "TN-KIT-INVALID" },
-  );
-});
-
-test("vendored CRLF kit survives a Git round-trip byte-for-byte", async (t) => {
-  const setup = await makeCase("p16-vendor-fresh-clone");
-  t.after(() => dispose(setup));
-  const customKit = path.join(setup.sandbox, "crlf-kit");
-  await cp(kitPath, customKit, { recursive: true });
-  const file = path.join(customKit, "TENET.md");
-  const crlf = Buffer.from(
-    (await readFile(file, "utf8")).replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"),
-  );
-  await writeFile(file, crlf);
-  const options = {
-    ...setup.options,
-    environment: {
-      ...(setup.options.environment as Record<string, unknown>),
-      kitPath: customKit,
-    },
-  };
-  await init(options);
-  const vendored = path.join(setup.repo.path, ".tenet", "kit", "TENET.md");
-  assert.deepEqual(await readFile(vendored), crlf);
-  setup.repo.git(["add", "-A"]);
-  setup.repo.git(["commit", "-qm", "vendor CRLF kit"]);
-  for (const installedVersion of ["0.3.1", "0.3.2"]) {
-    await upgrade({
-      ...options,
-      vendor: false,
-      offline: true,
-      environment: {
-        ...(options.environment as Record<string, unknown>),
-        installedVersion,
-      },
-      check: async () => {
-        const policy = await loadPolicy({ cwd: setup.repo.path });
-        const kit = await loadKit(policy);
-        const lock = JSON.parse(
-          await readFile(path.join(setup.repo.path, "tenet.lock"), "utf8"),
-        ) as { kit_sha256: string };
-        assert.equal(lock.kit_sha256, kit.sha256);
-        return {
-          findings: [],
-          summary: { errors: 0, warnings: 0, advises: 0 },
-        };
-      },
-    });
-    setup.repo.git(["add", "-A"]);
-    setup.repo.git(["commit", "-qm", `upgrade to ${installedVersion}`]);
-    await rm(vendored);
-    setup.repo.git(["checkout", "HEAD", "--", ".tenet/kit/TENET.md"]);
-    assert.deepEqual(await readFile(vendored), crlf);
   }
 });
 

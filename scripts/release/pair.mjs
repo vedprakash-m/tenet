@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { isUtf8 } from "node:buffer";
 import { X509Certificate, createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
@@ -98,11 +97,8 @@ export async function kitDigest(root) {
 			const name = relative ? `${relative}/${entry.name}` : entry.name;
 			const item = path.join(directory, entry.name);
 			if (entry.isDirectory()) await visit(item, name);
-			else if (entry.isFile()) {
-				const contents = await readFile(item);
-				if (!isUtf8(contents)) fail(`Kit contains invalid UTF-8 at ${name}`);
-				files.push({ name, contents });
-			}
+			else if (entry.isFile())
+				files.push({ name, contents: await readFile(item) });
 			else fail(`Kit contains an unsupported file at ${name}`);
 		}
 	}
@@ -110,7 +106,10 @@ export async function kitDigest(root) {
 	const lines = files
 		.map((file) => ({
 			name: file.name.replaceAll("\\", "/"),
-			contents: file.contents,
+			contents: file.contents
+				.toString("utf8")
+				.replaceAll("\r\n", "\n")
+				.replaceAll("\r", "\n"),
 		}))
 		.sort((left, right) =>
 			Buffer.compare(
