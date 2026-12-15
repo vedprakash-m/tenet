@@ -681,7 +681,9 @@ function matchingSlsaBundle(verified) {
 
 function certificateProblems(record, bundle) {
 	const label = `${record.name}@${record.version}`;
-	const rawBytes = bundle?.verificationMaterial?.certificate?.rawBytes;
+	const material = bundle?.verificationMaterial;
+	const rawBytes = material?.certificate?.rawBytes ??
+		material?.x509CertificateChain?.certificates?.[0]?.rawBytes;
 	if (typeof rawBytes !== "string" || rawBytes.length === 0) {
 		return [`${label}: SLSA v1 attestation is missing its Fulcio certificate`];
 	}
