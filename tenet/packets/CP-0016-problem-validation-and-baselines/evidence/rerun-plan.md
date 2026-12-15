@@ -60,12 +60,14 @@ Append one row per participant to `timing-sheet.csv`; never replace the 2026-12-
 After both submissions are sealed:
 
 1. Verify the out-of-repository key's SHA-256.
-2. Score one point per question only when every required fact matches the key.
-3. Report 0-4 per case, per-question correctness, all-four rate and elapsed medians.
-4. Compare with the first run:
+2. Run `node evidence/vm1-instrument.mjs --key <sealed-key> --expected <expected-answers.json> --submission <submission.json>`. The expected projection is extracted by the independent scorer from the sealed key; neither external file is committed. The default key digest is the frozen SHA-256 above, and the instrument writes only JSON to stdout.
+3. Confirm every `submission.reconstruction.sources` entry is under `proof/`, `decisions/` or `observations/` in the fetched records ref. The instrument refuses GitHub, web and local-spec sources.
+4. Score one point per question only when every required fact matches the key.
+5. Report 0-4 per case, per-question correctness, all-four rate and elapsed medians.
+6. Compare with the first run:
    - C1: 3.24 minutes, 1/4, no correct decision.
    - C3: 3.39 minutes, 1/4, no correct decision.
-5. Add new failures to the CP-0016 backlog in causal order. Do not rewrite the first-run failure to make the publication improvement appear larger.
+7. Add new failures to the CP-0016 backlog in causal order. Do not rewrite the first-run failure to make the publication improvement appear larger.
 
 ## First proving questions
 
