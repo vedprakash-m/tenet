@@ -7,7 +7,7 @@ Use this runbook in one Owner sitting after a second GitHub identity exists and 
 
 Use `<owner>/<public-sandbox-name>` as the public-sandbox placeholder until the Owner chooses an actual repository name. Keep the private and public repository names explicit in every evidence record.
 
-This split implements [L-0056 D4](../../../ledger/L-0056-alpha2-owner-decisions.md): the private sandbox stays for Ed25519; the public sandbox owns branch protection, required-status conclusions and Sigstore.
+This split implements [L-0056 D4](../../ledger/L-0056-alpha2-owner-decisions.md). For the five release gates, use the [0.3.1 evidence handoff](../CP-0046-signed-evidence-and-the-two-job-verifier/0.3.1-evidence-runbook.md).
 
 This file gives commands and evidence checks. It does not call a live forge API itself.
 
@@ -235,11 +235,11 @@ The approver run reruns the relevant workflow deliveries. Pass only when:
 
 Stop if a request, trusted token, workflow payload, check conclusion, record, or redelivery result is missing.
 
-## CP-0040 Spike B fork check
+## Required-status replay on a fork PR
 
 **Sandbox:** new public sandbox containing synthetic content only.
 
-Perform this after the CP-0019 replay, with the second account and the sandbox repository.
+Use this procedure for [0.3.1 gate 3](../../specs/plan/0.3.1.md#3-branch-protection-merge-blocking). For [gate 2](../../specs/plan/0.3.1.md#2-second-identity-fork-pull-request), use a separate fresh PR and capture the actual recorder check, artifact, proof, and signed receipt.
 
 1. The second account forks the public sandbox to its personal namespace.
 2. Require only the `Tenet replay` check driven by the workflow in sandbox branch protection.
