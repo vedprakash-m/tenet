@@ -778,3 +778,50 @@ test("upgrade heals mixed CRLF/LF .gitignore from prior installs, updates create
   const afterRemove = await readFile(path.join(repo.path, ".gitignore"), "utf8");
   assert.equal(afterRemove, original);
 });
+
+test("upgrade and re-init preserve user-added lines in Tenet-created block files across remove", async (t) => {
+  const repo = await tmpRepo("install-created-block-user-lines");
+  t.after(repo.cleanup);
+  repo.git(["config", "user.name", "Fixture Owner"]);
+  repo.git(["config", "user.email", "fixture@example.invalid"]);
+  await repo.write("README.md", "# Created block user lines\n");
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "fixture"]);
+
+  const initialized = run(repo.path, "init", "--yes", "--offline");
+  assert.equal(initialized.child.status, 0, initialized.child.stderr);
+
+  const initialAttrs = await readFile(path.join(repo.path, ".gitattributes"), "utf8");
+  const staleWithUserLine = `${initialAttrs.replace(/^tenet\/packets\/\*\* text eol=lf\n/m, "")}*.png binary\n`;
+  await repo.write(".gitattributes", staleWithUserLine);
+  repo.git(["add", ".gitattributes"]);
+  repo.git(["commit", "-qm", "user edit and stale block"]);
+
+  const upgraded = run(repo.path, "upgrade", "--offline");
+  assert.equal(upgraded.child.status, 0, upgraded.child.stderr);
+  const afterUpgrade = await readFile(path.join(repo.path, ".gitattributes"), "utf8");
+  assert.match(afterUpgrade, /^tenet\/packets\/\*\* text eol=lf$/m);
+  assert.match(afterUpgrade, /^\*\.png binary$/m);
+
+  const removedAfterUpgrade = run(repo.path, "remove", "--yes");
+  assert.equal(removedAfterUpgrade.child.status, 0, removedAfterUpgrade.child.stderr);
+  const afterRemove = await readFile(path.join(repo.path, ".gitattributes"), "utf8");
+  assert.equal(afterRemove, "*.png binary\n");
+  assert.doesNotMatch(afterRemove, /tenet:begin/);
+
+  // Re-init over a created file that already has user-added lines must also keep them on remove.
+  const reinitRepo = await tmpRepo("install-reinit-created-block-user-lines");
+  t.after(reinitRepo.cleanup);
+  reinitRepo.git(["config", "user.name", "Fixture Owner"]);
+  reinitRepo.git(["config", "user.email", "fixture@example.invalid"]);
+  await reinitRepo.write("README.md", "# Reinit created block user lines\n");
+  reinitRepo.git(["add", "-A"]);
+  reinitRepo.git(["commit", "-qm", "fixture"]);
+
+  assert.equal(run(reinitRepo.path, "init", "--yes", "--offline").child.status, 0);
+  const attrs = await readFile(path.join(reinitRepo.path, ".gitattributes"), "utf8");
+  await reinitRepo.write(".gitattributes", `${attrs}*.png binary\n`);
+  assert.equal(run(reinitRepo.path, "init", "--yes", "--offline").child.status, 0);
+  assert.equal(run(reinitRepo.path, "remove", "--yes").child.status, 0);
+  assert.equal(await readFile(path.join(reinitRepo.path, ".gitattributes"), "utf8"), "*.png binary\n");
+});
