@@ -44,7 +44,8 @@ dependencies from its configured registry or mirror.
 This groundwork currently proves:
 
 1. Install and identify the packed candidate.
-2. Run `init --yes --offline` in four temporary repository fixtures.
+2. Run `init` in four temporary repository fixtures, with unattended/offline
+   flags added only by the proof harness.
 3. Confirm the generated setup and the shipped `examples/starter` payload with
    `doctor`.
 4. Build onboarding inventories.

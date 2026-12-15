@@ -518,9 +518,12 @@ async function proveDocumentedNewProject(candidate, scratch) {
 		[pathKey]: `${globalBin}${path.delimiter}${process.env[pathKey] ?? ""}`,
 	};
 	for (const documented of await documentedNewProjectCommands()) {
-		const commandLine = documented.startsWith("npm install --global ")
+		let commandLine = documented.startsWith("npm install --global ")
 			? `npm install --global "${candidate}"`
 			: documented;
+		if (commandLine === "tenet init") {
+			commandLine = "tenet init --yes --offline";
+		}
 		const output = documentedCommand(
 			commandLine,
 			repository,

@@ -17,7 +17,7 @@ tenet --version
 In an existing repository, preview and apply the setup, then take stock:
 
 ~~~sh
-tenet init --yes --offline
+tenet init
 tenet onboard --inventory-only
 ~~~
 
@@ -30,6 +30,9 @@ For a new project, run the same `init` command before its first commit, then
 commit the initialized project, or copy [the starter repository][starter]. If
 a global install is unavailable, use the same version with
 `npx -y @vedprakash-m/tenet@<version>`.
+
+If the registry cannot be reached, rerun setup as `tenet init --offline`.
+In an unattended terminal, add `--yes` as well.
 
 The [quick-start journeys][quick-start] cover existing repositories, new
 projects, existing CI, local settings, agent prompts, and packed candidates.

@@ -7,7 +7,7 @@ import {
 
 test("the documented new-project journey initializes before its first commit", async () => {
 	const commands = await documentedNewProjectCommands();
-	const init = commands.indexOf("tenet init --yes --offline");
+	const init = commands.indexOf("tenet init");
 	const commit = commands.indexOf('git commit -m "Start project"');
 	assert.ok(init >= 0, "the journey must initialize Tenet");
 	assert.ok(commit > init, "Tenet must initialize before the first commit");

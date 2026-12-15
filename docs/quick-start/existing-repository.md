@@ -20,7 +20,7 @@ with `npx tenet`.
 Run `init` at the repository root:
 
 ```sh
-tenet init --yes --offline
+tenet init
 ```
 
 Review every path and edit in the plan. `init` creates repository policy and
@@ -28,6 +28,10 @@ integrity files, asks for a test command when it cannot detect one, and lists
 any workflow or host changes. Choose local host settings only when you have
 authorization to change them. With `--yes`, Tenet applies repository-local
 setup and does not request local settings changes.
+
+If registry verification is unavailable, use `tenet init --offline`. In an
+unattended terminal, add `--yes`; neither flag is required for the normal
+interactive path.
 
 Commit the setup files on a branch, open a pull request, and merge that first
 change through the normal repository policy. CI should run on the merge

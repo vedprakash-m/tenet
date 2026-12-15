@@ -14,7 +14,7 @@ existing project and is expected to draft that first specification through
 ~~~sh
 git init -b main
 npm install --global ./vedprakash-m-tenet-<version>.tgz
-tenet init --yes --offline
+tenet init
 git add -A
 git commit -m "Start project"
 tenet check
@@ -32,11 +32,15 @@ npm run prove:quick-start -- --candidate ./vedprakash-m-tenet-<version>.tgz
 ```
 
 The prover substitutes the supplied tarball path, installs it into an isolated
-global prefix, runs the marked command block unchanged, and keeps `tenet check`
-from passing unless it reports zero errors, warnings, and advises.
+global prefix, and adds `--yes --offline` only to the non-interactive `init`
+invocation so the packed-candidate proof can run without a terminal or registry.
+It keeps `tenet check` from passing unless it reports zero errors, warnings,
+and advises.
 
-Answer the purpose and project-kind prompts if you omit `--yes`. Tenet writes
-the draft intent and repository setup but leaves the draft unblessed.
+Answer the purpose and project-kind prompts. If registry verification is
+unavailable, use `tenet init --offline`; add `--yes` only when running without a
+terminal. Tenet writes the draft intent and repository setup but leaves the
+draft unblessed.
 
 ## 2. Create the first commit
 
