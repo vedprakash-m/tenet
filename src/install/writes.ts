@@ -1210,22 +1210,25 @@ export async function planWriteSet(
     const { state, managed } = planned;
     const previousMetadata = reusedBlock(priorManifest, block.path);
     const priorCreated = priorManifest?.created.find((item) => item.path === block.path);
-    const currentIsInstalled = previousMetadata !== undefined &&
-      normalizeLineEndings(state.text ?? "") === normalizeLineEndings(managed.target);
-    if (state.text === null || priorCreated) {
+    const priorCreatedOnlyTenet = priorCreated !== undefined && state.sha256 === priorCreated.sha256;
+    const reusePriorBlockMetadata = previousMetadata !== undefined && (
+      normalizeLineEndings(state.text ?? "") === normalizeLineEndings(managed.target) ||
+      managed.previous?.startsWith(previousMetadata.marker) === true
+    );
+    manifest.created = manifest.created.filter((item) => item.path !== block.path);
+    if (state.text === null || priorCreatedOnlyTenet) {
       const created = { path: block.path, sha256: sha256Bytes(Buffer.from(managed.target, "utf8")) };
-      manifest.created = manifest.created.filter((item) => item.path !== block.path);
       manifest.created.push(created);
     }
     manifest.blocks.push({
       path: block.path,
       kind: block.kind,
       marker: blockMarker(block.kind, releaseInfo.version),
-      previous_block: currentIsInstalled
+      previous_block: reusePriorBlockMetadata
         ? previousMetadata.previous_block ??
           (previousMetadata.previous_existed ? "" : null)
         : managed.previous ?? (state.exists && state.text === "" ? "" : null),
-      prefix_sep: currentIsInstalled ? previousMetadata.prefix_sep ?? "" : managed.prefixSep,
+      prefix_sep: reusePriorBlockMetadata ? previousMetadata.prefix_sep ?? "" : managed.prefixSep,
       ...(managed.kitPrefixSep !== undefined
         ? { kit_prefix_sep: managed.kitPrefixSep }
         : {}),

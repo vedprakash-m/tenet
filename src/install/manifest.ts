@@ -248,8 +248,9 @@ export function replaceBlock(
   const range = blockRange(source, kind);
   if (range) {
     const suffix = source.slice(range.end);
+    const trailing = suffix === "" || suffix === "\n" || suffix === "\r\n" ? eol : suffix;
     return {
-      content: `${source.slice(0, range.start)}${managed}${suffix || eol}`,
+      content: `${source.slice(0, range.start)}${managed}${trailing}`,
       previous: range.block,
       prefixSep: "",
     };

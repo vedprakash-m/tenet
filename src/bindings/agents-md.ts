@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { confine, writeAtomic } from "../core/fs.js";
 import { sha256Text } from "../core/hash.js";
+import { message } from "../core/messages.js";
 import { policyError } from "../policy/errors.js";
 import { verifyLock } from "../policy/kit.js";
 import type { Finding } from "../types/generated.js";
@@ -552,7 +553,18 @@ function expectedDestinations(hosts: Set<string>): string[] {
 
 async function readManifest(cwd: string): Promise<InstallManifest> {
 	const filename = await confine(".tenet/manifest.json", cwd);
-	return JSON.parse(await readFile(filename, "utf8")) as InstallManifest;
+	try {
+		return JSON.parse(await readFile(filename, "utf8")) as InstallManifest;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			throw policyError(
+				"TN-POLICY-MISSING",
+				message("TN-POLICY-MISSING", {}),
+				{ file: ".tenet/manifest.json" },
+			);
+		}
+		throw error;
+	}
 }
 
 async function readLocalManifest(cwd: string): Promise<LocalManifest | null> {

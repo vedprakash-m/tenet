@@ -436,6 +436,13 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
       decision = { apply: action !== "kept", action };
       if (sameVersion && decision.apply && write.kind === "block") {
         replaceBlock(manifest, write.path, planned.manifest.blocks.find((item) => item.path === write.path));
+        const priorCreated = prior.created.find((item) => item.path === write.path);
+        const updatedCreated = planned.manifest.created.find((item) => item.path === write.path);
+        if (priorCreated && write.before_sha256 === priorCreated.sha256 && updatedCreated) {
+          replaceCreated(manifest, write.path, updatedCreated);
+        } else {
+          manifest.created = manifest.created.filter((item) => item.path !== write.path);
+        }
       }
     }
     if (!sameVersion || decision.apply) changes.set(write.path, decision.action);
