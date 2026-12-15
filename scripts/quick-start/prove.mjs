@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
 	access,
@@ -18,6 +19,37 @@ import { fileURLToPath } from "node:url";
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptDirectory, "../..");
 const fixturesRoot = path.join(projectRoot, "test", "quick-start");
+const newProjectJourney = path.join(
+	projectRoot,
+	"docs",
+	"quick-start",
+	"new-project.md",
+);
+const newProjectStartMarker = "<!-- tenet-quick-start:new-project -->";
+const newProjectEndMarker = "<!-- /tenet-quick-start:new-project -->";
+
+export async function documentedNewProjectCommands(filename = newProjectJourney) {
+	const text = await readFile(filename, "utf8");
+	const start = text.indexOf(newProjectStartMarker);
+	const end = text.indexOf(
+		newProjectEndMarker,
+		start + newProjectStartMarker.length,
+	);
+	if (start < 0 || end < 0) {
+		fail(`Cannot find the new-project journey markers in ${filename}`);
+	}
+	const block = text.slice(start + newProjectStartMarker.length, end);
+	const fence = /~~~sh\r?\n([\s\S]*?)\r?\n~~~/m.exec(block);
+	if (!fence?.[1]) fail(`Cannot find the new-project shell commands in ${filename}`);
+	return fence[1]
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter(Boolean);
+}
+
+export function hasNoFindings(output) {
+	return /^Check: 0 errors · 0 warnings · 0 advises\s*$/mu.test(output);
+}
 
 function fail(message) {
 	throw new Error(message);
@@ -85,6 +117,30 @@ function command(command, arguments_, cwd, environment = process.env) {
 		);
 	}
 	return result.stdout;
+}
+
+function documentedCommand(commandLine, cwd, environment, capture = false) {
+	console.log(`$ ${commandLine}`);
+	const result = spawnSync(commandLine, {
+		cwd,
+		encoding: "utf8",
+		env: environment,
+		shell: true,
+		stdio: capture ? "pipe" : "inherit",
+		timeout: 300_000,
+		windowsHide: true,
+	});
+	if (capture) {
+		process.stdout.write(result.stdout ?? "");
+		process.stderr.write(result.stderr ?? "");
+	}
+	if (result.error) throw result.error;
+	if (result.status !== 0) {
+		fail(
+			`${commandLine} failed in ${cwd} with ${String(result.status ?? result.signal)}`,
+		);
+	}
+	return result.stdout ?? "";
 }
 
 function git(cwd, ...arguments_) {
@@ -331,6 +387,58 @@ async function proveStarter(installedCli, scratch) {
 	);
 }
 
+async function proveDocumentedNewProject(candidate, scratch) {
+	const repository = path.join(scratch, "repositories", "documented-new-project");
+	const prefix = path.join(scratch, "documented-npm-prefix");
+	await mkdir(repository, { recursive: true });
+	await mkdir(prefix, { recursive: true });
+	if (candidate.includes('"')) {
+		fail("The candidate path cannot contain a double quote");
+	}
+	const integrity = `sha512-${createHash("sha512")
+		.update(await readFile(candidate))
+		.digest("base64")}`;
+	const pathKey =
+		Object.keys(process.env).find((key) => key.toLowerCase() === "path") ??
+		"PATH";
+	const npmPrefixKey =
+		Object.keys(process.env).find(
+			(key) => key.toLowerCase() === "npm_config_prefix",
+		) ?? "npm_config_prefix";
+	const globalBin =
+		process.platform === "win32" ? prefix : path.join(prefix, "bin");
+	const environment = {
+		...process.env,
+		GIT_AUTHOR_NAME: "Tenet Quick Start",
+		GIT_AUTHOR_EMAIL: "quick-start@example.invalid",
+		GIT_COMMITTER_NAME: "Tenet Quick Start",
+		GIT_COMMITTER_EMAIL: "quick-start@example.invalid",
+		TENET_INSTALL_INTEGRITY: integrity,
+		npm_config_audit: "false",
+		npm_config_fund: "false",
+		[npmPrefixKey]: prefix,
+		[pathKey]: `${globalBin}${path.delimiter}${process.env[pathKey] ?? ""}`,
+	};
+	for (const documented of await documentedNewProjectCommands()) {
+		const commandLine = documented.startsWith("npm install --global ")
+			? `npm install --global "${candidate}"`
+			: documented;
+		const output = documentedCommand(
+			commandLine,
+			repository,
+			environment,
+			documented === "tenet check",
+		);
+		if (documented === "tenet check" && !hasNoFindings(output)) {
+			fail("The documented tenet check must produce no findings");
+		}
+	}
+	await access(path.join(repository, "tenet", "intent.md"));
+	console.log(
+		"PASS documented new project: packed candidate runs the marked journey with no findings",
+	);
+}
+
 async function main() {
 	const options = parseArguments(process.argv.slice(2));
 	const candidate = await realpath(path.resolve(options.candidate));
@@ -384,6 +492,7 @@ async function main() {
 			`PASS candidate: ${installed.name}@${installed.version} from ${path.basename(candidate)}`,
 		);
 
+		await proveDocumentedNewProject(candidate, scratch);
 		const selected = await fixtureNames(options.fixtures);
 		for (const name of selected) {
 			await proveFixture(await readFixture(name), installedCli, scratch);
@@ -412,4 +521,9 @@ async function main() {
 	}
 }
 
-await main();
+const invoked =
+	process.argv[1] &&
+	path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (invoked) {
+	await main();
+}
