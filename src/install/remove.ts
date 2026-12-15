@@ -356,15 +356,17 @@ async function keepsLfAttribute(cwd: string, itemPath: string): Promise<boolean>
   }
 }
 
-async function normalizeStrippedLfFiles(cwd: string, paths: string[]): Promise<void> {
-  if (paths.length === 0 || !(await gitAutoCrlfEnabled(cwd))) return;
+async function pathsNeedingRenormalize(cwd: string, paths: string[]): Promise<string[]> {
+  if (paths.length === 0 || !(await gitAutoCrlfEnabled(cwd))) return [];
+  const affected: string[] = [];
   for (const itemPath of paths) {
     const filename = await confine(itemPath, cwd);
     const source = await optionalText(filename);
     if (source === null || !source.includes("\n") || source.includes("\r\n")) continue;
     if (await keepsLfAttribute(cwd, itemPath)) continue;
-    await writeAtomic(filename, source.replace(/\n/g, "\r\n"));
+    affected.push(itemPath);
   }
+  return affected.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 }
 
 async function removeEmptyManagedDirectories(cwd: string, directories: string[]): Promise<void> {
@@ -703,13 +705,7 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
     }
     removed.push({ path: block.path, kind: "block" });
   }
-  if (
-    !preview &&
-    candidateLfPaths.length > 0 &&
-    removed.some((item) => samePath(item.path, ".gitattributes", caseInsensitive))
-  ) {
-    await normalizeStrippedLfFiles(cwd, candidateLfPaths);
-  }
+
 
   for (const key of manifest.keys) {
     if (keptCreated.has(key.path) || removedCreated.has(key.path)) continue;
@@ -795,6 +791,12 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
   if (await interviewAnswersExist(cwd, caseInsensitive)) {
     kept.set(".tenet/onboard/interview.json", "owner-answers");
   }
+  const renormalizePaths =
+    !preview &&
+    candidateLfPaths.length > 0 &&
+    removed.some((item) => samePath(item.path, ".gitattributes", caseInsensitive))
+      ? await pathsNeedingRenormalize(cwd, candidateLfPaths)
+      : [];
   return {
     removed: [...new Map(removed.map((item) =>
       [`${item.path}\0${item.kind}`, item])).values()]
@@ -804,7 +806,9 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
     kept: [...kept.entries()]
       .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
       .map(([itemPath, reason]) => ({ path: itemPath, reason })),
-    reminder,
+    reminder: renormalizePaths.length > 0
+      ? `${reminder}\nNote: Tenet kept LF line endings in ${renormalizePaths.join(", ")} with core.autocrlf=true; run \`git add --renormalize .\` after staging deletions (or \`git -c core.safecrlf=false add -A\`) if Git refuses to stage them.`
+      : reminder,
   };
 }
 

@@ -4,6 +4,8 @@ import { existsSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { PassThrough } from "node:stream";
+import { run } from "../../dist/cli.js";
 import { init } from "../../dist/install/init.js";
 import { sha256Bytes } from "../../dist/install/manifest.js";
 import { remove } from "../../dist/install/remove.js";
@@ -123,7 +125,6 @@ async function assertUserBytesPreserved(
   cwd: string,
   relPath: string,
   expectedChunks: string[],
-  allowNormalizedAutocrlf: boolean,
 ): Promise<void> {
   const text = await readFile(path.join(cwd, relPath), "utf8");
   const normalized = text.replaceAll("\r\n", "\n");
@@ -132,18 +133,10 @@ async function assertUserBytesPreserved(
       normalized.includes(chunk.replaceAll("\r\n", "\n")),
       `${relPath} lost user content ${JSON.stringify(chunk)}`,
     );
-    if (!text.includes(chunk)) {
-      assert.ok(
-        allowNormalizedAutocrlf,
-        `${relPath} changed user line-ending bytes for ${JSON.stringify(chunk)}`,
-      );
-      const staged = await gitAsync(["show", `:${relPath}`], cwd);
-      assert.equal(staged.status, 0, staged.stderr);
-      assert.ok(
-        staged.stdout.includes(chunk),
-        `${relPath} staged Git blob did not retain exact LF bytes for ${JSON.stringify(chunk)}`,
-      );
-    }
+    assert.ok(
+      text.includes(chunk),
+      `${relPath} changed user line-ending bytes for ${JSON.stringify(chunk)}`,
+    );
   }
 }
 
@@ -212,7 +205,7 @@ test("36-case upgrade and remove matrix passes under core.safecrlf=true", { conc
 
           if (mode === "preexisting") {
             for (const rel of Object.keys(preFiles)) {
-              await assertUserBytesPreserved(repo.path, rel, expectedUserChunks[rel] ?? [], false);
+              await assertUserBytesPreserved(repo.path, rel, expectedUserChunks[rel] ?? []);
             }
           }
 
@@ -243,7 +236,7 @@ test("36-case upgrade and remove matrix passes under core.safecrlf=true", { conc
           const postUp1Add = await gitAsync(["-c", "core.safecrlf=true", "add", "-A"], repo.path);
           assert.equal(postUp1Add.status, 0, postUp1Add.stderr || postUp1Add.stdout);
           for (const rel of Object.keys(editLines)) {
-            await assertUserBytesPreserved(repo.path, rel, expectedUserChunks[rel] ?? [], false);
+            await assertUserBytesPreserved(repo.path, rel, expectedUserChunks[rel] ?? []);
           }
           await gitAsync(["commit", "-qm", "after-upgrade1"], repo.path);
 
@@ -253,13 +246,29 @@ test("36-case upgrade and remove matrix passes under core.safecrlf=true", { conc
           assert.deepEqual(second.changed, []);
           assert.deepEqual(treeDiffs(beforeSecond, afterSecond), []);
 
-          await remove({ cwd: repo.path, yes: true });
-          const postRemoveAdd = await gitAsync(["-c", "core.safecrlf=true", "add", "-A"], repo.path);
+          const removeResult = await remove({ cwd: repo.path, yes: true });
+          const needsRenormalize = autocrlf === "true" && ending === "lf";
+          if (needsRenormalize) {
+            assert.match(removeResult.reminder ?? "", /git add --renormalize \./);
+            assert.doesNotMatch(removeResult.reminder ?? "", /\.tenet\/manifest\.json/);
+            const deleted = await gitAsync(["ls-files", "--deleted"], repo.path);
+            assert.equal(deleted.status, 0, deleted.stderr);
+            const deletedPaths = deleted.stdout.split(/\r?\n/).filter(Boolean);
+            if (deletedPaths.length > 0) {
+              const rmResult = await gitAsync(["rm", "-q", "--cached", "--", ...deletedPaths], repo.path);
+              assert.equal(rmResult.status, 0, rmResult.stderr || rmResult.stdout);
+            }
+          }
+          const postRemoveAdd = await gitAsync(
+            needsRenormalize
+              ? ["-c", "core.safecrlf=true", "add", "--renormalize", "."]
+              : ["-c", "core.safecrlf=true", "add", "-A"],
+            repo.path,
+          );
           assert.equal(postRemoveAdd.status, 0, postRemoveAdd.stderr || postRemoveAdd.stdout);
 
-          const allowNormalized = autocrlf === "true" && ending === "lf";
           for (const rel of Object.keys(editLines)) {
-            await assertUserBytesPreserved(repo.path, rel, expectedUserChunks[rel] ?? [], allowNormalized);
+            await assertUserBytesPreserved(repo.path, rel, expectedUserChunks[rel] ?? []);
             if (rel !== "tenet/intent.md") {
               const removedText = await readFile(path.join(repo.path, rel), "utf8");
               assert.doesNotMatch(removedText, /tenet:begin/);
@@ -271,4 +280,32 @@ test("36-case upgrade and remove matrix passes under core.safecrlf=true", { conc
       }),
     ),
   );
+});
+
+test("remove prints git add --renormalize advice without rewriting user LF files", async (t) => {
+  const repo = await tmpRepo("mtx-cli-renormalize-advice");
+  t.after(repo.cleanup);
+  const originalGitignore = "node_modules/\n*.log\n";
+  await repo.write(".gitignore", originalGitignore);
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "initial"]);
+  repo.git(["config", "core.autocrlf", "true"]);
+
+  await init({ cwd: repo.path, yes: true, offline: true });
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  let outText = "";
+  stdout.on("data", (chunk: Buffer) => {
+    outText += chunk.toString("utf8");
+  });
+  const code = await run(["remove", "--yes", "--cwd", repo.path], {
+    stdout,
+    stderr,
+  });
+  assert.equal(code, 0);
+  assert.match(outText, /git add --renormalize \./);
+  assert.match(outText, /\.gitignore/);
+  assert.equal(await readFile(path.join(repo.path, ".gitignore"), "utf8"), originalGitignore);
+  const staged = await gitAsync(["-c", "core.safecrlf=true", "add", "--renormalize", "."], repo.path);
+  assert.equal(staged.status, 0, staged.stderr || staged.stdout);
 });
