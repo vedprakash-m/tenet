@@ -6,21 +6,47 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 
 | Command | Options and behavior |
 |---|---|
+| `tenet agent` | Checks reference agent cards, permissions and references. Run `tenet agent check [card] [--json]` to check a card or the available reference cards. |
 | `tenet init` | Lists setup writes and asks for confirmation. `--yes` accepts defaults, `--local-hosts` explicitly allows supported local host edits, and `--vendor` copies the kit into the repository. `--force` can replace colliding setup files. Repeat `--host <name>` to select `claude`, `cursor`, `copilot` or `vscode` when its marker is absent. With no detected or selected host, portable skills remain under `.agents/skills/`. |
-| `tenet onboard` | Reads committed files and writes an inventory and drafting assignment under `.tenet/onboard/`. `--inventory-only` is the local inspection step. `--layout one-file` and `--layout separate` override layout selection. `--refresh` requests an updated assignment. |
+| `tenet onboard` | Reads committed files and writes an inventory and drafting assignment under `.tenet/onboard/`. `--inventory-only` is the local inspection step. `--layout one-file` and `--layout separate` override layout selection. `--refresh` requests an updated assignment. `--card` checks citations, records the draft revision and lists changed files. Pass `--pr <number>` when a pull request is open. |
 | `tenet onboard --card` | Checks that citations resolve, records the draft revision and lists changed files. Pass `--pr <number>` when a pull request is open. |
 | `tenet bless` | Reviews and approves sections in a terminal. Use `--doc <path>` or `--section <slug>` to narrow the session. |
-| `tenet check` | Reports structural, citation and integrity findings. Pass paths for a focused check or `--pack` to validate a pack. |
+| `tenet check` | Reports structural, citation and integrity findings. Pass positional paths or repeat `--paths <paths>`. `--pack [path]` validates a pack, and `--ci --base <ref>` runs the CI diff check against a merge base. |
 | `tenet fix` | Repairs mechanical specification metadata and IDs. Use `--dry-run` for a summary or `--diff` for a unified diff. Both leave files unchanged. |
 | `tenet split <document> <section>` | Moves a section to a separate document, leaves a pointer and updates links. |
 | `tenet board` | Groups specification sections by file and shows open conflicts, open questions and spec debt. `--all` includes clean blessed sections. In alpha.1, `--since <rev>` filters changed board data, `--fetch` reads allowed external refs, and `--open` opens the generated view. |
-| `tenet level` | Changes the adoption level after policy authorization. The result names the previous and current level and any rule mode changes. |
-| `tenet rules` | Lists rule modes or changes one rule mode after the required policy decision. |
+| `tenet build` | Regenerates managed host bindings. Use `--target agents-md`; `--check` reports drift without writing. |
+| `tenet level` | Changes the adoption level after policy authorization. Use `observe`, `protect`, `verify` or `assure`. The result names the previous and current level and any rule mode changes. |
+| `tenet rules` | Lists rule modes or changes one rule mode after the required policy decision. Pass `observe`, `advise` or `enforce` as the new mode. |
 | `tenet context` | Selects relevant specification context. Use `--paths app.py,src/lib.py`, repeat `--paths` (for example `--paths app.py --paths src/lib.py`), or use separate values after one flag (`--paths app.py src/lib.py`). Use `--ids`, `--query` or `--budget-tokens` to narrow or budget the result. Add `--include-drafts` to select labeled draft text with the same rules. |
 | `tenet mcp` | Starts a local MCP server on standard input and output. It exposes context, check and status tools to a compatible host. |
 | `tenet upgrade` | Refreshes the lock and managed files for the installed package version. |
 | `tenet remove` | Shows what will be removed or kept before asking for confirmation. Pass `--yes` when running without a terminal. It then lists every removed file and kept item. `.tenet/onboard/interview.json` is kept because it contains the Owner's answers. |
 | `tenet doctor` | Reports tool availability, lock verification and workflow status. |
+| `tenet skill` | Lists kit and project skills used by host bindings. `tenet skill list [--host <host>]` selects the host to inspect. |
+| `tenet new` | Creates a work packet and branch with `--title`, `--type`, `--work-type`, `--lane`, `--base` and optional `--parent`. |
+| `tenet task` | Completes a work task. Run `tenet task done <task-id>` and pass `--work <work>` when automatic work selection is not sufficient. |
+
+## Work commands
+
+These commands manage work items and local effects. Quick pull-request work named `pr-<n>` refuses local work mutations except `record --run`, `status`, `next` and `inspect`; use the pull request itself for mutations.
+
+| Command | Options and behavior |
+|---|---|
+| `tenet next [--work <work>]` | Shows the next actions and is read-only. |
+| `tenet assign --step <step> [--work <work>] [--attempt <n>]` | Creates or reads the assignment for one step. |
+| `tenet status [--work <work>]` | Shows work state, requests, leases and conflicts and is read-only. |
+| `tenet move --work <work> --to <station\|status> [--reason <text>]` | Moves a work item and records the reason. |
+| `tenet result <result-file> [--work <work>]` | Accepts a step result and appends proposed events. |
+| `tenet decide <request-id> --option <option> [--work <work>] [--reason <text>]` | Answers a locally provable work decision. |
+| `tenet escalate --reason <text> [--work <work>] [--trigger <event>]` | Blocks a work item and opens a decision request. |
+| `tenet lease [--work <work>] [--paths <paths...>] [--minutes <n>]` | Takes or renews an advisory lease. |
+| `tenet release <lease-id> [--work <work>]` | Releases an advisory lease. |
+| `tenet record [--work <work>] (--pin-tests \| --run <file>)` | Records an independent test pin or a run event. |
+| `tenet inspect [--work <work>]` | Inspects work events, decisions, leases, runs and pins and is read-only. |
+| `tenet resolve --keep <event-id> [--work <work>] [--reason <text>]` | Requests forge resolution of an event conflict. |
+| `tenet close [--work <work>] [--cancel \| --supersede <work>] [--reason <text>]` | Computes and closes a work endpoint. |
+| `tenet resume [--work <work>]` | Finishes partly appended local effects and reports any remaining effect. |
 
 ## CI commands
 

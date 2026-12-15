@@ -66,6 +66,24 @@ npm needs the registry to install uncached packages. An installed Tenet normally
 
 Inventory, blessing, the board and command-line context work locally. Your coding agent may use its own model provider, and pull-request proof cards use GitHub.
 
+## What is the difference between quick and careful lanes?
+
+The quick lane keeps ordinary pull-request work on the pull request and reduces local ceremony. The careful lane adds a work identity, assignment, step events and a result for higher-assurance work.
+
+For quick pull-request work named `pr-<n>`, Tenet refuses local work mutations except `record --run`, `status`, `next` and `inspect`. Use the pull request itself for mutations. `decide` prints the Forge reply to post on the pull request.
+
+## What is the reference runner?
+
+The reference runner is the 0.4.0 host adapter used to submit assignments and accept step results. It does not replace the work gate: assignments, fences and local effect rules still apply.
+
+## What does “live proof pending” mean?
+
+It means the implementation and local conformance evidence exist, but a real-sandbox careful-lane run has not completed. It is not a claim that live adapter behavior has been proven.
+
+## Why does a `pr-n` command print `TN-USAGE-WORK`?
+
+Tenet refuses a local mutation for quick pull-request work owned by the Forge. Use the pull request for work mutations. Read and replay operations remain available; `decide` prints the reply to use on the pull request.
+
 ## Sources
 
 - [UX specification](../tenet/specs/ux-spec.md)
