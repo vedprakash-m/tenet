@@ -1,3 +1,4 @@
+import type { Stats } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { configError, RunnerError } from "./errors.js";
@@ -241,7 +242,7 @@ async function pruneLogsUnlocked(
 		for (const name of entries) {
 			if (!name.endsWith(".log")) continue;
 			const filename = path.join(logs, name);
-			let stats;
+			let stats: Stats;
 			try {
 				stats = await import("node:fs/promises").then((fs) =>
 					fs.stat(filename),
