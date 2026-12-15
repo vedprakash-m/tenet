@@ -1,3 +1,5 @@
+import { stat } from "node:fs/promises";
+import path from "node:path";
 import { commandHelp } from "../core/cli-help.js";
 import type { CommandSpec } from "../core/commands.js";
 import { workResult } from "../work/assignments.js";
@@ -8,6 +10,19 @@ export const resultCommand: CommandSpec = {
   async run(context) {
     const [filename, ...extra] = context.args;
     if (!filename || extra.length) return { findings: [usageFinding("result", "expected <result-file>")] };
+    const resolved = path.resolve(context.cwd, filename);
+    try {
+      const info = await stat(resolved);
+      if (!info.isFile()) {
+        return {
+          findings: [usageFinding("result", `result file ${filename} is not a file`, "Pass a readable JSON step result file.")],
+        };
+      }
+    } catch {
+      return {
+        findings: [usageFinding("result", `result file ${filename} cannot be read`, "Pass a readable JSON step result file.")],
+      };
+    }
     return workOutcome(() => workResult(stringOption(context, "--work"), filename, {
       cwd: context.cwd, now: context.now,
     }));

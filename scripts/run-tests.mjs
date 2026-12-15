@@ -114,7 +114,10 @@ if (coverage) {
   rmSync(rawCoverage, { force: true });
 }
 
-process.exit(childResult.status ?? 1);
+if (childResult.signal) {
+  console.error(`Tenet test runner terminated by ${childResult.signal} on ${process.platform}.`);
+}
+process.exitCode = childResult.status ?? 1;
 
 async function runTestProcess(args) {
   const child = spawn(process.execPath, args, {
