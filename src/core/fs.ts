@@ -16,8 +16,7 @@ async function nearestExisting(target: string): Promise<string> {
       await lstat(current);
       return current;
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       const parent = path.dirname(current);
       if (parent === current) throw error;
       current = parent;

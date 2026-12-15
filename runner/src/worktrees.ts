@@ -46,6 +46,9 @@ export async function resolveBranch(
 			});
 			if (branch) return branch;
 		} catch (error) {
+			if (error instanceof RunnerError && error.code.startsWith("TN-ENV-")) {
+				throw error;
+			}
 			throw new RunnerError(
 				"TN-WORK-STALE",
 				`${work} could not be read from the forge: ${commandErrorDetail(error)}`,
@@ -287,24 +290,17 @@ async function pruneLogsUnlocked(
 export function resultPath(value: string): string {
 	const receipt = parseOutputReceipt(value);
 	if (!receipt) {
-		throw configError(
-			value,
-			"adapter output must be <path>@sha256:<hex> or <path>@deleted",
-		);
+		throw configError(value, "adapter output must be <path>@sha256:<hex>");
 	}
 	return receipt.path;
 }
 
-export type OutputReceipt =
-	| { path: string; kind: "file"; digest: string }
-	| { path: string; kind: "deleted" };
+export type OutputReceipt = { path: string; digest: string };
 
 export function parseOutputReceipt(value: string): OutputReceipt | undefined {
 	const hashed = /^(.*)@sha256:([0-9a-f]{64})$/.exec(value);
 	if (hashed?.[1] && hashed[2]) {
-		return { path: hashed[1], kind: "file", digest: hashed[2] };
+		return { path: hashed[1], digest: hashed[2] };
 	}
-	const deleted = /^(.*)@deleted$/.exec(value);
-	if (deleted?.[1]) return { path: deleted[1], kind: "deleted" };
 	return undefined;
 }

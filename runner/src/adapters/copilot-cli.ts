@@ -148,7 +148,7 @@ export function parseCopilotOutput(
 				(item): item is string => typeof item === "string",
 			)
 		: [];
-	const outputs = files.map((filename) => {
+	const outputs = files.flatMap((filename) => {
 		const absolute = path.resolve(workdir, filename);
 		const relative = path.relative(path.resolve(workdir), absolute);
 		if (
@@ -167,17 +167,15 @@ export function parseCopilotOutput(
 			metadata = lstatSync(absolute);
 		} catch (error) {
 			if (!isMissingPath(error)) throw error;
-			return `${portable}@deleted`;
+			return [];
 		}
 		if (!metadata.isFile()) {
-			throw new Error(
-				`Copilot CLI changed a non-regular path: ${filename}`,
-			);
+			throw new Error(`Copilot CLI changed a non-regular path: ${filename}`);
 		}
 		const digest = createHash("sha256")
 			.update(readFileSync(absolute))
 			.digest("hex");
-		return `${portable}@sha256:${digest}`;
+		return [`${portable}@sha256:${digest}`];
 	});
 	const finalData =
 		isRecord(finalMessage) && isRecord(finalMessage.data)

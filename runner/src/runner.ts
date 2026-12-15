@@ -123,6 +123,18 @@ export async function start(options: StartOptions): Promise<StartResult> {
 			},
 		);
 	}
+	const requestedAdapter = options.adapter ?? config.default_adapter;
+	if (
+		config.limits.usd_per_step !== undefined &&
+		requestedAdapter !== undefined &&
+		requestedAdapter !== "claude-code" &&
+		!config.allow_unenforced_usd
+	) {
+		throw configError(
+			loaded.path ?? ".tenet/runner.yaml",
+			`a USD cap is not enforced by ${requestedAdapter}`,
+		);
+	}
 	const selected = await selectAdapter(
 		config,
 		options.adapter,
@@ -411,6 +423,9 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 				await git(context.worktreeRoot, ["rev-parse", base])
 			).stdout.trim();
 		} catch (error) {
+			if (error instanceof RunnerError && error.code.startsWith("TN-ENV-")) {
+				throw error;
+			}
 			throw new RunnerError(
 				"TN-USAGE-WORK",
 				`The base branch ${base} could not be resolved: ${commandErrorDetail(error)}`,
@@ -2051,14 +2066,12 @@ async function validateStoredOutputReceipts(
 		const filename = parsed.path;
 		const allowed =
 			pathMatches === undefined
-				? parsed.kind === "file"
+				? true
 				: await pathMatches(allowedPaths, filename);
 		if (!allowed) {
 			throw configError(
 				receipt,
-				pathMatches === undefined
-					? "the installed core cannot authorize deletion receipts"
-					: "adapter output is outside the assignment allowed paths",
+				"adapter output is outside the assignment allowed paths",
 			);
 		}
 		const absolute = path.resolve(cwd, filename);
@@ -2073,17 +2086,7 @@ async function validateStoredOutputReceipts(
 			metadata = await lstat(absolute);
 		} catch (error) {
 			if (!isMissingPath(error)) throw error;
-			if (parsed.kind === "deleted") {
-				resultReceipts.push(receipt);
-				continue;
-			}
 			throw configError(receipt, "adapter output is missing");
-		}
-		if (parsed.kind === "deleted") {
-			throw configError(
-				receipt,
-				"adapter deletion receipt refers to an existing path",
-			);
 		}
 		if (!metadata.isFile()) {
 			throw configError(receipt, "adapter output is not a regular file");
@@ -2271,8 +2274,7 @@ function reservationIsConclusivePreHost(reservation: Reservation): boolean {
 		reservation.run_id === null ||
 		(reservation.host_identity === null &&
 			(reservation.phase === "launch-intent" ||
-				(reservation.phase === "launch-failed" &&
-					reservation.stop_state === "none")))
+				reservation.phase === "launch-failed"))
 	);
 }
 
@@ -2291,10 +2293,10 @@ async function requirePublishRemote(checkout: string): Promise<void> {
 	const origin = await git(checkout, ["remote", "get-url", "origin"], true);
 	if (origin.code === 0) return;
 	throw new RunnerError(
-		"TN-WORK-STALE",
+		"TN-ENV-GIT-FAILED",
 		"No origin remote is configured for runner publication.",
 		{
-			exitCode: 4,
+			exitCode: 3,
 			fix: "Add the repository's origin remote, then retry.",
 		},
 	);

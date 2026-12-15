@@ -1,4 +1,4 @@
-import { lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "yaml";
 import { confine, writeAtomic } from "../core/fs.js";
@@ -444,15 +444,10 @@ export async function workAssign(
   });
 }
 
-function parseOutput(reference: string):
-  | { path: string; kind: "file"; hash: string }
-  | { path: string; kind: "deleted" }
-  | undefined {
+function parseOutput(reference: string): { path: string; hash: string } | undefined {
   const hash = /^(.*)@(sha256:[a-f0-9]{64})$/.exec(reference);
-  if (hash?.[1] && hash[2]) return { path: hash[1], kind: "file", hash: hash[2] };
-  const deleted = /^(.*)@deleted$/.exec(reference);
-  if (deleted?.[1]) return { path: deleted[1], kind: "deleted" };
-  return undefined;
+  if (!hash?.[1] || !hash[2]) return undefined;
+  return { path: hash[1], hash: hash[2] };
 }
 
 async function resultAssignments(identity: WorkIdentity, result: StepResult): Promise<{
@@ -580,20 +575,10 @@ export async function workResult(
     await currentFence(identity, bound.receipt, now);
     for (const reference of result.outputs) {
       const output = parseOutput(reference);
-      if (!output) throw problem("TN-WORK-STALE", `Output ${reference} is not path@sha256:<hex> or path@deleted.`, "Write a content digest for each file and @deleted for each absent output.");
+      if (!output) throw problem("TN-WORK-STALE", `Output ${reference} is not path@sha256:<hex>.`, "Write each output with its content digest.");
       const outputPath = await confine(output.path, identity.cwd);
       if (!match(bound.assignment.allowed_paths, output.path)) {
         throw problem("TN-PATH-ESCAPE", `Output ${output.path} is outside the assigned paths.`, "Write only in allowed_paths.");
-      }
-      if (output.kind === "deleted") {
-        try {
-          await lstat(outputPath);
-        } catch (error) {
-          const code = (error as NodeJS.ErrnoException).code;
-          if (code === "ENOENT" || code === "ENOTDIR") continue;
-          throw error;
-        }
-        throw problem("TN-WORK-STALE", `Output ${output.path} still exists.`, "Delete the output and regenerate the tombstone receipt.");
       }
       const bytes = await readFile(outputPath).catch(() => {
         throw problem("TN-WORK-STALE", `Output ${output.path} is missing.`, "Restore the output file.");

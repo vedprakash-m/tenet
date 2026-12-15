@@ -229,7 +229,6 @@ export async function claudeChangedOutputs(
 			outputs.push(`${filename}@sha256:${fileDigest}`);
 		} catch (error) {
 			if (!isMissingPath(error)) throw error;
-			outputs.push(`${filename}@deleted`);
 		}
 	}
 	return outputs;
