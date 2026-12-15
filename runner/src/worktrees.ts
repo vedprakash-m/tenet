@@ -103,9 +103,21 @@ export async function ensureWorktree(
 		};
 	}
 	await mkdir(path.dirname(owned), { recursive: true });
-	if (
-		!entries.some((entry) => canonicalPath(entry.path) === canonicalPath(owned))
-	) {
+	const ownedEntry = entries.find(
+		(entry) => canonicalPath(entry.path) === canonicalPath(owned),
+	);
+	if (ownedEntry && ownedEntry.branch !== branch) {
+		return {
+			path: owned,
+			waiting: {
+				work,
+				state: "waiting-human",
+				attempt: 0,
+				code: "TN-RUNNER-BUSY",
+			},
+		};
+	}
+	if (!ownedEntry) {
 		await git(checkout, ["worktree", "add", owned, branch]);
 	}
 	const packet = await git(

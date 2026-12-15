@@ -40,6 +40,7 @@ import {
 	readReservation,
 	recoverCreationReservation,
 	reserve,
+	type StoredWorkingSnapshot,
 	saveReservation,
 	statusReservation,
 	stopReservation,
@@ -191,7 +192,7 @@ async function startExisting(
 	const leaseExpiry = new Date(
 		(context.now?.() ?? new Date()).getTime() + 30 * 60_000,
 	);
-	const { reservation } = await reserve(
+	const { reservation, previous } = await reserve(
 		context.checkout,
 		work,
 		worktree.path,
@@ -199,20 +200,79 @@ async function startExisting(
 		leaseExpiry,
 	);
 	const streams = coreStreams(context, worktree.path);
-	if (!quick) {
+	let leased = false;
+	const takeLease = async () => {
+		if (quick) return;
 		const lease = await context.core.workLease({
 			...streams,
 			work,
 			minutes: 30,
 		});
-		reservation.fence = lease.lease.id;
-		reservation.lease_id = lease.lease.id;
-		reservation.expires_at = lease.lease.expires;
-		reservation.phase = "leased";
-	} else {
-		reservation.phase = "local-quick";
-	}
+		applyReservationLease(reservation, lease.lease);
+		leased = true;
+	};
 	return await driveWithLease(work, reservation, context, async () => {
+		const recoverablePending =
+			(previous?.phase === "accepting" || previous?.phase === "accepted") &&
+			previous.pending_acceptance !== undefined
+				? previous.pending_acceptance
+				: undefined;
+		if (
+			previous &&
+			(previous.phase === "accepting" || previous.phase === "accepted")
+		) {
+			reservation.fence = previous.fence;
+		}
+		if (previous && recoverablePending) {
+			await takeLease();
+			reservation.adapter = previous.adapter;
+			reservation.run_id = previous.run_id;
+			reservation.step = previous.step;
+			reservation.pending_acceptance = recoverablePending;
+			reservation.phase = previous.phase;
+			reservation.recovery_action = "Recovering the durable result acceptance.";
+			if (previous.launch_intent)
+				reservation.launch_intent = previous.launch_intent;
+			await saveReservation(context.checkout, reservation);
+			const recordPendingTerminal = async (state: AdapterStatus) => {
+				const runId = reservation.run_id;
+				if (!runId)
+					throw configError(
+						`${work}.reservation`,
+						"missing pending acceptance run id",
+					);
+				await recordOnce(
+					context.core,
+					streams,
+					terminalEndRecord(work, runId, state, recoverablePending.subruns),
+				);
+			};
+			if (previous.phase === "accepting") {
+				await completeAcceptedResult(
+					work,
+					reservation,
+					context,
+					recordPendingTerminal,
+				);
+			} else {
+				await recordPendingTerminal(recoverablePending.terminal_state);
+				delete reservation.pending_acceptance;
+				await saveReservation(context.checkout, reservation);
+			}
+		}
+		if (previous?.phase === "accepted" && !leased) await takeLease();
+		await recoverAcceptedPublication(
+			context.checkout,
+			reservation,
+			previous,
+			context.forge,
+		);
+		if (!leased) await takeLease();
+		if (quick) {
+			reservation.phase = "local-quick";
+		} else {
+			reservation.phase = "leased";
+		}
 		await saveReservation(context.checkout, reservation);
 		await replayUnrecordedRequests(
 			context.core,
@@ -221,6 +281,45 @@ async function startExisting(
 		);
 		return await drive(work, reservation, context);
 	});
+}
+
+export function applyReservationLease(
+	reservation: Pick<Reservation, "fence" | "lease_id" | "expires_at">,
+	lease: { id: string; expires: string },
+): void {
+	reservation.fence ??= lease.id;
+	reservation.lease_id = lease.id;
+	reservation.expires_at = lease.expires;
+}
+
+export async function recoverAcceptedPublication(
+	checkout: string,
+	reservation: Reservation,
+	previous: Reservation | null,
+	forge: Forge,
+): Promise<void> {
+	if (previous?.phase !== "accepted") return;
+	if (!/^pr-[1-9]\d*$/.test(reservation.work) && !reservation.lease_id) {
+		throw configError(
+			`${reservation.work}.reservation`,
+			"accepted publication recovery requires a current work lease",
+		);
+	}
+	const acceptedCommit = previous.receipts.commit?.commit;
+	const currentHead = (
+		await git(reservation.worktree, ["rev-parse", "HEAD"])
+	).stdout.trim();
+	if (!acceptedCommit || currentHead !== acceptedCommit) {
+		throw configError(
+			reservation.worktree,
+			"accepted reservation no longer matches its committed candidate",
+		);
+	}
+	reservation.phase = "accepted";
+	reservation.recovery_action =
+		"Recovering the accepted candidate's publication receipts.";
+	await saveReservation(checkout, reservation);
+	await pushAndDraft(checkout, reservation, false, forge);
 }
 
 type NewStartContext = StartOptions & {
@@ -1028,64 +1127,44 @@ async function executeAgentStep(
 			outputs: validatedOutputs.resultReceipts,
 			proposed_events: [],
 		});
-		const accepted = quick
-			? { accepted: true, work: { alias: work }, events: [], next: null }
-			: await context.core.workResult({
-					...streams,
-					work,
-					file: resultFile,
-				});
-		if (!accepted.accepted)
-			throw new RunnerError(
-				"TN-WORK-STALE",
-				"The core did not accept the adapter result.",
-				{
-					exitCode: 4,
-					fix: "Discard the stale result and run the current assignment again.",
-				},
-			);
-		const afterCore = await workingSnapshot(reservation.worktree);
-		const acceptedCorePaths = await workingDelta(
-			reservation.worktree,
-			afterHost,
-			afterCore,
-		);
-		assertCorePaths(acceptedCorePaths);
-		await commitAcceptedOutput(
-			reservation.worktree,
-			work,
+		const resultSha256 = createHash("sha256")
+			.update(await readFile(resultFile))
+			.digest("hex");
+		reservation.pending_acceptance = {
 			actor,
-			validatedOutputs.paths,
-			[...new Set([...corePaths, ...acceptedCorePaths])],
-		);
-		const afterAccepted = await workingSnapshot(reservation.worktree);
-		const acceptedPaths = await workingDelta(
-			reservation.worktree,
-			beforeCore,
-			afterAccepted,
-		);
-		const acceptedPathsSet = new Set([
-			...validatedOutputs.paths,
-			...corePaths,
-			...acceptedCorePaths,
-		]);
-		for (const filename of acceptedPaths) {
-			if (!acceptedPathsSet.has(filename)) {
-				throw configError(
-					filename,
-					"accepted commit state contained a path outside its validated receipts",
-				);
-			}
-		}
-		reservation.phase = "accepted";
+			result_file: path.relative(reservation.worktree, resultFile),
+			quick,
+			output_paths: validatedOutputs.paths,
+			allowed_paths: assignment.assignment.allowed_paths,
+			core_paths: corePaths,
+			result_sha256: resultSha256,
+			before_core: storeWorkingSnapshot(beforeCore),
+			before_result: storeWorkingSnapshot(afterHost),
+			terminal_state: state,
+			subruns,
+		};
+		reservation.phase = "accepting";
 		reservation.recovery_action =
-			"Accepted result committed; publishing the candidate.";
+			"Adapter result is durable; reconciling core acceptance before publication.";
 		await saveReservation(context.checkout, reservation);
-		await recordTerminal(state);
-		await pushAndDraft(context.checkout, reservation, false, context.forge);
+		await completeAcceptedResult(work, reservation, context, recordTerminal);
 		return null;
 	} catch (error) {
-		if (!terminalRecorded) {
+		if (
+			reservation.phase === "accepting" &&
+			terminalRecorded === false &&
+			asRunnerError(error).code === "TN-WORK-STALE"
+		) {
+			delete reservation.pending_acceptance;
+			reservation.phase = "stale-result";
+			reservation.recovery_action =
+				"The core conclusively refused the pending result.";
+			await saveReservation(context.checkout, reservation);
+		}
+		const acceptanceStillPending =
+			reservation.phase === "accepting" &&
+			reservation.pending_acceptance !== undefined;
+		if (!terminalRecorded && !acceptanceStillPending) {
 			try {
 				await recordTerminal({ ...lastState, state: "failed" });
 			} catch (recordError) {
@@ -1097,6 +1176,250 @@ async function executeAgentStep(
 		}
 		throw error;
 	}
+}
+
+type AcceptanceContext = Pick<
+	StartContext,
+	"checkout" | "core" | "forge" | "stdin" | "stdout" | "now"
+>;
+
+export async function completeAcceptedResult(
+	work: string,
+	reservation: Reservation,
+	context: AcceptanceContext,
+	recordTerminal: (state: AdapterStatus) => Promise<void>,
+): Promise<void> {
+	const pending = reservation.pending_acceptance;
+	if (!pending)
+		throw configError(`${work}.reservation`, "missing pending acceptance");
+	const resultFile = path.resolve(reservation.worktree, pending.result_file);
+	if (!inside(reservation.worktree, resultFile)) {
+		throw configError(resultFile, "pending result file escaped the worktree");
+	}
+	const persistedBytes = await readFile(resultFile);
+	const persistedDigest = createHash("sha256")
+		.update(persistedBytes)
+		.digest("hex");
+	if (
+		typeof pending.result_sha256 !== "string" ||
+		persistedDigest !== pending.result_sha256
+	) {
+		throw configError(
+			resultFile,
+			"pending result file changed after its durable acceptance snapshot",
+		);
+	}
+	const persistedResult: unknown = JSON.parse(persistedBytes.toString("utf8"));
+	if (
+		typeof persistedResult !== "object" ||
+		persistedResult === null ||
+		!("outputs" in persistedResult) ||
+		!Array.isArray(persistedResult.outputs) ||
+		!persistedResult.outputs.every(
+			(output): output is string => typeof output === "string",
+		)
+	) {
+		throw configError(resultFile, "pending result file is malformed");
+	}
+	await validateStoredOutputReceipts(
+		reservation.worktree,
+		persistedResult.outputs,
+		pending.allowed_paths,
+		context.core.pathMatches,
+	);
+	const persistedOutputs = persistedResult.outputs.map(resultPath).sort();
+	if (
+		persistedOutputs.length !== pending.output_paths.length ||
+		persistedOutputs.some(
+			(filename, index) => filename !== pending.output_paths.toSorted()[index],
+		)
+	) {
+		throw configError(
+			resultFile,
+			"pending result receipts no longer match the durable acceptance intent",
+		);
+	}
+	const beforeResult = restoreWorkingSnapshot(pending.before_result);
+	const beforeAcceptance = await workingSnapshot(reservation.worktree);
+	const recoveredCommit = beforeAcceptance.head !== beforeResult.head;
+	if (!recoveredCommit) {
+		const expectedBeforeCore = pending.commit_intent
+			? restoreWorkingSnapshot(pending.commit_intent.snapshot)
+			: pending.interrupted_core
+				? restoreWorkingSnapshot(pending.interrupted_core)
+				: beforeResult;
+		const changed = await workingDelta(
+			reservation.worktree,
+			expectedBeforeCore,
+			beforeAcceptance,
+		);
+		if (changed.length > 0) {
+			throw configError(
+				changed[0] ?? reservation.worktree,
+				"acceptance recovery found worktree changes outside the durable result snapshot",
+			);
+		}
+	}
+	let accepted: { accepted: boolean };
+	try {
+		accepted =
+			recoveredCommit || pending.commit_intent
+				? { accepted: true }
+				: pending.quick
+					? { accepted: true }
+					: await context.core.workResult({
+							...coreStreams(context, reservation.worktree),
+							work,
+							file: resultFile,
+						});
+	} catch (error) {
+		if (!recoveredCommit) {
+			pending.interrupted_core = storeWorkingSnapshot(
+				await workingSnapshot(reservation.worktree),
+			);
+			await saveReservation(context.checkout, reservation);
+		}
+		throw error;
+	}
+	if (!accepted.accepted) {
+		await recordTerminal({
+			...pending.terminal_state,
+			state: "failed",
+		});
+		delete reservation.pending_acceptance;
+		reservation.phase = "stale-result";
+		reservation.recovery_action =
+			"The core conclusively refused the pending result.";
+		await saveReservation(context.checkout, reservation);
+		throw new RunnerError(
+			"TN-WORK-STALE",
+			"The core did not accept the adapter result.",
+			{
+				exitCode: 4,
+				fix: "Discard the stale result and run the current assignment again.",
+			},
+		);
+	}
+	const afterCore = await workingSnapshot(reservation.worktree);
+	const acceptedHead = afterCore.head;
+	const alreadyCommitted = acceptedHead !== beforeResult.head;
+	if (alreadyCommitted) {
+		const count = await git(reservation.worktree, [
+			"rev-list",
+			"--count",
+			`${beforeResult.head}..${acceptedHead}`,
+		]);
+		const parent = await git(
+			reservation.worktree,
+			["rev-parse", `${acceptedHead}^`],
+			true,
+		);
+		if (
+			count.stdout.trim() !== "1" ||
+			parent.code !== 0 ||
+			parent.stdout.trim() !== beforeResult.head
+		) {
+			throw configError(
+				acceptedHead,
+				"acceptance recovery found unexpected intervening commits",
+			);
+		}
+		const committedPaths = await git(reservation.worktree, [
+			"diff",
+			"--name-only",
+			"-z",
+			beforeResult.head,
+			acceptedHead,
+		]);
+		const paths = committedPaths.stdout.split("\0").filter(Boolean).sort();
+		const actualTree = (
+			await git(reservation.worktree, ["rev-parse", `${acceptedHead}^{tree}`])
+		).stdout.trim();
+		const receipt =
+			reservation.receipts.commit?.commit === acceptedHead
+				? reservation.receipts.commit
+				: undefined;
+		const expectedTree = pending.commit_intent?.tree ?? receipt?.tree;
+		const expectedPaths = (
+			pending.commit_intent?.paths ?? receipt?.paths
+		)?.toSorted();
+		const expectedParent = pending.commit_intent?.parent ?? beforeResult.head;
+		if (
+			!expectedTree ||
+			!expectedPaths ||
+			expectedParent !== beforeResult.head ||
+			actualTree !== expectedTree ||
+			paths.length !== expectedPaths.length ||
+			paths.some((filename, index) => filename !== expectedPaths[index])
+		) {
+			throw configError(
+				acceptedHead,
+				"acceptance recovery found a commit without its durable tree intent",
+			);
+		}
+		const dirty = await outstandingPaths(reservation.worktree);
+		if (dirty.length > 0) {
+			throw configError(
+				dirty[0] ?? reservation.worktree,
+				"acceptance recovery found uncommitted state after the accepted commit",
+			);
+		}
+	} else {
+		const acceptedCorePaths = await workingDelta(
+			reservation.worktree,
+			beforeResult,
+			afterCore,
+		);
+		assertCorePaths(acceptedCorePaths);
+		await commitAcceptedOutput(
+			reservation.worktree,
+			work,
+			pending.actor,
+			pending.output_paths,
+			[...new Set([...pending.core_paths, ...acceptedCorePaths])],
+			async (intent) => {
+				pending.commit_intent = intent;
+				await saveReservation(context.checkout, reservation);
+			},
+		);
+		const afterAccepted = await workingSnapshot(reservation.worktree);
+		const acceptedPaths = await workingDelta(
+			reservation.worktree,
+			restoreWorkingSnapshot(pending.before_core),
+			afterAccepted,
+		);
+		const acceptedPathsSet = new Set([
+			...pending.output_paths,
+			...pending.core_paths,
+			...acceptedCorePaths,
+		]);
+		for (const filename of acceptedPaths) {
+			if (!acceptedPathsSet.has(filename)) {
+				throw configError(
+					filename,
+					"accepted commit state contained a path outside its validated receipts",
+				);
+			}
+		}
+	}
+	const finalHead = (
+		await git(reservation.worktree, ["rev-parse", "HEAD"])
+	).stdout.trim();
+	reservation.receipts.commit = {
+		commit: finalHead,
+		tree: (
+			await git(reservation.worktree, ["rev-parse", `${finalHead}^{tree}`])
+		).stdout.trim(),
+		paths: await changedPaths(reservation.worktree),
+	};
+	reservation.phase = "accepted";
+	reservation.recovery_action =
+		"Accepted result committed; publishing the candidate.";
+	await saveReservation(context.checkout, reservation);
+	await recordTerminal(pending.terminal_state);
+	delete reservation.pending_acceptance;
+	await saveReservation(context.checkout, reservation);
+	await pushAndDraft(context.checkout, reservation, false, context.forge);
 }
 
 export async function persistStartedRun(input: {
@@ -1202,11 +1525,7 @@ async function pinnedNext(
 ): Promise<WorkNextResult> {
 	if (!reservation.branch)
 		throw configError(`${work}.reservation`, "missing work branch");
-	await git(
-		reservation.worktree,
-		["fetch", "origin", reservation.branch],
-		true,
-	);
+	await pinFetchedBranch(reservation.worktree, work, reservation.branch);
 	await git(
 		reservation.worktree,
 		["fetch", "origin", "+refs/tenet/records:refs/tenet/records"],
@@ -1253,6 +1572,43 @@ async function pinnedNext(
 	return next;
 }
 
+export async function pinFetchedBranch(
+	worktree: string,
+	work: string,
+	branch: string,
+): Promise<void> {
+	const fetched = await git(
+		worktree,
+		["fetch", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`],
+		true,
+	);
+	if (fetched.code !== 0) {
+		throw new RunnerError(
+			"TN-WORK-STALE",
+			`${work} could not be fetched from origin.`,
+			{
+				exitCode: 4,
+				fix: "Restore or update the work branch on origin, then retry.",
+			},
+		);
+	}
+	const head = await git(worktree, ["rev-parse", "HEAD"]);
+	const remote = await git(worktree, [
+		"rev-parse",
+		`refs/remotes/origin/${branch}`,
+	]);
+	if (head.stdout.trim() !== remote.stdout.trim()) {
+		throw new RunnerError(
+			"TN-WORK-STALE",
+			`${work} changed on origin after its local worktree was prepared.`,
+			{
+				exitCode: 4,
+				fix: "Inspect the remote change, reconcile it explicitly, and retry.",
+			},
+		);
+	}
+}
+
 async function prepareLog(checkout: string, filename: string): Promise<void> {
 	const relative = path.relative(checkout, filename).replaceAll(path.sep, "/");
 	const tracked = await git(
@@ -1288,6 +1644,15 @@ async function pushAndDraft(
 	const before = await git(reservation.worktree, ["rev-parse", "HEAD"]);
 	const tree = await git(reservation.worktree, ["rev-parse", "HEAD^{tree}"]);
 	const sha = before.stdout.trim();
+	if (
+		reservation.phase === "accepted" &&
+		reservation.receipts.commit?.commit !== sha
+	) {
+		throw configError(
+			reservation.worktree,
+			"accepted reservation no longer matches its committed candidate",
+		);
+	}
 	const push = await git(reservation.worktree, [
 		"push",
 		"origin",
@@ -1352,6 +1717,12 @@ export async function commitAcceptedOutput(
 	actor: string,
 	outputs: string[],
 	corePaths: string[],
+	persistIntent?: (intent: {
+		parent: string;
+		tree: string;
+		paths: string[];
+		snapshot: StoredWorkingSnapshot;
+	}) => Promise<void>,
 ): Promise<void> {
 	const allowed = [...new Set([...outputs, ...corePaths])];
 	if (allowed.length === 0) return;
@@ -1362,6 +1733,12 @@ export async function commitAcceptedOutput(
 		true,
 	);
 	if (commit.code === 0) return;
+	await persistIntent?.({
+		parent: (await git(worktree, ["rev-parse", "HEAD"])).stdout.trim(),
+		tree: (await git(worktree, ["write-tree"])).stdout.trim(),
+		paths: [...allowed].sort(),
+		snapshot: storeWorkingSnapshot(await workingSnapshot(worktree)),
+	});
 	await git(worktree, [
 		"--literal-pathspecs",
 		"commit",
@@ -1381,6 +1758,26 @@ type WorkingSnapshot = {
 	index: Map<string, string>;
 };
 
+function storeWorkingSnapshot(
+	snapshot: WorkingSnapshot,
+): StoredWorkingSnapshot {
+	return {
+		head: snapshot.head,
+		files: Object.fromEntries(snapshot.files),
+		index: Object.fromEntries(snapshot.index),
+	};
+}
+
+function restoreWorkingSnapshot(
+	snapshot: StoredWorkingSnapshot,
+): WorkingSnapshot {
+	return {
+		head: snapshot.head,
+		files: new Map(Object.entries(snapshot.files)),
+		index: new Map(Object.entries(snapshot.index)),
+	};
+}
+
 async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 	const head = (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
 	const result = await git(cwd, [
@@ -1394,7 +1791,8 @@ async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 	for (const filename of result.stdout.split("\0").filter(Boolean)) {
 		if (
 			filename.startsWith(".tenet/runner/requests/") ||
-			filename.startsWith(".tenet/runner/results/")
+			filename.startsWith(".tenet/runner/results/") ||
+			filename.startsWith(".tenet/runner/works/")
 		)
 			continue;
 		const absolute = path.resolve(cwd, filename);
@@ -1414,6 +1812,30 @@ async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 		}
 	}
 	return { head, files: snapshot, index: await indexSnapshot(cwd) };
+}
+
+async function outstandingPaths(cwd: string): Promise<string[]> {
+	const tracked = await git(cwd, ["diff", "--name-only", "-z", "HEAD"]);
+	const untracked = await git(cwd, [
+		"ls-files",
+		"-z",
+		"--others",
+		"--exclude-standard",
+	]);
+	return [
+		...new Set([
+			...tracked.stdout.split("\0"),
+			...untracked.stdout.split("\0"),
+		]),
+	]
+		.filter(Boolean)
+		.filter(
+			(filename) =>
+				!filename.startsWith(".tenet/runner/requests/") &&
+				!filename.startsWith(".tenet/runner/results/") &&
+				!filename.startsWith(".tenet/runner/works/"),
+		)
+		.sort();
 }
 
 async function workingDelta(
@@ -1500,6 +1922,21 @@ export async function validateAdapterOutputs(
 			);
 		}
 	}
+	const resultReceipts = await validateStoredOutputReceipts(
+		cwd,
+		receipts,
+		allowedPaths,
+		pathMatches,
+	);
+	return { paths: outputs, resultReceipts };
+}
+
+async function validateStoredOutputReceipts(
+	cwd: string,
+	receipts: string[],
+	allowedPaths: string[],
+	pathMatches?: (allowedPaths: string[], filename: string) => Promise<boolean>,
+): Promise<string[]> {
 	const resultReceipts: string[] = [];
 	for (const receipt of receipts) {
 		const parsed = parseOutputReceipt(receipt);
@@ -1557,7 +1994,7 @@ export async function validateAdapterOutputs(
 		}
 		resultReceipts.push(receipt);
 	}
-	return { paths: outputs, resultReceipts };
+	return resultReceipts;
 }
 
 async function gitCommit(
@@ -1623,7 +2060,10 @@ async function defaultBranch(cwd: string): Promise<string> {
 	});
 }
 
-function coreStreams(context: StartOptions, cwd: string): CoreStreams {
+function coreStreams(
+	context: Pick<StartOptions, "stdin" | "stdout" | "now">,
+	cwd: string,
+): CoreStreams {
 	return {
 		cwd,
 		stdin: context.stdin ?? process.stdin,

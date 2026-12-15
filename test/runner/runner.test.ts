@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	appendFile,
 	cp,
@@ -90,6 +91,604 @@ test("runner package pins the exact core version and only the core at runtime", 
 	});
 	assert.deepEqual(manifest.files, ["dist", "schema", "adapters"]);
 	assert.equal(manifest.bin["tenet-runner"], "dist/cli.js");
+});
+
+test("owned runner worktree refuses a different branch", async () => {
+	const repo = await tmpRepo("runner-owned-worktree");
+	const branch = "tenet/cp-a-stale";
+	const different = "tenet/cp-a-replacement";
+	const owned = path.join(repo.path, ".tenet", "runs", "CP-A", "worktree");
+	try {
+		await repo.write("README.md", "worktree proof\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "-m", "Initialize worktree proof"]);
+		repo.git(["branch", branch]);
+		repo.git(["branch", different]);
+		await mkdir(path.dirname(owned), { recursive: true });
+		repo.git(["worktree", "add", owned, branch]);
+		const { ensureWorktree } = await import("../../runner/dist/worktrees.js");
+		const result = await ensureWorktree(repo.path, "CP-A", different);
+		assert.equal(result.path, owned);
+		assert.deepEqual(result.waiting, {
+			work: "CP-A",
+			state: "waiting-human",
+			attempt: 0,
+			code: "TN-RUNNER-BUSY",
+		});
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("runner refuses a work branch advanced after worktree preparation", async () => {
+	const repo = await tmpRepo("runner-stale-remote");
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-stale-origin-"),
+	);
+	const remote = path.join(temporary, "origin.git");
+	const writer = path.join(temporary, "writer");
+	const branch = "tenet/cp-a-stale";
+	const owned = path.join(repo.path, ".tenet", "runs", "CP-A", "worktree");
+	const gitAt = (cwd: string, args: string[]) => {
+		const result = spawnSync("git", args, {
+			cwd,
+			encoding: "utf8",
+			windowsHide: true,
+		});
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		return result.stdout.trim();
+	};
+	try {
+		await repo.write("README.md", "base\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "-m", "Initialize stale remote proof"]);
+		repo.git(["branch", "-m", "main"]);
+		repo.git(["branch", branch]);
+		gitAt(temporary, ["init", "--bare", remote]);
+		repo.git(["remote", "add", "origin", remote]);
+		repo.git(["push", "-u", "origin", "main", branch]);
+		await mkdir(path.dirname(owned), { recursive: true });
+		repo.git(["worktree", "add", owned, branch]);
+		const { pinFetchedBranch } = await import("../../runner/dist/runner.js");
+		await pinFetchedBranch(owned, "CP-A", branch);
+
+		gitAt(temporary, ["clone", remote, writer]);
+		gitAt(writer, ["config", "user.name", "Tenet Test"]);
+		gitAt(writer, ["config", "user.email", "tenet-test@example.invalid"]);
+		gitAt(writer, ["switch", branch]);
+		await writeFile(path.join(writer, "README.md"), "remote advance\n");
+		gitAt(writer, ["add", "README.md"]);
+		gitAt(writer, ["commit", "-m", "Advance remote branch"]);
+		gitAt(writer, ["push", "origin", branch]);
+
+		await assert.rejects(
+			pinFetchedBranch(owned, "CP-A", branch),
+			(error: { code?: string; message?: string }) => {
+				assert.equal(error.code, "TN-WORK-STALE");
+				assert.match(error.message ?? "", /changed on origin/);
+				return true;
+			},
+		);
+	} finally {
+		await repo.cleanup();
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("accepted publication resumes from the exact committed candidate", async () => {
+	const repo = await tmpRepo("runner-accepted-publication");
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-accepted-origin-"),
+	);
+	const remote = path.join(temporary, "origin.git");
+	const branch = "tenet/cp-a-accepted";
+	const gitAt = (cwd: string, args: string[]) => {
+		const result = spawnSync("git", args, {
+			cwd,
+			encoding: "utf8",
+			windowsHide: true,
+		});
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		return result.stdout.trim();
+	};
+	try {
+		await repo.write("README.md", "candidate\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "-m", "Initial accepted candidate"]);
+		repo.git(["branch", "-m", "main"]);
+		repo.git(["switch", "-c", branch]);
+		gitAt(temporary, ["init", "--bare", remote]);
+		repo.git(["remote", "add", "origin", remote]);
+		repo.git(["push", "origin", "main", branch]);
+		gitAt(temporary, [
+			`--git-dir=${remote}`,
+			"symbolic-ref",
+			"HEAD",
+			"refs/heads/main",
+		]);
+		repo.git(["remote", "set-head", "origin", "main"]);
+		const commit = repo.git(["rev-parse", "HEAD"]).trim();
+		const previous = {
+			schema_version: 1 as const,
+			work: "CP-A",
+			host: os.hostname(),
+			boot_id: "old-boot",
+			identity: {
+				host: os.hostname(),
+				boot_id: "old-boot",
+				pid: 99999994,
+				started_at: "0",
+				command: "gone",
+			},
+			attempt: 2,
+			fence: "accepted-fence",
+			launched_at: "2026-01-01T00:00:00Z",
+			expires_at: new Date(Date.now() + 1_800_000).toISOString(),
+			branch,
+			worktree: repo.path,
+			adapter: "command" as const,
+			run_id: "accepted-run",
+			phase: "accepted",
+			step: "build",
+			recovery_action: "accepted publication interrupted",
+			records_revision: null,
+			stop_state: "none" as const,
+			lease_id: "accepted-fence",
+			receipts: {
+				commit: {
+					commit,
+					tree: repo.git(["rev-parse", "HEAD^{tree}"]).trim(),
+					paths: ["README.md"],
+				},
+			},
+		};
+		const current = {
+			...previous,
+			identity: {
+				host: os.hostname(),
+				boot_id: "new-boot",
+				pid: process.pid,
+				started_at: "now",
+				command: "test",
+			},
+			receipts: { commit: { ...previous.receipts.commit } },
+		};
+		const pullRequest = { number: 17, head: branch, base: "main" };
+		const forge = {
+			async findPullRequests() {
+				return [pullRequest];
+			},
+			async createDraft() {
+				throw new Error("duplicate draft must not be created");
+			},
+			async ready() {},
+			async headForPullRequest() {
+				return branch;
+			},
+		};
+		const { recoverAcceptedPublication } = await import(
+			"../../runner/dist/runner.js"
+		);
+		await recoverAcceptedPublication(repo.path, current, previous, forge);
+		assert.equal(current.receipts.push?.sha, commit);
+		assert.deepEqual(current.receipts.pull_request, pullRequest);
+		assert.equal(
+			repo.git(["ls-remote", "origin", branch]).split("\t")[0],
+			commit,
+		);
+
+		await repo.write("README.md", "person changed the accepted candidate\n");
+		repo.git(["add", "README.md"]);
+		repo.git(["commit", "-m", "Change accepted candidate"]);
+		await assert.rejects(
+			recoverAcceptedPublication(repo.path, current, previous, forge),
+			/TN-RUNNER-CONFIG|accepted reservation/,
+		);
+	} finally {
+		await repo.cleanup();
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("result acceptance resumes after a coordinator interruption", async () => {
+	const repo = await tmpRepo("runner-result-acceptance");
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-result-origin-"),
+	);
+	const remote = path.join(temporary, "origin.git");
+	const branch = "tenet/cp-a-result";
+	const gitAt = (cwd: string, args: string[]) => {
+		const result = spawnSync("git", args, {
+			cwd,
+			encoding: "utf8",
+			windowsHide: true,
+		});
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		return result.stdout.trim();
+	};
+	try {
+		await repo.write("README.md", "base\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "-m", "Initialize result recovery"]);
+		repo.git(["branch", "-m", "main"]);
+		repo.git(["switch", "-c", branch]);
+		gitAt(temporary, ["init", "--bare", remote]);
+		repo.git(["remote", "add", "origin", remote]);
+		repo.git(["push", "origin", "main", branch]);
+		gitAt(temporary, [
+			`--git-dir=${remote}`,
+			"symbolic-ref",
+			"HEAD",
+			"refs/heads/main",
+		]);
+		repo.git(["remote", "set-head", "origin", "main"]);
+		await repo.write("candidate.txt", "runner proof\n");
+		const resultFile = path.join(
+			repo.path,
+			".tenet",
+			"runner",
+			"results",
+			"CP-A-build-1.json",
+		);
+		await mkdir(path.dirname(resultFile), { recursive: true });
+		const resultContents = `${JSON.stringify({
+			work: "CP-A",
+			step: "build",
+			attempt: 1,
+			assignment_digest: "assignment",
+			outputs: [
+				`candidate.txt@sha256:${createHash("sha256")
+					.update("runner proof\n")
+					.digest("hex")}`,
+			],
+			proposed_events: [],
+		})}\n`;
+		await writeFile(resultFile, resultContents);
+		const head = repo.git(["rev-parse", "HEAD"]).trim();
+		const candidateDigest = createHash("sha256")
+			.update("runner proof\n")
+			.digest("hex");
+		const storedIndex = Object.fromEntries(
+			repo
+				.git(["ls-files", "--stage", "-z"])
+				.split("\0")
+				.filter(Boolean)
+				.map((entry) => {
+					const separator = entry.indexOf("\t");
+					return [entry.slice(separator + 1), entry.slice(0, separator)];
+				}),
+		);
+		const snapshot = (files: Record<string, string>) => ({
+			head,
+			files,
+			index: storedIndex,
+		});
+		const reservation = {
+			schema_version: 1 as const,
+			work: "CP-A",
+			host: os.hostname(),
+			boot_id: "boot",
+			identity: {
+				host: os.hostname(),
+				boot_id: "boot",
+				pid: process.pid,
+				started_at: "now",
+				command: "test",
+			},
+			attempt: 2,
+			fence: "lease-2",
+			launched_at: new Date().toISOString(),
+			expires_at: new Date(Date.now() + 1_800_000).toISOString(),
+			branch,
+			worktree: repo.path,
+			adapter: "command" as const,
+			run_id: "acceptance-run",
+			phase: "accepting",
+			step: "build",
+			recovery_action: "durable acceptance",
+			records_revision: null,
+			stop_state: "none" as const,
+			lease_id: "lease-2",
+			pending_acceptance: {
+				actor: "test-adapter",
+				result_file: path.relative(repo.path, resultFile),
+				quick: false,
+				output_paths: ["candidate.txt"],
+				allowed_paths: ["candidate.txt"],
+				core_paths: [],
+				result_sha256: createHash("sha256")
+					.update(resultContents)
+					.digest("hex"),
+				before_core: snapshot({}),
+				before_result: snapshot({ "candidate.txt": candidateDigest }),
+				terminal_state: {
+					state: "done" as const,
+					exit_code: 0,
+					usage: {
+						cost: { amount: null, unit: null, status: "unknown" as const },
+					},
+				},
+				subruns: [
+					{ step: "build", attempt: 1, assignment_digest: "assignment" },
+				],
+			},
+			receipts: {},
+		};
+		const untrustedCommitReservation = structuredClone(reservation);
+		let resultCalls = 0;
+		const acceptedPath = path.join(
+			repo.path,
+			"tenet",
+			"packets",
+			"CP-A-result",
+			"accepted.txt",
+		);
+		const core = fakeCore({
+			workResult: async () => {
+				await mkdir(path.dirname(acceptedPath), { recursive: true });
+				await writeFile(acceptedPath, "accepted\n");
+				resultCalls += 1;
+				if (resultCalls === 1) throw new Error("coordinator interrupted");
+				return { accepted: true, ...mutation() };
+			},
+		});
+		const pullRequest = { number: 18, head: branch, base: "main" };
+		const context = {
+			checkout: repo.path,
+			core,
+			forge: {
+				async findPullRequests() {
+					return [pullRequest];
+				},
+				async createDraft() {
+					throw new Error("duplicate draft must not be created");
+				},
+				async ready() {},
+				async headForPullRequest() {
+					return branch;
+				},
+			},
+		};
+		let terminalCalls = 0;
+		const { completeAcceptedResult } = await import(
+			"../../runner/dist/runner.js"
+		);
+		const quickReservation = structuredClone(reservation);
+		if (quickReservation.pending_acceptance)
+			quickReservation.pending_acceptance.quick = true;
+		await writeFile(
+			resultFile,
+			`${JSON.stringify({
+				...JSON.parse(resultContents),
+				proposed_events: [{ type: "tampered" }],
+			})}\n`,
+		);
+		await assert.rejects(
+			completeAcceptedResult("CP-A", quickReservation, context, async () => {}),
+			/changed after its durable acceptance snapshot/,
+		);
+		await writeFile(resultFile, resultContents);
+		await writeFile(path.join(repo.path, "candidate.txt"), "tampered\n");
+		await assert.rejects(
+			completeAcceptedResult("CP-A", quickReservation, context, async () => {}),
+			/digest did not match/,
+		);
+		await writeFile(path.join(repo.path, "candidate.txt"), "runner proof\n");
+		const unexpectedCorePath = path.join(
+			repo.path,
+			"tenet",
+			"packets",
+			"CP-A-result",
+			"unexpected.txt",
+		);
+		await mkdir(path.dirname(unexpectedCorePath), { recursive: true });
+		await writeFile(unexpectedCorePath, "unexpected\n");
+		await assert.rejects(
+			completeAcceptedResult("CP-A", reservation, context, async () => {}),
+			/outside the durable result snapshot/,
+		);
+		await rm(unexpectedCorePath);
+		await assert.rejects(
+			completeAcceptedResult("CP-A", reservation, context, async () => {
+				terminalCalls += 1;
+			}),
+			/coordinator interrupted/,
+		);
+		assert.equal(reservation.phase, "accepting");
+		assert.equal(reservation.pending_acceptance !== undefined, true);
+		await assert.rejects(
+			completeAcceptedResult("CP-A", reservation, context, async () => {
+				terminalCalls += 1;
+				throw new Error("coordinator interrupted after commit");
+			}),
+			/coordinator interrupted after commit/,
+		);
+		assert.equal(reservation.phase, "accepted");
+		assert.equal(reservation.pending_acceptance !== undefined, true);
+		await completeAcceptedResult("CP-A", reservation, context, async () => {
+			terminalCalls += 1;
+		});
+		assert.equal(resultCalls, 2);
+		assert.equal(terminalCalls, 2);
+		assert.equal(reservation.phase, "accepted");
+		assert.equal(reservation.pending_acceptance, undefined);
+		assert.equal(repo.git(["show", "HEAD:candidate.txt"]), "runner proof\n");
+		assert.equal(
+			repo.git(["show", "HEAD:tenet/packets/CP-A-result/accepted.txt"]),
+			"accepted\n",
+		);
+		await assert.rejects(
+			completeAcceptedResult(
+				"CP-A",
+				untrustedCommitReservation,
+				context,
+				async () => {},
+			),
+			/without its durable tree intent/,
+		);
+		assert.equal(resultCalls, 2);
+	} finally {
+		await repo.cleanup();
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("lease renewal preserves the acceptance recovery fence", async () => {
+	const { applyReservationLease } = await import("../../runner/dist/runner.js");
+	const reservation = {
+		fence: "lease-1",
+		lease_id: "lease-1",
+		expires_at: "2026-01-01T00:00:00.000Z",
+	};
+	applyReservationLease(reservation, {
+		id: "lease-2",
+		expires: "2026-01-01T00:30:00.000Z",
+	});
+	assert.equal(reservation.fence, "lease-1");
+	assert.equal(reservation.lease_id, "lease-2");
+	assert.equal(reservation.expires_at, "2026-01-01T00:30:00.000Z");
+});
+
+test("recovered refusal is terminal and clears the pending acceptance", async () => {
+	const repo = await tmpRepo("runner-recovered-refusal");
+	try {
+		await repo.write("README.md", "base\n");
+		repo.git(["add", "README.md"]);
+		repo.git(["commit", "-m", "Initialize refusal proof"]);
+		const candidate = "runner proof\n";
+		await repo.write("candidate.txt", candidate);
+		const result = `${JSON.stringify({
+			work: "CP-A",
+			step: "build",
+			attempt: 1,
+			assignment_digest: "assignment",
+			outputs: [
+				`candidate.txt@sha256:${createHash("sha256")
+					.update(candidate)
+					.digest("hex")}`,
+			],
+			proposed_events: [],
+		})}\n`;
+		const resultFile = path.join(
+			repo.path,
+			".tenet",
+			"runner",
+			"results",
+			"CP-A-build-1.json",
+		);
+		await mkdir(path.dirname(resultFile), { recursive: true });
+		await writeFile(resultFile, result);
+		const candidateDigest = createHash("sha256")
+			.update(candidate)
+			.digest("hex");
+		const beforeCore = {
+			head: repo.git(["rev-parse", "HEAD"]).trim(),
+			files: {},
+			index: Object.fromEntries(
+				repo
+					.git(["ls-files", "--stage", "-z"])
+					.split("\0")
+					.filter(Boolean)
+					.map((entry) => {
+						const separator = entry.indexOf("\t");
+						return [entry.slice(separator + 1), entry.slice(0, separator)];
+					}),
+			),
+		};
+		const reservation = {
+			schema_version: 1 as const,
+			work: "CP-A",
+			host: os.hostname(),
+			boot_id: "boot",
+			identity: {
+				host: os.hostname(),
+				boot_id: "boot",
+				pid: process.pid,
+				started_at: "now",
+				command: "test",
+			},
+			attempt: 2,
+			fence: "lease-1",
+			launched_at: new Date().toISOString(),
+			expires_at: new Date(Date.now() + 1_800_000).toISOString(),
+			branch: "tenet/cp-a-refused",
+			worktree: repo.path,
+			adapter: "command" as const,
+			run_id: "refused-run",
+			phase: "accepting",
+			step: "build",
+			recovery_action: "durable acceptance",
+			records_revision: null,
+			stop_state: "none" as const,
+			lease_id: "lease-1",
+			pending_acceptance: {
+				actor: "test-adapter",
+				result_file: path.relative(repo.path, resultFile),
+				quick: false,
+				output_paths: ["candidate.txt"],
+				allowed_paths: ["candidate.txt"],
+				core_paths: [],
+				result_sha256: createHash("sha256").update(result).digest("hex"),
+				before_core: beforeCore,
+				before_result: {
+					...beforeCore,
+					files: { "candidate.txt": candidateDigest },
+				},
+				terminal_state: {
+					state: "done" as const,
+					exit_code: 0,
+					usage: {
+						cost: { amount: null, unit: null, status: "unknown" as const },
+					},
+				},
+				subruns: [
+					{ step: "build", attempt: 1, assignment_digest: "assignment" },
+				],
+			},
+			receipts: {},
+		};
+		const terminal: unknown[] = [];
+		const { completeAcceptedResult } = await import(
+			"../../runner/dist/runner.js"
+		);
+		await assert.rejects(
+			completeAcceptedResult(
+				reservation.work,
+				reservation,
+				{
+					checkout: repo.path,
+					core: fakeCore({
+						workResult: async () => ({
+							accepted: false,
+							...mutation(),
+						}),
+					}),
+					forge: {
+						async findPullRequests() {
+							return [];
+						},
+						async createDraft() {
+							throw new Error("unexpected draft");
+						},
+						async ready() {},
+						async headForPullRequest() {
+							return reservation.branch;
+						},
+					},
+				},
+				async (state) => {
+					terminal.push(state);
+				},
+			),
+			{ code: "TN-WORK-STALE" },
+		);
+		assert.equal(reservation.phase, "stale-result");
+		assert.equal(reservation.pending_acceptance, undefined);
+		assert.equal(terminal.length, 1);
+		assert.equal((terminal[0] as { state: string }).state, "failed");
+	} finally {
+		await repo.cleanup();
+	}
 });
 
 test("runner preserves literal Git receipt paths at commit", async () => {
@@ -871,7 +1470,7 @@ test("managed Windows launch kills descendants spawned after launch", {
 				skill: "skill",
 				assignment_path: path.join(temporary, "assignment.json"),
 				timeout_minutes: 1,
-				keep_transcript: false,
+				keep_transcript: true,
 				log_path: path.join(temporary, "step.log"),
 			},
 			(_stdout, exitCode) => ({
@@ -897,6 +1496,72 @@ test("managed Windows launch kills descendants spawned after launch", {
 		);
 		assert.equal(final.state, "done");
 		assert.notEqual(await probeProcessIdentity(descendant, temporary), "live");
+	} finally {
+		await rm(temporary, { recursive: true, force: true });
+	}
+});
+
+test("managed Windows launch runs batch-file executables", {
+	skip: process.platform !== "win32",
+}, async () => {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-windows-cmd-"),
+	);
+	const commandDirectory = path.join(temporary, "directory with spaces");
+	const command = path.join(commandDirectory, "host");
+	const shim = `${command}.cmd`;
+	const capture = path.join(commandDirectory, "capture.mjs");
+	const expected = [
+		"argument with spaces",
+		"C:\\trailing\\",
+		'quoted "value"',
+		"a&b",
+		"%PATH%",
+		"100%",
+	];
+	await mkdir(commandDirectory, { recursive: true });
+	await writeFile(command, "#!/bin/sh\nexit 99\n");
+	await writeFile(
+		capture,
+		"process.stdout.write(JSON.stringify(process.argv.slice(2)))\n",
+	);
+	await writeFile(
+		shim,
+		`@echo off\r\n"${process.execPath}" "${capture}" %*\r\n`,
+	);
+	try {
+		let captured: unknown;
+		const launch = await startManaged(
+			command,
+			expected,
+			{
+				attempt: 1,
+				workdir: temporary,
+				card: "card",
+				skill: "skill",
+				assignment_path: path.join(temporary, "assignment.json"),
+				timeout_minutes: 1,
+				keep_transcript: false,
+				log_path: path.join(temporary, "step.log"),
+			},
+			(stdout, exitCode) => {
+				captured = JSON.parse(stdout);
+				return {
+					output: { outputs: [], summary: captured },
+					status: {
+						state: exitCode === 0 ? "done" : "failed",
+						exit_code: exitCode,
+					},
+				};
+			},
+		);
+		const terminal = await waitForTerminal(
+			{ status: managedStatus },
+			launch.run_id,
+		);
+		assert.equal(terminal.state, "done");
+		assert.deepEqual(captured, expected);
+		assert.deepEqual((await managedResult(launch.run_id)).summary, expected);
 	} finally {
 		await rm(temporary, { recursive: true, force: true });
 	}
@@ -2304,7 +2969,7 @@ test("late result recovery retries an unrecorded request once", async () => {
 	}
 });
 
-test("expired absent holder is taken over as a new attempt", async () => {
+test("absent running host is not redispatched without explicit stop", async () => {
 	const checkout = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-reserve-"),
 	);
@@ -2338,6 +3003,26 @@ test("expired absent holder is taken over as a new attempt", async () => {
 	};
 	try {
 		await saveReservation(checkout, old);
+		await assert.rejects(
+			reserve(
+				checkout,
+				"CP-0055",
+				checkout,
+				old.branch,
+				new Date(Date.now() + 1_800_000),
+			),
+			(error: { code?: string; message?: string }) => {
+				assert.equal(error.code, "TN-RUNNER-BUSY");
+				assert.match(error.message ?? "", /host reconciliation required/);
+				return true;
+			},
+		);
+		await saveReservation(checkout, {
+			...old,
+			phase: "stopped",
+			stop_state: "stopped",
+			lease_id: null,
+		});
 		const result = await reserve(
 			checkout,
 			"CP-0055",
@@ -2347,6 +3032,91 @@ test("expired absent holder is taken over as a new attempt", async () => {
 		);
 		assert.equal(result.reservation.attempt, 4);
 		assert.equal(result.reservation.fence, null);
+		assert.equal(result.previous?.phase, "stopped");
+	} finally {
+		await rm(checkout, { recursive: true, force: true });
+	}
+});
+
+test("accepted reservation remains replaceable for publication recovery", async () => {
+	const checkout = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-accepted-reserve-"),
+	);
+	const accepted = {
+		schema_version: 1 as const,
+		work: "CP-0055",
+		host: os.hostname(),
+		boot_id: "old-boot",
+		identity: {
+			host: os.hostname(),
+			boot_id: "old-boot",
+			pid: 99999995,
+			started_at: "0",
+			command: "gone",
+		},
+		attempt: 2,
+		fence: "accepted-fence",
+		launched_at: "2026-01-01T00:00:00Z",
+		expires_at: new Date(Date.now() + 1_800_000).toISOString(),
+		branch: "tenet/CP-0055-runner",
+		worktree: checkout,
+		adapter: "command" as const,
+		run_id: "accepted-run",
+		phase: "accepted",
+		step: "build",
+		recovery_action: "accepted publication interrupted",
+		records_revision: null,
+		stop_state: "none" as const,
+		lease_id: "accepted-fence",
+		pending_acceptance: {
+			actor: "command",
+			result_file: ".tenet/runner/results/accepted.json",
+			quick: false,
+			output_paths: ["candidate.txt"],
+			allowed_paths: ["candidate.txt"],
+			core_paths: [],
+			result_sha256: "0".repeat(64),
+			before_core: {
+				head: "0123456789012345678901234567890123456789",
+				files: {},
+				index: {},
+			},
+			before_result: {
+				head: "0123456789012345678901234567890123456789",
+				files: {},
+				index: {},
+			},
+			terminal_state: { state: "done" as const, exit_code: 0 },
+			subruns: [],
+		},
+		receipts: {
+			commit: {
+				commit: "0123456789012345678901234567890123456789",
+				tree: "abcdef",
+				paths: ["candidate.txt"],
+			},
+		},
+	};
+	try {
+		await saveReservation(checkout, accepted);
+		const result = await reserve(
+			checkout,
+			"CP-0055",
+			checkout,
+			accepted.branch,
+			new Date(Date.now() + 1_800_000),
+		);
+		assert.equal(result.previous?.phase, "accepted");
+		assert.equal(
+			result.reservation.receipts.commit?.commit,
+			accepted.receipts.commit.commit,
+		);
+		assert.equal(result.reservation.phase, "accepted");
+		assert.equal(result.reservation.fence, "accepted-fence");
+		assert.equal(
+			result.reservation.pending_acceptance?.result_file,
+			".tenet/runner/results/accepted.json",
+		);
 	} finally {
 		await rm(checkout, { recursive: true, force: true });
 	}

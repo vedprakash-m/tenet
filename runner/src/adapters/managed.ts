@@ -109,6 +109,7 @@ export async function startManaged(
 		env: {
 			...process.env,
 			...input.environment,
+			...("environment" in launch ? launch.environment : {}),
 			...(process.platform === "win32" ? { MSYS_NO_PATHCONV: "1" } : {}),
 		},
 		shell: false,
@@ -215,8 +216,7 @@ export async function startManaged(
 						run.failed =
 							error instanceof Error ? error : new Error(String(error));
 				}
-				if (run.launched && !run.cancelRequested)
-					retireRun(runId, run);
+				if (run.launched && !run.cancelRequested) retireRun(runId, run);
 				closeResolve();
 			}
 		})();
@@ -263,19 +263,56 @@ async function windowsJobLaunch(
 ): Promise<{
 	command: string;
 	args: string[];
+	environment: Record<string, string>;
 	cleanup: () => Promise<void>;
 }> {
 	const executable = await resolveWindowsExecutable(command, cwd);
+	const extension = path.extname(executable).toLowerCase();
+	let jobCommand = executable;
+	let jobArgs = args;
+	let jobArgumentLine: string | undefined;
+	const environment: Record<string, string> = {};
+	if (extension === ".cmd" || extension === ".bat") {
+		jobCommand = process.env.ComSpec || "C:\\Windows\\System32\\cmd.exe";
+		jobArgs = [];
+		const prefix = `TENET_BATCH_${randomUUID().replaceAll("-", "")}`;
+		const values = [executable, ...args].map(quoteWindowsBatchArgument);
+		const variables = values.map((value, index) => {
+			const name = `${prefix}_${index}`;
+			environment[name] = value;
+			return `%${name}%`;
+		});
+		jobArgumentLine = `/d /s /c "${variables.join(" ")}"`;
+	} else if (extension === ".ps1") {
+		jobCommand = "powershell.exe";
+		jobArgs = [
+			"-NoProfile",
+			"-NonInteractive",
+			"-ExecutionPolicy",
+			"Bypass",
+			"-File",
+			executable,
+			...args,
+		];
+	}
 	const directory = await mkdtemp(path.join(os.tmpdir(), "tenet-job-"));
 	const spec = path.join(directory, "launch.json");
 	await writeFile(
 		spec,
-		JSON.stringify({ command: executable, args, cwd }),
+		JSON.stringify({
+			command: jobCommand,
+			args: jobArgs,
+			...(jobArgumentLine !== undefined
+				? { argument_line: jobArgumentLine }
+				: {}),
+			cwd,
+		}),
 		"utf8",
 	);
 	const script = windowsJobScript(spec);
 	return {
 		command: "powershell.exe",
+		environment,
 		args: [
 			"-NoProfile",
 			"-NonInteractive",
@@ -288,17 +325,25 @@ async function windowsJobLaunch(
 	};
 }
 
+function quoteWindowsBatchArgument(value: string): string {
+	const escaped = value.replace(/(\\+)$/, "$1$1").replaceAll('"', '""');
+	return `"${escaped}"`;
+}
+
 async function resolveWindowsExecutable(
 	command: string,
 	cwd: string,
 ): Promise<string> {
-	const extensions = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
+	const extensions = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD;.PS1")
 		.split(";")
 		.filter(Boolean);
+	if (!extensions.some((extension) => extension.toUpperCase() === ".PS1")) {
+		extensions.push(".PS1");
+	}
 	const hasExtension = path.extname(command) !== "";
 	const variants = hasExtension
 		? [command]
-		: [command, ...extensions.map((extension) => `${command}${extension}`)];
+		: [...extensions.map((extension) => `${command}${extension}`), command];
 	const directories =
 		path.isAbsolute(command) || /[\\/]/.test(command)
 			? [""]
@@ -306,7 +351,9 @@ async function resolveWindowsExecutable(
 	for (const directory of directories) {
 		for (const variant of variants) {
 			const candidate =
-				directory === "" ? path.resolve(cwd, variant) : path.join(directory, variant);
+				directory === ""
+					? path.resolve(cwd, variant)
+					: path.join(directory, variant);
 			try {
 				await access(candidate);
 				return candidate;
@@ -490,18 +537,23 @@ public static class TenetWindowsJob {
 }
 '@
 $launch = Get-Content -LiteralPath $specPath -Raw | ConvertFrom-Json
-$quoted = foreach ($argument in @($launch.args)) {
-    if ($argument -eq "") {
-        '""'
-    } elseif ($argument -notmatch '[\\s"]') {
-        [string]$argument
-    } else {
-        $escaped = [regex]::Replace([string]$argument, '(\\\\*)"', '$1$1\\\"')
-        $escaped = [regex]::Replace($escaped, '(\\\\+)$', '$1$1')
-        '"' + $escaped + '"'
+$argumentLine = if ($null -ne $launch.argument_line) {
+    [string]$launch.argument_line
+} else {
+    $quoted = foreach ($argument in @($launch.args)) {
+        if ($argument -eq "") {
+            '""'
+        } elseif ($argument -notmatch '[\\s"]') {
+            [string]$argument
+        } else {
+            $escaped = [regex]::Replace([string]$argument, '(\\\\*)"', '$1$1\\"')
+            $escaped = [regex]::Replace($escaped, '(\\\\+)$', '$1$1')
+            '"' + $escaped + '"'
+        }
     }
+    [string]($quoted -join ' ')
 }
-exit [TenetWindowsJob]::Run([string]$launch.command, [string]($quoted -join ' '), [string]$launch.cwd)
+exit [TenetWindowsJob]::Run([string]$launch.command, $argumentLine, [string]$launch.cwd)
 `;
 }
 

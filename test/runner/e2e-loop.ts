@@ -673,24 +673,42 @@ export async function runLocalLoop(
 			data: { environment: { host_version: string } };
 		};
 		const ended = records[1] as { data: Record<string, unknown> };
-		assert.equal(started.data.environment.host_version, "unknown");
+		if (adapter === "command") {
+			assert.equal(started.data.environment.host_version, "unknown");
+		} else {
+			assert.match(
+				started.data.environment.host_version,
+				/^[0-9]+\.[0-9]+\.[0-9]+$/,
+			);
+		}
 		assert.equal("actor_chain" in ended.data, false);
-		assert.deepEqual(ended.data, {
-			state: "done",
-			usage: {
+		assert.equal(ended.data.state, "done");
+		assert.deepEqual(ended.data.subrun_summaries, [
+			{
+				step: "build",
+				attempt: 1,
+				assignment_digest: assignmentDigest,
+			},
+		]);
+		if (adapter === "command") {
+			assert.deepEqual(ended.data.usage, {
 				input_tokens: 5,
 				output_tokens: 2,
 				cost: { amount: null, unit: null, status: "unknown" },
-			},
-			cost: { amount: null, unit: null, status: "unknown" },
-			subrun_summaries: [
-				{
-					step: "build",
-					attempt: 1,
-					assignment_digest: assignmentDigest,
-				},
-			],
-		});
+			});
+			assert.deepEqual(ended.data.cost, {
+				amount: null,
+				unit: null,
+				status: "unknown",
+			});
+		} else {
+			assert.deepEqual(ended.data.cost, {
+				amount: 1,
+				unit: "premium-request",
+				status: "known",
+			});
+			assert.deepEqual(ended.data.usage, { cost: ended.data.cost });
+		}
 		const reservation = JSON.parse(await readFile(reservationName, "utf8"));
 		if (scenario === "renew-fence") {
 			assert.deepEqual(releaseSnapshots, [

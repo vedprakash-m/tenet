@@ -9,7 +9,7 @@ import {
 	probeProcessIdentity,
 	stopProcessIdentity,
 } from "./process.js";
-import type { AdapterName, ProcessIdentity } from "./types.js";
+import type { AdapterName, AdapterStatus, ProcessIdentity } from "./types.js";
 
 export type Receipt = {
 	commit?: { commit: string; tree: string; paths: string[] };
@@ -46,6 +46,26 @@ export type Reservation = {
 		attempt: number;
 		assignment_digest: string;
 	};
+	pending_acceptance?: {
+		actor: string;
+		result_file: string;
+		quick: boolean;
+		output_paths: string[];
+		allowed_paths: string[];
+		core_paths: string[];
+		result_sha256: string;
+		before_core: StoredWorkingSnapshot;
+		before_result: StoredWorkingSnapshot;
+		interrupted_core?: StoredWorkingSnapshot;
+		commit_intent?: {
+			parent: string;
+			tree: string;
+			paths: string[];
+			snapshot: StoredWorkingSnapshot;
+		};
+		terminal_state: AdapterStatus;
+		subruns: unknown[];
+	};
 	creation?: {
 		fingerprint: string;
 		base_head?: string;
@@ -54,6 +74,12 @@ export type Reservation = {
 		target_worktree?: string;
 	};
 	receipts: Receipt;
+};
+
+export type StoredWorkingSnapshot = {
+	head: string;
+	files: Record<string, string>;
+	index: Record<string, string>;
 };
 
 export async function reservationPath(
@@ -96,11 +122,19 @@ export async function reserve(
 	leaseExpires: Date,
 	attempt = 1,
 	creation?: Reservation["creation"],
-): Promise<{ reservation: Reservation; created: boolean }> {
+): Promise<{
+	reservation: Reservation;
+	previous: Reservation | null;
+	created: boolean;
+}> {
 	const filename = await reservationPath(checkout, work);
 	return await withReservationStateLock(checkout, work, async (identity) => {
 		const existing = await readExisting(filename);
 		if (existing) await assertReplaceable(existing, checkout);
+		const recovery =
+			existing?.phase === "accepting" || existing?.phase === "accepted"
+				? existing
+				: null;
 		const reservation: Reservation = {
 			schema_version: 1,
 			work,
@@ -109,20 +143,28 @@ export async function reserve(
 			identity,
 			host_identity: null,
 			attempt: existing ? existing.attempt + 1 : attempt,
-			fence: null,
+			fence: recovery?.fence ?? null,
 			launched_at: new Date().toISOString(),
 			expires_at: leaseExpires.toISOString(),
 			branch,
 			worktree,
-			adapter: null,
-			run_id: null,
-			phase: "reserved",
-			step: null,
-			recovery_action: null,
+			adapter: recovery?.adapter ?? null,
+			run_id: recovery?.run_id ?? null,
+			phase: recovery?.phase ?? "reserved",
+			step: recovery?.step ?? null,
+			recovery_action: recovery
+				? "Recovering the durable result acceptance."
+				: null,
 			records_revision: null,
 			stop_state: "none",
 			lease_id: null,
 			...(creation ? { creation } : {}),
+			...(recovery?.launch_intent
+				? { launch_intent: recovery.launch_intent }
+				: {}),
+			...(recovery?.pending_acceptance
+				? { pending_acceptance: recovery.pending_acceptance }
+				: {}),
 			receipts: existing?.receipts ?? {},
 		};
 		await writeJsonAtomic(
@@ -130,7 +172,7 @@ export async function reserve(
 			reservation,
 			existing ? "replace" : "exclusive",
 		);
-		return { reservation, created: true };
+		return { reservation, previous: existing, created: true };
 	});
 }
 
@@ -586,6 +628,25 @@ async function assertReplaceable(
 		? await probeProcessIdentity(hostIdentity, checkout)
 		: "absent";
 	const coordinator = await probeProcessIdentity(existing.identity, checkout);
+	const confirmed =
+		(coordinator === "absent" || coordinator === "reused") &&
+		(host === "absent" || host === "reused");
+	if (
+		existing.stop_state !== "stopped" &&
+		existing.stop_state !== "released" &&
+		(existing.phase === "running" || existing.phase === "done")
+	) {
+		throw busy(
+			existing.work,
+			existing,
+			`host reconciliation required (coordinator-${coordinator}; host-${host})`,
+		);
+	}
+	if (
+		(existing.phase === "accepting" || existing.phase === "accepted") &&
+		confirmed
+	)
+		return;
 	if (existing.stop_state === "stopped" || existing.stop_state === "released") {
 		const currentProcess =
 			coordinator === "live" && existing.identity.pid === process.pid;
@@ -601,9 +662,6 @@ async function assertReplaceable(
 		}
 		return;
 	}
-	const confirmed =
-		(coordinator === "absent" || coordinator === "reused") &&
-		(host === "absent" || host === "reused");
 	const expired = Date.parse(existing.expires_at) <= Date.now();
 	if (!confirmed || !expired) {
 		throw busy(
