@@ -10,7 +10,6 @@ import {
   blockRange,
   decodeJson,
   deleteJsonPointerBytes,
-  kitAttributesRange,
   pointerParts,
   pointerValue,
   setPointer,
@@ -340,32 +339,6 @@ async function removeEmptyManagedDirectories(cwd: string, directories: string[])
   }
 }
 
-async function containsFiles(
-  filename: string,
-  ignored: Set<string>,
-  cwd: string,
-): Promise<boolean> {
-  try {
-    const stat = await lstat(filename);
-    if (!stat.isDirectory()) return true;
-    for (const entry of await readdir(filename, { withFileTypes: true })) {
-      const child = path.join(filename, entry.name);
-      const relative = path.relative(cwd, child).replaceAll("\\", "/");
-      if (ignored.has(relative)) continue;
-      if (
-        entry.isFile() ||
-        entry.isSymbolicLink() ||
-        await containsFiles(child, ignored, cwd)
-      ) {
-        return true;
-      }
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  return false;
-}
-
 function configuredReportPaths(source: string | null, caseInsensitive: boolean): string[] {
   if (source === null) return [];
   try {
@@ -625,22 +598,7 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
 
   const keptCreated = new Set<string>();
   const removedCreated = new Set<string>();
-  const created = [...manifest.created].sort((left, right) => {
-    if (left.path === ".gitattributes") return 1;
-    if (right.path === ".gitattributes") return -1;
-    return 0;
-  });
-  for (const item of created) {
-    if (
-      item.path === ".gitattributes" &&
-      await containsFiles(
-        path.join(cwd, ".tenet", "kit"),
-        removedCreated,
-        cwd,
-      )
-    ) {
-      continue;
-    }
+  for (const item of manifest.created) {
     if (await unlinkRecordedPath(cwd, item.path, preview)) {
       removed.push({ path: item.path, kind: "file" });
       removedCreated.add(item.path);
@@ -669,40 +627,16 @@ async function processRemoval(options: RemoveOptions, preview: boolean): Promise
       continue;
     }
     const filename = await confine(block.path, cwd);
-    let source = await optionalText(filename);
+    const source = await optionalText(filename);
     if (source === null) continue;
-    if (block.path === ".gitattributes") {
-      const kitRange = kitAttributesRange(source);
-      const keepKitAttributes = await containsFiles(
-        path.join(cwd, ".tenet", "kit"),
-        removedCreated,
-        cwd,
-      );
-      if (kitRange && !keepKitAttributes && block.kit_prefix_sep === undefined) {
-        kept.set(block.path, "edited-by-you");
-        continue;
-      }
-      if (kitRange && !keepKitAttributes) {
-        source = removeAppendedBlock(
-          source,
-          kitRange.start,
-          kitRange.end,
-          block.kit_prefix_sep,
-        );
-      }
-    }
     const range = blockRange(source, block.kind);
     if (!range) {
       kept.set(block.path, "edited-by-you");
       continue;
     }
-    const prefixSep = block.path === ".gitattributes" &&
-      source.slice(range.end).trim().length > 0
-      ? ""
-      : block.prefix_sep;
     let target = block.previous_block !== undefined && block.previous_block !== null
       ? `${source.slice(0, range.start)}${block.previous_block}${source.slice(range.end)}`
-      : removeAppendedBlock(source, range.start, range.end, prefixSep);
+      : removeAppendedBlock(source, range.start, range.end, block.prefix_sep);
     if (block.previous_block === "" && (target === "\n" || target === "\r\n")) target = "";
     const previousExisted = block.previous_existed ??
       (block.previous_block !== undefined && block.previous_block !== null);

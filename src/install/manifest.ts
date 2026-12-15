@@ -224,15 +224,6 @@ export function blockRange(
   return { start: match.index, end: match.index + match[0].length, block: match[0] };
 }
 
-export function kitAttributesRange(
-  source: string,
-): { start: number; end: number; block: string } | null {
-  const expression = /# tenet:kit-begin v[^\r\n]*[\s\S]*?# tenet:kit-end/g;
-  const match = expression.exec(source);
-  if (!match || match.index < 0) return null;
-  return { start: match.index, end: match.index + match[0].length, block: match[0] };
-}
-
 export function blockSeparator(source: string, boundary = source.length): "" | "\n" | "\r\n" {
   if (boundary === 0 || source.slice(0, boundary).endsWith("\n")) return "";
   return /(?:\r\n)/.test(source.slice(0, boundary)) ? "\r\n" : "\n";

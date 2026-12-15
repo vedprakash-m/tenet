@@ -453,10 +453,8 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
     if (target) {
       if (block.previous_block !== undefined) target.previous_block = block.previous_block;
       else delete target.previous_block;
-      if (block.path !== ".gitattributes") {
-        if (block.prefix_sep !== undefined) target.prefix_sep = block.prefix_sep;
-        else delete target.prefix_sep;
-      }
+      if (block.prefix_sep !== undefined) target.prefix_sep = block.prefix_sep;
+      else delete target.prefix_sep;
     }
   }
   for (const key of prior?.keys ?? []) {
