@@ -1,7 +1,7 @@
 import type { Stats } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { configError, RunnerError } from "./errors.js";
+import { commandErrorDetail, configError, RunnerError } from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
 import { canonicalPath, pathExists, safeSegment } from "./io.js";
 import { activeReservationLogPaths } from "./state.js";
@@ -39,11 +39,22 @@ export async function resolveBranch(
 ): Promise<string> {
 	const match = /^pr-(\d+)$/.exec(work);
 	if (match) {
-		const branch = await forge.headForPullRequest({
-			cwd,
-			number: Number(match[1]),
-		});
-		if (branch) return branch;
+		try {
+			const branch = await forge.headForPullRequest({
+				cwd,
+				number: Number(match[1]),
+			});
+			if (branch) return branch;
+		} catch (error) {
+			throw new RunnerError(
+				"TN-WORK-STALE",
+				`${work} could not be read from the forge: ${commandErrorDetail(error)}`,
+				{
+					exitCode: 4,
+					fix: "Confirm the pull request, origin remote and gh authentication, then retry.",
+				},
+			);
+		}
 	}
 	const result = await git(cwd, [
 		"for-each-ref",

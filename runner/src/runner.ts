@@ -5,6 +5,7 @@ import {
 	mkdir,
 	readFile,
 	readlink,
+	rm,
 	stat,
 } from "node:fs/promises";
 import path from "node:path";
@@ -13,12 +14,17 @@ import { loadConfig } from "./config.js";
 import { type CoreApi, type CoreStreams, loadCoreApi } from "./core-api.js";
 import {
 	asRunnerError,
+	commandErrorDetail,
 	configError,
 	HostLaunchStoppedError,
 	RunnerError,
 	UncertainHostStopError,
 } from "./errors.js";
-import { commandForge, type Forge } from "./forge.js";
+import {
+	commandForge,
+	type Forge,
+	type PullRequestReceipt,
+} from "./forge.js";
 import { indexSnapshot } from "./git-snapshot.js";
 import {
 	inside,
@@ -40,6 +46,7 @@ import {
 	readReservation,
 	recoverCreationReservation,
 	reserve,
+	reservationPath,
 	type StoredWorkingSnapshot,
 	saveReservation,
 	statusReservation,
@@ -84,6 +91,7 @@ export type StartOptions = {
 	keepTranscripts?: boolean;
 	beforeHostStart?: () => Promise<void>;
 	beforeHostPoll?: () => Promise<void>;
+	onError?: (error: RunnerError) => void;
 	newWork?: {
 		title: string;
 		type: string;
@@ -158,6 +166,7 @@ export async function start(options: StartOptions): Promise<StartResult> {
 			});
 		} catch (error) {
 			const finding = asRunnerError(error);
+			options.onError?.(finding);
 			return {
 				work,
 				state: "refused" as const,
@@ -211,8 +220,9 @@ async function startExisting(
 		applyReservationLease(reservation, lease.lease);
 		leased = true;
 	};
-	return await driveWithLease(work, reservation, context, async () => {
-		const recoverablePending =
+	try {
+		return await driveWithLease(work, reservation, context, async () => {
+			const recoverablePending =
 			(previous?.phase === "accepting" || previous?.phase === "accepted") &&
 			previous.pending_acceptance !== undefined
 				? previous.pending_acceptance
@@ -279,8 +289,16 @@ async function startExisting(
 			coreStreams(context, reservation.worktree),
 			work,
 		);
-		return await drive(work, reservation, context);
-	});
+			return await drive(work, reservation, context);
+		});
+	} catch (error) {
+		await restoreUnstartedReservation(
+			context.checkout,
+			reservation,
+			previous,
+		);
+		throw error;
+	}
 }
 
 export function applyReservationLease(
@@ -353,6 +371,7 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 			code: "TN-USAGE-WORK",
 		};
 	}
+	await requirePublishRemote(context.worktreeRoot);
 	const creationFingerprint = createHash("sha256")
 		.update(
 			JSON.stringify({
@@ -386,9 +405,21 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		detached = reservation.creation.target_worktree;
 	}
 	if (!reservation) {
-		const baseHead = (
-			await git(context.worktreeRoot, ["rev-parse", base])
-		).stdout.trim();
+		let baseHead: string;
+		try {
+			baseHead = (
+				await git(context.worktreeRoot, ["rev-parse", base])
+			).stdout.trim();
+		} catch (error) {
+			throw new RunnerError(
+				"TN-USAGE-WORK",
+				`The base branch ${base} could not be resolved: ${commandErrorDetail(error)}`,
+				{
+					exitCode: 2,
+					fix: "Pass --base with an existing local branch or commit, then retry.",
+				},
+			);
+		}
 		reservation = (
 			await reserve(
 				context.worktreeRoot,
@@ -423,7 +454,25 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 			);
 		}
 	} else {
-		await newWorktree(context.worktreeRoot, base, detached);
+		try {
+			await newWorktree(context.worktreeRoot, base, detached);
+		} catch (error) {
+			if (!recoveringCreation) {
+				await restoreUnstartedReservation(
+					context.worktreeRoot,
+					reservation,
+					null,
+				);
+			}
+			throw new RunnerError(
+				"TN-WORK-STALE",
+				`The detached worktree for ${base} could not be prepared: ${commandErrorDetail(error)}`,
+				{
+					exitCode: 4,
+					fix: "Repair the worktree metadata or base checkout, then retry.",
+				},
+			);
+		}
 	}
 	const streams = coreStreams(context, detached);
 	let createdPaths: string[] = [];
@@ -797,16 +846,28 @@ async function quickAssignment(
 	context: StartContext,
 ): Promise<AssignResult> {
 	const number = Number(work.slice("pr-".length));
-	const details = context.forge.detailsForPullRequest
-		? await context.forge.detailsForPullRequest({
-				cwd: reservation.worktree,
-				number,
-			})
-		: {
-				title: `Pull request ${number}`,
-				body: "",
-				files: [],
-			};
+	let details: { title: string; body: string; files: string[] };
+	try {
+		details = context.forge.detailsForPullRequest
+			? await context.forge.detailsForPullRequest({
+					cwd: reservation.worktree,
+					number,
+				})
+			: {
+					title: `Pull request ${number}`,
+					body: "",
+					files: [],
+				};
+	} catch (error) {
+		throw new RunnerError(
+			"TN-WORK-STALE",
+			`${work} details could not be read from the forge: ${commandErrorDetail(error)}`,
+			{
+				exitCode: 4,
+				fix: "Confirm the pull request, origin remote and gh authentication, then retry.",
+			},
+		);
+	}
 	const card = await quickBuilderCard(reservation.worktree);
 	const allowed = details.files.filter(
 		(filename) =>
@@ -921,7 +982,12 @@ async function executeAgentStep(
 		assignment_digest: assignment.digest,
 	};
 	await saveReservation(context.checkout, reservation);
-	const hostVersion = await context.selected.version();
+	let hostVersion: string | null;
+	try {
+		hostVersion = await context.selected.version();
+	} catch (error) {
+		throw adapterFailure(context.selectedName, error);
+	}
 	if (hostVersion !== context.selectedVersion) {
 		throw configError(
 			`${context.selectedName}.version`,
@@ -1027,7 +1093,7 @@ async function executeAgentStep(
 						reservation.recovery_action =
 							"The failed launch was stopped and confirmed.";
 						await saveReservation(context.checkout, reservation);
-						throw error.original;
+						throw adapterFailure(context.selectedName, error.original);
 					}
 					if (error instanceof UncertainHostStopError) {
 						reservation.phase = "stopping-uncertain";
@@ -1041,7 +1107,16 @@ async function executeAgentStep(
 							"Adapter preflight failed before the host was started.";
 					}
 					await saveReservation(context.checkout, reservation);
-					throw error;
+					throw error instanceof UncertainHostStopError
+						? new RunnerError(
+								"TN-RUNNER-BUSY",
+								`${work} has an uncertain host stop.`,
+								{
+									exitCode: 4,
+									fix: "Confirm that the recorded host is gone with stop --release-uncertain, then retry.",
+								},
+							)
+						: adapterFailure(context.selectedName, error);
 				}
 				await persistStartedRun({
 					work,
@@ -1653,16 +1728,22 @@ async function pushAndDraft(
 			"accepted reservation no longer matches its committed candidate",
 		);
 	}
-	const push = await git(reservation.worktree, [
-		"push",
-		"origin",
-		`HEAD:refs/heads/${reservation.branch}`,
-	]);
-	const confirmed = await git(reservation.worktree, [
-		"ls-remote",
-		"origin",
-		`refs/heads/${reservation.branch}`,
-	]);
+	let push: Awaited<ReturnType<typeof git>>;
+	let confirmed: Awaited<ReturnType<typeof git>>;
+	try {
+		push = await git(reservation.worktree, [
+			"push",
+			"origin",
+			`HEAD:refs/heads/${reservation.branch}`,
+		]);
+		confirmed = await git(reservation.worktree, [
+			"ls-remote",
+			"origin",
+			`refs/heads/${reservation.branch}`,
+		]);
+	} catch (error) {
+		throw publicationFailure(reservation.branch, error);
+	}
 	if (!confirmed.stdout.startsWith(sha)) {
 		throw new Error(`Push receipt did not match ${sha}`);
 	}
@@ -1672,11 +1753,16 @@ async function pushAndDraft(
 		sha,
 	};
 	const base = await defaultBranch(checkout);
-	const rows = await forge.findPullRequests({
-		cwd: reservation.worktree,
-		head: reservation.branch,
-		base,
-	});
+	let rows: PullRequestReceipt[];
+	try {
+		rows = await forge.findPullRequests({
+			cwd: reservation.worktree,
+			head: reservation.branch,
+			base,
+		});
+	} catch (error) {
+		throw publicationFailure(reservation.branch, error);
+	}
 	if (rows.length === 1) {
 		const receipt = rows[0];
 		if (!receipt) throw configError("pull request", "missing matching receipt");
@@ -1687,11 +1773,15 @@ async function pushAndDraft(
 			"more than one open pull request matches the branch",
 		);
 	} else if (forceDraft || reservation.receipts.pull_request === undefined) {
-		reservation.receipts.pull_request = await forge.createDraft({
-			cwd: reservation.worktree,
-			head: reservation.branch,
-			base,
-		});
+		try {
+			reservation.receipts.pull_request = await forge.createDraft({
+				cwd: reservation.worktree,
+				head: reservation.branch,
+				base,
+			});
+		} catch (error) {
+			throw publicationFailure(reservation.branch, error);
+		}
 	}
 	reservation.receipts.commit = {
 		commit: sha,
@@ -1702,13 +1792,28 @@ async function pushAndDraft(
 	void push;
 }
 
+function publicationFailure(branch: string, error: unknown): RunnerError {
+	return new RunnerError(
+		"TN-WORK-STALE",
+		`${branch} could not be published to origin: ${commandErrorDetail(error)}`,
+		{
+			exitCode: 4,
+			fix: "Confirm the origin remote, branch permission, and gh authentication, then retry.",
+		},
+	);
+}
+
 async function readyPullRequest(
 	reservation: Reservation,
 	forge: Forge,
 ): Promise<void> {
 	const pull = reservation.receipts.pull_request;
 	if (!pull) throw configError("pull request", "no draft receipt exists");
-	await forge.ready({ cwd: reservation.worktree, number: pull.number });
+	try {
+		await forge.ready({ cwd: reservation.worktree, number: pull.number });
+	} catch (error) {
+		throw publicationFailure(reservation.branch ?? "pull request", error);
+	}
 }
 
 export async function commitAcceptedOutput(
@@ -2016,7 +2121,18 @@ async function runTenetScript(cwd: string, command: string): Promise<void> {
 	const words = command.trim().split(/\s+/);
 	if (words.shift() !== "tenet")
 		throw configError(command, "expected a tenet script step");
-	await runTool({ command: "tenet", args: words, cwd });
+	try {
+		await runTool({ command: "tenet", args: words, cwd });
+	} catch (error) {
+		throw new RunnerError(
+			"TN-WORK-STALE",
+			`${command} failed: ${commandErrorDetail(error)}`,
+			{
+				exitCode: 4,
+				fix: "Inspect the command failure, repair the work state, and retry.",
+			},
+		);
+	}
 }
 
 async function pollAdapter(
@@ -2122,6 +2238,66 @@ async function releaseReservationLease(
 	}
 	reservation.lease_id = null;
 	reservation.fence = null;
+}
+
+async function restoreUnstartedReservation(
+	checkout: string,
+	reservation: Reservation,
+	previous: Reservation | null,
+): Promise<void> {
+	if (
+		!reservationIsConclusivePreHost(reservation) ||
+		reservation.pending_acceptance !== undefined ||
+		reservation.lease_id !== null ||
+		reservation.stop_state === "uncertain"
+	) {
+		return;
+	}
+	await withReservationStateLock(checkout, reservation.work, async () => {
+		const current = await readReservation(checkout, reservation.work);
+		if (!current || current.launched_at !== reservation.launched_at) return;
+		if (previous) {
+			await saveReservation(checkout, previous);
+		} else {
+			await rm(await reservationPath(checkout, reservation.work), {
+				force: true,
+			});
+		}
+	});
+}
+
+function reservationIsConclusivePreHost(reservation: Reservation): boolean {
+	return (
+		reservation.run_id === null ||
+		(reservation.host_identity === null &&
+			(reservation.phase === "launch-intent" ||
+				(reservation.phase === "launch-failed" &&
+					reservation.stop_state === "none")))
+	);
+}
+
+function adapterFailure(name: AdapterName, error: unknown): RunnerError {
+	return new RunnerError(
+		"TN-ENV-ADAPTER-MISSING",
+		`${name} could not start: ${commandErrorDetail(error)}`,
+		{
+			exitCode: 3,
+			fix: `Repair or reinstall ${name}, verify its --version output, then retry.`,
+		},
+	);
+}
+
+async function requirePublishRemote(checkout: string): Promise<void> {
+	const origin = await git(checkout, ["remote", "get-url", "origin"], true);
+	if (origin.code === 0) return;
+	throw new RunnerError(
+		"TN-WORK-STALE",
+		"No origin remote is configured for runner publication.",
+		{
+			exitCode: 4,
+			fix: "Add the repository's origin remote, then retry.",
+		},
+	);
 }
 
 function isClosed(work: WorkNextResult["work"]): boolean {

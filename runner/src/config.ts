@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { readYaml } from "@vedprakash-m/tenet";
-import { configError } from "./errors.js";
+import { commandErrorDetail, configError } from "./errors.js";
 import { pathExists } from "./io.js";
 import { git } from "./tools.js";
 import type { AdapterName, RunnerConfig } from "./types.js";
@@ -39,7 +39,12 @@ export async function loadConfig(cwd: string): Promise<{
 	if (tracked.code === 0) {
 		throw configError(filename, "tracked configuration is not allowed");
 	}
-	const raw = await readYaml(filename);
+	let raw: unknown;
+	try {
+		raw = await readYaml(filename);
+	} catch (error) {
+		throw configError(filename, commandErrorDetail(error));
+	}
 	return { config: validateConfig(raw, filename), path: filename, checkout };
 }
 

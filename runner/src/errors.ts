@@ -20,6 +20,47 @@ export class RunnerError extends Error {
 	}
 }
 
+export type RunnerFinding = {
+	code: string;
+	severity: "error";
+	rule: null;
+	file: string | null;
+	line: null;
+	message: string;
+	fix: string;
+};
+
+export function findingFor(error: RunnerError): RunnerFinding {
+	return {
+		code: error.code,
+		severity: "error",
+		rule: null,
+		file: error.file,
+		line: null,
+		message: error.message,
+		fix: error.fix,
+	};
+}
+
+export function commandErrorDetail(error: unknown): string {
+	if (typeof error !== "object" || error === null || !("result" in error)) {
+		return error instanceof Error ? error.message : String(error);
+	}
+	const result = error.result;
+	if (typeof result !== "object" || result === null) {
+		return error instanceof Error ? error.message : String(error);
+	}
+	const stderr =
+		"stderr" in result && typeof result.stderr === "string"
+			? result.stderr.trim()
+			: "";
+	const stdout =
+		"stdout" in result && typeof result.stdout === "string"
+			? result.stdout.trim()
+			: "";
+	return stderr || stdout || (error instanceof Error ? error.message : String(error));
+}
+
 export class UncertainHostStopError extends Error {
 	readonly cause: unknown;
 
