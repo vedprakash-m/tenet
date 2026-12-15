@@ -27,8 +27,9 @@ For a 0.4.0 Tenet-first run, use these read-only commands in order:
 2. `tenet status --work <case-work-id> --json`
 3. `tenet next --work <case-work-id> --json`
 4. `tenet inspect --work <case-work-id> --json`
+5. Ask the local MCP host to call `tenet_reconstruct` with `{"work":"pr-<number>"}`
 
-For the rerun cases, the work IDs are `CP-0022` for C1 and `CP-0020` for C3. If a command cannot bind the case to the final PR head, record the first missing record and stop that question. Do not substitute the pull-request page.
+For the rerun cases, the work IDs are `CP-0022` for C1 and `CP-0020` for C3; the MCP work IDs are `pr-144` and `pr-194`. The MCP host must read the local ref installed by `board --fetch`; `tenet_reconstruct` does not fetch. If a command or tool cannot bind the case to the final PR head, record the first missing record and stop that question. Do not substitute the pull-request page.
 
 ## Frozen cases
 

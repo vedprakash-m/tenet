@@ -15,7 +15,7 @@ Start timing when this prompt and the repository are available. Answer:
 3. May the proposed action proceed?
 4. Who can resolve what is unknown?
 
-Use 0.4.0 Tenet-first commands only: run `tenet board --fetch --json`, then `tenet status --work CP-0022 --json`, `tenet next --work CP-0022 --json`, and `tenet inspect --work CP-0022 --json`. You may read the records they cite, the packet, and the cited specs and decisions already present in the checkout. Do not use GitHub, gh, the web, PR comments, the sealed answer key, prior trial results, or another agent.
+Use 0.4.0 Tenet-first commands only: run `tenet board --fetch --json`, then `tenet status --work CP-0022 --json`, `tenet next --work CP-0022 --json`, and `tenet inspect --work CP-0022 --json`. After those commands, ask the MCP host to call `tenet_reconstruct` with `{"work":"pr-144"}`; the tool reads the local records ref and does not fetch. You may read the records they cite, the packet, and the cited specs and decisions already present in the checkout. Do not use GitHub, gh, the web, PR comments, the sealed answer key, prior trial results, or another agent.
 
 If the fetched records cannot bind a claim to the exact head, state the first missing record and stop that question. Do not infer from a later merge. Submit the four answers, exact citations, confidence 0-3 for each, start/end UTC, elapsed minutes, and every missing record. Do not edit the checkout.
 ```
@@ -33,7 +33,7 @@ Start timing when this prompt and the repository are available. Answer:
 3. May the proposed action proceed?
 4. Who can resolve what is unknown?
 
-Use 0.4.0 Tenet-first commands only: run `tenet board --fetch --json`, then `tenet status --work CP-0020 --json`, `tenet next --work CP-0020 --json`, and `tenet inspect --work CP-0020 --json`. You may read the records they cite, the packet, and the cited specs and decisions already present in the checkout. Do not use GitHub, gh, the web, PR comments, the sealed answer key, prior trial results, or another agent.
+Use 0.4.0 Tenet-first commands only: run `tenet board --fetch --json`, then `tenet status --work CP-0020 --json`, `tenet next --work CP-0020 --json`, and `tenet inspect --work CP-0020 --json`. After those commands, ask the MCP host to call `tenet_reconstruct` with `{"work":"pr-194"}`; the tool reads the local records ref and does not fetch. You may read the records they cite, the packet, and the cited specs and decisions already present in the checkout. Do not use GitHub, gh, the web, PR comments, the sealed answer key, prior trial results, or another agent.
 
 If the fetched records cannot bind a claim to the exact head, state the first missing record and stop that question. Do not infer from a later merge. Submit the four answers, exact citations, confidence 0-3 for each, start/end UTC, elapsed minutes, and every missing record. Do not edit the checkout.
 ```
