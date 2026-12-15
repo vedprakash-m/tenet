@@ -156,6 +156,7 @@ export async function packWorkspace(role, packageDirectory, destination) {
 	const records = JSON.parse(output);
 	if (records.length !== 1)
 		fail(`${role}: npm pack returned ${records.length} records`);
+	if (role === "core") await writeFile(path.join(destination, "pack.json"), output);
 	const record = records[0];
 	record.license = manifest.license;
 	record.dependencies = manifest.dependencies ?? {};

@@ -1,4 +1,4 @@
-<!-- tenet:begin v0.3.0 -->
+<!-- tenet:begin v0.4.0 -->
 ## Working with Tenet
 
 This repository's intent lives in specifications: tenet/intent.md (L1) for one-file projects, tenet/vision.md (L0), tenet/specs/prd.md (L1), tenet/specs/tech-spec.md (L2), tenet/specs/ux-spec.md (L2), tenet/specs/plan.md (L2).
@@ -15,7 +15,7 @@ Every pull request:
 - Has a `## Acceptance` section: an `Implements: R-12, R-14` line, then
   one line per item, `- [AB-1] what must hold`. Number items from 1 in each pull
   request. (A packet keeps this block in its `definition.md`.)
-- Tags each test that shows an item: `tenet_<ID with underscores>` in the test name, or the `tenet.case` property.
+- Tags each test that shows an item: `it("[AB-1] retries once after a timeout", ...)`.
   A test that should keep proving a requirement also carries `[R-12]`.
 - Never deletes, skips or weakens a test to make a check pass. If a test is wrong,
   explain why in the pull request.

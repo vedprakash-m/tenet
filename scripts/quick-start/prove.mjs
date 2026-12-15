@@ -323,7 +323,7 @@ async function proveFixture(fixture, installedCli, scratch) {
 	}
 }
 
-async function proveStarter(installedCli, scratch) {
+async function proveStarter(installedCli, scratch, candidateVersion, candidate) {
 	const repository = path.join(scratch, "repositories", "starter");
 	await mkdir(path.dirname(repository), { recursive: true });
 	await cp(path.join(projectRoot, "examples", "starter"), repository, {
@@ -332,6 +332,9 @@ async function proveStarter(installedCli, scratch) {
 	git(repository, "init", "--quiet");
 	git(repository, "config", "user.name", "Tenet Quick Start");
 	git(repository, "config", "user.email", "quick-start@example.invalid");
+	// The CLI stages a temporary index using this repository's Git settings.
+	git(repository, "config", "core.autocrlf", "false");
+	git(repository, "config", "core.safecrlf", "false");
 	git(
 		repository,
 		"remote",
@@ -342,6 +345,25 @@ async function proveStarter(installedCli, scratch) {
 	git(repository, "add", ".");
 	git(repository, "commit", "-qm", "Create starter proof repository");
 
+	const lockPath = path.join(repository, "tenet.lock");
+	let lock = JSON.parse(await readFile(lockPath, "utf8"));
+	if (lock.version !== candidateVersion) {
+		tenetJson(installedCli, repository, "upgrade", "--offline");
+		lock = JSON.parse(await readFile(lockPath, "utf8"));
+	}
+	// The checkout's provisional digest describes the source build. The installed
+	// candidate is the tested tarball, so pin its bytes in this disposable starter.
+	if (lock["x-integrity-source"] === "local") {
+		lock.integrity = `sha512-${createHash("sha512").update(await readFile(candidate)).digest("base64")}`;
+		delete lock["x-integrity-source"];
+		const lockText = `${JSON.stringify(lock, null, 2)}\n`;
+		const manifestPath = path.join(repository, ".tenet", "manifest.json");
+		const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+		const entry = manifest.created.find(({ path: name }) => name === "tenet.lock");
+		entry.sha256 = createHash("sha256").update(lockText).digest("hex");
+		await writeFile(lockPath, lockText);
+		await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+	}
 	const doctor = tenetJson(installedCli, repository, "doctor");
 	if (doctor.command !== "doctor") fail("starter: doctor command mismatch");
 
@@ -497,7 +519,7 @@ async function main() {
 		for (const name of selected) {
 			await proveFixture(await readFixture(name), installedCli, scratch);
 		}
-		await proveStarter(installedCli, scratch);
+		await proveStarter(installedCli, scratch, installed.version, candidate);
 		completed = true;
 		if (options.requireAll) {
 			fail(

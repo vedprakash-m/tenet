@@ -60,6 +60,9 @@ test("release workflow runs the packed package checks against the same artifact 
 	const buildTest = build.steps.find(
 		(step: { run?: string }) => step.run === "npm test",
 	);
+	const pack = build.steps.find(({ run }: { run?: string }) =>
+		run?.startsWith("npm run pack:release --"),
+	);
 	const upload = build.steps.find((step: { uses?: string }) =>
 		step.uses?.startsWith("actions/upload-artifact@"),
 	);
@@ -69,11 +72,17 @@ test("release workflow runs the packed package checks against the same artifact 
 	const journeyTest = journey.steps.find((step: { run?: string }) =>
 		step.run?.endsWith("--test test/release/packed.test.ts"),
 	);
-	assert.ok(buildTest && upload && download && journeyTest);
+	assert.ok(buildTest && pack && upload && download && journeyTest);
 	assert.equal(upload.with.name, "tenet-release-package");
 	assert.equal(download.with.name, upload.with.name);
-	assert.equal(upload.with.path, `${buildTest.env.TENET_RELEASE_TARBALL_DIR}/`);
+	assert.equal(upload.with.path, "${{" + " runner.temp }}/tenet-package/");
+	assert.equal(download.with.path, upload.with.path.replace(/\/$/, ""));
+	assert.match(pack.run, /--destination "\$RUNNER_TEMP\/tenet-package"$/);
+	assert.doesNotMatch(pack.run, /--runner\b/);
 	assert.equal(journeyTest.env.TENET_RELEASE_PACKED_DIR, download.with.path);
+	assert.ok(journey.steps.some(({ run }: { run?: string }) => run?.startsWith("npm run prove:release --")));
+	assert.ok(journey.steps.some(({ run }: { run?: string }) => run?.includes("npm run prove:quick-start --")));
+	assert.equal(workflow.jobs.publish.needs, "packed-journey");
 });
 
 test("release groundwork packs and proves one core and runner pair on all platforms", async () => {
@@ -110,9 +119,8 @@ test("release groundwork packs and proves one core and runner pair on all platfo
 	assert.equal(download.with.name, upload.with.name);
 	assert.equal(upload.with.path, "${{" + " runner.temp }}/tenet-release-pair/");
 	assert.equal(download.with.path, upload.with.path.replace(/\/$/, ""));
-	assert.match(
-		pack.run ?? "",
-		/--runner test\/release\/matching-pair\/runner-package/,
-	);
+	assert.ok(build.steps.some(({ run }: { run?: string }) => run === "npm run build --workspace runner"));
+	assert.match(pack.run ?? "", /--destination "\$RUNNER_TEMP\/tenet-release-pair"$/);
+	assert.doesNotMatch(pack.run ?? "", /--runner\b/);
 	assert.match(journeyTest.run ?? "", /\$RUNNER_TEMP\/tenet-release-pair/);
 });

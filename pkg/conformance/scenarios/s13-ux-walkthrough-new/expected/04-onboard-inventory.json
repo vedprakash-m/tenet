@@ -41,7 +41,7 @@
           {
             "path": ".gitignore",
             "kind": "config",
-            "sha256": "852310e9f7270a7fa6a684f123bc763e7e2c96b6dc0357a8ffb36b9caaabe11b",
+            "sha256": "34ea13684b06362615df64380e2628ad720600bf4813be283fbfb30038a123b6",
             "lines": 6
           },
           {
@@ -59,7 +59,7 @@
           {
             "path": "AGENTS.md",
             "kind": "config",
-            "sha256": "256a48ed4af87a228ea62e99e4730e044b8d95efbe18287d86af1a09f9b33dcd",
+            "sha256": "8d7940313cf68d5c652c3e75ec378b0fccf77b52765148f7ab59cb3bf4e69b66",
             "lines": 43
           },
           {
