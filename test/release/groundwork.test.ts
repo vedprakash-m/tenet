@@ -12,15 +12,19 @@ import path from "node:path";
 import test from "node:test";
 import {
 	assertPair,
+	expectedTarballIntegrity,
 	fetchProvenance,
 	kitDigest,
 	packageLockProvenanceProblems,
 	packWorkspace,
 	pairProblems,
 	provenanceAuditProblems,
+	publicationTag,
 	publicationPlan,
 	readSchemas,
+	releaseNpmVersion,
 	schemaIdProblems,
+	verifiedPublicationPlan,
 	verifyPublishedSchemas,
 	verifyStarter,
 } from "../../scripts/release/pair.mjs";
@@ -166,6 +170,43 @@ test("partial publication reuses the matching digest and publishes only the miss
 	assert.deepEqual(plan.errors, []);
 });
 
+test("publication verification rejects changed tarballs before registry lookup", async (t) => {
+	const directory = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-publication-integrity-"),
+	);
+	t.after(() => rm(directory, { recursive: true, force: true }));
+	const pair = await fixture("matching-pair");
+	for (const role of ["core", "runner"]) {
+		const bytes = Buffer.from(`original ${role} tarball`);
+		pair[role].integrity = expectedTarballIntegrity(bytes);
+		pair[role].sha256 = createHash("sha256").update(bytes).digest("hex");
+		await writeFile(path.join(directory, pair[role].filename), bytes);
+	}
+	await writeFile(
+		path.join(directory, "pair.json"),
+		`${JSON.stringify(pair, null, 2)}\n`,
+	);
+	await writeFile(
+		path.join(directory, pair.core.filename),
+		Buffer.from("changed core tarball"),
+	);
+	let registryCalls = 0;
+	await assert.rejects(
+		verifiedPublicationPlan(directory, "core", async () => {
+			registryCalls += 1;
+			return {};
+		}),
+		/tarball integrity.*pair record/,
+	);
+	assert.equal(registryCalls, 0);
+});
+
+test("publication tags stable and prerelease versions consistently", () => {
+	assert.equal(publicationTag("0.4.0"), "latest");
+	assert.equal(publicationTag("0.4.0-rc.1"), "next");
+	assert.equal(publicationTag("0.4.0", "beta"), "beta");
+});
+
 test("matching publication requires reusable provenance", async () => {
 	const pair = await fixture("matching-pair");
 	const registry = await fixture("matching-pair", "registry.json");
@@ -294,6 +335,24 @@ test("npm provenance verification requires the complete signed envelope", async 
 	}
 });
 
+test("npm provenance verification accepts the npm x509 certificate chain leaf", async () => {
+	const pair = await fixture("matching-pair");
+	const record = validRecord(pair.core);
+	const report = validAudit(record);
+	const material =
+		report.verified[0].attestationBundles[0].bundle.verificationMaterial;
+	const rawBytes = material.certificate.rawBytes;
+	delete material.certificate;
+	material.x509CertificateChain = { certificates: [{ rawBytes }] };
+	assert.deepEqual(provenanceAuditProblems(record, report), []);
+
+	material.x509CertificateChain.certificates[0].rawBytes = wrongSanCertificate;
+	assert.match(
+		provenanceAuditProblems(record, report).join("\n"),
+		/workflow SAN/,
+	);
+});
+
 test("npm provenance verification enforces the exact signed release binding", async () => {
 	const pair = await fixture("matching-pair");
 	const record = validRecord(pair.core);
@@ -409,6 +468,32 @@ test("packed core records the canonical kit digest from its tarball", async (t) 
 	const record = await packWorkspace("core", process.cwd(), destination);
 	assert.equal(record.kit_sha256, await kitDigest("kit"));
 	assert.match(record.kit_sha256, /^[0-9a-f]{64}$/);
+	const packed = JSON.parse(await readFile(path.join(destination, "pack.json"), "utf8"));
+	assert.equal(packed.length, 1);
+	assert.equal(packed[0].filename, record.filename);
+	assert.equal(packed[0].integrity, record.integrity);
+	assert.equal(Object.hasOwn(packed[0], "kit_sha256"), false);
+	assert.equal(Object.hasOwn(packed[0], "manifestFiles"), false);
+});
+
+test("release workflows pin the proven npm CLI for every setup-node job", async () => {
+	assert.equal(releaseNpmVersion, "11.19.1");
+	for (const workflow of [
+		".github/workflows/release.yml",
+		".github/workflows/release-groundwork.yml",
+	]) {
+		const text = await readFile(workflow, "utf8");
+		const setupCount = [...text.matchAll(/uses: actions\/setup-node@/g)].length;
+		const pinnedCount = [
+			...text.matchAll(
+				new RegExp(
+					`run: npm install --global npm@${releaseNpmVersion.replaceAll(".", "\\.")}`,
+					"g",
+				),
+			),
+		].length;
+		assert.equal(pinnedCount, setupCount, `${workflow} must pin every job`);
+	}
 });
 
 test("kit digest preserves exact CRLF file bytes", async (t) => {

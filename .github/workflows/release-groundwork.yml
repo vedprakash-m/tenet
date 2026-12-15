@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm install --global npm@11.19.1
       - run: npm ci
       - run: npm run build
       - name: Pack the actual core with the fake runner fixture
@@ -46,6 +47,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm install --global npm@11.19.1
       - uses: actions/download-artifact@v4
         with:
           name: tenet-release-groundwork-pair

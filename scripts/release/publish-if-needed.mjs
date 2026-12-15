@@ -1,15 +1,15 @@
-import path from "node:path";
 import {
+	assertReleaseNpm,
 	fail,
 	npmCli,
-	publicationPlan,
-	readPair,
-	registryState,
+	publicationTag,
 	run,
+	verifiedPublicationPlan,
 } from "./pair.mjs";
+import path from "node:path";
 
 function argumentsFrom(arguments_) {
-	const options = { tag: "next" };
+	const options = {};
 	for (let index = 0; index < arguments_.length; index += 1) {
 		const argument = arguments_[index];
 		const value = arguments_[++index];
@@ -26,12 +26,14 @@ function argumentsFrom(arguments_) {
 
 const options = argumentsFrom(process.argv.slice(2));
 const directory = path.resolve(options.directory);
-const pair = await readPair(directory);
-const plan = publicationPlan(pair, await registryState(pair));
+assertReleaseNpm();
+const { pair, plan, action } = await verifiedPublicationPlan(
+	directory,
+	options.role,
+);
 if (plan.errors.length > 0) {
 	fail(`Cannot reconcile publication: ${plan.errors.join("; ")}`);
 }
-const action = plan.actions.find(({ role }) => role === options.role);
 if (action.action === "reuse") {
 	console.log(
 		`Reuse published ${pair[options.role].name}@${pair[options.role].version}`,
@@ -48,7 +50,7 @@ run(
 		"--access",
 		"public",
 		"--tag",
-		options.tag,
+		publicationTag(pair[options.role].version, options.tag),
 	],
 	{ cwd: directory },
 );

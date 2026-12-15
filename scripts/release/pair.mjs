@@ -19,6 +19,7 @@ export const schemaSite = "https://vedprakash-m.github.io/tenet/schemas/";
 export const corePackage = "@vedprakash-m/tenet";
 export const runnerPackage = "@vedprakash-m/tenet-runner";
 export const provenancePredicate = "https://slsa.dev/provenance/v1";
+export const releaseNpmVersion = "11.19.1";
 const inTotoStatement = "https://in-toto.io/Statement/v1";
 const inTotoPayload = "application/vnd.in-toto+json";
 const githubBuildType =
@@ -66,6 +67,13 @@ export function run(command, arguments_, options = {}) {
 		);
 	}
 	return child.stdout;
+}
+
+export function assertReleaseNpm() {
+	const actual = run(process.execPath, [npmCli(), "--version"]).trim();
+	if (actual !== releaseNpmVersion) {
+		fail(`Release tooling requires npm ${releaseNpmVersion}, found ${actual}`);
+	}
 }
 
 export function packageRecord(role, packed) {
@@ -157,6 +165,12 @@ export async function packWorkspace(role, packageDirectory, destination) {
 	if (records.length !== 1)
 		fail(`${role}: npm pack returned ${records.length} records`);
 	const record = records[0];
+	if (role === "core") {
+		await writeFile(
+			path.join(destination, "pack.json"),
+			output.endsWith("\n") ? output : `${output}\n`,
+		);
+	}
 	record.license = manifest.license;
 	record.dependencies = manifest.dependencies ?? {};
 	record.manifestFiles = manifest.files ?? [];
@@ -550,6 +564,7 @@ export function packageLockProvenanceProblems(record, lock) {
 }
 
 export async function npmProvenanceVerifier(record) {
+	assertReleaseNpm();
 	const consumer = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-provenance-consumer-"),
 	);
@@ -680,7 +695,10 @@ function matchingSlsaBundle(verified) {
 
 function certificateProblems(record, bundle) {
 	const label = `${record.name}@${record.version}`;
-	const rawBytes = bundle?.verificationMaterial?.certificate?.rawBytes;
+	const material = bundle?.verificationMaterial;
+	const rawBytes =
+		material?.certificate?.rawBytes ??
+		material?.x509CertificateChain?.certificates?.[0]?.rawBytes;
 	if (typeof rawBytes !== "string" || rawBytes.length === 0) {
 		return [`${label}: SLSA v1 attestation is missing its Fulcio certificate`];
 	}
@@ -932,6 +950,24 @@ export function publicationPlan(pair, state) {
 				? "unpublished"
 				: "partial";
 	return { status, actions, errors };
+}
+
+export async function verifiedPublicationPlan(
+	directory,
+	role,
+	stateLoader = registryState,
+) {
+	const pair = await readPair(directory);
+	await verifyTarballs(directory, pair);
+	const plan = publicationPlan(pair, await stateLoader(pair));
+	const action = plan.actions.find((candidate) => candidate.role === role);
+	if (!action) fail(`Missing ${role} publication action`);
+	return { pair, plan, action };
+}
+
+export function publicationTag(version, requested) {
+	if (requested !== undefined) return requested;
+	return version.includes("-") ? "next" : "latest";
 }
 
 export async function extractPackage(directory, record) {
