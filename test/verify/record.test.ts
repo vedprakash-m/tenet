@@ -110,8 +110,8 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
   const adapter = new GitHubForge(repository, async (method: string, resource: string, data?: unknown) => {
     fake.request(method, resource, data);
     const result = (value: unknown) => ({ status: 200, data: value });
-    if (resource.includes("/pulls?") && resource.endsWith("page=1")) return result([pr(1), ...Array.from({ length: 99 }, (_, i) => pr(i + 3, base))]);
-    if (resource.includes("/pulls?")) return result([pr(2)]);
+    if (resource.includes(`/commits/${head}/pulls?`) && resource.endsWith("page=1")) return result([pr(1), ...Array.from({ length: 99 }, (_, i) => pr(i + 3, base))]);
+    if (resource.includes(`/commits/${head}/pulls?`)) return result([pr(2)]);
     if (resource.endsWith("/pulls/1")) return result(pr(1));
     if (resource.includes("/commits/")) return result({ check_runs: prior ? [{ id: 61, head_sha: head, name: "Tenet" }] : [] });
     if (method === "POST" || method === "PATCH") { prior = true; return result({}); }
@@ -124,7 +124,10 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
     if (resource.endsWith("/artifacts/2/zip")) return ++downloads < 3 ? { status: 503, data: null } : result(archive);
     return assert.fail(resource);
   });
-  assert.deepEqual((await adapter.findPullRequests(head)).map((item: { number: number }) => item.number), [1, 2]);
+  assert.deepEqual(
+    (await adapter.findPullRequests(head)).map((item: { number: number }) => item.number),
+    [1, ...Array.from({ length: 99 }, (_, index) => index + 3), 2],
+  );
   assert.equal((await adapter.getPullRequest(1)).body, body);
   await adapter.upsertCheckRun({ head, summary: "one", conclusion: "success" });
   await adapter.upsertCheckRun({ head, summary: "two", conclusion: "neutral" });
@@ -373,6 +376,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   before?: Record<string, string>; after: Record<string, string>;
   remove?: string[];
   xml?: string; level?: string; realSpecs?: boolean; bareDigest?: boolean; loseRecords?: boolean;
+  publishCheck?: boolean; finalPrHead?: string;
   check?: import("../../src/verify/bundle.ts").VerifyDeps["check"];
 }) {
   const repo = await tmpRepo("verify-regression");
@@ -397,7 +401,13 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   repo.git(["commit", "-qm", "test subject"]);
   const head = repo.git(["rev-parse", "HEAD"]).trim();
   const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at };
-  const pull = { number: 1, head, base, body: body.replace("C-1", "R-1") };
+  const pull = {
+    number: 1,
+    head: options.finalPrHead ?? head,
+    base,
+    body: body.replace("C-1", "R-1"),
+    ...(options.finalPrHead ? { mergeCommit: head, mergedAt: "2026-12-12T00:00:00Z", mergedBy: "owner" } : {}),
+  };
   const store = memoryStore();
   const order: string[] = [];
   const checkRuns: Array<{ summary: string; conclusion: string }> = [];
@@ -438,9 +448,22 @@ async function recordFixture(t: import("node:test").TestContext, options: {
         return options.loseRecords ? false : store.write(snapshot, files);
       },
     },
+    ...(options.publishCheck === false ? { publishCheck: false } : {}),
   });
-  return { result, order, store, checkRuns };
+  return { result, order, store, checkRuns, head };
 }
+
+test("merged default-branch runs bind to the associated pull request without publishing a check", async (t) => {
+  const { result, store, checkRuns, head } = await recordFixture(t, {
+    after: { "test/retry.test.ts": "test('[R-1] retry once', () => {});\n" },
+    finalPrHead: "f".repeat(40),
+    publishCheck: false,
+  });
+  assert.equal(result.card.tested.head, head);
+  assert.equal(checkRuns.length, 0);
+  assert.ok(Object.keys(store.files).some((name) => name.startsWith("proof/pr-1/")));
+  assert.ok(!Object.keys(store.files).some((name) => name.startsWith("proof/main/")));
+});
 
 test("the signed recorder handles workflows present on only one side of the diff", async (t) => {
   const policy = "standard: ~0.1\nlevel: verify\nkit_path: kit\nspecs: {id_prefix: R, documents: [{path: intent.md, level: L1}]}\nchecks: {unit: {run: npm test, report: junit}}\nci: {mode: tenet-workflow, test_workflow: Tenet tests}\n";

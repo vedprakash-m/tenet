@@ -80,6 +80,7 @@ export type RecordOptions = {
   currentCandidateRevision?: (ref: string, cwd: string) => Promise<string | null>;
   signingKey?: ReceiptKey;
   evidence?: RecordsStore;
+  publishCheck?: boolean;
 };
 
 const emptySubject: Subject = { blessed: false, requirements: [], protected: [], workflow_changed: false, blessings_changed: [] };
@@ -533,7 +534,8 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   const prs = event.kind === "edited" ? [await forge.getPullRequest(event.number)] : event.pulls?.length
     ? await Promise.all([...new Set(event.pulls)].map((number) => forge.getPullRequest(number)))
     : await forge.findPullRequests(event.run.head);
-  const candidates: Array<PullRequest | undefined> = event.kind === "edited" ? prs : prs.filter((pr) => pr.head === event.run.head);
+  const candidates: Array<PullRequest | undefined> = event.kind === "edited" ? prs : prs.filter((pr) =>
+    pr.head === event.run.head || pr.mergeCommit === event.run.head);
   candidates.sort((a, b) => (a?.number ?? 0) - (b?.number ?? 0));
   if (candidates.length === 0 && event.kind === "workflow_run" && !prs.length) candidates.push(undefined);
   const results: Evaluation[] = [];
@@ -684,7 +686,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   void initial;
   void lost;
   void evidenceDegraded;
-  await publish(results, summaries(results, options).text, options);
+  if (options.publishCheck !== false) await publish(results, summaries(results, options).text, options);
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
 }
 
@@ -752,7 +754,9 @@ async function publish(results: Evaluation[], summary: string, options: RecordOp
 
 async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: VerifyDeps, options: RecordOptions): Promise<Evaluation> {
   const { forge, cwd } = options;
-  const head = commit(pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
+  const head = commit(event.kind === "workflow_run" && pr?.mergeCommit === event.run.head
+    ? event.run.head
+    : pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
   let run = event.kind === "workflow_run" ? event.run : null;
   let base = pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
   const policyBase = base ?? (event.kind === "workflow_run" ? event.policyBase : undefined);
@@ -1021,7 +1025,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         const counters = healthCounters(observed.filter((item) => item.indicator === result.indicator), ownerIds, now);
         if (counters.demotionFlag) notes.push(`${result.indicator} exceeded its health finding budget · ${counters.owners.join(", ")}`);
       }
-      if (result.status !== "regressed" || result.mode === "observe" || !pr?.author || !forge.postDecisionRequest || !ownerIds.length) continue;
+      if (result.status !== "regressed" || result.mode === "observe" || !pr?.author ||
+        pr.mergedAt || !forge.postDecisionRequest || !ownerIds.length) continue;
       const pending = Object.entries(decisions?.files ?? {}).some(([filename, bytes]) => {
         if (!filename.startsWith("decisions/requests/")) return false;
         const request = JSON.parse(bytes) as { repository?: string; work?: string; evaluation_id?: string; target?: string; expires_at?: string; decision_name?: string };

@@ -35,16 +35,16 @@ The recorder implementation already knows how to create and update the ref:
 
 This repository currently has no `.github/workflows/tenet.yml`. Its `.github/workflows/ci.yml` runs tests and uploads a health snapshot, but never runs `verify --record`. The write code therefore exists, while this repository has not wired a trusted publisher to invoke it.
 
-## CI publication preflight
+## CI publication design
 
-The smallest proposed publication design is a new, separately reviewed recorder job. It must not be implemented in this preflight:
+The implementation adds one separately reviewed recorder workflow:
 
-1. Trigger from a trusted `workflow_run` for the exact CI run on `main` or, if the Owner accepts the weaker coverage, from a direct `push` to `main`.
-2. Run only when the source CI conclusion is `success` and the workflow name and event are allow-listed.
-3. Check out the repository's protected default branch, not the pull-request head, and install the Tenet package pinned by that branch's `tenet.lock`.
-4. Use the base workflow's exact head and run data as the evaluation input. Do not rerun or trust code from the change under review.
-5. Run `verify --record`.
-6. Give only this job `contents: write`. `actions: read` is needed to read the completed run and artifact, and `checks: write` lets `verify --record` publish the recorder's Tenet check. The proposed main-only workflow does not request `pull-requests: read`; a later PR/lifecycle recorder would need it only if that broader scope is separately approved.
+1. Trigger from a trusted `workflow_run` after any `CI` run completes. The producer generates the Tenet bundle for a successful same-repository pull request or a push to `main`.
+2. Run only when the source CI conclusion is `success`, the workflow name is the configured one, and the head repository is this repository.
+3. Check out the repository's protected default branch, not the pull-request head, and build that recorder. The changed repository contents are never executed by the recorder.
+4. Read the exact source run and artifact. For a pull-request run, the run head is the final PR head. For a merged `main` run, the recorder resolves the PR associated with the merge commit and binds that evidence to `pr-<number>`.
+5. Run `verify --record` in `TENET_RECORDS_ONLY=1` mode.
+6. Give only this job `contents: write`. `actions: read` reads the completed run and artifact, `pull-requests: read` resolves the pull request associated with a source commit, and `checks: write` remains available for other recorder modes. Records-only mode does not publish a blocking Tenet check.
 7. Expose signing variables and the signing key only to this job. If exact-head signed records are required, a missing signing key must not publish an apparently signed record; it must leave the record degraded or fail the recorder according to the approved rule.
 8. Keep the records push in the recorder's compare-and-swap path. Do not replace it with a blind `--force`.
 
@@ -64,48 +64,43 @@ Once the remote exists, the board reads `board/`, `works/`, `decisions/`, `obser
 
 ### MCP
 
-`tenet_next` in `src/mcp/index.ts` currently calls:
+MCP remains local and read-only. After `board --fetch` installs the records ref, the
+new `tenet_reconstruct` tool reads only that ref and returns:
 
-```text
-git rev-parse --verify refs/tenet/records^{commit}
-```
+- the exact evaluation's accepted decision, actor and revision;
+- the exact-head test totals, badge and degradation;
+- whether the action may proceed; and
+- the unresolved question and responsible resolver.
 
-It does **not** fetch the remote. Publishing the ref fixes the first source failure only after the caller's clone has fetched it, for example through `tenet board --fetch` or a host-owned setup step. The Owner must choose between:
-
-- **A. Explicit fetch:** MCP remains local/read-only and reports no records when the local ref is absent; hosts fetch before starting MCP.
-- **B. MCP fetch:** MCP gains a documented records-fetch operation with the same network and origin rules as `board --fetch`; this widens MCP side effects and needs its own approval and tests.
-- **C. Snapshot handoff:** the caller supplies a pinned records tip to MCP, avoiding a live fetch while preserving a reproducible read.
-
-This preflight recommends A or C until the side-effect contract for MCP is approved.
+The MCP tool does not fetch. The host must run `tenet board --fetch` or supply an
+already fetched clone, so the network side effect remains explicit.
 
 ## Where it rubs
 
 - [R-080](../../../specs/prd/tooling.md#4-trust-and-verification) permits only declared network use; publishing and fetching must remain explicit and bounded.
 - The trust assumptions require a protected-source writer, signed evidence and a person-present decision for the strongest claims. A writable GitHub token alone is not the signing authority.
-- The recorder's force-with-lease protects a concurrent append but not an authorized writer that deliberately rewrites history. Publication makes the hidden ref operational; it does not make every commit authentic.
+- The recorder's force-with-lease protects a concurrent append but not an authorized writer that deliberately rewrites history. An external force-push changes the authoritative remote tip; `board --fetch` follows that new tip, and a recorder that observed the old tip gets a lease rejection. Earlier commits remain addressable only by a previously pinned SHA. The protected workflow and signed receipts reduce this risk; they do not make the ref append-only at the forge boundary.
+- Two source runs can finish at once. One global `tenet-records` concurrency group queues them without cancellation, and each `GitRecords.write()` still uses the remotely observed tip plus force-with-lease. If the remote changes during a write, the recorder retries from the new tip up to eight times; a successful retry appends rather than dropping the other run.
 - A `workflow_run` with privileged permissions must never execute a pull-request head or an artifact's code. The job installs from the protected branch's locked package and validates only recorded data.
-- A force-push to `refs/tenet/records` can move readers to a new tip. Existing immutable commits remain addressable only by known SHA; the board and MCP do not currently pin a retention receipt.
-- A failed or stale push can leave a successful CI run without retained proof. The recorder already retries and reports `results not kept`, but the Owner must decide whether a publication failure is a failed required check or a degraded advisory result for this repository.
+- A failed or stale push can leave a successful CI run without retained proof. The recorder retries and logs the failure. Its step is `continue-on-error`, it writes no Tenet check in records-only mode, and the `workflow_run` starts only after the source CI completed. A publication failure therefore cannot block the source pull request's merge; rerun or backfill is the recovery path.
 - Publishing from `main` after a merge establishes records for future work. It does not reconstruct historic PR proof, Owner decisions or review dispositions; CP-0016's old cases remain the first migration/backfill question.
 
 ## Resolution
 
-1. **Stop:** do not add a workflow, grant `contents: write`, or push the records ref under this preflight.
-2. The Owner chooses the trust/trigger shape:
-   - publish after successful CI for every `main` push;
-   - publish all completed CI runs, including pull requests, from a protected `workflow_run`; or
-   - defer publication and retain the current unavailable-board outcome.
-3. The Owner chooses the MCP reader model: explicit fetch, MCP fetch, or pinned snapshot.
-4. The Owner decides whether a failed records publication blocks merge, degrades the proof card, or is advisory in this repository.
-5. The Owner chooses a signing source and whether every published root/append must carry signed evidence.
-6. Only after those decisions, a separate implementation PR may add the workflow and permission, publish an empty/root records commit, and prove reader behavior and force-with-lease recovery without touching the five-case frozen answer key.
+1. The Owner approves `contents: write` for the repository's records workflow. The PR remains draft until that approval.
+2. The Owner chooses the signing source and confirms that a missing signing key is an explicit degraded record rather than an unsigned success.
+3. After approval, the workflow publishes same-repository PR and `main` CI records from protected default-branch code.
+4. The test fixture proves a fresh clone can fetch the ref, project the board, and call `tenet_reconstruct` for all four CP-0016 questions without opening GitHub.
+5. Publication failure is observable and recoverable, but non-blocking; the merge gate remains the source CI.
+6. A separate one-time backfill handles merged PRs whose evidence predates this workflow.
 
 ## Completeness checklist
 
 - [x] Names the current writer and exact ref
-- [x] States the proposed CI trigger and `contents: write` permission
-- [x] Explains `board --fetch` and MCP read behavior separately
-- [x] Names signing, privileged-workflow, force-push and missing-publication risks
+- [x] States the CI trigger and `contents: write` permission
+- [x] Explains `board --fetch` and records-only MCP read behavior separately
+- [x] Names signing, privileged-workflow, force-push, concurrent-write and missing-publication behavior
+- [x] Keeps publication failure outside the source merge gate
 - [x] Names the missing historical/backfill boundary
 - [x] Names the Owner as the lowest level that can approve the publication permission
-- [x] Lists `stop` as the first option
+- [x] Leaves the workflow permission with the Owner

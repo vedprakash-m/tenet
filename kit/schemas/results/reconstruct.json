@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/results/reconstruct.json",
+  "title": "Records-only work reconstruction",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "records_revision": { "type": "string", "minLength": 1 },
+    "work": { "type": "string", "pattern": "^pr-[1-9][0-9]*$" },
+    "authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": { "enum": ["authorized", "unknown"] },
+        "actor": { "type": ["string", "null"] },
+        "target": { "type": ["string", "null"] },
+        "tested_revision": { "type": ["string", "null"] },
+        "request_id": { "type": ["string", "null"] },
+        "source": { "type": ["string", "null"] }
+      },
+      "required": ["state", "actor", "target", "tested_revision", "request_id", "source"]
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": { "enum": ["passed", "failed", "unknown"] },
+        "evaluation_id": { "type": ["string", "null"] },
+        "tested_revision": { "type": ["string", "null"] },
+        "total": { "type": ["number", "null"] },
+        "passed": { "type": ["number", "null"] },
+        "failed": { "type": ["number", "null"] },
+        "skipped": { "type": ["number", "null"] },
+        "badge": { "type": ["string", "null"] },
+        "degraded": { "type": "array", "items": { "type": "string" } },
+        "source": { "type": ["string", "null"] }
+      },
+      "required": ["state", "evaluation_id", "tested_revision", "total", "passed", "failed", "skipped", "badge", "degraded", "source"]
+    },
+    "disposition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "may_proceed": { "type": ["boolean", "null"] },
+        "reason": { "type": "string" }
+      },
+      "required": ["may_proceed", "reason"]
+    },
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "question": { "type": "string" },
+          "resolver": { "type": "string" }
+        },
+        "required": ["question", "resolver"]
+      }
+    },
+    "sources": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["records_revision", "work", "authorization", "checks", "disposition", "unknowns", "sources"]
+}

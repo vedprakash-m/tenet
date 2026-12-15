@@ -25,6 +25,7 @@ Newline-delimited JSON-RPC 2.0 over stdio; logs on stderr only; no network. Prot
 | `tenet_check` | `{paths?}` | `{findings, summary}`, as `check` |
 | `tenet_status` | `{work?}` | level, spec states, work item status |
 | `tenet_next` | `{work?}` | `next_actions` |
+| `tenet_reconstruct` | `{work: pr-<number>}` | Records-ref-only `{authorization, checks, disposition, unknowns, sources}` for the latest exact evaluation; it does not fetch |
 | `tenet_propose` | `{kind: acceptance \| escalation, work, payload}` | `{path}` inside the work item's packet folder (committed); specification changes are edits to the files themselves (agents.md §1) |
 
 ## 2. Context selection (ALG-10)

@@ -562,6 +562,7 @@ async function verify(context: VerifyCommandContext) {
         cwd, now: context.now, version, render: renderCheckSummary,
         forge, records,
         evidence: new GitEvidence(cwd),
+        ...(process.env.TENET_RECORDS_ONLY === "1" ? { publishCheck: false } : {}),
         ...(signingKey ? { signingKey } : {}),
       });
       return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };

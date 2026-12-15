@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 import test from "node:test";
 import { run } from "../../../dist/cli.js";
+import { serveMcp } from "../../../dist/mcp/index.js";
+import { reconstructWork } from "../../../dist/views/reconstruction.js";
 import {
 	applySince,
 	markChangedRecords,
@@ -19,7 +22,7 @@ test("board help advertises --since", async () => {
 		stdout: { write: (value) => writeOutput(output, value) },
 		stderr: { write: () => undefined },
 	});
-	assert.equal(code, 0);
+	assert.equal(code, 0, output.join(""));
 	assert.match(output.join(""), /tenet board .*--since <ref>/);
 	assert.match(output.join(""), /--since <ref>/);
 });
@@ -117,7 +120,7 @@ test("board --fetch makes merged authorization and proof reachable in a fresh cl
 	publisher.git(["remote", "add", "origin", remote]);
 
 	const evaluation = "CP-0022-144";
-	const proofPath = `proof/pr-144/${evaluation}/491-${evaluation}.json`;
+	const proofPath = `proof/pr-144/${evaluation}/491-1.json`;
 	await publisher.write(
 		"board/board.json",
 		`${JSON.stringify({
@@ -205,6 +208,12 @@ test("board --fetch makes merged authorization and proof reachable in a fresh cl
 			evaluation_id: evaluation,
 			work: "pr-144",
 			tested_revision: head,
+			tested: {
+				commit: head,
+				kind: "head",
+				head,
+				base: head,
+			},
 			conclusion: "success",
 			checks: {
 				expected: 4,
@@ -212,7 +221,65 @@ test("board --fetch makes merged authorization and proof reachable in a fresh cl
 				passing: 4,
 				red_team: 29,
 			},
+			tests: {
+				report: "ok",
+				total: 4,
+				passed: 4,
+				failed: 0,
+				skipped: 0,
+				failing: [],
+			},
 			claims: ["R-012", "R-013", "R-015"],
+			degraded: [],
+			badge: "advisory",
+		})}\n`,
+	);
+	await publisher.write(
+		"proof/pr-144/latest",
+		`${JSON.stringify({
+			id: "491",
+			attempt: 1,
+			startedAt: "2026-12-09T16:00:00Z",
+			evaluation_id: evaluation,
+		})}\n`,
+	);
+	const observationPath =
+		"observations/pr-144/1111111111111111111111111111111111111111111111111111111111111111.json";
+	await publisher.write(
+		observationPath,
+		`${JSON.stringify({
+			kind: "decision-observation",
+			schema_version: 1,
+			data: {
+				decision: {
+					kind: "approve",
+					actor: "ved",
+					target: head,
+					subject: { kind: "change", digest: head },
+					request_id: "sha256:approve-pr-144",
+					evaluation_id: evaluation,
+					proof: { strength: "forge-verified", via: "review", policy_revision: "base" },
+				},
+				observation: {
+					created_at: "2026-12-09T16:30:20Z",
+					reviewed_commit: head,
+					state: "approved",
+				},
+				repository: "fixture/project",
+				pr: 144,
+				source_kind: "pull_request_review",
+			},
+		})}\n`,
+	);
+	await publisher.write(
+		"decisions/requests/approve-pr-144.json",
+		`${JSON.stringify({
+			request_id: "approve-pr-144",
+			repository: "fixture/project",
+			work: "pr-144",
+			target: head,
+			evaluation_id: evaluation,
+			allowed_actors: ["ved"],
 		})}\n`,
 	);
 	publisher.git(["add", "."]);
@@ -280,6 +347,43 @@ test("board --fetch makes merged authorization and proof reachable in a fresh cl
 		passing: 4,
 		red_team: 29,
 	});
+
+	await reconstructWork(clonePath, "pr-144");
+	const mcpOutput: string[] = [];
+	await serveMcp({
+		cwd: clonePath,
+		stdin: Readable.from([`${JSON.stringify({
+			jsonrpc: "2.0",
+			id: 1,
+			method: "tools/call",
+			params: {
+				name: "tenet_reconstruct",
+				arguments: { work: "pr-144" },
+			},
+		})}\n`]),
+		stdout: { write: (value: string | Uint8Array) => mcpOutput.push(String(value)) },
+		stderr: { write: () => undefined },
+	});
+	const mcpResponse = JSON.parse(mcpOutput.join("")) as {
+		result?: { structuredContent: {
+			authorization: { state: string; actor: string; tested_revision: string };
+			checks: { state: string; total: number; passed: number; failed: number };
+			disposition: { may_proceed: boolean; reason: string };
+			unknowns: unknown[];
+		} };
+		error?: { message: string };
+	};
+	assert.ok(mcpResponse.result, mcpResponse.error?.message ?? mcpOutput.join(""));
+	const reconstructed = mcpResponse.result.structuredContent;
+	assert.equal(reconstructed.authorization.state, "authorized");
+	assert.equal(reconstructed.authorization.actor, "ved");
+	assert.equal(reconstructed.authorization.tested_revision, head);
+	assert.equal(reconstructed.checks.state, "passed");
+	assert.equal(reconstructed.checks.total, 4);
+	assert.equal(reconstructed.checks.passed, 4);
+	assert.equal(reconstructed.checks.failed, 0);
+	assert.equal(reconstructed.disposition.may_proceed, true);
+	assert.deepEqual(reconstructed.unknowns, []);
 });
 
 test("since marks exact work and request identities from records-ref paths", () => {
