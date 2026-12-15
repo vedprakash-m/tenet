@@ -215,6 +215,25 @@ function commandFinding(error: unknown): Finding {
       file: "tenet.yaml",
     };
   }
+  if ((error as { code?: unknown })?.code === "TN-POLICY-LOOSEN") {
+    const rule = typeof (error as { rule?: unknown }).rule === "string"
+      ? (error as { rule: string }).rule
+      : null;
+    const floor = typeof (error as { floor?: unknown }).floor === "string"
+      ? (error as { floor: string }).floor
+      : null;
+    return {
+      ...fail(
+        "TN-POLICY-LOOSEN",
+        error instanceof Error ? error.message : "Cannot loosen rule below active level floor.",
+        floor
+          ? `Keep ${rule ?? "the rule"} at ${floor} or stricter for the active level.`
+          : "Choose a mode at or above the active level floor.",
+      ),
+      rule,
+      file: "tenet.yaml",
+    };
+  }
   if ((error as { code?: unknown })?.code === "TN-POLICY-RULE") {
     return {
       ...fail(
