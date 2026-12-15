@@ -42,6 +42,47 @@ test("workflow templates keep the producer read-only, record from the default br
   }
 });
 
+test("this repository publishes successful main CI to the records ref with an approval gate", () => {
+  const records = parse(readFileSync(".github/workflows/tenet-records.yml", "utf8"));
+  const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+  assert.deepEqual(records.on.workflow_run, {
+    workflows: ["CI"],
+    types: ["completed"],
+    branches: ["main"],
+  });
+  assert.deepEqual(records.permissions, {
+    contents: "write",
+    actions: "read",
+    checks: "write",
+  });
+  assert.match(records.jobs.record.if, /head_branch == 'main'/);
+  assert.match(records.jobs.record.if, /head_repository\.full_name == github\.repository/);
+  assert.match(records.jobs.record.if, /conclusion == 'success'/);
+  const checkout = records.jobs.record.steps.find((step: { uses?: string }) =>
+    step.uses?.startsWith("actions/checkout@"));
+  assert.equal(checkout.with.ref, `\${{ github.event.workflow_run.head_sha }}`);
+  const writer = records.jobs.record.steps.find((step: { name?: string }) =>
+    step.name === "Record CI proof");
+  assert.equal(writer.run, "node dist/cli.js verify --record");
+  assert.equal(writer.env.TENET_GITHUB_TOKEN, `\${{ github.token }}`);
+  assert.ok(writer.env.TENET_SIGNING_BACKEND);
+  assert.ok(writer.env.TENET_SIGNING_KEY);
+  assert.ok(writer.env.TENET_SIGNING_KEY_ID);
+  for (const step of records.jobs.record.steps) {
+    if (step.uses) assert.match(step.uses, /^actions\/[a-z-]+@[0-9a-f]{40}$/);
+  }
+  const producer = ci.jobs.verify.steps.find((step: { name?: string }) =>
+    step.name === "Generate Tenet verification bundle");
+  const bundle = ci.jobs.verify.steps.find((step: { name?: string }) =>
+    step.name === "Upload Tenet verification bundle");
+  assert.match(producer.if, /github\.event_name == 'push'/);
+  assert.match(producer.if, /github\.ref == 'refs\/heads\/main'/);
+  assert.equal(producer.run, "node dist/cli.js verify --run-checks");
+  assert.equal(producer.env.TENET_SEALED, "1");
+  assert.equal(bundle.with.name, "tenet-bundle-verify-0");
+  assert.equal(bundle.with.path, "tenet-bundle/");
+});
+
 test("verify is registered with mutually exclusive flags and reads only the CI event for recorder input", async () => {
   const { run } = await import("../../dist/cli.js");
   const { recorderEvent } = await import("../../dist/commands/verify.js");

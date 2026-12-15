@@ -87,6 +87,201 @@ test("board refuses offline fetch and invalid since refs with usage codes", asyn
 	assert.match(stdout.join(""), /TN-USAGE-REF/);
 });
 
+test("board --fetch makes merged authorization and proof reachable in a fresh clone", async (t) => {
+	const publisher = await tmpRepo("board-fetch-publisher");
+	t.after(publisher.cleanup);
+	await publisher.write(
+		"tenet.yaml",
+		`${JSON.stringify(
+			{
+				standard: "0.1.0-alpha.0",
+				paths: { records: "tenet" },
+				level: "observe",
+				specs: { id_prefix: "R", documents: [] },
+				owners: [{ id: "ved", name: "Ved", roles: ["owner"] }],
+			},
+			null,
+			2,
+		)}\n`,
+	);
+	publisher.git(["checkout", "-b", "main"]);
+	publisher.git(["add", "."]);
+	publisher.git(["commit", "-qm", "fixture main"]);
+	const head = publisher.git(["rev-parse", "HEAD"]).trim();
+	const remote = path.join(publisher.path, "origin.git");
+	const bare = spawnSync("git", ["clone", "--quiet", "--bare", publisher.path, remote], {
+		encoding: "utf8",
+		windowsHide: true,
+	});
+	assert.equal(bare.status, 0, bare.stderr);
+	publisher.git(["remote", "add", "origin", remote]);
+
+	const evaluation = "CP-0022-144";
+	const proofPath = `proof/pr-144/${evaluation}/491-${evaluation}.json`;
+	await publisher.write(
+		"board/board.json",
+		`${JSON.stringify({
+			items: [
+				{
+					id: "pr-144",
+					title: "CP-0022 reference agent cards",
+					lane: "careful",
+					station: "close",
+					status: "done",
+					branch: "mai/cp-0022",
+					age: null,
+					depends_on: [],
+					replay: { tested_revision: head },
+					lease: null,
+					next_actions: [],
+					claims: {
+						applicable: ["R-012", "R-013", "R-015"],
+						satisfied: ["R-012", "R-013", "R-015"],
+						waived: [],
+						unsatisfied: [],
+					},
+					guarantee: "advisory",
+					cost: { amount: null, unit: null, status: "unavailable", source: null },
+				},
+			],
+			decision_queue: [
+				{
+					request_id: "approve-pr-144",
+					work: "pr-144",
+					target: head,
+					decision_kind: "approve",
+					actor_eligible: false,
+				},
+			],
+			review_queue: [
+				{
+					work: "pr-144",
+					judge: "independent-reviewer",
+					round: 1,
+					status: "complete",
+					requires_human: true,
+				},
+			],
+			work_outcomes: [
+				{
+					work: "pr-144",
+					lane: "careful",
+					created_at: "2026-12-09T12:00:00Z",
+					verified_at: "2026-12-09T16:30:20Z",
+					endpoint: "integrated",
+					claims_satisfied: true,
+				},
+			],
+		})}\n`,
+	);
+	await publisher.write(
+		"decisions/requests/approve-pr-144.json",
+		`${JSON.stringify({
+			schema_version: 1,
+			id: "approve-pr-144",
+			work: "pr-144",
+			target: head,
+			decision_kind: "approve",
+			actor_eligible: false,
+		})}\n`,
+	);
+	await publisher.write(
+		"decisions/accepted/approve-pr-144.json",
+		`${JSON.stringify({
+			schema_version: 1,
+			request_id: "approve-pr-144",
+			work: "pr-144",
+			kind: "approve",
+			actor: "ved",
+			recorded: "forge",
+			tested_revision: head,
+			accepted_at: "2026-12-09T16:30:20Z",
+		})}\n`,
+	);
+	await publisher.write(
+		proofPath,
+		`${JSON.stringify({
+			schema_version: 1,
+			evaluation_id: evaluation,
+			work: "pr-144",
+			tested_revision: head,
+			conclusion: "success",
+			checks: {
+				expected: 4,
+				executed: 4,
+				passing: 4,
+				red_team: 29,
+			},
+			claims: ["R-012", "R-013", "R-015"],
+		})}\n`,
+	);
+	publisher.git(["add", "."]);
+	const recordsTree = publisher.git(["write-tree"]).trim();
+	const recordsTip = publisher.git([
+		"commit-tree",
+		recordsTree,
+		"-m",
+		"tenet: merged PR proof fixture",
+	]).trim();
+	publisher.git(["update-ref", "refs/tenet/records", recordsTip]);
+	publisher.git(["push", "origin", "refs/tenet/records:refs/tenet/records"]);
+
+	const clonePath = path.join(publisher.path, "consumer");
+	const cloned = spawnSync("git", ["clone", "--quiet", remote, clonePath], {
+		encoding: "utf8",
+		windowsHide: true,
+	});
+	assert.equal(cloned.status, 0, cloned.stderr);
+	const before = spawnSync("git", ["rev-parse", "--verify", "refs/tenet/records"], {
+		cwd: clonePath,
+		encoding: "utf8",
+		windowsHide: true,
+	});
+	assert.notEqual(before.status, 0);
+
+	const output: string[] = [];
+	const code = await run(["board", "--fetch", "--json"], {
+		cwd: clonePath,
+		stdout: { write: (value) => writeOutput(output, value) },
+		stderr: { write: () => undefined },
+	});
+	assert.equal(code, 0);
+	const board = JSON.parse(output.join("")) as {
+		result: {
+			read: { records: string | null };
+			items: Array<{ id: string; claims: { satisfied: string[] } }>;
+			decision_queue: Array<{ request_id: string; target: string }>;
+			flow: { verified_per_week_by_lane: { value: { careful: number } } };
+		};
+	};
+	assert.equal(board.result.read.records, recordsTip);
+	assert.equal(board.result.items.find(({ id }) => id === "pr-144")?.claims.satisfied.length, 3);
+	assert.equal(board.result.decision_queue[0]?.target, head);
+	assert.equal(board.result.flow.verified_per_week_by_lane.value.careful > 0, true);
+
+	const accepted = spawnSync(
+		"git",
+		["show", "refs/tenet/records:decisions/accepted/approve-pr-144.json"],
+		{ cwd: clonePath, encoding: "utf8", windowsHide: true },
+	);
+	assert.equal(accepted.status, 0, accepted.stderr);
+	assert.equal(JSON.parse(accepted.stdout).tested_revision, head);
+	const proof = spawnSync("git", ["show", `refs/tenet/records:${proofPath}`], {
+		cwd: clonePath,
+		encoding: "utf8",
+		windowsHide: true,
+	});
+	assert.equal(proof.status, 0, proof.stderr);
+	const parsedProof = JSON.parse(proof.stdout);
+	assert.equal(parsedProof.tested_revision, head);
+	assert.deepEqual(parsedProof.checks, {
+		expected: 4,
+		executed: 4,
+		passing: 4,
+		red_team: 29,
+	});
+});
+
 test("since marks exact work and request identities from records-ref paths", () => {
 	const snapshot = {
 		works: [

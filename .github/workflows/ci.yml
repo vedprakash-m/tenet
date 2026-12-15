@@ -44,6 +44,18 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run check:examples
+      - name: Generate Tenet verification bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.os == 'ubuntu-latest'
+        env:
+          TENET_SEALED: "1"
+        run: node dist/cli.js verify --run-checks
+      - name: Upload Tenet verification bundle
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenet-bundle-verify-0
+          path: tenet-bundle/
+          if-no-files-found: error
       - name: Generate health snapshot
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.os == 'ubuntu-latest'
         run: |

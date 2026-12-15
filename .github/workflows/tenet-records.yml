@@ -1,0 +1,45 @@
+name: Tenet records
+
+# Owner approval required before merge: this job writes refs/tenet/records.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+  checks: write
+
+concurrency:
+  group: tenet-records-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build protected recorder
+        run: |
+          npm ci
+          npm run build
+      - name: Record CI proof
+        env:
+          TENET_GITHUB_TOKEN: ${{ github.token }}
+          TENET_SIGNING_BACKEND: ${{ vars.TENET_SIGNING_BACKEND }}
+          TENET_SIGNING_KEY: ${{ secrets.TENET_SIGNING_KEY }}
+          TENET_SIGNING_KEY_ID: ${{ vars.TENET_SIGNING_KEY_ID }}
+        run: node dist/cli.js verify --record
