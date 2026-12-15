@@ -46,6 +46,13 @@ export type Reservation = {
 		attempt: number;
 		assignment_digest: string;
 	};
+	creation?: {
+		fingerprint: string;
+		base_head?: string;
+		target_work?: string;
+		target_branch?: string;
+		target_worktree?: string;
+	};
 	receipts: Receipt;
 };
 
@@ -88,6 +95,7 @@ export async function reserve(
 	branch: string | null,
 	leaseExpires: Date,
 	attempt = 1,
+	creation?: Reservation["creation"],
 ): Promise<{ reservation: Reservation; created: boolean }> {
 	const filename = await reservationPath(checkout, work);
 	return await withReservationStateLock(checkout, work, async (identity) => {
@@ -114,6 +122,7 @@ export async function reserve(
 			records_revision: null,
 			stop_state: "none",
 			lease_id: null,
+			...(creation ? { creation } : {}),
 			receipts: existing?.receipts ?? {},
 		};
 		await writeJsonAtomic(
@@ -123,6 +132,108 @@ export async function reserve(
 		);
 		return { reservation, created: true };
 	});
+}
+
+export async function recoverCreationReservation(
+	checkout: string,
+	fingerprint: string,
+): Promise<Reservation | null> {
+	const creationWork = `new-${fingerprint.slice(0, 16)}`;
+	return await withReservationStateLock(
+		checkout,
+		creationWork,
+		async (identity) => {
+			const works = path.join(checkout, ".tenet", "runner", "works");
+			let entries: string[];
+			try {
+				entries = await readdir(works);
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+				throw error;
+			}
+			const matches: Array<{ filename: string; reservation: Reservation }> = [];
+			for (const entry of entries.filter((name) => name.endsWith(".json"))) {
+				const filename = path.join(works, entry);
+				let reservation: Reservation;
+				try {
+					reservation = await readJson<Reservation>(filename);
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+					throw error;
+				}
+				if (reservation.creation?.fingerprint !== fingerprint) continue;
+				await assertCreationRecoverable(reservation, checkout);
+				matches.push({ filename, reservation });
+			}
+			const final =
+				matches.find(
+					(match) =>
+						match.reservation.creation?.target_work === match.reservation.work,
+				) ??
+				matches.find((match) => match.reservation.receipts.commit) ??
+				matches[0];
+			if (!final) return null;
+			const claim = async (
+				claimedIdentity: ProcessIdentity,
+			): Promise<Reservation> => {
+				let current: Reservation;
+				try {
+					current = await readJson<Reservation>(final.filename);
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+						throw busyClaim(final.reservation.work, "reservation-changed");
+					}
+					throw error;
+				}
+				if (current.creation?.fingerprint !== fingerprint) {
+					throw busyClaim(current.work, "reservation-changed");
+				}
+				await assertCreationRecoverable(current, checkout);
+				current.identity = claimedIdentity;
+				current.host = claimedIdentity.host;
+				current.boot_id = claimedIdentity.boot_id;
+				current.host_identity = null;
+				current.attempt += 1;
+				current.phase = "creation-recovery";
+				current.recovery_action =
+					"Reusing the original new-work worktree and creation intent.";
+				await writeJsonAtomic(final.filename, current, "replace");
+				for (const duplicate of matches) {
+					if (duplicate.filename !== final.filename) {
+						await rm(duplicate.filename, { force: true });
+					}
+				}
+				return current;
+			};
+			return final.reservation.work === creationWork
+				? await claim(identity)
+				: await withReservationStateLock(
+						checkout,
+						final.reservation.work,
+						claim,
+					);
+		},
+	);
+}
+
+async function assertCreationRecoverable(
+	reservation: Reservation,
+	checkout: string,
+): Promise<void> {
+	const holder = await probeProcessIdentity(reservation.identity, checkout);
+	const host = reservation.host_identity
+		? await probeProcessIdentity(reservation.host_identity, checkout)
+		: "absent";
+	if (
+		reservation.stop_state === "uncertain" ||
+		(holder !== "absent" && holder !== "reused") ||
+		(host !== "absent" && host !== "reused")
+	) {
+		throw busyClaim(
+			reservation.work,
+			`coordinator-${holder}; host-${host}; stop-${reservation.stop_state}`,
+		);
+	}
 }
 
 export async function activeReservationLogPaths(
@@ -139,7 +250,13 @@ export async function activeReservationLogPaths(
 	const protectedPaths = new Set<string>();
 	for (const entry of entries) {
 		if (!entry.endsWith(".json")) continue;
-		const reservation = await readJson<Reservation>(path.join(works, entry));
+		let reservation: Reservation;
+		try {
+			reservation = await readJson<Reservation>(path.join(works, entry));
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+			throw error;
+		}
 		const coordinator = await probeProcessIdentity(
 			reservation.identity,
 			checkout,
@@ -236,7 +353,7 @@ export async function withReservationStateLock<T>(
 }
 
 function conflictingClaim(left: string, right: string): boolean {
-	return left === right || left === "global" || right === "global";
+	return left === right;
 }
 
 async function cleanStateClaims(

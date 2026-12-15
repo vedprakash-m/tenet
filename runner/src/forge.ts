@@ -19,6 +19,10 @@ export type Forge = {
 	}): Promise<PullRequestReceipt>;
 	ready(input: { cwd: string; number: number }): Promise<void>;
 	headForPullRequest(input: { cwd: string; number: number }): Promise<string>;
+	detailsForPullRequest?(input: {
+		cwd: string;
+		number: number;
+	}): Promise<{ title: string; body: string; files: string[] }>;
 };
 
 export const commandForge: Forge = {
@@ -92,5 +96,42 @@ export const commandForge: Forge = {
 			".headRefName",
 		]);
 		return result.stdout.trim();
+	},
+	async detailsForPullRequest(input) {
+		const result = await gh(input.cwd, [
+			"pr",
+			"view",
+			String(input.number),
+			"--json",
+			"title,body,files",
+		]);
+		const value: unknown = JSON.parse(result.stdout);
+		if (
+			typeof value !== "object" ||
+			value === null ||
+			!("title" in value) ||
+			typeof value.title !== "string" ||
+			!("body" in value) ||
+			typeof value.body !== "string" ||
+			!("files" in value) ||
+			!Array.isArray(value.files)
+		) {
+			throw new Error("Forge returned invalid pull request details");
+		}
+		return {
+			title: value.title,
+			body: value.body,
+			files: value.files.flatMap((file) => {
+				if (
+					typeof file === "object" &&
+					file !== null &&
+					"path" in file &&
+					typeof file.path === "string"
+				) {
+					return [file.path];
+				}
+				return [];
+			}),
+		};
 	},
 };

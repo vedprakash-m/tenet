@@ -48,6 +48,7 @@ const build = spawnSync(npm, ["run", "build", "--workspace", "runner"], {
 assert.equal(build.status, 0, build.stdout + build.stderr);
 
 const {
+	actionRunsHost,
 	aggregateExit,
 	activeReservationLogPaths,
 	commandAdapter,
@@ -58,6 +59,7 @@ const {
 	reserve,
 	saveReservation,
 	selectAdapter,
+	start,
 	startedRecord,
 	stopReservation,
 	validateConfig,
@@ -72,11 +74,8 @@ const {
 	managedStatus,
 	startManaged,
 } = await import("../../runner/dist/adapters/managed.js");
-const {
-	commitAcceptedOutput,
-	persistStartedRun,
-	validateAdapterOutputs,
-} = await import("../../runner/dist/runner.js");
+const { commitAcceptedOutput, persistStartedRun, validateAdapterOutputs } =
+	await import("../../runner/dist/runner.js");
 
 test("runner package pins the exact core version and only the core at runtime", async () => {
 	const core = JSON.parse(
@@ -111,10 +110,7 @@ test("runner preserves literal Git receipt paths at commit", async () => {
 			["file[12].txt"],
 			[],
 		);
-		assert.equal(
-			repo.git(["show", "HEAD:file[12].txt"]),
-			"new literal\n",
-		);
+		assert.equal(repo.git(["show", "HEAD:file[12].txt"]), "new literal\n");
 		assert.equal(repo.git(["show", "HEAD:file1.txt"]), "old one\n");
 		assert.equal(repo.git(["show", "HEAD:file2.txt"]), "old two\n");
 		assert.match(repo.git(["status", "--short"]), /file1\.txt/);
@@ -368,9 +364,7 @@ test("Claude adapter emits a tombstone and hash for a rename", async () => {
 		assert.equal(outputs.length, 2);
 		assert.ok(outputs.includes("old.txt@deleted"));
 		assert.ok(
-			outputs.some((output) =>
-				/^new\.txt@sha256:[0-9a-f]{64}$/.test(output),
-			),
+			outputs.some((output) => /^new\.txt@sha256:[0-9a-f]{64}$/.test(output)),
 		);
 		const validated = await validateAdapterOutputs(
 			repo.path,
@@ -957,9 +951,7 @@ test("managed identity capture failure stops the launched process", async () => 
 		path.join(os.tmpdir(), "tenet-runner-identity-failure-"),
 	);
 	let captures = 0;
-	let identity:
-		| Awaited<ReturnType<typeof captureProcessIdentity>>
-		| undefined;
+	let identity: Awaited<ReturnType<typeof captureProcessIdentity>> | undefined;
 	const before = managedRunCounts();
 	try {
 		await assert.rejects(
@@ -1046,9 +1038,7 @@ test("managed late identity failure cannot publish a terminal run", async () => 
 	);
 	const before = managedRunCounts();
 	let captures = 0;
-	let identity:
-		| Awaited<ReturnType<typeof captureProcessIdentity>>
-		| undefined;
+	let identity: Awaited<ReturnType<typeof captureProcessIdentity>> | undefined;
 	try {
 		await assert.rejects(
 			startManaged(
@@ -1375,10 +1365,7 @@ test("managed status waits for cancellation terminal publication", async () => {
 		);
 		await stopped;
 		const deadline = Date.now() + 10_000;
-		while (
-			managedRunCounts().terminalizing <
-			terminalizingBaseline + 1
-		) {
+		while (managedRunCounts().terminalizing < terminalizingBaseline + 1) {
 			if (Date.now() >= deadline)
 				throw new Error("cancelled run did not reach terminalization");
 			await new Promise((resolve) => setTimeout(resolve, 10));
@@ -1671,6 +1658,484 @@ test("command adapter proves the local approval-to-ready-pull-request loop", asy
 	const proof = await runLocalLoop("command");
 	assert.equal(proof.adapter, "command");
 	assert.equal(proof.records, 2);
+});
+
+test("runner starts quick pull-request work without forbidden core mutations", async () => {
+	const repo = await tmpRepo("runner-quick-pr");
+	const remoteRoot = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-quick-origin-"),
+	);
+	const remote = path.join(remoteRoot, "origin.git");
+	const branch = "tenet/pr-194-quick";
+	const host = path.join(here, "fixtures", "e2e-host", "host.mjs");
+	let records = 0;
+	const runRecords: unknown[] = [];
+	let ready = false;
+	const nextAction = {
+		who: "agent",
+		action: "run-loop",
+		command: "tenet assign --step work --work pr-194",
+	};
+	try {
+		await repo.write("README.md", "quick work\n");
+		await repo.write("kit/agents/builder.md", "Implement the pull request.\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "-m", "Initial quick work"]);
+		repo.git(["branch", "-m", "main"]);
+		assert.equal(
+			spawnSync("git", ["init", "--bare", remote], { encoding: "utf8" }).status,
+			0,
+		);
+		assert.equal(
+			spawnSync(
+				"git",
+				[`--git-dir=${remote}`, "symbolic-ref", "HEAD", "refs/heads/main"],
+				{ encoding: "utf8" },
+			).status,
+			0,
+		);
+		repo.git(["remote", "add", "origin", remote]);
+		repo.git(["push", "-u", "origin", "main"]);
+		repo.git(["branch", branch]);
+		repo.git(["push", "origin", branch]);
+		repo.git(["remote", "set-head", "origin", "main"]);
+		await repo.write(
+			".tenet/runner.yaml",
+			`${JSON.stringify({
+				schema_version: 1,
+				default_adapter: "command",
+				adapters: {
+					command: {
+						argv: [process.execPath, host, "{card}", "{skill}", "{assignment}"],
+					},
+				},
+				limits: { timeout_minutes: 10, ci_wait_minutes: 5 },
+				transcripts: "drop",
+			})}\n`,
+		);
+		const forbidden = (name: string) => async () => {
+			throw new Error(`${name} is forbidden for quick pull-request work`);
+		};
+		const core = {
+			async workNext() {
+				return {
+					records_revision: null,
+					work: {
+						alias: "pr-194",
+						id: "pr-194",
+						station: "build",
+						status: "active",
+						lane: "quick",
+						endpoint: null,
+					},
+					next_actions: [nextAction],
+				};
+			},
+			async recordRun(input: { file: string }) {
+				records += 1;
+				runRecords.push(JSON.parse(await readFile(input.file, "utf8")));
+				return {
+					work: null,
+					events: [],
+					next: null,
+				};
+			},
+			workAssign: forbidden("assign"),
+			workResult: forbidden("result"),
+			workLease: forbidden("lease"),
+			workRelease: forbidden("release"),
+			workNew: forbidden("new"),
+			async workEscalate() {
+				throw new Error("unexpected escalation");
+			},
+		};
+		const result = await start({
+			cwd: repo.path,
+			works: ["pr-194"],
+			adapter: "command",
+			allowUntested: true,
+			until: "pull-request",
+			core,
+			forge: {
+				async headForPullRequest() {
+					return branch;
+				},
+				async detailsForPullRequest() {
+					return {
+						title: "Quick pull-request proof",
+						body: "Implement candidate.txt.",
+						files: ["candidate.txt"],
+					};
+				},
+				async findPullRequests() {
+					return [{ number: 194, head: branch, base: "main" }];
+				},
+				async createDraft() {
+					throw new Error("the pull request already exists");
+				},
+				async ready() {
+					ready = true;
+				},
+			},
+		});
+		const quickReservation = JSON.parse(
+			await readFile(
+				path.join(repo.path, ".tenet", "runner", "works", "pr-194.json"),
+				"utf8",
+			),
+		);
+		assert.deepEqual(
+			result.works,
+			[{ work: "pr-194", state: "reached", attempt: 1 }],
+			JSON.stringify({ quickReservation, runRecords }),
+		);
+		assert.equal(records, 2);
+		assert.equal(ready, true);
+	} finally {
+		await rm(remoteRoot, { recursive: true, force: true });
+		await repo.cleanup();
+	}
+});
+
+test("runner dispatches tenet steps by script, not by host", () => {
+	assert.equal(
+		actionRunsHost({
+			who: "agent",
+			action: "run-loop",
+			command: "tenet assign --step work --work pr-194",
+		}),
+		true,
+	);
+	assert.equal(
+		actionRunsHost({
+			who: "agent",
+			action: "agent/verify",
+			command: "tenet --version",
+		}),
+		false,
+	);
+	assert.equal(
+		actionRunsHost({
+			who: "agent",
+			action: "verify",
+			command: "tenet --version",
+		}),
+		false,
+	);
+});
+
+test("runner handles quick new work without runner state", async () => {
+	const repo = await tmpRepo("runner-quick-new");
+	try {
+		await repo.write(
+			".tenet/runner.yaml",
+			`${JSON.stringify({
+				schema_version: 1,
+				default_adapter: "command",
+				adapters: { command: { argv: [process.execPath, "-e", "0"] } },
+				limits: { timeout_minutes: 10, ci_wait_minutes: 5 },
+				transcripts: "drop",
+			})}\n`,
+		);
+		const result = await start({
+			cwd: repo.path,
+			adapter: "command",
+			allowUntested: true,
+			newWork: {
+				title: "Quick proof",
+				type: "feature",
+				workType: "code",
+				lane: "quick",
+				base: "main",
+			},
+			core: {
+				async workNew() {
+					return {
+						work: null,
+						events: [],
+						next: {
+							who: "person",
+							action: "open-pull-request",
+							command: null,
+						},
+						branch: "",
+					};
+				},
+			},
+		});
+		assert.deepEqual(result.works, [
+			{
+				work: "quick",
+				state: "waiting-human",
+				attempt: 0,
+				code: "TN-USAGE-WORK",
+			},
+		]);
+		await assert.rejects(
+			stat(path.join(repo.path, ".tenet", "runner", "works")),
+			/ENOENT/,
+		);
+		await assert.rejects(
+			stat(path.join(repo.path, ".tenet", "runs", "new")),
+			/ENOENT/,
+		);
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("new-work recovery repairs a partially registered directory", async () => {
+	const repo = await tmpRepo("runner-new-worktree");
+	const partial = path.join(
+		repo.path,
+		".tenet",
+		"runs",
+		"new",
+		"partial",
+		"worktree",
+	);
+	try {
+		await repo.write("README.md", "new worktree proof\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "-m", "Initial worktree proof"]);
+		await mkdir(partial, { recursive: true });
+		await writeFile(path.join(partial, "sentinel.txt"), "partial\n");
+		const { newWorktree, registeredWorktree } = await import(
+			"../../runner/dist/worktrees.js"
+		);
+		assert.equal(await registeredWorktree(partial), false);
+		assert.equal(await newWorktree(repo.path, "HEAD", partial), partial);
+		assert.equal(await registeredWorktree(partial), true);
+		assert.equal(await registeredWorktree(partial, "not-the-branch"), false);
+		await assert.rejects(stat(path.join(partial, "sentinel.txt")), /ENOENT/);
+		assert.equal(
+			path.resolve(
+				spawnSync("git", ["rev-parse", "--show-toplevel"], {
+					cwd: partial,
+					encoding: "utf8",
+				}).stdout.trim(),
+			),
+			path.resolve(partial),
+		);
+	} finally {
+		await repo.cleanup();
+	}
+});
+
+test("runner reuses the original worktree after interrupted new-work creation", async () => {
+	const repo = await tmpRepo("runner-new-recovery");
+	const remoteRoot = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-new-origin-"),
+	);
+	const remote = path.join(remoteRoot, "origin.git");
+	const branch = "tenet/cp-new-recovery";
+	let workNewCalls = 0;
+	let originalWorktree = "";
+	try {
+		await repo.write("README.md", "new work recovery\n");
+		repo.git(["add", "."]);
+		repo.git(["commit", "-m", "Initial new work"]);
+		repo.git(["branch", "-m", "main"]);
+		assert.equal(
+			spawnSync("git", ["init", "--bare", remote], { encoding: "utf8" }).status,
+			0,
+		);
+		assert.equal(
+			spawnSync(
+				"git",
+				[`--git-dir=${remote}`, "symbolic-ref", "HEAD", "refs/heads/main"],
+				{ encoding: "utf8" },
+			).status,
+			0,
+		);
+		repo.git(["remote", "add", "origin", remote]);
+		repo.git(["push", "-u", "origin", "main"]);
+		repo.git(["remote", "set-head", "origin", "main"]);
+		await repo.write(
+			".tenet/runner.yaml",
+			`${JSON.stringify({
+				schema_version: 1,
+				default_adapter: "command",
+				adapters: { command: { argv: [process.execPath, "-e", "0"] } },
+				limits: { timeout_minutes: 10, ci_wait_minutes: 5 },
+				transcripts: "drop",
+			})}\n`,
+		);
+		const work = {
+			alias: "CP-NEW",
+			id: "CP-NEW",
+			station: "build",
+			status: "done",
+			lane: "careful",
+			endpoint: "proof",
+		};
+		const core = {
+			async workNew(input: { cwd: string }) {
+				workNewCalls += 1;
+				if (!originalWorktree) originalWorktree = input.cwd;
+				assert.equal(input.cwd, originalWorktree);
+				const packet = path.join(
+					input.cwd,
+					"tenet",
+					"packets",
+					"CP-NEW-recovery",
+				);
+				await mkdir(packet, { recursive: true });
+				await writeFile(
+					path.join(packet, "packet.yaml"),
+					"id: CP-NEW\ntitle: Recovery proof\n",
+				);
+				if (workNewCalls === 1) {
+					spawnSync("git", ["switch", "-c", branch], {
+						cwd: input.cwd,
+						encoding: "utf8",
+					});
+					throw new Error("simulated interruption after creation");
+				}
+				assert.equal(
+					spawnSync("git", ["branch", "--show-current"], {
+						cwd: input.cwd,
+						encoding: "utf8",
+					}).stdout.trim(),
+					branch,
+				);
+				return {
+					work,
+					branch,
+					events: [],
+					next: null,
+				};
+			},
+			async workNext() {
+				return {
+					records_revision: null,
+					work,
+					next_actions: [],
+				};
+			},
+			async recordRun() {
+				throw new Error("no host is launched for closed work");
+			},
+			async workAssign() {
+				throw new Error("no host is launched for closed work");
+			},
+			async workResult() {
+				throw new Error("no host is launched for closed work");
+			},
+			async workLease() {
+				return {
+					lease: {
+						id: "lease-recovery",
+						expires: new Date(Date.now() + 1_800_000).toISOString(),
+					},
+					work,
+					events: [],
+					next: null,
+				};
+			},
+			async workRelease() {
+				return { work, events: [], next: null };
+			},
+			async workEscalate() {
+				throw new Error("unexpected escalation");
+			},
+		};
+		const forge = {
+			async headForPullRequest() {
+				return branch;
+			},
+			async findPullRequests() {
+				return [];
+			},
+			async createDraft() {
+				return { number: 999, head: branch, base: "main" };
+			},
+			async ready() {},
+		};
+		const newWork = {
+			title: "Recovery proof",
+			type: "feature",
+			workType: "code",
+			lane: "careful" as const,
+			base: "main",
+		};
+		const interrupted = await start({
+			cwd: repo.path,
+			adapter: "command",
+			allowUntested: true,
+			newWork,
+			core,
+			forge,
+		});
+		assert.deepEqual(interrupted.works, [
+			{
+				work: "--new",
+				state: "refused",
+				attempt: 0,
+				code: "TN-INTERNAL",
+			},
+		]);
+		const worksDirectory = path.join(repo.path, ".tenet", "runner", "works");
+		const [filename] = await readdir(worksDirectory);
+		assert.ok(filename);
+		const reservationPath = path.join(worksDirectory, filename);
+		const reservation = JSON.parse(await readFile(reservationPath, "utf8"));
+		reservation.identity.pid = 99999991;
+		reservation.identity.started_at = "0";
+		reservation.identity.owned_processes = [];
+		await writeFile(
+			reservationPath,
+			`${JSON.stringify(reservation, null, 2)}\n`,
+		);
+		reservation.host_identity = await captureProcessIdentity(
+			process.pid,
+			process.argv[1] ?? "node",
+			repo.path,
+		);
+		await writeFile(
+			reservationPath,
+			`${JSON.stringify(reservation, null, 2)}\n`,
+		);
+		const blocked = await start({
+			cwd: repo.path,
+			adapter: "command",
+			allowUntested: true,
+			newWork,
+			core,
+			forge,
+		});
+		assert.deepEqual(blocked.works, [
+			{
+				work: "--new",
+				state: "refused",
+				attempt: 0,
+				code: "TN-RUNNER-BUSY",
+			},
+		]);
+		reservation.host_identity.pid = 99999990;
+		reservation.host_identity.started_at = "0";
+		reservation.host_identity.owned_processes = [];
+		await writeFile(
+			reservationPath,
+			`${JSON.stringify(reservation, null, 2)}\n`,
+		);
+
+		const resumed = await start({
+			cwd: repo.path,
+			adapter: "command",
+			allowUntested: true,
+			newWork,
+			core,
+			forge,
+		});
+		assert.equal(workNewCalls, 2, JSON.stringify(resumed.works));
+		assert.deepEqual(resumed.works, [
+			{ work: "CP-NEW", state: "reached", attempt: 2 },
+		]);
+	} finally {
+		await rm(remoteRoot, { recursive: true, force: true });
+		await repo.cleanup();
+	}
 });
 
 test("runner refuses host changes outside hash-accepted outputs", async () => {
@@ -2053,7 +2518,9 @@ test("log pruning preserves paths owned by active reservations", async () => {
 		assert.ok(active.has(path.resolve(unexpiredLog)));
 		assert.equal(active.has(path.resolve(staleLog)), false);
 		const { pruneLogs } = await import("../../runner/dist/worktrees.js");
-		await pruneLogs(checkout, active);
+		await withReservationStateLock(checkout, "CP-LIVE", async () => {
+			await pruneLogs(checkout, active);
+		});
 		await stat(path.join(liveLog, "old.log"));
 		await stat(path.join(unexpiredLog, "old.log"));
 		await assert.rejects(stat(path.join(staleLog, "old.log")), /ENOENT/);

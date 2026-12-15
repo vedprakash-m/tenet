@@ -20,7 +20,13 @@ import {
 } from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
 import { indexSnapshot } from "./git-snapshot.js";
-import { inside, isMissingPath, safeSegment, writeJsonAtomic } from "./io.js";
+import {
+	inside,
+	isMissingPath,
+	pathExists,
+	safeSegment,
+	writeJsonAtomic,
+} from "./io.js";
 import {
 	endedRecord,
 	recordOnce,
@@ -32,6 +38,7 @@ import {
 	assertReservationReplaceable,
 	type Reservation,
 	readReservation,
+	recoverCreationReservation,
 	reserve,
 	saveReservation,
 	statusReservation,
@@ -44,6 +51,7 @@ import type {
 	AdapterName,
 	AdapterStart,
 	AdapterStatus,
+	AssignResult,
 	RunnerConfig,
 	StartResult,
 	Usage,
@@ -56,6 +64,7 @@ import {
 	newWorktree,
 	parseOutputReceipt,
 	pruneLogs,
+	registeredWorktree,
 	resolveBranch,
 	resultPath,
 } from "./worktrees.js";
@@ -174,6 +183,7 @@ async function startExisting(
 	work: string,
 	context: StartContext,
 ): Promise<WorkStartResult> {
+	const quick = /^pr-[1-9]\d*$/.test(work);
 	const branch = await resolveBranch(context.checkout, work, context.forge);
 	await assertReservationReplaceable(context.checkout, work);
 	const worktree = await ensureWorktree(context.checkout, work, branch);
@@ -189,15 +199,19 @@ async function startExisting(
 		leaseExpiry,
 	);
 	const streams = coreStreams(context, worktree.path);
-	const lease = await context.core.workLease({
-		...streams,
-		work,
-		minutes: 30,
-	});
-	reservation.fence = lease.lease.id;
-	reservation.lease_id = lease.lease.id;
-	reservation.expires_at = lease.lease.expires;
-	reservation.phase = "leased";
+	if (!quick) {
+		const lease = await context.core.workLease({
+			...streams,
+			work,
+			minutes: 30,
+		});
+		reservation.fence = lease.lease.id;
+		reservation.lease_id = lease.lease.id;
+		reservation.expires_at = lease.lease.expires;
+		reservation.phase = "leased";
+	} else {
+		reservation.phase = "local-quick";
+	}
 	return await driveWithLease(work, reservation, context, async () => {
 		await saveReservation(context.checkout, reservation);
 		await replayUnrecordedRequests(
@@ -224,30 +238,143 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 	if (!context.newWork) throw new Error("missing new work inputs");
 	const base =
 		context.newWork.base ?? (await defaultBranch(context.worktreeRoot));
-	const detached = await newWorktree(context.worktreeRoot, base);
-	const creating = `new-${Date.now()}-${randomUUID()}`;
-	const { reservation } = await reserve(
+	if (context.newWork.lane === "quick") {
+		const result = await context.core.workNew({
+			...coreStreams(context, context.worktreeRoot),
+			title: context.newWork.title,
+			type: context.newWork.type,
+			work_type: context.newWork.workType,
+			lane: "quick",
+			base,
+		});
+		return {
+			work: result.work?.alias ?? result.work?.id ?? "quick",
+			state: "waiting-human",
+			attempt: 0,
+			code: "TN-USAGE-WORK",
+		};
+	}
+	const creationFingerprint = createHash("sha256")
+		.update(
+			JSON.stringify({
+				title: context.newWork.title,
+				type: context.newWork.type,
+				workType: context.newWork.workType,
+				lane: context.newWork.lane ?? "careful",
+				base,
+			}),
+		)
+		.digest("hex");
+	const creating = `new-${creationFingerprint.slice(0, 16)}`;
+	const creationWorktree = path.join(
 		context.worktreeRoot,
+		".tenet",
+		"runs",
+		"new",
 		creating,
-		detached,
-		null,
-		new Date((context.now?.() ?? new Date()).getTime() + 30 * 60_000),
+		"worktree",
 	);
+	let reservation = await recoverCreationReservation(
+		context.worktreeRoot,
+		creationFingerprint,
+	);
+	const recoveringCreation = reservation !== null;
+	let detached = reservation?.worktree;
+	if (
+		reservation?.creation?.target_worktree &&
+		(await pathExists(reservation.creation.target_worktree))
+	) {
+		detached = reservation.creation.target_worktree;
+	}
+	if (!reservation) {
+		const baseHead = (
+			await git(context.worktreeRoot, ["rev-parse", base])
+		).stdout.trim();
+		reservation = (
+			await reserve(
+				context.worktreeRoot,
+				creating,
+				creationWorktree,
+				null,
+				new Date((context.now?.() ?? new Date()).getTime() + 30 * 60_000),
+				1,
+				{
+					fingerprint: creationFingerprint,
+					base_head: baseHead,
+				},
+			)
+		).reservation;
+		detached = creationWorktree;
+	}
+	if (!detached) throw configError("new.reservation", "missing worktree path");
+	const usingTargetWorktree =
+		reservation.creation?.target_worktree !== undefined &&
+		path.resolve(detached) ===
+			path.resolve(reservation.creation.target_worktree);
+	const targetBranch = reservation.creation?.target_branch;
+	if (usingTargetWorktree || reservation.creation?.target_worktree) {
+		if (
+			!(await pathExists(detached)) ||
+			!targetBranch ||
+			!(await registeredWorktree(detached, targetBranch))
+		) {
+			throw configError(
+				detached,
+				"the new-work worktree is missing, invalid, or on a different branch",
+			);
+		}
+	} else {
+		await newWorktree(context.worktreeRoot, base, detached);
+	}
 	const streams = coreStreams(context, detached);
-	const beforeNew = await workingSnapshot(detached);
-	const result = await context.core.workNew({
-		...streams,
-		title: context.newWork.title,
-		type: context.newWork.type,
-		work_type: context.newWork.workType,
-		...(context.newWork.lane ? { lane: context.newWork.lane } : {}),
-		base,
-	});
-	const createdPaths = await workingDelta(
-		detached,
-		beforeNew,
-		await workingSnapshot(detached),
-	);
+	let createdPaths: string[] = [];
+	let result: Awaited<ReturnType<CoreApi["workNew"]>>;
+	if (reservation.receipts.commit) {
+		result = {
+			work: {
+				alias: reservation.work,
+				id: reservation.work,
+				station: "build",
+				status: "active",
+				lane: context.newWork.lane ?? "careful",
+				endpoint: null,
+			},
+			branch: reservation.branch ?? "",
+			events: [],
+			next: null,
+		};
+	} else if (reservation.creation?.target_work) {
+		const recovered = await workingSnapshot(detached);
+		createdPaths = [...recovered.files.keys()];
+		result = {
+			work: {
+				alias: reservation.creation.target_work,
+				id: reservation.creation.target_work,
+				station: "build",
+				status: "active",
+				lane: context.newWork.lane ?? "careful",
+				endpoint: null,
+			},
+			branch: reservation.creation.target_branch ?? "",
+			events: [],
+			next: null,
+		};
+	} else {
+		const beforeNew = await workingSnapshot(detached);
+		result = await context.core.workNew({
+			...streams,
+			title: context.newWork.title,
+			type: context.newWork.type,
+			work_type: context.newWork.workType,
+			...(context.newWork.lane ? { lane: context.newWork.lane } : {}),
+			base,
+		});
+		const afterNew = await workingSnapshot(detached);
+		createdPaths = await workingDelta(detached, beforeNew, afterNew);
+		if (recoveringCreation) {
+			createdPaths = [...new Set([...createdPaths, ...afterNew.files.keys()])];
+		}
+	}
 	assertCorePaths(createdPaths);
 	if (!result.work?.alias || !result.branch) {
 		reservation.work = result.work?.id ?? "quick";
@@ -267,36 +394,95 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		reservation.work,
 		context.worktreeRoot,
 	);
+	const target = path.join(
+		context.worktreeRoot,
+		".tenet",
+		"runs",
+		safeSegment(work),
+		"worktree",
+	);
+	reservation.creation = {
+		...reservation.creation,
+		fingerprint: creationFingerprint,
+		target_work: work,
+		target_branch: result.branch,
+		target_worktree: target,
+	};
+	await saveReservation(context.worktreeRoot, reservation);
+	reservation.worktree =
+		path.resolve(detached) === path.resolve(target)
+			? detached
+			: await moveWorktree(context.worktreeRoot, detached, work);
 	reservation.work = work;
 	reservation.branch = result.branch;
-	reservation.worktree = await moveWorktree(
-		context.worktreeRoot,
-		detached,
-		work,
-	);
-	await removeCreationReservation(creationReservation);
-	const staged = await git(reservation.worktree, [
-		"diff",
-		"--cached",
-		"--name-only",
-	]);
-	if (staged.stdout.trim()) {
-		throw configError(
+	const movedReservation = reservationPathKey(work, context.worktreeRoot);
+	await withReservationStateLock(context.worktreeRoot, work, async () => {
+		const targetReservation = await readReservation(context.worktreeRoot, work);
+		if (
+			targetReservation &&
+			targetReservation.creation?.fingerprint !== creationFingerprint
+		) {
+			await assertReservationReplaceable(context.worktreeRoot, work);
+		}
+		await saveReservation(context.worktreeRoot, reservation);
+		if (creationReservation !== movedReservation) {
+			await removeCreationReservation(creationReservation);
+		}
+	});
+	if (!reservation.receipts.commit) {
+		const baseHead = reservation.creation?.base_head;
+		const currentHead = (
+			await git(reservation.worktree, ["rev-parse", "HEAD"])
+		).stdout.trim();
+		if (baseHead && currentHead !== baseHead) {
+			const committedPaths = (
+				await git(reservation.worktree, [
+					"diff",
+					"--name-only",
+					`${baseHead}..${currentHead}`,
+				])
+			).stdout
+				.split(/\r?\n/)
+				.filter(Boolean);
+			assertCorePaths(committedPaths);
+			reservation.receipts.commit = {
+				commit: currentHead,
+				tree: (
+					await git(reservation.worktree, [
+						"rev-parse",
+						`${currentHead}^{tree}`,
+					])
+				).stdout.trim(),
+				paths: committedPaths,
+			};
+			await saveReservation(context.worktreeRoot, reservation);
+		}
+	}
+	if (!reservation.receipts.commit) {
+		const staged = await git(reservation.worktree, [
+			"diff",
+			"--cached",
+			"--name-only",
+		]);
+		if (staged.stdout.trim()) {
+			throw configError(
+				reservation.worktree,
+				"workNew found unexpected staged files",
+			);
+		}
+		if (createdPaths.length > 0) {
+			await git(reservation.worktree, ["add", "--", ...createdPaths]);
+		}
+		reservation.receipts.commit = await gitCommit(
 			reservation.worktree,
-			"workNew found unexpected staged files",
+			"Define CP-0055 work packet",
+			[`Tenet-Run: ${randomUUID()}`, `Tenet-Task: ${work}`],
 		);
+		await saveReservation(context.worktreeRoot, reservation);
 	}
-	if (createdPaths.length > 0) {
-		await git(reservation.worktree, ["add", "--", ...createdPaths]);
+	if (!reservation.receipts.push || !reservation.receipts.pull_request) {
+		await pushAndDraft(context.worktreeRoot, reservation, true, context.forge);
 	}
-	const commit = await gitCommit(
-		reservation.worktree,
-		"Define CP-0055 work packet",
-		[`Tenet-Run: ${randomUUID()}`, `Tenet-Task: ${work}`],
-	);
-	reservation.receipts.commit = commit;
-	await saveReservation(context.worktreeRoot, reservation);
-	await pushAndDraft(context.worktreeRoot, reservation, true, context.forge);
 	const lease = await context.core.workLease({
 		...coreStreams(context, reservation.worktree),
 		work,
@@ -409,7 +595,7 @@ async function drive(
 		}
 		const action = next.next_actions[0];
 		if (!action) return await reachedAndReleased(work, reservation, context);
-		if (action.who === "agent" || action.action.startsWith("agent/")) {
+		if (actionRunsHost(action)) {
 			const terminal = await executeAgentStep(
 				work,
 				reservation,
@@ -424,10 +610,12 @@ async function drive(
 				await readyPullRequest(reservation, context.forge);
 				return await reachedAndReleased(work, reservation, context);
 			}
-			continue;
+			return await waitingForCi(work, reservation, context);
 		}
 		if (action.command?.startsWith("tenet ")) {
 			await runTenetScript(reservation.worktree, action.command);
+			if (action.action === "verify" || action.card)
+				return await waitingForCi(work, reservation, context);
 			continue;
 		}
 		if (context.until === "pull-request" && reservation.receipts.pull_request) {
@@ -449,6 +637,21 @@ async function drive(
 		await saveReservation(context.checkout, reservation);
 		return { work, state: "waiting-human", attempt: reservation.attempt };
 	}
+}
+
+export function actionRunsHost(action: {
+	who: string;
+	action: string;
+	command: string | null;
+}): boolean {
+	const assignmentStep = action.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
+	return (
+		assignmentStep !== undefined &&
+		(action.action === "assign" ||
+			action.action === "run-loop" ||
+			action.who === "agent" ||
+			action.action.startsWith("agent/"))
+	);
 }
 
 async function renewReservationLeaseIfNeeded(
@@ -488,6 +691,100 @@ async function renewReservationLeaseIfNeeded(
 	});
 }
 
+async function quickAssignment(
+	work: string,
+	reservation: Reservation,
+	step: string,
+	context: StartContext,
+): Promise<AssignResult> {
+	const number = Number(work.slice("pr-".length));
+	const details = context.forge.detailsForPullRequest
+		? await context.forge.detailsForPullRequest({
+				cwd: reservation.worktree,
+				number,
+			})
+		: {
+				title: `Pull request ${number}`,
+				body: "",
+				files: [],
+			};
+	const card = await quickBuilderCard(reservation.worktree);
+	const allowed = details.files.filter(
+		(filename) =>
+			filename.length > 0 &&
+			!path.isAbsolute(filename) &&
+			!path
+				.normalize(filename)
+				.split(path.sep)
+				.some((part) => part === ".."),
+	);
+	const assignment = {
+		schema_version: 1,
+		work,
+		station: "build",
+		step,
+		attempt: reservation.attempt,
+		card: path.relative(reservation.worktree, card).replaceAll(path.sep, "/"),
+		inputs: [
+			{
+				name: "pull-request",
+				source: `pr-${number}`,
+				trust: "forge",
+				hash: `sha256:${createHash("sha256")
+					.update(details.body)
+					.digest("hex")}`,
+			},
+		],
+		allowed_paths: allowed.length > 0 ? allowed : ["**"],
+		budget_tokens: 20_000,
+		deadline: new Date((context.now?.() ?? new Date()).getTime() + 60 * 60_000)
+			.toISOString()
+			.replace(/\.\d{3}Z$/, "Z"),
+		"x-pull-request": {
+			number,
+			title: details.title,
+			body: details.body,
+		},
+	};
+	const directory = path.join(
+		context.checkout,
+		".tenet",
+		"runs",
+		safeSegment(work),
+		"assignments",
+	);
+	const filename = path.join(
+		directory,
+		`build-${safeSegment(step)}-${reservation.attempt}.json`,
+	);
+	const bytes = `${JSON.stringify(assignment, null, 2)}\n`;
+	await writeJsonAtomic(filename, assignment);
+	return {
+		assignment,
+		digest: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+		path: filename,
+	};
+}
+
+async function quickBuilderCard(worktree: string): Promise<string> {
+	for (const relative of [
+		"kit/agents/builder.md",
+		".tenet/kit/agents/builder.md",
+	]) {
+		const candidate = path.join(worktree, ...relative.split("/"));
+		try {
+			await stat(candidate);
+			return candidate;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		}
+	}
+	throw configError(
+		worktree,
+		"the quick-work builder card is missing from the installed kit",
+	);
+}
+
 async function executeAgentStep(
 	work: string,
 	reservation: Reservation,
@@ -500,7 +797,10 @@ async function executeAgentStep(
 	const streams = coreStreams(context, reservation.worktree);
 	await renewReservationLeaseIfNeeded(work, reservation, context);
 	const beforeCore = await workingSnapshot(reservation.worktree);
-	const assignment = await context.core.workAssign({ ...streams, work, step });
+	const quick = /^pr-[1-9]\d*$/.test(work);
+	const assignment = quick
+		? await quickAssignment(work, reservation, step, context)
+		: await context.core.workAssign({ ...streams, work, step });
 	const actor = assignment.assignment.card;
 	const runId = randomUUID();
 	const subruns = [
@@ -650,8 +950,7 @@ async function executeAgentStep(
 					launch: started,
 					persist: async () =>
 						await saveReservation(context.checkout, reservation),
-					cancel: async () =>
-						await context.selected.cancel(started.run_id),
+					cancel: async () => await context.selected.cancel(started.run_id),
 					consumeCancelled: async () => {
 						await context.selected.status(started.run_id);
 					},
@@ -729,11 +1028,13 @@ async function executeAgentStep(
 			outputs: validatedOutputs.resultReceipts,
 			proposed_events: [],
 		});
-		const accepted = await context.core.workResult({
-			...streams,
-			work,
-			file: resultFile,
-		});
+		const accepted = quick
+			? { accepted: true, work: { alias: work }, events: [], next: null }
+			: await context.core.workResult({
+					...streams,
+					work,
+					file: resultFile,
+				});
 		if (!accepted.accepted)
 			throw new RunnerError(
 				"TN-WORK-STALE",
@@ -1057,14 +1358,7 @@ export async function commitAcceptedOutput(
 	await git(worktree, ["--literal-pathspecs", "add", "--", ...allowed]);
 	const commit = await git(
 		worktree,
-		[
-			"--literal-pathspecs",
-			"diff",
-			"--cached",
-			"--quiet",
-			"--",
-			...allowed,
-		],
+		["--literal-pathspecs", "diff", "--cached", "--quiet", "--", ...allowed],
 		true,
 	);
 	if (commit.code === 0) return;
@@ -1194,10 +1488,7 @@ export async function validateAdapterOutputs(
 	after: WorkingSnapshot,
 	receipts: string[],
 	allowedPaths: string[],
-	pathMatches?: (
-		allowedPaths: string[],
-		filename: string,
-	) => Promise<boolean>,
+	pathMatches?: (allowedPaths: string[], filename: string) => Promise<boolean>,
 ): Promise<{ paths: string[]; resultReceipts: string[] }> {
 	const outputs = receipts.map(resultPath);
 	const allowed = new Set(outputs);
@@ -1361,6 +1652,20 @@ async function reachedAndReleased(
 	reservation.stop_state = "stopped";
 	await saveReservation(context.checkout, reservation);
 	return { work, state: "reached", attempt: reservation.attempt };
+}
+
+async function waitingForCi(
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<WorkStartResult> {
+	await releaseReservationLease(work, reservation, context);
+	reservation.phase = "waiting-ci";
+	reservation.recovery_action =
+		"Candidate accepted; waiting for matching CI evidence before the next step.";
+	reservation.stop_state = "released";
+	await saveReservation(context.checkout, reservation);
+	return { work, state: "waiting-ci", attempt: reservation.attempt };
 }
 
 async function releaseReservationLease(

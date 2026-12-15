@@ -919,7 +919,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 			parallel: 2,
 			adapter: "command",
 			allowUntested: true,
-			until: "done",
+			until: "pull-request",
 			core,
 			forge,
 			beforeHostStart: async () => {

@@ -2,11 +2,8 @@ import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { configError, RunnerError } from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
-import { canonicalPath, safeSegment } from "./io.js";
-import {
-	activeReservationLogPaths,
-	withReservationStateLock,
-} from "./state.js";
+import { canonicalPath, pathExists, safeSegment } from "./io.js";
+import { activeReservationLogPaths } from "./state.js";
 import { git } from "./tools.js";
 import type { WorkStartResult } from "./types.js";
 
@@ -137,18 +134,59 @@ export async function ensureWorktree(
 export async function newWorktree(
 	checkout: string,
 	base: string,
-): Promise<string> {
-	const directory = path.join(
+	directory = path.join(
 		checkout,
 		".tenet",
 		"runs",
 		"new",
 		`${process.pid}-${Date.now()}`,
 		"worktree",
-	);
+	),
+): Promise<string> {
+	const creationRoot = path.resolve(checkout, ".tenet", "runs", "new");
+	const resolved = path.resolve(directory);
+	if (
+		resolved !== creationRoot &&
+		!resolved.startsWith(`${creationRoot}${path.sep}`)
+	) {
+		throw configError(
+			directory,
+			"new-work worktree path escaped .tenet/runs/new",
+		);
+	}
+	if (await registeredWorktree(directory)) return directory;
+	await git(checkout, ["worktree", "remove", "--force", directory], true);
+	await rm(directory, { recursive: true, force: true });
 	await mkdir(path.dirname(directory), { recursive: true });
-	await git(checkout, ["worktree", "add", "--detach", directory, base]);
+	try {
+		await git(checkout, ["worktree", "add", "--detach", directory, base]);
+	} catch (error) {
+		await git(checkout, ["worktree", "remove", "--force", directory], true);
+		await rm(directory, { recursive: true, force: true });
+		throw error;
+	}
 	return directory;
+}
+
+export async function registeredWorktree(
+	directory: string,
+	expectedBranch?: string,
+): Promise<boolean> {
+	if (!(await pathExists(directory))) return false;
+	const result = await git(directory, ["rev-parse", "--show-toplevel"], true);
+	if (
+		result.code !== 0 ||
+		canonicalPath(result.stdout.trim()) !== canonicalPath(directory)
+	) {
+		return false;
+	}
+	if (!expectedBranch) return true;
+	const branch = await git(
+		directory,
+		["symbolic-ref", "--quiet", "--short", "HEAD"],
+		true,
+	);
+	return branch.code === 0 && branch.stdout.trim() === expectedBranch;
 }
 
 export async function moveWorktree(
@@ -173,10 +211,8 @@ export async function pruneLogs(
 	livePaths: Set<string>,
 	now = Date.now(),
 ): Promise<void> {
-	await withReservationStateLock(checkout, "global", async () => {
-		const active = await activeReservationLogPaths(checkout);
-		await pruneLogsUnlocked(checkout, new Set([...livePaths, ...active]), now);
-	});
+	const active = await activeReservationLogPaths(checkout);
+	await pruneLogsUnlocked(checkout, new Set([...livePaths, ...active]), now);
 }
 
 async function pruneLogsUnlocked(
@@ -205,9 +241,15 @@ async function pruneLogsUnlocked(
 		for (const name of entries) {
 			if (!name.endsWith(".log")) continue;
 			const filename = path.join(logs, name);
-			const stats = await import("node:fs/promises").then((fs) =>
-				fs.stat(filename),
-			);
+			let stats;
+			try {
+				stats = await import("node:fs/promises").then((fs) =>
+					fs.stat(filename),
+				);
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+				throw error;
+			}
 			if (now - stats.mtimeMs > 14 * 24 * 60 * 60 * 1000) {
 				if (!path.resolve(filename).startsWith(path.resolve(logs) + path.sep)) {
 					throw configError(filename, "log path escaped .tenet/runs");

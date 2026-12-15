@@ -36,6 +36,7 @@ export {
 	startedRecord,
 } from "./run-records.js";
 export {
+	actionRunsHost,
 	aggregateExit,
 	start,
 	status,

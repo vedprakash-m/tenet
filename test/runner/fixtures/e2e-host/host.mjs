@@ -5,8 +5,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const [card, skill, assignment] = process.argv.slice(2);
-if (!card || !skill || !assignment) {
-	throw new Error("card, skill and assignment are required");
+if (!card || !assignment) {
+	throw new Error("card and assignment are required");
 }
 const request = JSON.parse(await readFile(assignment, "utf8"));
 await writeFile("candidate.txt", "runner proof", "utf8");
