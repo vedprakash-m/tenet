@@ -1,0 +1,55 @@
+name: Release groundwork
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Pack the actual core with the fake runner fixture
+        run: |
+          npm run pack:release -- \
+            --destination "$RUNNER_TEMP/tenet-release-pair" \
+            --runner test/release/matching-pair/runner-package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tenet-release-groundwork-pair
+          path: ${{ runner.temp }}/tenet-release-pair/
+          if-no-files-found: error
+
+  prove:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: tenet-release-groundwork-pair
+          path: ${{ runner.temp }}/tenet-release-pair
+      - name: Prove the downloaded pair
+        shell: bash
+        run: npm run prove:release -- --directory "$RUNNER_TEMP/tenet-release-pair"

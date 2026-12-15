@@ -1,18 +1,21 @@
 import { lstat, readFile, readdir, rm } from "node:fs/promises";
+import { isUtf8 } from "node:buffer";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { parseDocument, stringify } from "yaml";
 import { confine, writeAtomic } from "../core/fs.js";
-import { sha256Text } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import { compareUtf16 } from "./hosts.js";
 import { preflight as runPreflight } from "./preflight.js";
 import {
   blockMarker,
+  blockRange,
+  blockSeparator,
   decodeJson,
   jsonFile,
+  kitAttributesRange,
   localManifestJson,
   manifestJson,
   pendingJson,
@@ -95,6 +98,7 @@ type ManagedBlock = {
   target: string;
   previous: string | null;
   prefixSep: "" | "\n" | "\r\n";
+  kitPrefixSep?: "" | "\n" | "\r\n";
 };
 
 type PlannedFile = {
@@ -131,25 +135,135 @@ async function listFiles(root: string, relative = ""): Promise<string[]> {
     const name = relative ? `${relative}/${entry.name}` : entry.name;
     if (entry.isDirectory()) output.push(...(await listFiles(root, name)));
     else if (entry.isFile()) output.push(name);
+    else {
+      const itemPath = path.join(root, ...name.split("/"));
+      const words = message("TN-KIT-INVALID", {
+        path: itemPath,
+        detail: `${name} is not a regular file`,
+      });
+      throw Object.assign(new Error(words.message), {
+        code: "TN-KIT-INVALID",
+        finding: { ...fail("TN-KIT-INVALID", words.message, words.fix), file: itemPath },
+      });
+    }
   }
   return output;
 }
 
-async function kitFiles(kitPath: string): Promise<Array<{ path: string; content: string }>> {
-  const output: Array<{ path: string; content: string }> = [];
+async function kitFiles(kitPath: string): Promise<Array<{ path: string; content: string; bytes: Buffer }>> {
+  const output: Array<{ path: string; content: string; bytes: Buffer }> = [];
   for (const relative of await listFiles(kitPath)) {
-    const content = await readFile(path.join(kitPath, ...relative.split("/")));
-    output.push({ path: relative, content: content.toString("utf8") });
+    const bytes = await readFile(path.join(kitPath, ...relative.split("/")));
+    if (!isUtf8(bytes)) {
+      const itemPath = path.join(kitPath, ...relative.split("/"));
+      const words = message("TN-KIT-INVALID", {
+        path: itemPath,
+        detail: `${relative} is not valid UTF-8`,
+      });
+      throw Object.assign(new Error(words.message), {
+        code: "TN-KIT-INVALID",
+        finding: { ...fail("TN-KIT-INVALID", words.message, words.fix), file: itemPath },
+      });
+    }
+    output.push({ path: relative, content: bytes.toString("utf8"), bytes });
   }
   return output.sort((left, right) => compareUtf16(left.path, right.path));
 }
 
-async function kitDigest(files: Array<{ path: string; content: string }>): Promise<string> {
+async function kitDigest(files: Array<{ path: string; bytes: Buffer }>): Promise<string> {
+  return digestKitRows(
+    files.map((file) => ({
+      path: file.path,
+      hash: sha256Bytes(file.bytes),
+    })),
+  );
+}
+
+function digestKitRows(files: Array<{ path: string; hash: string }>): string {
   const rows = files
-    .map((file) => ({ path: file.path.replaceAll("\\", "/"), hash: sha256Text(Buffer.from(file.content, "utf8")) }))
+    .map((file) => ({ path: file.path.replaceAll("\\", "/"), hash: file.hash }))
     .sort((left, right) => Buffer.compare(Buffer.from(left.path, "utf8"), Buffer.from(right.path, "utf8")))
     .map((file) => `${file.path}\0${file.hash}`);
   return sha256Bytes(rows.join("\n"));
+}
+
+async function verifyRetainedKit(
+  cwd: string,
+  manifest: InstallManifest,
+  actual: string,
+  verifyLock: boolean,
+): Promise<void> {
+  let expectedLock: string | null = null;
+  if (verifyLock) {
+    let lockText: string;
+    try {
+      lockText = await readFile(path.join(cwd, "tenet.lock"), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      const words = message("TN-LOCK-MISSING");
+      const finding = { ...fail("TN-LOCK-MISSING", words.message, words.fix), file: "tenet.lock" };
+      throw Object.assign(new Error(words.message), {
+        code: "TN-LOCK-MISSING",
+        finding,
+      });
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(lockText);
+    } catch {
+      const words = message("TN-LOCK-INVALID", { detail: "invalid JSON" });
+      const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
+      throw Object.assign(new Error(words.message), {
+        code: "TN-LOCK-INVALID",
+        finding,
+      });
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      const words = message("TN-LOCK-INVALID", {
+        detail: "lock root must be an object",
+      });
+      const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
+      throw Object.assign(new Error(words.message), {
+        code: "TN-LOCK-INVALID",
+        finding,
+      });
+    }
+    const lock = parsed as { kit_sha256?: unknown };
+    if (
+      typeof lock.kit_sha256 !== "string" ||
+      !/^[0-9a-f]{64}$/.test(lock.kit_sha256)
+    ) {
+      const words = message("TN-LOCK-INVALID", {
+        detail: "kit_sha256 must be a 64-character lowercase hexadecimal digest",
+      });
+      const finding = { ...fail("TN-LOCK-INVALID", words.message, words.fix), file: "tenet.lock" };
+      throw Object.assign(new Error(words.message), {
+        code: "TN-LOCK-INVALID",
+        finding,
+      });
+    }
+    expectedLock = lock.kit_sha256;
+  }
+  const manifestFiles = manifest.created
+    .filter((item) => item.path.startsWith(".tenet/kit/"))
+    .map((item) => ({
+      path: item.path.slice(".tenet/kit/".length),
+      hash: item.sha256,
+    }));
+  const expectedManifest = digestKitRows(manifestFiles);
+  if (actual === expectedManifest && (!verifyLock || actual === expectedLock)) return;
+    const expected = actual === expectedManifest && expectedLock !== null
+      ? expectedLock
+      : expectedManifest;
+  const words = message("TN-KIT-EDITED", { actual, expected });
+  const finding = {
+    ...fail("TN-KIT-EDITED", words.message, words.fix),
+    file: ".tenet/kit",
+  };
+  throw Object.assign(new Error(words.message), {
+    code: "TN-KIT-EDITED",
+    finding,
+  });
 }
 
 function installedKitPath(): string {
@@ -193,8 +307,43 @@ function normalizeLineEndings(text: string): string {
   return text.replace(/\r\n/g, "\n");
 }
 
+function replaceAttributesBlock(
+  source: string,
+  replacement: string,
+  version: string,
+  includeKit: boolean,
+  prior: ManifestBlock | undefined,
+): ReturnType<typeof replaceBlock> & { kitPrefixSep?: "" | "\n" | "\r\n" } {
+  let base = source;
+  const kitRange = kitAttributesRange(base);
+  if (kitRange) {
+    const suffix = base.slice(kitRange.end);
+    const newline = suffix.startsWith("\r\n")
+      ? "\r\n"
+      : suffix.startsWith("\n") ? "\n" : "";
+    base = `${base.slice(0, kitRange.start)}${suffix.slice(newline.length)}`;
+  }
+  const mainRange = blockRange(base, "yaml");
+  const replaced = replaceBlock(base, "yaml", replacement);
+  if (prior && mainRange && base.slice(mainRange.end).trim().length > 0) {
+    replaced.prefixSep = "";
+  } else if (prior?.prefix_sep !== undefined) {
+    replaced.prefixSep = prior.prefix_sep;
+  }
+  if (!includeKit) return replaced;
+  const eol = /\r\n/.test(base) ? "\r\n" : "\n";
+  const prefixSep = blockSeparator(replaced.content);
+  const kitBlock = `# tenet:kit-begin v${version}\n.tenet/kit/** -text\n# tenet:kit-end`;
+  return {
+    ...replaced,
+    content: `${replaced.content}${prefixSep}${kitBlock.replace(/\n/g, eol)}${eol}`,
+    kitPrefixSep: prefixSep,
+  };
+}
+
 function attributesBlock(version: string, paths: string[]): string {
-  const lines = [...new Set(paths)].sort(compareUtf16).map((itemPath) => `${itemPath} text eol=lf`);
+  const lines = [...new Set(paths)].sort(compareUtf16).map((itemPath) =>
+    `${itemPath} ${itemPath.startsWith(".tenet/kit/") ? "-text" : "text eol=lf"}`);
   return `${blockMarker("yaml", version)}
 ${lines.join("\n")}
 # tenet:end
@@ -647,7 +796,16 @@ export async function planWriteSet(
   const releaseInfo = options.preparedIntegrity ?? await releaseIntegrity(options, {}, options.command ?? "init");
   const kitPath = path.resolve(options.environment?.kitPath ?? installedKitPath());
   const allKitFiles = await kitFiles(kitPath);
-  const digest = await kitDigest(allKitFiles);
+  const priorManifest = await managedManifest(cwd);
+  const retainedVendor = options.vendor !== true &&
+    priorManifest?.created.some((item) => item.path.startsWith(".tenet/kit/")) === true;
+  const retainedFiles = retainedVendor
+    ? await kitFiles(path.join(cwd, ".tenet", "kit"))
+    : null;
+  const digest = await kitDigest(retainedFiles ?? allKitFiles);
+  if (retainedFiles && priorManifest) {
+    await verifyRetainedKit(cwd, priorManifest, digest, options.command === "upgrade");
+  }
   if (options.vendor) {
     for (const file of allKitFiles) plan.created.push(`.tenet/kit/${file.path}`);
   }
@@ -656,7 +814,6 @@ export async function planWriteSet(
   plan.keys.sort((left, right) => compareUtf16(left.path, right.path) || compareUtf16(left.pointer, right.pointer));
   plan.local_keys.sort((left, right) =>
     compareUtf16(left.path, right.path) || compareUtf16(left.pointer, right.pointer) || compareUtf16(left.host, right.host));
-  const priorManifest = await managedManifest(cwd);
   const priorLocalManifest = await managedLocalManifest(cwd);
   const files = new Map<string, PlannedFile>();
   files.set("tenet.lock", {
@@ -684,7 +841,7 @@ export async function planWriteSet(
       setup,
       reportPath,
       releaseInfo.version,
-      options.vendor === true,
+      options.vendor === true || retainedVendor,
       releaseInfo.package,
     ),
   });
@@ -785,10 +942,14 @@ export async function planWriteSet(
   }
 
   const writes: PendingWrite[] = [];
+  const priorManaged = await priorManagedPaths(cwd, priorManifest);
   const manifest: InstallManifest = {
     schema_version: 1,
     version: releaseInfo.version,
-    created: [],
+    created: options.vendor === true
+      ? []
+      : priorManifest?.created.filter((item) =>
+        item.path.startsWith(".tenet/kit/") && priorManaged.includes(item.path)) ?? [],
     blocks: [],
     keys: [],
     "x-created-directories": [...new Set([
@@ -888,7 +1049,7 @@ export async function planWriteSet(
     ...plan.created,
     ...plan.blocks.map((block) => block.path),
     ...plan.keys.map((key) => key.path),
-    ...await priorManagedPaths(cwd, priorManifest),
+    ...priorManaged,
   ])].sort(compareUtf16);
   const plannedBlocks = new Map<string, { state: FileState; managed: ManagedBlock }>();
   for (const block of plan.blocks) {
@@ -987,6 +1148,9 @@ export async function planWriteSet(
   const attributesUseCrlf = /\r\n/.test(attributesSource);
 
   const attributePaths: string[] = [`${await recordsDirectory(cwd)}/packets/**`];
+  if (managedPaths.some((itemPath) => itemPath.startsWith(".tenet/kit/"))) {
+    attributePaths.push(".tenet/kit/**");
+  }
   for (const itemPath of managedPaths) {
     if (itemPath === ".tenet/manifest.json" || itemPath === ".tenet/manifest.local.json") {
       attributePaths.push(itemPath);
@@ -1016,7 +1180,16 @@ export async function planWriteSet(
   }
   if (existingAttributes) {
     const replacement = attributesBlock(releaseInfo.version, attributePaths);
-    const result = replaceBlock(attributesSource, "yaml", `${replacement.trimEnd()}\n`);
+    const priorAttributes = priorManifest?.blocks.find(
+      (block) => block.path === ".gitattributes",
+    );
+    const result = replaceAttributesBlock(
+      attributesSource,
+      `${replacement.trimEnd()}\n`,
+      releaseInfo.version,
+      attributePaths.includes(".tenet/kit/**"),
+      priorAttributes,
+    );
     plannedBlocks.set(".gitattributes", {
       state: existingAttributes.state,
       managed: {
@@ -1024,6 +1197,9 @@ export async function planWriteSet(
         target: result.content,
         previous: result.previous,
         prefixSep: result.prefixSep,
+        ...(result.kitPrefixSep !== undefined
+          ? { kitPrefixSep: result.kitPrefixSep }
+          : {}),
       },
     });
   }
@@ -1053,6 +1229,9 @@ export async function planWriteSet(
           (previousMetadata.previous_existed ? "" : null)
         : managed.previous ?? (state.exists && state.text === "" ? "" : null),
       prefix_sep: reusePriorBlockMetadata ? previousMetadata.prefix_sep ?? "" : managed.prefixSep,
+      ...(managed.kitPrefixSep !== undefined
+        ? { kit_prefix_sep: managed.kitPrefixSep }
+        : {}),
     });
     writes.push({
       id: `block:${String(++writeIndex).padStart(3, "0")}:${block.path}`,

@@ -193,6 +193,7 @@ export type ManifestBlock = PlannedBlock & {
   previous_existed?: boolean;
   previous_block?: string | null;
   prefix_sep?: "" | "\n" | "\r\n";
+  kit_prefix_sep?: "" | "\n" | "\r\n";
 };
 
 export type ManifestKey = PlannedKey & {
