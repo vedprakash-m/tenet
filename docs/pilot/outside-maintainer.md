@@ -29,6 +29,15 @@ The coordinator supplies the candidate identity. Do not silently substitute a
 newer version during the pilot. If an upgrade is required, record a new
 candidate epoch and keep results from the two epochs separate.
 
+The [approved CP-0023 Shape memo](../../tenet/packets/CP-0023-external-pilot/definition.md)
+requires CP-0016 and CP-0024 before recruitment. This project contributes one
+project to V-H1's three-project denominator, not all three. Freeze the
+comparison protocol before outcomes: at least two comparable real tasks in each
+condition per agent/task-class cell, and at least 12 reconstruction attempts
+with equal sufficient-evidence and unresolved cases. Use the same agent
+definition, model, harness, toolset and task class; historical comparisons
+without matching identities are observational only.
+
 ## 2. Install and establish setup
 
 Use Node.js 22 or later and Git 2.40 or later. Confirm the agreed candidate:
@@ -53,6 +62,8 @@ documented setup commands:
 
 ~~~sh
 tenet init
+git add -A
+git commit -m "Set up Tenet"
 tenet onboard --inventory-only
 ~~~
 
@@ -66,6 +77,9 @@ then review and bless them before using `tenet check` as a setup gate. Running
 `tenet check` immediately after inventory-only currently reports `TN-SCHEMA` for
 the absent default ladder; it is not a failed install. Do not use that early
 result as evidence for a verified change.
+
+The setup commit above is required before onboarding: `onboard` reads `HEAD`
+and reports uncommitted changes when setup is left unstaged.
 
 Open the normal setup pull request. Merge it only after repository review and
 the configured checks. Record the setup change separately from the 10 measured
@@ -101,6 +115,9 @@ stop when they record the final review or decision. Exclude waits for another
 person and record those waits separately. Mark cost `known`, `estimated` or
 `unavailable`; never turn an unavailable cost into a zero.
 
+Include rejected and abandoned attempts in attributable model and compute cost;
+divide by verified changes. Keep accepted changes as a separate funnel count.
+
 ## 4. Run the comparison exercise
 
 Do not inspect results while recruiting or pairing tasks. Before any participant
@@ -117,7 +134,9 @@ Run the published
 [decision-reconstruction exercise](../../tenet/packets/CP-0016-problem-validation-and-baselines/evidence/reconstruction-exercise.md).
 Keep all attempts, including timeouts and incomplete answers. A case is correct
 only when all 4 answers match the frozen key. Store the scorer's sources and
-reasons with the private record.
+reasons with the private record. Compare medians only for correct cases; claim
+faster reconstruction for V-H1 only when paired eligible samples have exactly
+equal all-four correctness. Report V-H3's `≤5 minutes` and `≥95%` separately.
 
 ## 5. Keep records and share only approved fields
 
@@ -176,3 +195,8 @@ Send the Owner-approved summary, not the raw pilot. It must include:
 The coordinator will report this one project as one contribution to the wider
 pilot program. It is not evidence that the result applies to every repository
 or tool.
+
+The experimenter writes one ledger entry. A person who did not run the scored
+attempts independently checks calculations and citations, and the Owner approves
+publication. Include abandoned setups, stopped projects, missing cost, comparison
+limits and the exact contribution to V-H1's denominator.
