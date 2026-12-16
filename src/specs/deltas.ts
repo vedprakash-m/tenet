@@ -10,8 +10,10 @@ export type Delta = {
   removed: string[];
 };
 
-async function markdownAt(ref: string, cwd: string, prefix: string): Promise<Map<string, ParsedDoc>> {
-  const listing = await git(["ls-tree", "-r", "-z", "--name-only", ref], { cwd });
+async function markdownAt(ref: string, cwd: string, prefix: string, records: string): Promise<Map<string, ParsedDoc>> {
+  // Only the project's own specification folder: copies elsewhere (starter
+  // projects, templates, fixtures) reuse document names and IDs.
+  const listing = await git(["ls-tree", "-r", "-z", "--name-only", ref, "--", records], { cwd });
   const paths = listing.split("\0").filter((filename) => filename.endsWith(".md"));
   const blobs = await catFileBatch(ref, paths, { cwd });
   const result = new Map<string, ParsedDoc>();
@@ -96,17 +98,18 @@ export async function deltas(
 ): Promise<Delta[]> {
   const cwd = options.cwd ?? process.cwd();
   let prefix = options.prefix;
-  if (!prefix) {
-    try {
-      prefix = (await loadPolicy({ cwd })).specs.id_prefix;
-    } catch (error) {
-      if ((error as { code?: unknown }).code !== "TN-POLICY-MISSING") throw error;
-      prefix = "R";
-    }
+  let records = "tenet";
+  try {
+    const policy = await loadPolicy({ cwd });
+    prefix ??= policy.specs.id_prefix;
+    records = policy.paths.records;
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== "TN-POLICY-MISSING") throw error;
   }
+  prefix ||= "R";
   const [before, after] = await Promise.all([
-    markdownAt(base, cwd, prefix),
-    markdownAt(head, cwd, prefix),
+    markdownAt(base, cwd, prefix, records),
+    markdownAt(head, cwd, prefix, records),
   ]);
   const beforeItems = groupedItems(before);
   const afterItems = groupedItems(after);

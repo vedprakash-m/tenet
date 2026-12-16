@@ -359,6 +359,37 @@ test("r4 B10 deltas compare every part of a document and reject ID collisions", 
   }
 });
 
+test("deltas read only the records folder, so copies elsewhere never collide", async () => {
+  const repository = await tmpRepo("deltas-records-scope");
+  try {
+    await repository.write("tenet/intent.md", specification([
+      "- R-1 Ours. {origin: asked}",
+    ]));
+    await repository.write("examples/starter/tenet/intent.md", specification([
+      "- R-1 A starter copy. {origin: asked}",
+    ]));
+    await repository.write("kit/templates/intent.md", specification([
+      "- R-1 A template copy. {origin: asked}",
+    ]));
+    const base = await commitAll(repository, "base");
+    await repository.write("tenet/intent.md", specification([
+      "- R-1 Ours, edited. {origin: asked}",
+    ]));
+    await repository.write("examples/starter/tenet/intent.md", specification([
+      "- R-1 A starter copy, edited. {origin: asked}",
+    ]));
+    const head = await commitAll(repository, "head");
+    assert.deepEqual(await deltas(base, head, { cwd: repository.path }), [{
+      doc: "intent",
+      added: [],
+      modified: ["R-1"],
+      removed: [],
+    }]);
+  } finally {
+    await repository.cleanup();
+  }
+});
+
 test("CP-0044 deltas reads the policy ID prefix", async () => {
   const repository = await tmpRepo("cp-0044-deltas-prefix");
   try {
