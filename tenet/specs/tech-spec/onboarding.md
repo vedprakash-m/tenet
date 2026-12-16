@@ -102,6 +102,8 @@ Conflict resolutions use `resolution:` on `CF` items (`Resolution:` accepted on 
 
 `init` checks package integrity during preflight. A failed registry lookup gives a one-line cause and, in a terminal, offers local integrity before final confirmation. Full npm output requires `--verbose`. `--yes` requires explicit `--offline` to proceed after a transport error. When npm uses another registry, the plan explains that Tenet checks public npm for the published integrity CI verifies.
 
+**Pre-onboarding state.** In an existing repository that has not configured an explicit specification ladder, `init` leaves specification files to onboarding. When none of the default ladder documents or `intent.md` exists, unscoped `tenet check` emits exactly one `TN-ONBOARD-REQUIRED` diagnostic and exits 1; it does not label absent documents malformed. Once any specification exists, ordinary structural checks apply to missing configured documents. An explicitly configured ladder is always checked structurally.
+
 `.tenet/manifest.json`: `{schema_version, version, created: [{path, sha256}], blocks: [{path, kind: markdown|yaml, marker, previous_block?, prefix_sep?}], keys: [{path, pointer, previous, installed, previous_raw?}]}` (repo-relative only). Windows outside-repo edits go only in git-ignored `.tenet/manifest.local.json` (`{schema_version: 1, profile_roots, keys: [{host, path, pointer, previous, installed, previous_raw?}]}`). `.tenet/manifest.pending.json` holds the full plan (ALG-12). Markdown markers: `<!-- tenet:begin v<version> -->` … `<!-- tenet:end -->`; YAML markers: `# tenet:begin` … `# tenet:end`. Owned JSON keys: `/mcpServers/tenet`, `/servers/tenet` in `.vscode/mcp.json`; preserve previous value and optional `previous_raw`.
 
 | Host marker | Writes |

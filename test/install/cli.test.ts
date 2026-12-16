@@ -201,11 +201,14 @@ test("check after existing-repository init does not misreport onboarding files a
 
   assert.equal(run(repo.path, "init", "--yes", "--offline").child.status, 0);
   const checked = run(repo.path, "check");
-  if (!checked.envelope.ok) {
-    const errors = JSON.stringify(checked.envelope.errors);
-    assert.doesNotMatch(errors, /TN-SCHEMA/);
-    assert.match(errors, /tenet onboard/i);
-  }
+  assert.equal(checked.child.status, 1);
+  assert.equal(checked.envelope.ok, false);
+  assert.deepEqual(checked.envelope.errors.map((finding) => finding.code), ["TN-ONBOARD-REQUIRED"]);
+  assert.match(checked.envelope.errors[0]?.fix ?? "", /tenet onboard/i);
+  await repo.write("tenet/vision.md", "# Vision\n");
+  const partial = run(repo.path, "check");
+  assert.equal(partial.child.status, 1);
+  assert.ok(partial.envelope.errors.some((finding) => finding.code === "TN-SCHEMA"));
 });
 
 test("[AC-C1] [R2-19] one-file onboarding keeps a same-version upgrade unchanged", async (t) => {
