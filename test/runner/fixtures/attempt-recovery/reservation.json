@@ -1,0 +1,14 @@
+{
+	"schema_version": 1,
+	"work": "CP-0055",
+	"attempt": 1,
+	"phase": "launch-intent",
+	"run_id": "recoverable-run",
+	"launch_intent": {
+		"adapter": "command",
+		"station": "build",
+		"step": "work",
+		"attempt": 1,
+		"assignment_digest": "sha256:fixture"
+	}
+}

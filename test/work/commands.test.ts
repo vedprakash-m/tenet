@@ -1248,6 +1248,39 @@ test("assign and result bind digests and duplicate results append nothing", asyn
   }
 });
 
+test("result rejects deletion tombstones even while the output is absent", async () => {
+  const repo = await repository();
+  try {
+    await repo.write("src/parent/child.ts", "remove me\n");
+    const assigned = await workAssign("CP-1234", { step: "work" }, {
+      cwd: repo.path, now, actor: "Builder",
+    });
+    const replacement = "replacement\n";
+    await rm(path.join(repo.path, "src/parent"), { recursive: true });
+    await repo.write("src/parent", replacement);
+    const result = {
+      work: "CP-1234",
+      step: "work",
+      attempt: 1,
+      assignment_digest: assigned.result.digest,
+      outputs: [
+        "src/parent/child.ts@deleted",
+        `src/parent@sha256:${sha256(replacement)}`,
+      ],
+      proposed_events: [],
+    };
+    await repo.write("deleted-result.json", JSON.stringify(result, null, 2) + "\n");
+    await assert.rejects(
+      workResult("CP-1234", "deleted-result.json", {
+        cwd: repo.path, now, actor: "Builder",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
+    );
+  } finally {
+    await repo.cleanup();
+  }
+});
+
 test("result acceptance refuses events outside the task claim and evidence gates", async () => {
   const repo = await repository();
   try {
