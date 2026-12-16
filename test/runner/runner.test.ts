@@ -2067,12 +2067,16 @@ test("managed cancellation waits for slow transcript drain", async () => {
 	const started = new Promise<void>((resolve) => {
 		writerStarted = resolve;
 	});
+	let stderrObserved = () => {};
+	const stderr = new Promise<void>((resolve) => {
+		stderrObserved = resolve;
+	});
 	try {
 		const launch = await startManaged(
 			process.execPath,
 			[
 				"-e",
-				"process.stdout.write('usage settled\\n'); setInterval(() => {}, 1000)",
+				"process.stderr.write('diagnostic noise\\n'); setTimeout(() => process.stdout.write('usage settled\\n'), 150); setInterval(() => {}, 1000)",
 			],
 			{
 				attempt: 1,
@@ -2092,12 +2096,17 @@ test("managed cancellation waits for slow transcript drain", async () => {
 				},
 			}),
 			async (filename, content) => {
+				if (content.startsWith("[stderr]")) {
+					await appendFile(filename, content, "utf8");
+					if (content.includes("diagnostic noise")) stderrObserved();
+					return;
+				}
 				writerStarted();
 				await blocked;
 				await appendFile(filename, content, "utf8");
 			},
 		);
-		await started;
+		await Promise.all([stderr, started]);
 		let cancelled = false;
 		const cancellation = cancelManaged(launch.run_id, temporary).then(
 			(confirmed) => {

@@ -316,6 +316,8 @@ async function windowsJobLaunch(
 		args: [
 			"-NoProfile",
 			"-NonInteractive",
+			"-OutputFormat",
+			"Text",
 			"-EncodedCommand",
 			Buffer.from(script, "utf16le").toString("base64"),
 		],
