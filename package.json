@@ -51,10 +51,16 @@
     "test": "npm run build && node scripts/run-tests.mjs",
     "test:red-team": "node scripts/run-red-team.mjs",
     "coverage": "npm run build && node scripts/run-tests.mjs --coverage",
+    "metrics:pilot": "node scripts/pilot-metrics.mjs",
+    "report:announcement": "node scripts/announcement-gate.mjs",
     "health:snapshot": "node scripts/health-snapshot.mjs",
     "scenarios": "npm test -- test/onboard/scenarios.test.ts",
     "eval:onboarding": "node pkg/evals/onboarding/run.mjs",
-    "check:examples": "node scripts/check-examples.mjs"
+    "check:examples": "node scripts/check-examples.mjs",
+    "pack:release": "node scripts/release/pack-pair.mjs",
+    "prove:release": "node scripts/release/prove-pair.mjs",
+    "verify:release-publication": "node scripts/release/verify-publication.mjs",
+    "prove:quick-start": "node scripts/quick-start/prove.mjs"
   },
   "dependencies": {
     "ajv": "^8.17.1",

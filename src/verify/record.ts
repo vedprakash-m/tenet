@@ -877,12 +877,15 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     for (const [name, indicator] of Object.entries(headPolicy?.health?.indicators ?? {})) {
       const inherited = policy.health?.indicators[name];
       if (!inherited) {
-        if (policy.level === "verify" || policy.level === "assure") healthPolicyProblems.push(`TN-POLICY-RULE-DECISION ${name}`);
-        else notes.push(`${name} · new health indicator starts in observe mode`);
+        if (policy.level === "verify" || policy.level === "assure") {
+          healthPolicyProblems.push(`new health indicator ${name} requires an approved change-policy decision (TN-POLICY-RULE-DECISION)`);
+        } else notes.push(`${name} · new health indicator starts in observe mode`);
         continue;
       }
       try { enforceHealthScope(inherited, indicator); }
-      catch (error) { healthPolicyProblems.push(`${(error as { code: string }).code} ${name}`); }
+      catch (error) {
+        healthPolicyProblems.push(`health indicator ${name} cannot loosen inherited scope (${(error as { code: string }).code})`);
+      }
     }
     const degradedChanged: string[] = [];
     const infoChanged: string[] = [];
@@ -1080,11 +1083,15 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
   }
   const ruleOutcomes = checkReasons(card, reportFindings, problems, unavailable);
-  const unresolvedHealthPolicy = healthPolicyProblems.filter((problem) => !approvedHealthPolicy || !problem.startsWith("TN-POLICY-RULE-DECISION"));
+  const unresolvedHealthPolicy = healthPolicyProblems.filter((problem) => !approvedHealthPolicy || !problem.includes("TN-POLICY-RULE-DECISION"));
   if (health && loaded) {
     const { policy } = loaded;
     const exceptions = health.results.filter((item) => item.blocks || item.status === "regressed" && item.mode === "advise");
-    const reason = [...unresolvedHealthPolicy, ...exceptions.map((item) => `${item.code ?? "TN-GATE-UNKNOWN"} ${item.area}::${item.indicator}`)].join(" · ");
+    const reason = [
+      ...unresolvedHealthPolicy,
+      ...exceptions.map((item) =>
+        `${item.indicator} in ${item.area} ${item.status === "regressed" ? "regressed" : "is unknown"} (${item.code ?? "TN-GATE-UNKNOWN"})`),
+    ].join(" · ");
     ruleOutcomes.push({ rule: "health-ratchet", mode: unresolvedHealthPolicy.length ? "enforce" : ruleMode(policy, "health-ratchet"), would_block: !!reason, reason });
     for (const name of health.tamper.rules) {
       const outcome = ruleOutcomes.find(({ rule }) => rule === name);

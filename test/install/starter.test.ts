@@ -43,3 +43,11 @@ test("starter one-file output checks with zero findings", () => {
   assert.equal(envelope.ok, true);
   assert.deepEqual(envelope.errors, []);
 });
+
+test("starter text files stage cleanly with Windows line-ending defaults", async () => {
+  const attributes = await readFile(
+    "examples/starter/.gitattributes",
+    "utf8",
+  );
+  assert.match(attributes, /^\* text=auto eol=lf$/m);
+});
