@@ -4,6 +4,7 @@ import {
 	mkdir,
 	mkdtemp,
 	readFile,
+	realpath,
 	rm,
 	stat,
 	writeFile,
@@ -48,9 +49,12 @@ const {
 	start,
 } = await import("../../runner/dist/index.js");
 const { help, runCli } = await import("../../runner/dist/cli.js");
-const { githubCliEnvironmentError } = await import(
-	"../../runner/dist/tools.js"
-);
+const {
+	executableExists,
+	githubCliEnvironmentError,
+	resolveWindowsExecutable,
+	runTool,
+} = await import("../../runner/dist/tools.js");
 
 test("runner reports malformed YAML as runner configuration", async () => {
 	const repo = await tmpRepo("runner-malformed-config");
@@ -651,7 +655,9 @@ test("runner reports missing and non-git --cwd directories as TN-ENV-NOT-GIT (ex
 });
 
 test("runner preserves non-ASCII paths and arguments when launching command adapter", async () => {
-	const base = await mkdtemp(path.join(os.tmpdir(), "tenet-runner-utf8-"));
+	const base = await realpath(
+		await mkdtemp(path.join(os.tmpdir(), "tenet-runner-utf8-")),
+	);
 	const workdir = path.join(base, "café-日本語 repo");
 	const card = path.join(workdir, "card-日本語.md");
 	const skill = path.join(workdir, "skill-café.md");
@@ -694,7 +700,7 @@ console.log(JSON.stringify({ outputs: [] }));
 			cwd: string;
 			args: string[];
 		};
-		assert.equal(seen.cwd, workdir);
+		assert.equal(await realpath(seen.cwd), await realpath(workdir));
 		assert.deepEqual(seen.args, [card, skill, assignment]);
 	} finally {
 		await rm(base, { recursive: true, force: true });
@@ -734,6 +740,57 @@ test("runner doctor handles .cmd/.bat host shims cleanly on Windows", {
 		};
 		const claude = parsed.result.adapters.find((a) => a.name === "claude-code");
 		assert.equal(claude?.version, "2.0.0");
+	} finally {
+		if (prevPath === undefined) delete process.env.PATH;
+		else process.env.PATH = prevPath;
+		await rm(binDir, { recursive: true, force: true });
+		await repo.cleanup();
+	}
+});
+
+test("resolveWindowsExecutable searches PATH only and ignores planted cwd shims", {
+	skip: process.platform !== "win32",
+}, async () => {
+	const repo = await tmpRepo("runner-win-no-cwd-shadow");
+	const binDir = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-path-bin-"),
+	);
+	const prevPath = process.env.PATH;
+	try {
+		await repo.write("fake-claude.cmd", "@echo off\r\necho claude 9.9.9\r\n");
+		await repo.write("shadow-only.cmd", "@echo off\r\necho shadow 1.0.0\r\n");
+		await writeFile(
+			path.join(binDir, "fake-claude.cmd"),
+			"@echo off\r\necho claude 2.0.0\r\n",
+			"utf8",
+		);
+		process.env.PATH = `${binDir}${path.delimiter}${prevPath ?? ""}`;
+
+		const resolved = await resolveWindowsExecutable("fake-claude", repo.path);
+		assert.equal(
+			path.normalize(resolved).toLowerCase(),
+			path.normalize(path.join(binDir, "fake-claude.cmd")).toLowerCase(),
+		);
+
+		const toolOut = await runTool({
+			command: "fake-claude",
+			args: ["--version"],
+			cwd: repo.path,
+		});
+		assert.match(toolOut.stdout, /2\.0\.0/);
+		assert.doesNotMatch(toolOut.stdout, /9\.9\.9/);
+
+		await assert.rejects(resolveWindowsExecutable("shadow-only", repo.path), {
+			code: "ENOENT",
+		});
+		assert.equal(await executableExists("shadow-only", repo.path), false);
+		assert.equal(await executableExists("./shadow-only", repo.path), true);
+
+		const explicit = await resolveWindowsExecutable("./shadow-only", repo.path);
+		assert.equal(
+			path.normalize(explicit).toLowerCase(),
+			path.normalize(path.join(repo.path, "shadow-only.cmd")).toLowerCase(),
+		);
 	} finally {
 		if (prevPath === undefined) delete process.env.PATH;
 		else process.env.PATH = prevPath;

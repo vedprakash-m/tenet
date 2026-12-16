@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { access } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { commandErrorDetail, RunnerError } from "./errors.js";
 
@@ -140,6 +140,26 @@ export function githubCliEnvironmentError(error: unknown): RunnerError | null {
 	);
 }
 
+function windowsPathSegments(command: string): string[] {
+	if (path.isAbsolute(command) || /[\\/]/.test(command)) return [""];
+	return (process.env.PATH ?? "").split(";").filter(Boolean);
+}
+
+async function firstExistingFile(
+	candidates: string[],
+): Promise<string | undefined> {
+	for (const candidate of candidates) {
+		try {
+			const info = await stat(candidate);
+			if (info.isFile()) return candidate;
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+		}
+	}
+	return undefined;
+}
+
 export async function resolveWindowsExecutable(
 	command: string,
 	cwd: string,
@@ -150,27 +170,18 @@ export async function resolveWindowsExecutable(
 	if (!extensions.some((extension) => extension.toUpperCase() === ".PS1")) {
 		extensions.push(".PS1");
 	}
-	const hasExtension = path.extname(command) !== "";
-	const variants = hasExtension
-		? [command]
-		: [...extensions.map((extension) => `${command}${extension}`), command];
-	const directories =
-		path.isAbsolute(command) || /[\\/]/.test(command)
-			? [""]
-			: [cwd, ...(process.env.PATH ?? "").split(";").filter(Boolean)];
-	for (const directory of directories) {
-		for (const variant of variants) {
-			const candidate =
-				directory === ""
-					? path.resolve(cwd, variant)
-					: path.join(directory, variant);
-			try {
-				await access(candidate);
-				return candidate;
-			} catch (error) {
-				if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-			}
-		}
+	const variants =
+		path.extname(command) !== ""
+			? [command]
+			: [...extensions.map((extension) => `${command}${extension}`), command];
+	for (const directory of windowsPathSegments(command)) {
+		const candidates = variants.map((variant) =>
+			directory === ""
+				? path.resolve(cwd, variant)
+				: path.join(directory, variant),
+		);
+		const found = await firstExistingFile(candidates);
+		if (found) return found;
 	}
 	const error = new Error(`spawn ${command} ENOENT`) as NodeJS.ErrnoException;
 	error.code = "ENOENT";
@@ -260,24 +271,24 @@ export async function executableExists(
 	command: string,
 	cwd: string,
 ): Promise<boolean> {
-	if (path.isAbsolute(command) || /[\\/]/.test(command)) {
-		if (process.platform === "win32") {
-			try {
-				await resolveWindowsExecutable(command, cwd);
-				return true;
-			} catch {
-				return false;
-			}
-		}
+	if (process.platform === "win32") {
 		try {
-			await access(path.resolve(cwd, command));
+			await resolveWindowsExecutable(command, cwd);
 			return true;
 		} catch {
 			return false;
 		}
 	}
+	if (path.isAbsolute(command) || /[\\/]/.test(command)) {
+		try {
+			const info = await stat(path.resolve(cwd, command));
+			return info.isFile();
+		} catch {
+			return false;
+		}
+	}
 	const result = await runTool({
-		command: process.platform === "win32" ? "where.exe" : "which",
+		command: "which",
 		args: [command],
 		cwd,
 		allowFailure: true,
