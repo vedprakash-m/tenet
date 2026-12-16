@@ -65,7 +65,7 @@ The MCP server does not fetch the records ref. It reads the local ref if the cal
 
 A host can fetch the ref before starting MCP, use the local ref after `tenet board --fetch`, or pass a pinned snapshot. MCP itself has no approved fetch operation today.
 
-PR 224 adds `tenet_reconstruct`. It answers from the local records ref only:
+`tenet_reconstruct` ([#242](https://github.com/vedprakash-m/tenet/pull/242)) is built. It reconstructs a pull request's work result and answers from the local records ref only:
 
 - whether an accepted decision authorizes the pull request;
 - whether the exact-head checks passed, failed or are unknown;

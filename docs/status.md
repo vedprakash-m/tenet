@@ -27,7 +27,7 @@ This page names shipped behavior, advisory behavior and work that is not built y
 
 `refs/tenet/records` publication is not active yet. PR [#224](https://github.com/vedprakash-m/tenet/pull/224) proposes a protected workflow and remains open. Publication needs Owner approval.
 
-After publication, `tenet board --fetch` will read the records ref and MCP can read the local ref. PR 224 also proposes `tenet_reconstruct`, which reads a pull-request work result from the local records ref only.
+After publication, `tenet board --fetch` will read the records ref and MCP can read the local ref. The MCP tool `tenet_reconstruct` ([#242](https://github.com/vedprakash-m/tenet/pull/242)) is built: it reads a pull-request work result from the local records ref only, so it has answers once records are published.
 
 See [Records](records.md).
 
@@ -35,7 +35,7 @@ See [Records](records.md).
 
 The core health evaluator is built. It can compare committed baselines, reports and changed lines. This does not mean every indicator is enforced.
 
-PR [#236](https://github.com/vedprakash-m/tenet/pull/236) proposes a baseline and advisory health report for coverage, complexity and architecture. It needs Owner approval and does not change `tenet.yaml` today.
+This repository runs health in advisory mode ([#236](https://github.com/vedprakash-m/tenet/pull/236)): coverage, complexity and architecture indicators report findings but never block a change.
 
 Not built:
 
