@@ -221,3 +221,9 @@ test("[CP-0019] GitHub init installs and tracks the capture and recorder workflo
   const recorder = parse(readFileSync(repo.path + "/.github/workflows/tenet.yml", "utf8"));
   assert.ok(recorder.on.workflow_run.workflows.includes("Tenet decision capture"));
 });
+
+test("repository CI never cancels a default-branch run, so records can publish after every merge", () => {
+  const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+  assert.equal(ci.concurrency.group, "ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}");
+  assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
+});
