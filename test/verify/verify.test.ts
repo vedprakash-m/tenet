@@ -77,10 +77,12 @@ for (const level of ["observe", "protect"] as const) {
       checks: {
         unit: { setup: ["base setup"], run: "base run", report: "none" as const },
         retained: { setup: ["retained setup"], run: "retained run", report: "none" as const },
+        setupOnly: { setup: ["old setup"], run: "same run", report: "none" as const },
       },
     };
     const proposed = {
       unit: { setup: ["replacement setup 1", "replacement setup 2"], run: "replacement run", report: "none" as const },
+      setupOnly: { setup: ["replacement setup"], run: "same run", report: "none" as const },
       added: { setup: ["new setup"], run: "new run", report: "none" as const },
     };
     const result = await runChecks(base, {
@@ -94,10 +96,11 @@ for (const level of ["observe", "protect"] as const) {
     });
     assert.deepEqual(commands, [
       "base setup", "base run",
-      "retained setup", "retained run", "new setup", "new run",
+      "retained setup", "retained run", "old setup", "same run", "new setup", "new run",
     ]);
     assert.deepEqual(result.bundle.checks.map(({ name, outcome, "x-proposed": marked, "x-proposed-command": command }) =>
-      [name, outcome, marked, command]), [["unit", "success", undefined, true], ["retained", "success", undefined, undefined], ["added", "success", true, undefined]]);
+      [name, outcome, marked, command]), [["unit", "success", undefined, true], ["retained", "success", undefined, undefined],
+      ["setupOnly", "success", undefined, true], ["added", "success", true, undefined]]);
   });
 }
 

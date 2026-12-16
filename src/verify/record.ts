@@ -888,7 +888,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     const infoChanged: string[] = [];
     for (const [name, baseCheck] of Object.entries(policy.checks ?? {})) {
       const headCheck = headPolicy?.checks?.[name];
-      if (!headCheck || headCheck.run === baseCheck.run) continue;
+      if (!headCheck || headCheck.run === baseCheck.run &&
+        JSON.stringify(headCheck.setup ?? []) === JSON.stringify(baseCheck.setup ?? [])) continue;
       const failed = data.some(({ bundle }) =>
         bundle.checks.some((entry) => entry.name === name && entry.outcome !== "success"));
       if (failed) degradedChanged.push(name);
