@@ -37,6 +37,11 @@ Commit the setup files on a branch, open a pull request, and merge that first
 change through the normal repository policy. CI should run on the merge
 candidate, not on an untested source checkout.
 
+```sh
+git add -A
+git commit -m "Set up Tenet"
+```
+
 ## 3. Draft and bless the governed specification
 
 Build the onboarding inventory:
