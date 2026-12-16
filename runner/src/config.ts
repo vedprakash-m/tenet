@@ -1,7 +1,7 @@
-import { realpath } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { readYaml } from "@vedprakash-m/tenet";
-import { commandErrorDetail, configError } from "./errors.js";
+import { commandErrorDetail, configError, RunnerError } from "./errors.js";
 import { pathExists } from "./io.js";
 import { git } from "./tools.js";
 import type { AdapterName, RunnerConfig } from "./types.js";
@@ -13,11 +13,58 @@ const adapters = new Set<AdapterName>([
 ]);
 
 export async function mainCheckout(cwd: string): Promise<string> {
-	const result = await git(cwd, [
-		"rev-parse",
-		"--path-format=absolute",
-		"--git-common-dir",
-	]);
+	try {
+		const info = await stat(cwd);
+		if (!info.isDirectory()) {
+			throw new RunnerError(
+				"TN-ENV-NOT-GIT",
+				`Directory ${cwd} is not a Git repository.`,
+				{
+					exitCode: 3,
+					fix: "Run git init or pass --cwd inside a Git repository.",
+				},
+			);
+		}
+	} catch (error) {
+		if (error instanceof RunnerError) throw error;
+		throw new RunnerError(
+			"TN-ENV-NOT-GIT",
+			`Directory ${cwd} was not found or is not accessible.`,
+			{
+				exitCode: 3,
+				fix: "Pass --cwd pointing to an existing Git repository.",
+			},
+		);
+	}
+	const result = await git(
+		cwd,
+		["rev-parse", "--path-format=absolute", "--git-common-dir"],
+		true,
+	);
+	if (result.code !== 0) {
+		const detail =
+			result.stderr.trim() ||
+			result.stdout.trim() ||
+			`exited with ${result.code}`;
+		if (/not a git repository/i.test(detail)) {
+			throw new RunnerError(
+				"TN-ENV-NOT-GIT",
+				`Directory ${cwd} is not a Git repository.`,
+				{
+					exitCode: 3,
+					fix: "Run git init or pass --cwd inside a Git repository.",
+				},
+			);
+		}
+		throw new RunnerError(
+			"TN-ENV-GIT-FAILED",
+			`Git could not inspect ${cwd}: ${detail}`,
+			{
+				exitCode: 3,
+				fix: "Check the repository and Git installation, then retry.",
+			},
+		);
+	}
 	return await realpath(path.dirname(result.stdout.trim()));
 }
 

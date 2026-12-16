@@ -1,19 +1,12 @@
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import {
-	access,
-	appendFile,
-	mkdir,
-	mkdtemp,
-	rm,
-	writeFile,
-} from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { HostLaunchStoppedError, UncertainHostStopError } from "../errors.js";
 import { captureProcessIdentity, stopProcessIdentity } from "../process.js";
-import { runTool } from "../tools.js";
+import { runTool, windowsSpawnSpec } from "../tools.js";
 import type {
 	AdapterLaunch,
 	AdapterOutput,
@@ -266,53 +259,25 @@ async function windowsJobLaunch(
 	environment: Record<string, string>;
 	cleanup: () => Promise<void>;
 }> {
-	const executable = await resolveWindowsExecutable(command, cwd);
-	const extension = path.extname(executable).toLowerCase();
-	let jobCommand = executable;
-	let jobArgs = args;
-	let jobArgumentLine: string | undefined;
-	const environment: Record<string, string> = {};
-	if (extension === ".cmd" || extension === ".bat") {
-		jobCommand = process.env.ComSpec || "C:\\Windows\\System32\\cmd.exe";
-		jobArgs = [];
-		const prefix = `TENET_BATCH_${randomUUID().replaceAll("-", "")}`;
-		const values = [executable, ...args].map(quoteWindowsBatchArgument);
-		const variables = values.map((value, index) => {
-			const name = `${prefix}_${index}`;
-			environment[name] = value;
-			return `%${name}%`;
-		});
-		jobArgumentLine = `/d /s /c "${variables.join(" ")}"`;
-	} else if (extension === ".ps1") {
-		jobCommand = "powershell.exe";
-		jobArgs = [
-			"-NoProfile",
-			"-NonInteractive",
-			"-ExecutionPolicy",
-			"Bypass",
-			"-File",
-			executable,
-			...args,
-		];
-	}
+	const spec = await windowsSpawnSpec(command, args, cwd);
 	const directory = await mkdtemp(path.join(os.tmpdir(), "tenet-job-"));
-	const spec = path.join(directory, "launch.json");
+	const specPath = path.join(directory, "launch.json");
 	await writeFile(
-		spec,
+		specPath,
 		JSON.stringify({
-			command: jobCommand,
-			args: jobArgs,
-			...(jobArgumentLine !== undefined
-				? { argument_line: jobArgumentLine }
+			command: spec.command,
+			args: spec.args,
+			...(spec.argumentLine !== undefined
+				? { argument_line: spec.argumentLine }
 				: {}),
 			cwd,
 		}),
 		"utf8",
 	);
-	const script = windowsJobScript(spec);
+	const script = windowsJobScript(specPath);
 	return {
 		command: "powershell.exe",
-		environment,
+		environment: spec.environment,
 		args: [
 			"-NoProfile",
 			"-NonInteractive",
@@ -325,48 +290,6 @@ async function windowsJobLaunch(
 			await rm(directory, { recursive: true, force: true });
 		},
 	};
-}
-
-function quoteWindowsBatchArgument(value: string): string {
-	const escaped = value.replace(/(\\+)$/, "$1$1").replaceAll('"', '""');
-	return `"${escaped}"`;
-}
-
-async function resolveWindowsExecutable(
-	command: string,
-	cwd: string,
-): Promise<string> {
-	const extensions = (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD;.PS1")
-		.split(";")
-		.filter(Boolean);
-	if (!extensions.some((extension) => extension.toUpperCase() === ".PS1")) {
-		extensions.push(".PS1");
-	}
-	const hasExtension = path.extname(command) !== "";
-	const variants = hasExtension
-		? [command]
-		: [...extensions.map((extension) => `${command}${extension}`), command];
-	const directories =
-		path.isAbsolute(command) || /[\\/]/.test(command)
-			? [""]
-			: [cwd, ...(process.env.PATH ?? "").split(";").filter(Boolean)];
-	for (const directory of directories) {
-		for (const variant of variants) {
-			const candidate =
-				directory === ""
-					? path.resolve(cwd, variant)
-					: path.join(directory, variant);
-			try {
-				await access(candidate);
-				return candidate;
-			} catch (error) {
-				if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-			}
-		}
-	}
-	const error = new Error(`spawn ${command} ENOENT`) as NodeJS.ErrnoException;
-	error.code = "ENOENT";
-	throw error;
 }
 
 function windowsJobScript(spec: string): string {
@@ -390,7 +313,7 @@ public static class TenetWindowsJob {
     private const int JobObjectExtendedLimitInformation = 9;
     private const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
 
-    [StructLayout(LayoutKind.Sequential)]
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct STARTUPINFO {
         public uint cb;
         public string lpReserved;
@@ -538,7 +461,7 @@ public static class TenetWindowsJob {
     }
 }
 '@
-$launch = Get-Content -LiteralPath $specPath -Raw | ConvertFrom-Json
+$launch = Get-Content -LiteralPath $specPath -Encoding UTF8 -Raw | ConvertFrom-Json
 $argumentLine = if ($null -ne $launch.argument_line) {
     [string]$launch.argument_line
 } else {
