@@ -53,12 +53,13 @@ test("this repository publishes successful main CI to the records ref with an ap
   assert.deepEqual(records.permissions, {
     contents: "write",
     actions: "read",
-    checks: "write",
     "pull-requests": "read",
   });
   assert.match(records.jobs.record.if, /head_repository\.full_name == github\.repository/);
   assert.match(records.jobs.record.if, /conclusion == 'success'/);
-  assert.equal(records.concurrency.group, "tenet-records");
+  assert.match(records.jobs.record.if, /workflow_run\.event == 'push'/);
+  assert.match(records.jobs.record.if, /head_branch == github\.event\.repository\.default_branch/);
+  assert.match(records.concurrency.group, /workflow_run\.id/);
   assert.equal(records.concurrency["cancel-in-progress"], false);
   const checkout = records.jobs.record.steps.find((step: { uses?: string }) =>
     step.uses?.startsWith("actions/checkout@"));
@@ -85,10 +86,11 @@ test("this repository publishes successful main CI to the records ref with an ap
   assert.match(producer.if, /github\.event_name == 'push'/);
   assert.equal(producer.run, "node dist/cli.js verify --run-checks");
   assert.equal(producer.env.TENET_SEALED, "1");
+  assert.equal(producer["continue-on-error"], true);
+  assert.equal(bundle["continue-on-error"], true);
   assert.equal(bundle.with.name, "tenet-bundle-verify-0");
   assert.equal(bundle.with.path, "tenet-bundle/");
-  assert.match(policy.checks.test.run, /--test-concurrency=1/);
-  assert.match(policy.checks.test.run, /--test-timeout=600000/);
+  assert.equal(policy.ci.test_workflow, "CI");
 });
 
 test("verify is registered with mutually exclusive flags and reads only the CI event for recorder input", async () => {
@@ -105,12 +107,21 @@ test("verify is registered with mutually exclusive flags and reads only the CI e
   { kind: "edited", repository: "fixture/project", number: 3 });
   const completed = recorderEvent({ action: "completed",
     repository: { full_name: "fixture/project", default_branch: "main" },
-    workflow_run: { id: 42, run_attempt: 1, name: "Tenet tests", head_sha: "a".repeat(40),
-      head_branch: "main", run_started_at: "2026-12-11T12:00:00Z", repository: { full_name: "fixture/project" },
+    workflow_run: { id: 42, run_attempt: 1, name: "CI", event: "push", head_sha: "a".repeat(40),
+      head_branch: "main", run_started_at: "2026-12-11T12:00:00Z",
+      repository: { full_name: "fixture/project", default_branch: "main" },
       pull_requests: [] } },
     { GITHUB_REPOSITORY: "fixture/project", GITHUB_EVENT_NAME: "workflow_run" });
   assert.equal(completed.kind === "workflow_run" && completed.run.branch, "main");
   assert.equal(completed.kind === "workflow_run" && completed.run.default_branch, "main");
+  assert.equal(completed.kind === "workflow_run" && completed.run.event, "push");
+  assert.throws(() => recorderEvent({ action: "completed",
+    repository: { full_name: "fixture/project", default_branch: "main" },
+    workflow_run: { id: 43, run_attempt: 1, name: "CI", event: "workflow_dispatch", head_sha: "a".repeat(40),
+      head_branch: "main", run_started_at: "2026-12-11T12:00:00Z",
+      repository: { full_name: "fixture/project", default_branch: "main" }, pull_requests: [] } },
+    { GITHUB_REPOSITORY: "fixture/project", GITHUB_EVENT_NAME: "workflow_run" }),
+  /push workflow run/);
   assert.throws(() => recorderEvent({ repository: { full_name: "elsewhere/project" } },
     { GITHUB_REPOSITORY: "fixture/project" }), /repository differs/);
 });

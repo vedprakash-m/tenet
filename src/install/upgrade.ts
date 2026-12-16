@@ -204,7 +204,6 @@ async function shouldApplyCreated(
   cwd: string,
   prior: InstallManifest | null,
   write: PendingWrite,
-  replaceEditedLock: boolean,
 ): Promise<{ apply: boolean; action: UpgradeChanged["action"] }> {
   const filename = await confine(write.path, cwd);
   let bytes: Buffer;
@@ -219,35 +218,11 @@ async function shouldApplyCreated(
   const after = write.after_sha256;
   const current = sha256Bytes(bytes);
   if (current === after) return { apply: false, action: "kept" };
-  if (write.path === "tenet.lock" && replaceEditedLock) {
-    return { apply: true, action: "replaced" };
-  }
+  if (write.path === "tenet.lock") return { apply: true, action: "replaced" };
   const old = prior?.created.find((item) => item.path === write.path);
   return old?.sha256 === current
     ? { apply: true, action: "replaced" }
     : { apply: false, action: "kept" };
-}
-
-async function preserveSameVersionLockPin(
-  cwd: string,
-  prior: InstallManifest,
-  write: PendingWrite,
-): Promise<void> {
-  if (write.path !== "tenet.lock" || write.kind !== "file" || !write.content) return;
-  const filename = await confine(write.path, cwd);
-  const currentBytes = await readFile(filename);
-  const priorEntry = prior.created.find((item) => item.path === write.path);
-  if (!priorEntry || sha256Bytes(currentBytes) !== priorEntry.sha256) return;
-  const current = JSON.parse(currentBytes.toString("utf8")) as Record<string, unknown>;
-  const planned = JSON.parse(write.content) as Record<string, unknown>;
-  if (typeof planned.kit_sha256 !== "string") return;
-  const content = `${JSON.stringify(
-    { ...current, kit_sha256: planned.kit_sha256 },
-    null,
-    2,
-  )}\n`;
-  write.content = content;
-  write.after_sha256 = sha256Bytes(Buffer.from(content, "utf8"));
 }
 
 async function shouldApplyKey(
@@ -422,17 +397,14 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
       if (!sameVersion) replaceCreated(manifest, write.path, prior.created.find((item) => item.path === write.path));
       continue;
     }
-    if (sameVersion) await preserveSameVersionLockPin(cwd, prior, write);
+    if (sameVersion && write.path === "tenet.lock" && write.kind === "file") {
+      continue;
+    }
     let decision: { apply: boolean; action: UpgradeChanged["action"] };
     if (write.kind === "file") {
-      decision = await shouldApplyCreated(cwd, prior, write, !sameVersion);
+      decision = await shouldApplyCreated(cwd, prior, write);
       if (sameVersion && decision.apply) {
-        const plannedEntry = planned.manifest.created.find((item) => item.path === write.path);
-        replaceCreated(
-          manifest,
-          write.path,
-          plannedEntry ? { ...plannedEntry, sha256: write.after_sha256 } : undefined,
-        );
+        replaceCreated(manifest, write.path, planned.manifest.created.find((item) => item.path === write.path));
       } else if (!decision.apply && !sameVersion) {
         const old = prior?.created.find((item) => item.path === write.path);
         replaceCreated(manifest, write.path, old);

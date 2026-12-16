@@ -20,7 +20,6 @@ import { validate } from "../core/schema.js";
 import { firstLoopStep, loadPolicy } from "../policy/index.js";
 import type { Event, Packet } from "../types/generated.js";
 import { projectWorkNext } from "../views/next.js";
-import { reconstructWork } from "../views/reconstruction.js";
 
 export type McpIo = {
   cwd?: string;
@@ -57,7 +56,6 @@ function jsonSchema(filename: string): JsonObject {
 const contextSchema = jsonSchema("context.json");
 const checkSchema = jsonSchema("check.json");
 const mcpSchema = jsonSchema("mcp.json");
-const reconstructSchema = jsonSchema("reconstruct.json");
 const definitions = (
   mcpSchema.$defs && typeof mcpSchema.$defs === "object" && !Array.isArray(mcpSchema.$defs)
     ? mcpSchema.$defs
@@ -120,17 +118,6 @@ const tools: Tool[] = [
       properties: { work: { type: "string" } },
     },
     outputSchema: definition("next"),
-  },
-  {
-    name: "tenet_reconstruct",
-    description: "Answer authorization, checks, disposition, and resolver questions from the local records ref only.",
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      properties: { work: { type: "string", pattern: "^pr-[1-9][0-9]*$" } },
-      required: ["work"],
-    },
-    outputSchema: reconstructSchema,
   },
   {
     name: "tenet_propose",
@@ -416,12 +403,6 @@ async function callTool(
   }
   if (name === "tenet_next") {
     const result = await nextTool(cwd, args);
-    return { text: textForResult(name, result), result };
-  }
-  if (name === "tenet_reconstruct") {
-    for (const key of Object.keys(args)) if (key !== "work") throw new Error(`unknown reconstruct argument: ${key}`);
-    if (typeof args.work !== "string") throw new Error("work is required");
-    const result = await reconstructWork(cwd, args.work);
     return { text: textForResult(name, result), result };
   }
   if (name === "tenet_propose") {

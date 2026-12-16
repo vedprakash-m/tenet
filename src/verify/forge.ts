@@ -20,6 +20,7 @@ export type WorkflowRun = {
   /** The forge-reported branch names used to prove a default-branch tip. */
   branch?: string;
   default_branch?: string;
+  event?: string;
 };
 export type Conclusion = "success" | "neutral" | "failure";
 export type Downloaded = { total: number; missing: number; bundles: BundleData[]; expiredAt?: string };
@@ -56,8 +57,10 @@ export function workflowRun(value: unknown): WorkflowRun {
   const path = workflowFile(text(raw.path));
   const branch = text(raw.head_branch);
   const defaultBranch = text(repo.default_branch);
+  const event = text(raw.event);
   return { id: String(id), attempt, workflow, head, repository, startedAt, ...(path ? { path } : {}),
-    ...(branch ? { branch } : {}), ...(defaultBranch ? { default_branch: defaultBranch } : {}) };
+    ...(branch ? { branch } : {}), ...(defaultBranch ? { default_branch: defaultBranch } : {}),
+    ...(event ? { event } : {}) };
 }
 
 /** The workflow file a forge path names, without any `@ref` suffix. */

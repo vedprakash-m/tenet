@@ -881,52 +881,6 @@ test("[AB-E1] [F-56] same-version upgrade leaves an edited integrity pin untouch
   );
 });
 
-test("[AB-E1] [F-56] same-version upgrade refreshes a pristine kit pin", async (t) => {
-  const setup = await makeCase("p01-empty");
-  t.after(() => dispose(setup));
-  await init(setup.options);
-
-  const lockPath = path.join(setup.repo.path, "tenet.lock");
-  const manifestPath = path.join(setup.repo.path, ".tenet", "manifest.json");
-  const beforeLock = JSON.parse(await readFile(lockPath, "utf8")) as {
-    integrity: string;
-    kit_sha256: string;
-  };
-  const beforeManifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
-    created: Array<{ path: string; sha256: string }>;
-  };
-  const refreshedKit = path.join(setup.sandbox, "refreshed-kit");
-  await cp(kitPath, refreshedKit, { recursive: true });
-  await writeFile(
-    path.join(refreshedKit, "schemas", "results", "same-version-refresh.json"),
-    '{"type":"object"}\n',
-  );
-
-  const upgraded = await upgrade({
-    ...setup.options,
-    offline: true,
-    environment: {
-      ...(setup.options.environment as Record<string, unknown>),
-      installedVersion: packageVersion,
-      kitPath: refreshedKit,
-    },
-  });
-  assert.deepEqual(upgraded.changed, [{ path: "tenet.lock", action: "replaced" }]);
-  const afterLock = JSON.parse(await readFile(lockPath, "utf8")) as {
-    integrity: string;
-    kit_sha256: string;
-  };
-  assert.equal(afterLock.integrity, beforeLock.integrity);
-  assert.notEqual(afterLock.kit_sha256, beforeLock.kit_sha256);
-  const afterManifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
-    created: Array<{ path: string; sha256: string }>;
-  };
-  assert.notEqual(
-    afterManifest.created.find((item) => item.path === "tenet.lock")?.sha256,
-    beforeManifest.created.find((item) => item.path === "tenet.lock")?.sha256,
-  );
-});
-
 test("[AB-E1] [F-56] same-version offline upgrade preserves the install manifest and remove set", async (t) => {
   const setup = await makeCase("p09-init-repeat-upgrade-remove");
   t.after(() => dispose(setup));

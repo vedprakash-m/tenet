@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
 import test from "node:test";
 import { run } from "../../../dist/cli.js";
-import { serveMcp } from "../../../dist/mcp/index.js";
-import { reconstructWork } from "../../../dist/views/reconstruction.js";
 import {
 	applySince,
 	markChangedRecords,
@@ -347,43 +344,6 @@ test("board --fetch makes merged authorization and proof reachable in a fresh cl
 		passing: 4,
 		red_team: 29,
 	});
-
-	await reconstructWork(clonePath, "pr-144");
-	const mcpOutput: string[] = [];
-	await serveMcp({
-		cwd: clonePath,
-		stdin: Readable.from([`${JSON.stringify({
-			jsonrpc: "2.0",
-			id: 1,
-			method: "tools/call",
-			params: {
-				name: "tenet_reconstruct",
-				arguments: { work: "pr-144" },
-			},
-		})}\n`]),
-		stdout: { write: (value: string | Uint8Array) => mcpOutput.push(String(value)) },
-		stderr: { write: () => undefined },
-	});
-	const mcpResponse = JSON.parse(mcpOutput.join("")) as {
-		result?: { structuredContent: {
-			authorization: { state: string; actor: string; tested_revision: string };
-			checks: { state: string; total: number; passed: number; failed: number };
-			disposition: { may_proceed: boolean; reason: string };
-			unknowns: unknown[];
-		} };
-		error?: { message: string };
-	};
-	assert.ok(mcpResponse.result, mcpResponse.error?.message ?? mcpOutput.join(""));
-	const reconstructed = mcpResponse.result.structuredContent;
-	assert.equal(reconstructed.authorization.state, "authorized");
-	assert.equal(reconstructed.authorization.actor, "ved");
-	assert.equal(reconstructed.authorization.tested_revision, head);
-	assert.equal(reconstructed.checks.state, "passed");
-	assert.equal(reconstructed.checks.total, 4);
-	assert.equal(reconstructed.checks.passed, 4);
-	assert.equal(reconstructed.checks.failed, 0);
-	assert.equal(reconstructed.disposition.may_proceed, true);
-	assert.deepEqual(reconstructed.unknowns, []);
 });
 
 test("since marks exact work and request identities from records-ref paths", () => {

@@ -295,6 +295,10 @@ export const messageTemplates = {
     "message": "Recorded CI bundle {run_id} failed verification: {reason}.",
     "fix": "Re-run the CI verification workflow and check bundle integrity."
   },
+  "TN-RECORD-NOT-KEPT": {
+    "message": "Records publication was not retained after its compare-and-swap retries.",
+    "fix": "Inspect the recorder log and rerun the workflow."
+  },
   "TN-RECORD-STALE-DELIVERY": {
     "message": "Workflow run {run_id} tested {head}, but every listed pull request now has a different head.",
     "fix": "Wait for verification of the current pull request heads."

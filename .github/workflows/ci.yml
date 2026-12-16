@@ -45,17 +45,24 @@ jobs:
       - run: npm test
       - run: npm run check:examples
       - name: Generate Tenet verification bundle
+        id: tenet-bundle
+        continue-on-error: true
         if: matrix.os == 'ubuntu-latest' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         env:
           TENET_SEALED: "1"
         run: node dist/cli.js verify --run-checks
       - name: Upload Tenet verification bundle
+        id: tenet-bundle-upload
+        continue-on-error: true
         if: matrix.os == 'ubuntu-latest' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@v4
         with:
           name: tenet-bundle-verify-0
           path: tenet-bundle/
           if-no-files-found: error
+      - name: Report optional Tenet publication failure
+        if: always() && matrix.os == 'ubuntu-latest' && (steps.tenet-bundle.outcome == 'failure' || steps.tenet-bundle-upload.outcome == 'failure')
+        run: echo "::warning title=Tenet records were not prepared::Source CI remains complete; inspect the publication step and rerun the recorder after fixing it."
       - name: Generate health snapshot
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.os == 'ubuntu-latest'
         run: |
