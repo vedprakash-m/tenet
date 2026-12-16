@@ -1,0 +1,63 @@
+name: Upgrade proof
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pack the 0.4.0 candidate
+        run: |
+          npm pkg set version=0.4.0
+          mkdir -p "$RUNNER_TEMP/tenet-upgrade"
+          npm pack --pack-destination "$RUNNER_TEMP/tenet-upgrade"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tenet-upgrade-candidate
+          path: ${{ runner.temp }}/tenet-upgrade/*.tgz
+          if-no-files-found: error
+
+  prove:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: tenet-upgrade-candidate
+          path: ${{ runner.temp }}/tenet-upgrade
+      - name: Download the published npm 0.3.0 package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tenet-baseline"
+          gh release download v0.3.0 --repo vedprakash-m/tenet --pattern 'vedprakash-m-tenet-0.3.0.tgz' --pattern SHA256SUMS --dir "$RUNNER_TEMP/tenet-baseline"
+          cd "$RUNNER_TEMP/tenet-baseline"
+          sha256sum -c SHA256SUMS
+      - name: Upgrade plain and vendored projects
+        shell: bash
+        run: |
+          candidate="$(find "$RUNNER_TEMP/tenet-upgrade" -maxdepth 1 -name '*.tgz' -print -quit)"
+          test -n "$candidate"
+          node scripts/quick-start/upgrade-proof.mjs --baseline "$RUNNER_TEMP/tenet-baseline/vedprakash-m-tenet-0.3.0.tgz" --candidate "$candidate"

@@ -937,6 +937,23 @@ test("[AB-E1] [F-56] same-version upgrade refreshes only the pristine kit pin", 
   await assert.rejects(lstat(path.join(setup.repo.path, ".tenet", "kit")), { code: "ENOENT" });
 });
 
+test("version upgrade retains a vendored kit from the policy when the manifest has no kit paths", async (t) => {
+  const setup = await makeCase("p01-empty");
+  t.after(() => dispose(setup));
+  await init(setup.options);
+  const manifestPath = path.join(setup.repo.path, ".tenet", "manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { created: Array<{ path: string }> };
+  assert.equal(manifest.created.some((item) => item.path.startsWith(".tenet/kit/")), false);
+  const policyPath = path.join(setup.repo.path, "tenet.yaml");
+  await writeFile(policyPath, `${await readFile(policyPath, "utf8")}\nkit_path: .tenet/kit\n`);
+  const environment = setup.options.environment as Record<string, unknown>;
+  const options = { ...setup.options, offline: true, environment: { ...environment, installedVersion: "0.4.0" } };
+  await upgrade(options);
+  const result = JSON.parse(await readFile(manifestPath, "utf8")) as { created: Array<{ path: string }> };
+  assert.ok(result.created.some((item) => item.path === ".tenet/kit/TENET.md"));
+  assert.ok((await lstat(path.join(setup.repo.path, ".tenet", "kit", "TENET.md"))).isFile());
+});
+
 test("[AB-E1] [F-56] same-version vendored upgrade adds kit files before refreshing the integrity pin", async (t) => {
   const setup = await makeCase("p01-empty");
   t.after(() => dispose(setup));
