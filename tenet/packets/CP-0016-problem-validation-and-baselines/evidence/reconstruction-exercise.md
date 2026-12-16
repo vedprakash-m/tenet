@@ -4,6 +4,8 @@ Sources: [R-075](../../../specs/prd/tooling.md#0-work-views-and-operations), [V-
 
 Measure how long an unfamiliar maintainer takes to reach a correct decision about a real change. Use the same procedure in each pilot for the project's previous tools and its Tenet view.
 
+The 2026-12-14 frozen case set is in [case-pack.md](case-pack.md), with scoring rows in [timing-sheet.csv](timing-sheet.csv) and the comparison procedure in [previous-tools-baseline.md](previous-tools-baseline.md). The Captain keeps the sealed key outside the repository. The first cold outcomes and the next records backlog are in [cold-results-2026-12-14.md](cold-results-2026-12-14.md). A repeat run is gated by [rerun-plan.md](rerun-plan.md).
+
 ## Prepare and run
 
 1. The Owner selects real changes with decision-time records. Include cases with both sufficient evidence and unresolved work. Record the revision, action, decision time and visible sources. Freeze the case set, time limit and scoring key before sessions. Use only records the participant may see.

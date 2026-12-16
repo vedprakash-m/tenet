@@ -18,7 +18,7 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet rules` | Lists rule modes or changes one rule mode after the required policy decision. |
 | `tenet context` | Selects relevant specification context. Use `--paths app.py,src/lib.py`, repeat `--paths` (for example `--paths app.py --paths src/lib.py`), or use separate values after one flag (`--paths app.py src/lib.py`). Use `--ids`, `--query` or `--budget-tokens` to narrow or budget the result. Add `--include-drafts` to select labeled draft text with the same rules. |
 | `tenet mcp` | Starts a local MCP server on standard input and output. It exposes context, check and status tools to a compatible host. |
-| `tenet upgrade` | Refreshes the lock and managed files for the installed package version. |
+| `tenet upgrade` | Refreshes the lock and managed files for the installed package version. At the same version, it refreshes the kit digest in a pristine lock and adds new files to a vendored kit; it leaves user-edited lock values alone. |
 | `tenet remove` | Shows what will be removed or kept before asking for confirmation. Pass `--yes` when running without a terminal. It then lists every removed file and kept item. `.tenet/onboard/interview.json` is kept because it contains the Owner's answers. |
 | `tenet doctor` | Reports tool availability, lock verification and workflow status. |
 

@@ -307,6 +307,7 @@ test("lists every alpha.0 MCP tool and their schemas", async () => {
       "tenet_check",
       "tenet_status",
       "tenet_next",
+      "tenet_reconstruct",
       "tenet_propose",
     ]);
     assert.ok(tools.every((tool) => tool.inputSchema && tool.outputSchema));
