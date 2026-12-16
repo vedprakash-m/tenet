@@ -228,7 +228,7 @@ function tenetJson(cli, repository, ...arguments_) {
 	);
 }
 
-async function kitDigest(root, relative = "") {
+export async function kitDigest(root, relative = "") {
 	const directory = path.join(root, ...relative.split("/").filter(Boolean));
 	const files = [];
 	for (const entry of await readdir(directory, { withFileTypes: true })) {
