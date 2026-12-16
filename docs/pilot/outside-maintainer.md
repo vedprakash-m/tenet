@@ -54,12 +54,18 @@ documented setup commands:
 ~~~sh
 tenet init
 tenet onboard --inventory-only
-tenet check
 ~~~
 
 If registry lookup is unavailable after the tool is installed, use
 `tenet init --offline`. In an unattended terminal, add `--yes`. Neither flag is
 part of the normal interactive setup.
+
+The inventory-only command does not draft specifications. Run `tenet onboard`
+to create the drafting assignment, ask the agent to draft the specifications,
+then review and bless them before using `tenet check` as a setup gate. Running
+`tenet check` immediately after inventory-only currently reports `TN-SCHEMA` for
+the absent default ladder; it is not a failed install. Do not use that early
+result as evidence for a verified change.
 
 Open the normal setup pull request. Merge it only after repository review and
 the configured checks. Record the setup change separately from the 10 measured
