@@ -427,6 +427,17 @@ async function runLocalVerify(context: VerifyCommandContext) {
   }
 }
 
+function openGitHubForge(
+  repository: string,
+  token: string,
+): { forge: GitHubForge } | { refusal: { findings: Finding[]; exitCode: number } } {
+  try {
+    return { forge: new GitHubForge(repository, githubRequest(token, process.env.GITHUB_API_URL)) };
+  } catch (error) {
+    return { refusal: usage(error instanceof Error ? error.message : "invalid GitHub API endpoint") };
+  }
+}
+
 async function lifecycleRecorder(
   delivery: NonNullable<ReturnType<typeof lifecycleDelivery>>,
   event: Record<string, unknown>,
@@ -441,7 +452,9 @@ async function lifecycleRecorder(
   catch { await git(["fetch", "--no-tags", "--filter=blob:none", "origin", base], { cwd }); }
   const policy = await loadPolicy({ cwd, ref: base });
   await verifyLock({ cwd, ref: base });
-  const get = new GitHubForge(repository, githubRequest(token, process.env.GITHUB_API_URL));
+  const opened = openGitHubForge(repository, token);
+  if ("refusal" in opened) return opened.refusal;
+  const get = opened.forge;
   const current = await get.getPullRequest(delivery.pr);
   const packFile = policy.kit_path ? await git(["show", base + ":" + policy.kit_path.replaceAll("\\", "/") + "/packs/minimal/pack.yaml"], { cwd })
     : await readFile(new URL("../../kit/packs/minimal/pack.yaml", import.meta.url), "utf8");
@@ -551,7 +564,9 @@ async function verify(context: VerifyCommandContext) {
     }
     const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
     if (!token) return usage("provide the recorder's GitHub token");
-    const forge = new GitHubForge(parsed.repository, githubRequest(token, process.env.GITHUB_API_URL));
+    const opened = openGitHubForge(parsed.repository, token);
+    if ("refusal" in opened) return opened.refusal;
+    const forge = opened.forge;
     const records = new GitRecords(cwd);
     if (parsed.kind === "workflow_run" && parsed.run.workflow === "Tenet decision capture") {
       return decisionRecorder(parsed, forge, records, context);
