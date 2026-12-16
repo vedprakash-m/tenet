@@ -947,10 +947,10 @@ test("version upgrade retains a vendored kit from the policy when the manifest h
   const policyPath = path.join(setup.repo.path, "tenet.yaml");
   await writeFile(policyPath, `${await readFile(policyPath, "utf8")}\nkit_path: .tenet/kit\n`);
   const environment = setup.options.environment as Record<string, unknown>;
-  const options = { ...setup.options, offline: true, environment: { ...environment, installedVersion: "0.4.0" } };
-  await upgrade(options);
+  const options = { ...setup.options, vendor: undefined, offline: true, environment: { ...environment, installedVersion: "0.4.0" } };
+  const upgraded = await upgrade(options);
   const result = JSON.parse(await readFile(manifestPath, "utf8")) as { created: Array<{ path: string }> };
-  assert.ok(result.created.some((item) => item.path === ".tenet/kit/TENET.md"));
+  assert.ok(result.created.some((item) => item.path === ".tenet/kit/TENET.md"), JSON.stringify({ upgraded, created: result.created.map((item) => item.path) }));
   assert.ok((await lstat(path.join(setup.repo.path, ".tenet", "kit", "TENET.md"))).isFile());
 });
 
