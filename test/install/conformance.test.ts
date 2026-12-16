@@ -31,6 +31,9 @@ const { init, planWriteSet, preflight, remove, upgrade } = await import(
   pathToFileURL(path.join(output, "install", "index.js")).href
 );
 const { exitCodeFor } = await import(pathToFileURL(path.join(output, "core", "output.js")).href);
+const { sha256, sha256Text } = await import(pathToFileURL(path.join(output, "core", "hash.js")).href);
+const { sha256Bytes } = await import(pathToFileURL(path.join(output, "install", "manifest.js")).href);
+const { verifyLock } = await import(pathToFileURL(path.join(output, "policy", "index.js")).href);
 
 const casesRoot = path.resolve("pkg/conformance/install");
 const kitPath = path.resolve("kit");
@@ -170,6 +173,14 @@ async function tree(root: string): Promise<Record<string, string>> {
   }
   await visit(root);
   return output;
+}
+
+async function kitDigest(root: string): Promise<string> {
+  const files = await tree(root);
+  const rows = Object.entries(files)
+    .sort(([left], [right]) => Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8")))
+    .map(([filename, contents]) => `${filename}\0${sha256Text(Buffer.from(contents, "base64"))}`);
+  return sha256(rows.join("\n"));
 }
 
 async function optionsForStep(setup: CaseSetup, index: number): Promise<Record<string, unknown>> {
@@ -863,11 +874,18 @@ test("[AB-E1] [F-56] same-version upgrade leaves an edited integrity pin untouch
   const lock = JSON.parse(await readFile(lockPath, "utf8")) as Record<string, unknown>;
   lock.integrity = editedIntegrity;
   await writeFile(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+  const edited = await readFile(lockPath, "utf8");
+  const manifestPath = path.join(setup.repo.path, ".tenet", "manifest.json");
+  const manifest = await readFile(manifestPath, "utf8");
+  const refreshedKit = path.join(setup.sandbox, "refreshed-kit");
+  await cp(kitPath, refreshedKit, { recursive: true });
+  await writeFile(path.join(refreshedKit, "schemas", "results", "same-version-refresh.json"), '{"type":"object"}\n');
 
   const upgraded = await upgrade({
     ...setup.options,
     environment: {
       ...(setup.options.environment as Record<string, unknown>),
+      kitPath: refreshedKit,
       registry: {
         package: "@vedprakash-m/tenet",
         releases: { [packageVersion]: { integrity: refreshedIntegrity } },
@@ -875,10 +893,179 @@ test("[AB-E1] [F-56] same-version upgrade leaves an edited integrity pin untouch
     },
   });
   assert.deepEqual(upgraded.changed, []);
-  assert.equal(
-    (JSON.parse(await readFile(lockPath, "utf8")) as { integrity: string }).integrity,
-    editedIntegrity,
-  );
+  assert.equal(await readFile(lockPath, "utf8"), edited);
+  assert.equal(await readFile(manifestPath, "utf8"), manifest);
+});
+
+test("[AB-E1] [F-56] same-version upgrade refreshes only the pristine kit pin", async (t) => {
+  const setup = await makeCase("p01-empty");
+  t.after(() => dispose(setup));
+  await init(setup.options);
+  const lockPath = path.join(setup.repo.path, "tenet.lock");
+  const manifestPath = path.join(setup.repo.path, ".tenet", "manifest.json");
+  const beforeLock = JSON.parse(await readFile(lockPath, "utf8")) as Record<string, unknown>;
+  const beforeManifest = await readFile(manifestPath, "utf8");
+  const refreshedKit = path.join(setup.sandbox, "refreshed-kit");
+  await cp(kitPath, refreshedKit, { recursive: true });
+  await writeFile(path.join(refreshedKit, "schemas", "results", "same-version-refresh.json"), '{"type":"object"}\n');
+  const expectedDigest = await kitDigest(refreshedKit);
+  assert.notEqual(expectedDigest, beforeLock.kit_sha256);
+  const options = {
+    ...await optionsForStep(setup, 0),
+    offline: true,
+    environment: {
+      ...(setup.options.environment as Record<string, unknown>),
+      kitPath: refreshedKit,
+    },
+  };
+
+  const upgraded = await upgrade(options);
+  assert.deepEqual(upgraded.changed, [{ path: "tenet.lock", action: "replaced" }]);
+  assert.deepEqual(JSON.parse(await readFile(lockPath, "utf8")), {
+    ...beforeLock, kit_sha256: expectedDigest,
+  });
+  const afterManifest = await readFile(manifestPath, "utf8");
+  const priorManifest = JSON.parse(beforeManifest) as { created: Array<{ path: string; sha256: string }> };
+  const lockHash = sha256Bytes(await readFile(lockPath));
+  assert.deepEqual(JSON.parse(afterManifest), {
+    ...priorManifest,
+    created: priorManifest.created.map((item) =>
+      item.path === "tenet.lock" ? { ...item, sha256: lockHash } : item),
+  });
+  assert.deepEqual((await upgrade(options)).changed, []);
+  assert.equal(await readFile(manifestPath, "utf8"), afterManifest);
+  await assert.rejects(lstat(path.join(setup.repo.path, ".tenet", "kit")), { code: "ENOENT" });
+});
+
+test("[AB-E1] [F-56] same-version vendored upgrade adds kit files before refreshing the integrity pin", async (t) => {
+  const setup = await makeCase("p01-empty");
+  t.after(() => dispose(setup));
+  await init({ ...setup.options, vendor: true });
+  const lockPath = path.join(setup.repo.path, "tenet.lock");
+  const manifestPath = path.join(setup.repo.path, ".tenet", "manifest.json");
+  const beforeLock = JSON.parse(await readFile(lockPath, "utf8")) as Record<string, unknown>;
+  assert.equal((await verifyLock({ cwd: setup.repo.path })).sha256, beforeLock.kit_sha256);
+  const refreshedKit = path.join(setup.sandbox, "refreshed-kit");
+  await cp(kitPath, refreshedKit, { recursive: true });
+  const added = "repin/nested/added.json";
+  const modified = "schemas/results/verify.json";
+  await mkdir(path.join(refreshedKit, "repin", "nested"), { recursive: true });
+  await writeFile(path.join(refreshedKit, ...added.split("/")), '{"type":"object"}\n');
+  const schemaPath = path.join(refreshedKit, ...modified.split("/"));
+  const schema = JSON.parse(await readFile(schemaPath, "utf8")) as Record<string, unknown>;
+  await writeFile(schemaPath, `${JSON.stringify({ ...schema, description: "same-version refresh" }, null, 2)}\n`);
+  const options = {
+    ...setup.options,
+    vendor: undefined,
+    offline: true,
+    environment: {
+      ...(setup.options.environment as Record<string, unknown>),
+      kitPath: refreshedKit,
+    },
+  };
+
+  await assert.rejects(upgrade({ ...options, fault: { after: "pending" } }), {
+    code: "INSTALL_INTERRUPTED",
+  });
+  const pendingPath = path.join(setup.repo.path, ".tenet", "manifest.pending.json");
+  const pending = JSON.parse(await readFile(pendingPath, "utf8")) as {
+    writes: Array<{ id: string; path: string }>;
+  };
+  const addedWrite = pending.writes.find((write) => write.path === `.tenet/kit/${added}`);
+  const modifiedWrite = pending.writes.find((write) => write.path === `.tenet/kit/${modified}`);
+  const lockWrite = pending.writes.find((write) => write.path === "tenet.lock");
+  assert.ok(addedWrite && modifiedWrite && lockWrite);
+  assert.ok(pending.writes.indexOf(addedWrite) < pending.writes.indexOf(lockWrite));
+  assert.ok(pending.writes.indexOf(modifiedWrite) < pending.writes.indexOf(lockWrite));
+  await assert.rejects(upgrade({ ...options, fault: { after: modifiedWrite.id } }), {
+    code: "INSTALL_INTERRUPTED",
+  });
+  assert.equal(await readFile(path.join(setup.repo.path, ".tenet", "kit", ...added.split("/")), "utf8"),
+    await readFile(path.join(refreshedKit, ...added.split("/")), "utf8"));
+  assert.deepEqual(JSON.parse(await readFile(lockPath, "utf8")), beforeLock);
+  const upgraded = await upgrade(options);
+  assert.deepEqual(upgraded.changed, [
+    { path: ".gitattributes", action: "replaced" },
+    { path: `.tenet/kit/${added}`, action: "created" },
+    { path: `.tenet/kit/${modified}`, action: "replaced" },
+    { path: "tenet.lock", action: "replaced" },
+  ]);
+  for (const filename of [added, modified]) {
+    assert.equal(
+      await readFile(path.join(setup.repo.path, ".tenet", "kit", ...filename.split("/")), "utf8"),
+      await readFile(path.join(refreshedKit, ...filename.split("/")), "utf8"),
+    );
+  }
+  const afterLock = JSON.parse(await readFile(lockPath, "utf8")) as Record<string, unknown>;
+  assert.deepEqual(afterLock, { ...beforeLock, kit_sha256: await kitDigest(refreshedKit) });
+  assert.notEqual(afterLock.kit_sha256, beforeLock.kit_sha256);
+  assert.equal((await verifyLock({ cwd: setup.repo.path })).sha256, afterLock.kit_sha256);
+  const afterManifest = await readFile(manifestPath, "utf8");
+  const manifest = JSON.parse(afterManifest) as {
+    created: Array<{ path: string; sha256: string }>;
+    "x-created-directories": string[];
+  };
+  for (const filename of [added, modified]) {
+    const relative = `.tenet/kit/${filename}`;
+    assert.equal(manifest.created.find((item) => item.path === relative)?.sha256,
+      sha256Bytes(await readFile(path.join(refreshedKit, ...filename.split("/")))));
+  }
+  assert.equal(manifest.created.find((item) => item.path === "tenet.lock")?.sha256, sha256Bytes(await readFile(lockPath)));
+  assert.ok(manifest["x-created-directories"].includes(".tenet/kit/repin"));
+  assert.ok(manifest["x-created-directories"].includes(".tenet/kit/repin/nested"));
+  assert.match(await readFile(path.join(setup.repo.path, ".gitattributes"), "utf8"), /\.tenet\/kit\/repin\/nested\/added\.json/);
+  assert.deepEqual((await upgrade(options)).changed, []);
+  assert.equal(await readFile(manifestPath, "utf8"), afterManifest);
+
+  const removed = await remove(setup.options);
+  for (const filename of [added, modified]) {
+    assert.ok(removed.removed.some((item) => item.path === `.tenet/kit/${filename}` && item.kind === "file"));
+  }
+  assert.ok(removed.removed.some((item) => item.path === "tenet.lock"));
+  await assert.rejects(lstat(path.join(setup.repo.path, ".tenet", "kit", "repin")), { code: "ENOENT" });
+});
+
+test("[AB-E1] [F-56] same-version vendored upgrade preserves edited and unowned kit paths", async (t) => {
+  const setup = await makeCase("p01-empty");
+  t.after(() => dispose(setup));
+  await init({ ...setup.options, vendor: true });
+  const tracked = "schemas/results/verify.json";
+  const unowned = "repin/user.json";
+  const userText = '{"user":true}\n';
+  const trackedPath = path.join(setup.repo.path, ".tenet", "kit", ...tracked.split("/"));
+  await writeFile(trackedPath, userText);
+  const unownedPath = path.join(setup.repo.path, ".tenet", "kit", ...unowned.split("/"));
+  await mkdir(path.dirname(unownedPath), { recursive: true });
+  await writeFile(unownedPath, userText);
+  const refreshedKit = path.join(setup.sandbox, "refreshed-kit");
+  await cp(kitPath, refreshedKit, { recursive: true });
+  await mkdir(path.join(refreshedKit, "repin"), { recursive: true });
+  await writeFile(path.join(refreshedKit, ...unowned.split("/")), '{"type":"object"}\n');
+  const schema = JSON.parse(await readFile(path.join(refreshedKit, ...tracked.split("/")), "utf8")) as Record<string, unknown>;
+  await writeFile(path.join(refreshedKit, ...tracked.split("/")), `${JSON.stringify({ ...schema, description: "refresh" })}\n`);
+  const options = {
+    ...setup.options,
+    vendor: undefined,
+    offline: true,
+    environment: {
+      ...(setup.options.environment as Record<string, unknown>),
+      kitPath: refreshedKit,
+    },
+  };
+
+  assert.deepEqual((await upgrade(options)).changed, [{ path: "tenet.lock", action: "replaced" }]);
+  assert.equal(await readFile(trackedPath, "utf8"), userText);
+  assert.equal(await readFile(unownedPath, "utf8"), userText);
+  const manifest = JSON.parse(await readFile(path.join(setup.repo.path, ".tenet", "manifest.json"), "utf8")) as {
+    created: Array<{ path: string }>;
+  };
+  assert.ok(!manifest.created.some((item) => item.path === `.tenet/kit/${unowned}`));
+  assert.doesNotMatch(await readFile(path.join(setup.repo.path, ".gitattributes"), "utf8"), /\.tenet\/kit\/repin\/user\.json/);
+  const removed = await remove(setup.options);
+  assert.ok(removed.kept.some((item) => item.path === `.tenet/kit/${tracked}` && item.reason === "edited-by-you"));
+  assert.ok(!removed.removed.some((item) => item.path === `.tenet/kit/${unowned}`));
+  assert.equal(await readFile(trackedPath, "utf8"), userText);
+  assert.equal(await readFile(unownedPath, "utf8"), userText);
 });
 
 test("[AB-E1] [F-56] same-version offline upgrade preserves the install manifest and remove set", async (t) => {

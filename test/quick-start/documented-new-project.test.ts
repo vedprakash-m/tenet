@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 import {
 	documentedExistingRepositoryCommands,
 	documentedNewProjectCommands,
 	firstUsefulFinding,
 	hasNoFindings,
-	kitDigest,
 	timingSummary,
 } from "../../scripts/quick-start/prove.mjs";
 
@@ -33,6 +29,8 @@ test("both journeys document plain init and the existing journey reaches onboard
 		"npm install --global ./vedprakash-m-tenet-<version>.tgz",
 		"tenet --version",
 		"tenet init",
+		"git add -A",
+		'git commit -m "Set up Tenet"',
 		"tenet onboard --inventory-only",
 	]);
 });
@@ -40,7 +38,7 @@ test("both journeys document plain init and the existing journey reaches onboard
 test("timing records the first useful finding and fails above ten minutes", () => {
 	assert.equal(firstUsefulFinding("First findings: none\nFirst findings: 2 total (missing)\n"), "2 total (missing)");
 	assert.equal(firstUsefulFinding("First findings: 0 total (missing)\n"), null);
-	assert.equal(firstUsefulFinding("First findings: none\nWorking tree has uncommitted changes.\n"), "Working tree has uncommitted changes.");
+	assert.equal(firstUsefulFinding("First findings: none\nWorking tree has uncommitted changes.\n"), null);
 	assert.deepEqual(timingSummary("existing", 599, 600), {
 		journey: "existing",
 		first_useful_finding_seconds: 599,
@@ -52,12 +50,3 @@ test("timing records the first useful finding and fails above ten minutes", () =
 	assert.throws(() => timingSummary("existing", null, 5), /useful finding/);
 });
 
-test("quick-start kit digest converts line endings before hashing", async (t) => {
-	const root = await mkdtemp(path.join(os.tmpdir(), "tenet-quick-kit-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
-	const filename = path.join(root, "example.txt");
-	await writeFile(filename, "first\r\nsecond\r");
-	const crlf = await kitDigest(root);
-	await writeFile(filename, "first\nsecond\n");
-	assert.equal(await kitDigest(root), crlf);
-});

@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm install --global npm@11.19.1
       - run: npm ci
       - run: npm run lint
       - run: npm test
@@ -47,6 +48,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: npm install --global npm@11.19.1
       - uses: actions/download-artifact@v4
         with:
           name: tenet-release-package
@@ -69,6 +71,7 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11.19.1
       - uses: actions/download-artifact@v4
         with:
           name: tenet-release-package

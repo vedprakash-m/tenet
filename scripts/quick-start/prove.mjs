@@ -65,6 +65,8 @@ export async function documentedExistingRepositoryCommands(filename = existingRe
 		"npm install --global ./vedprakash-m-tenet-<version>.tgz",
 		"tenet --version",
 		"tenet init",
+		"git add -A",
+		'git commit -m "Set up Tenet"',
 		"tenet onboard --inventory-only",
 	];
 	const actual = commands.filter((command) => expected.includes(command));
@@ -76,8 +78,7 @@ export async function documentedExistingRepositoryCommands(filename = existingRe
 
 export function firstUsefulFinding(output) {
 	const line = output.split(/\r?\n/).find((value) =>
-		/^First findings: (?!none$|0 total\b).+/u.test(value) ||
-		value === "Working tree has uncommitted changes.",
+		/^First findings: (?!none$|0 total\b).+/u.test(value),
 	);
 	return line?.replace(/^First findings: /u, "") ?? null;
 }
@@ -227,7 +228,7 @@ function tenetJson(cli, repository, ...arguments_) {
 	);
 }
 
-export async function kitDigest(root, relative = "") {
+async function kitDigest(root, relative = "") {
 	const directory = path.join(root, ...relative.split("/").filter(Boolean));
 	const files = [];
 	for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -579,6 +580,10 @@ async function proveDocumentedNewProject(candidate, scratch) {
 		);
 		if (documented === "tenet check" && !hasNoFindings(output)) {
 			fail("The documented tenet check must produce no findings");
+		}
+		if (documented === "tenet onboard --inventory-only") {
+			if (output.includes("Working tree has uncommitted changes.")) fail(`${name}: onboarding was run on a dirty tree`);
+			await access(path.join(repository, ".tenet", "onboard", "assignment.json"));
 		}
 	}
 	await access(path.join(repository, "tenet", "intent.md"));
