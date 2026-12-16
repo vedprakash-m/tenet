@@ -52,4 +52,8 @@ test("message uses specific rows before wildcard defaults and substitutes litera
   });
   assert.throws(() => message("TN-CITE-FILE"), /Missing diagnostic variable path/);
   assert.throws(() => message("UNKNOWN"), /Unknown diagnostic code/);
+  assert.match(
+    message("TN-HEALTH-REGRESSED", { indicator: "coverage", detail: "1% drop" }).fix,
+    /accept-health-regression waiver\.$/,
+  );
 });

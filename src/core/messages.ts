@@ -93,7 +93,7 @@ export const messageTemplates = {
   },
   "TN-HEALTH-REGRESSED": {
     "message": "Health indicator {indicator} regressed beyond tolerance ({detail}).",
-    "fix": "Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waive."
+    "fix": "Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waiver."
   },
   "TN-REMOVE-NO-TTY": {
     message: "`tenet remove` needs an interactive terminal to confirm its plan.",

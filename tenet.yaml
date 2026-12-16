@@ -5,8 +5,14 @@ standard: "~0.1.0-alpha.0"
 kit_path: kit
 paths: {records: tenet}
 level: observe
+rules:
+  health-ratchet: advise
 owners:
   - {id: ved, name: Ved, roles: [owner], keys: [], forge_accounts: [vedprakash-m]}
+areas:
+  src:
+    paths: ["src/**"]
+    owners: [ved]
 specs:
   id_prefix: R
   documents:
@@ -41,3 +47,88 @@ checks:
     setup: [npm ci, npm run build]
     run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=.tenet/reports/test.xml "test/**/*.test.ts"
     report: junit
+  coverage:
+    setup: [npm ci, npm run build]
+    run: npm run coverage && node scripts/health-report.mjs --indicator coverage
+    report: tenet-health-json
+    report_path: .tenet/health/coverage-report.json
+    owner: ved
+    tool:
+      name: node:test
+      version: "22"
+      config_digest: sha256:648786c7768b7e018f4de669c3a40b7d70caeabddff63da9bd0bdb76cbbdc435
+  complexity:
+    setup: [npm ci]
+    run: node scripts/health-report.mjs --indicator complexity
+    report: tenet-health-json
+    report_path: .tenet/health/complexity-report.json
+    owner: ved
+    suppression_patterns: [biome-ignore]
+    tool:
+      name: biome
+      version: 2.6.8
+      config_digest: sha256:07081bd86778656089c7481fe49c12b9eef5c514254b44cb67fd239676ca8a1e
+  architecture:
+    setup: [npm ci]
+    run: node scripts/health-report.mjs --indicator architecture
+    report: tenet-health-json
+    report_path: .tenet/health/architecture-report.json
+    owner: ved
+    tool:
+      name: tenet-arch
+      version: 1.0.0
+      config_digest: sha256:535c8e5d0fb250a2fff72e31b21d6316de3be55cc668ecdc1da910da678aeaf5
+
+health:
+  waiver_max_days: 30
+  architecture:
+    modules:
+      types: {paths: ["src/types/**"], area: src}
+      core: {paths: ["src/core/**"], area: src}
+      policy: {paths: ["src/policy/**"], area: src}
+      specs: {paths: ["src/specs/**"], area: src}
+      onboard: {paths: ["src/onboard/**"], area: src}
+      context: {paths: ["src/context/**"], area: src}
+      reports: {paths: ["src/reports/**"], area: src}
+      kernel: {paths: ["src/kernel/**"], area: src}
+      verify: {paths: ["src/verify/**"], area: src}
+      views: {paths: ["src/views/**"], area: src}
+      bindings: {paths: ["src/bindings/**"], area: src}
+      mcp: {paths: ["src/mcp/**"], area: src}
+      install: {paths: ["src/install/**"], area: src}
+      work: {paths: ["src/work/**"], area: src}
+      commands: {paths: ["src/commands/**"], area: src}
+      entry: {paths: ["src/cli.ts", "src/sdk.ts"], area: src}
+  indicators:
+    changed-line-coverage:
+      area: src
+      check: coverage
+      mode: advise
+      scope_globs: ["src/**/*.ts"]
+      exclude_globs: ["src/types/generated.ts"]
+      kind: scalar
+      population: touched
+      unit: ratio
+      direction: up
+      tolerance: {kind: absolute, value: 0.05}
+      low_sample_under: 20
+    cognitive-complexity:
+      area: src
+      check: complexity
+      mode: advise
+      scope_globs: ["src/**/*.ts"]
+      exclude_globs: ["src/types/generated.ts"]
+      kind: finding_set
+      scope: touched_lines
+      rule_scope: cognitive-complexity
+      max_new: 0
+    architecture-cycles:
+      area: src
+      check: architecture
+      mode: advise
+      scope_globs: ["src/**/*.ts"]
+      exclude_globs: []
+      kind: finding_set
+      scope: area
+      rule_scope: architecture
+      max_new: 0
