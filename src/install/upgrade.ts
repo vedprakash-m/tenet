@@ -10,7 +10,7 @@ import { loadPolicy } from "../policy/index.js";
 import { anchorBlock, citationParts, type AnchorRecord } from "../specs/anchors.js";
 import { parseDoc } from "../specs/parse.js";
 import { preflight } from "./preflight.js";
-import { decodeJson, pointerValue, sha256Bytes } from "./manifest.js";
+import { decodeJson, pointerValue, setJsonPointerBytes, sha256Bytes } from "./manifest.js";
 import { applyPlan, planWriteSet, readPendingPlan, resumePendingPlan } from "./writes.js";
 import type {
   InstallManifest,
@@ -204,6 +204,7 @@ async function shouldApplyCreated(
   cwd: string,
   prior: InstallManifest | null,
   write: PendingWrite,
+  replaceEditedLock: boolean,
 ): Promise<{ apply: boolean; action: UpgradeChanged["action"] }> {
   const filename = await confine(write.path, cwd);
   let bytes: Buffer;
@@ -218,11 +219,53 @@ async function shouldApplyCreated(
   const after = write.after_sha256;
   const current = sha256Bytes(bytes);
   if (current === after) return { apply: false, action: "kept" };
-  if (write.path === "tenet.lock") return { apply: true, action: "replaced" };
+  if (write.path === "tenet.lock" && replaceEditedLock) return { apply: true, action: "replaced" };
   const old = prior?.created.find((item) => item.path === write.path);
   return old?.sha256 === current
     ? { apply: true, action: "replaced" }
     : { apply: false, action: "kept" };
+}
+
+async function refreshSameVersionLock(
+  cwd: string,
+  prior: InstallManifest,
+  write: PendingWrite,
+): Promise<boolean> {
+  if (!write.content) return false;
+  const old = prior.created.find((item) => item.path === write.path);
+  if (!old) return false;
+  const filename = await confine(write.path, cwd);
+  const current = await readFile(filename).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (current === null || sha256Bytes(current) !== old.sha256) return false;
+  const planned = decodeJson(write.content);
+  if (typeof planned.kit_sha256 !== "string") throw new Error("Upgrade plan is missing the kit digest.");
+  const content = setJsonPointerBytes(current.toString("utf8"), "/kit_sha256", planned.kit_sha256);
+  write.content = content;
+  write.after_sha256 = sha256Bytes(content);
+  return true;
+}
+
+function kitPath(itemPath: string): boolean {
+  return itemPath.startsWith(".tenet/kit/");
+}
+
+function recordKitDirectories(
+  manifest: InstallManifest,
+  planned: InstallManifest,
+  itemPath: string,
+): void {
+  const newDirectories = new Set(planned["x-created-directories"]);
+  let directory = path.posix.dirname(itemPath);
+  while (directory !== ".") {
+    if (newDirectories.has(directory)) {
+      manifest["x-created-directories"] ??= [];
+      if (!manifest["x-created-directories"].includes(directory)) manifest["x-created-directories"].push(directory);
+    }
+    directory = path.posix.dirname(directory);
+  }
 }
 
 async function shouldApplyKey(
@@ -369,9 +412,14 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
   });
   const sameVersion = prior.version === installedVersion;
   const anchorChanges = sameVersion ? await migrateLegacyAnchors(cwd) : [];
+  const vendor = options.vendor ?? (
+    prior.created.some((item) => kitPath(item.path)) ||
+    (await loadPolicy({ cwd })).kit_path === ".tenet/kit"
+  );
   const planned = await planWriteSet(result, {
     ...options,
     ...(sameVersion ? { offline: true } : {}),
+    vendor,
     force: true,
     command: "upgrade",
   });
@@ -386,7 +434,8 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
   const manifest = structuredClone(sameVersion ? prior : planned.manifest);
   for (const write of planned.writes) {
     if (sameVersion && (
-      (write.kind === "file" && !prior.created.some((item) => item.path === write.path)) ||
+      (write.kind === "file" && !prior.created.some((item) => item.path === write.path) &&
+        !(vendor && kitPath(write.path) && write.before_sha256 === null)) ||
       (write.kind === "block" && !prior.blocks.some((item) => item.path === write.path)) ||
       (write.kind === "key" && !prior.keys.some((item) =>
         item.path === write.path && item.pointer === write.pointer)) ||
@@ -398,13 +447,19 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
       continue;
     }
     if (sameVersion && write.path === "tenet.lock" && write.kind === "file") {
-      continue;
+      if (!await refreshSameVersionLock(cwd, prior, write)) continue;
     }
     let decision: { apply: boolean; action: UpgradeChanged["action"] };
     if (write.kind === "file") {
-      decision = await shouldApplyCreated(cwd, prior, write);
+      decision = await shouldApplyCreated(cwd, prior, write, !sameVersion);
       if (sameVersion && decision.apply) {
-        replaceCreated(manifest, write.path, planned.manifest.created.find((item) => item.path === write.path));
+        const plannedEntry = planned.manifest.created.find((item) => item.path === write.path);
+        replaceCreated(manifest, write.path, plannedEntry
+          ? { ...plannedEntry, sha256: write.after_sha256 }
+          : undefined);
+        if (kitPath(write.path) && decision.action === "created") {
+          recordKitDirectories(manifest, planned.manifest, write.path);
+        }
       } else if (!decision.apply && !sameVersion) {
         const old = prior?.created.find((item) => item.path === write.path);
         replaceCreated(manifest, write.path, old);
@@ -473,6 +528,7 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
   manifest.keys.sort((left, right) =>
     left.path < right.path ? -1 : left.path > right.path ? 1 :
       left.pointer < right.pointer ? -1 : left.pointer > right.pointer ? 1 : 0);
+  manifest["x-created-directories"]?.sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
 
   const changed = sortChanged(changes);
   const plan: WriteSet = {

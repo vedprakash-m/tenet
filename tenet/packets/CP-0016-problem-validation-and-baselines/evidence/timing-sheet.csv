@@ -1,0 +1,11 @@
+participant,condition,case,started_at_utc,submitted_at_utc,elapsed_minutes,timed_out,authorization,checks,proceed,resolver,all_four_right,first_missing_record,source_links,notes
+beabe4dc-2a50-4667-880b-01982f58edb8,tenet-first,C1,2026-12-15T04:46:35.006Z,2026-12-15T04:49:49.256Z,3.24,false,0,0,0,1,false,refs/tenet/records,,"Final head 11ebd914658af582cd51e666aec8fead227ace19"
+1378c2ce-26c4-4ed8-9933-dcdf338dc647,tenet-first,C3,2026-12-15T04:46:48.3510722Z,2026-12-15T04:50:11.5858606Z,3.39,false,0,0,0,1,false,refs/tenet/records,,"Final head 5311eece90fc4a1ec1b417700a297731197ab421"
+,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,
