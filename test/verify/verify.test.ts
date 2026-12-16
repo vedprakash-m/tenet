@@ -14,6 +14,21 @@ const policy = {
   checks: { unit: { setup: ["setup"], run: "tests", report: "go-test-json", report_from: "stdout" } },
 };
 
+test("sealed checks do not pass the outer seal to their commands", async (t) => {
+  const repo = await tmpRepo("verify-seal-environment");
+  t.after(repo.cleanup);
+  repo.git(["commit", "--allow-empty", "-qm", "initial"]);
+  const previous = process.env.TENET_SEALED;
+  process.env.TENET_SEALED = "1";
+  t.after(() => { if (previous === undefined) delete process.env.TENET_SEALED; else process.env.TENET_SEALED = previous; });
+  const result = await runChecks({
+    ...policy,
+    checks: { unit: { run: `node -e "if (process.env.TENET_SEALED !== undefined) process.exit(1)"`, report: "none" } },
+  }, { cwd: repo.path, tested, run, repository: "test/project" }, emptyDeps);
+  assert.equal(result.bundle.checks[0].outcome, "success");
+  assert.ok(result.bundle.checks[0]["x-subject-before"]);
+});
+
 test("test job runs setup first, captures report bytes after failure and bundles them", async () => {
   const repo = await tmpRepo("verify-bundle");
   try {
@@ -38,6 +53,63 @@ test("test job runs setup first, captures report bytes after failure and bundles
     await repo.cleanup();
   }
 });
+
+for (const level of ["observe", "protect"] as const) {
+  test(`test job runs pinned commands at ${level} and marks replacement commands as proposed`, async (t) => {
+    const repo = await tmpRepo(`verify-replacement-${level}`);
+    t.after(repo.cleanup);
+    const commands: string[] = [];
+    const base = {
+      ...policy, level,
+      checks: {
+        unit: { setup: ["base setup"], run: "base run", report: "none" as const },
+        retained: { setup: ["retained setup"], run: "retained run", report: "none" as const },
+      },
+    };
+    const proposed = {
+      unit: { setup: ["replacement setup 1", "replacement setup 2"], run: "replacement run", report: "none" as const },
+      added: { setup: ["new setup"], run: "new run", report: "none" as const },
+    };
+    const result = await runChecks(base, {
+      cwd: repo.path, tested, run, repository: "test/project", proposed,
+    }, {
+      ...emptyDeps,
+      execute: async (command) => {
+        commands.push(command);
+        return { exitCode: 0, stdout: Buffer.alloc(0), timedOut: false };
+      },
+    });
+    assert.deepEqual(commands, [
+      "base setup", "base run",
+      "retained setup", "retained run", "new setup", "new run",
+    ]);
+    assert.deepEqual(result.bundle.checks.map(({ name, outcome, "x-proposed": marked, "x-proposed-command": command }) =>
+      [name, outcome, marked, command]), [["unit", "success", undefined, true], ["retained", "success", undefined, undefined], ["added", "success", true, undefined]]);
+  });
+}
+
+for (const level of ["verify", "assure"] as const) {
+  test(`test job ignores proposed replacements and new names at ${level}`, async (t) => {
+    const repo = await tmpRepo(`verify-pinned-${level}`);
+    t.after(repo.cleanup);
+    const commands: string[] = [];
+    const result = await runChecks({ ...policy, level }, {
+      cwd: repo.path, tested, run, repository: "test/project",
+      proposed: {
+        unit: { setup: ["replacement setup"], run: "replacement run", report: "none" as const },
+        added: { run: "new run", report: "none" as const },
+      },
+    }, {
+      ...emptyDeps,
+      execute: async (command) => {
+        commands.push(command);
+        return { exitCode: 0, stdout: Buffer.from('{"Action":"pass","Test":"TestExample"}\n'), timedOut: false };
+      },
+    });
+    assert.deepEqual(commands, ["setup", "tests"]);
+    assert.deepEqual(result.bundle.checks.map(({ name, "x-proposed": marked }) => [name, marked]), [["unit", undefined]]);
+  });
+}
 
 test("existing CI collects a missing report without running commands", async () => {
   const repo = await tmpRepo("verify-existing");

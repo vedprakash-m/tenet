@@ -29,7 +29,7 @@ The GitHub Actions workflows configure and run these commands for you.
 | Command | Behavior |
 |---|---|
 | `tenet verify --local` | Runs configured checks on the working tree against the default branch's merge base, builds the bundle without network calls, and prints a local preview proof card. |
-| `tenet verify --run-checks` | Runs configured checks and creates an evidence bundle. |
+| `tenet verify --run-checks` | Runs configured checks and creates an evidence bundle. At `observe` and `protect`, an existing check runs its target-policy `setup` and `run`; a pull request's replacement command is marked proposed and takes effect after merge. New check names are marked as proposed and can run. At `verify` and `assure`, only target-policy checks run. |
 | `tenet verify --bundle` | Collects evidence from existing CI reports. |
 | `tenet verify --record` | Posts or updates the GitHub check and keeps a proof record. |
 
