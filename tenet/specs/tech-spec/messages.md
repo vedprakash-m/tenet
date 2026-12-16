@@ -99,6 +99,7 @@ sections:
 | `TN-SEALED-DIRTY` | Sealed test job modified tracked files before completing check {check}. | Remove working-tree writes during CI checks and re-run. |
 | `TN-REPORT-MALFORMED` | Test report {path} is not valid {kind} input. | Fix the {kind} report format, XML entity rules, or size/case limits for {path}. |
 | `TN-REPORT-MISSING` | Test report {path} was not found. | Run tests to generate {path}, or provide an existing report path. |
+| `TN-ONBOARD-REQUIRED` | The configured specifications have not been drafted. | Run `tenet onboard` to draft the configured specifications. |
 | `TN-SCHEMA` | File {path} failed {schema} schema validation at {pointer}. | Update {path} at {pointer} to match the {schema} schema. |
 | `TN-SPEC-BLESSED-COPY` | Blessed copy for section {slug} is missing or changed on disk. | Run `tenet bless` to restore or re-bless section {slug}. |
 | `TN-SPEC-DUP-ID` | Duplicate specification ID {id}. | Run `tenet fix` to assign a new ID, or remove the duplicate {id}. |

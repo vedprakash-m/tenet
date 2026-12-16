@@ -189,6 +189,28 @@ test("dist CLI runs init, repeat init, doctor, upgrade and remove", async (t) =>
   assert.equal(await readFile(path.join(repo.path, "README.md"), "utf8"), "# CLI fixture\n");
 });
 
+test("check after existing-repository init does not misreport onboarding files as malformed", async (t) => {
+  const repo = await tmpRepo("install-check-before-onboard");
+  t.after(repo.cleanup);
+  repo.git(["config", "user.name", "Fixture Owner"]);
+  repo.git(["config", "user.email", "fixture@example.invalid"]);
+  repo.git(["remote", "add", "origin", "https://github.com/fixture/checkout.git"]);
+  await repo.write("README.md", "# Existing repository\n");
+  repo.git(["add", "README.md"]);
+  repo.git(["commit", "-qm", "fixture"]);
+
+  assert.equal(run(repo.path, "init", "--yes", "--offline").child.status, 0);
+  const checked = run(repo.path, "check");
+  assert.equal(checked.child.status, 1);
+  assert.equal(checked.envelope.ok, false);
+  assert.deepEqual(checked.envelope.errors.map((finding) => finding.code), ["TN-ONBOARD-REQUIRED"]);
+  assert.match(checked.envelope.errors[0]?.fix ?? "", /tenet onboard/i);
+  await repo.write("tenet/vision.md", "# Vision\n");
+  const partial = run(repo.path, "check");
+  assert.equal(partial.child.status, 1);
+  assert.ok(partial.envelope.errors.some((finding) => finding.code === "TN-SCHEMA"));
+});
+
 test("[AC-C1] [R2-19] one-file onboarding keeps a same-version upgrade unchanged", async (t) => {
   const repo = await tmpRepo("install-upgrade-onboard-layout");
   t.after(repo.cleanup);
