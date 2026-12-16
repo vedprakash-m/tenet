@@ -519,7 +519,12 @@ export async function record(event: VerifyEvent, deps: VerifyDeps, options: Reco
   const first = results[0];
   if (!first && event.kind === "workflow_run" && event.pulls?.length) throw new StaleRecorderDelivery(event.run);
   if (!first) throw new Error("no matching change");
-  return first;
+  return {
+    ...first,
+    wrote: results.every((result) => result.wrote),
+    conclusion: results.some((result) => result.conclusion === "failure") ? "failure" :
+      results.some((result) => result.conclusion === "neutral") ? "neutral" : "success",
+  };
 }
 
 export async function recordAll(event: VerifyEvent | UnmergedClose, deps: VerifyDeps, options: RecordOptions): Promise<CardResult[]> {
@@ -758,8 +763,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     ? event.run.head
     : pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
   let run = event.kind === "workflow_run" ? event.run : null;
-  let base = pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
-  const policyBase = base ?? (event.kind === "workflow_run" ? event.policyBase : undefined);
+  const mergedPush = event.kind === "workflow_run" && event.run.event === "push" && pr?.mergeCommit === event.run.head;
+  let base = event.kind === "workflow_run" && mergedPush ? event.base : pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
+  const policyBase = event.kind === "workflow_run" && mergedPush
+    ? event.policyBase ?? event.base ?? pr?.base
+    : base ?? (event.kind === "workflow_run" ? event.policyBase : undefined);
   let policyLevelHint: Policy["level"] | undefined;
   let loaded = policyBase ? await policyFor(commit(policyBase), deps, options).catch((error) => {
     const level: unknown = Reflect.get(error as object, "policyLevel");
@@ -786,6 +794,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       } else {
         base ??= downloaded.bundles[0]?.bundle.tested.base;
         if (!base) throw new Error("bundle has no target revision");
+        if (mergedPush) {
+          const ancestors = (await git(["rev-list", "--first-parent", run.head], { cwd })).trim().split("\n");
+          if (!ancestors.includes(base)) throw new Error("bundle base is not a first-parent ancestor of the merged head");
+        }
         if (!policyBase && !loaded) loaded = await policyFor(commit(base), deps, options).catch((error) => {
           const level: unknown = Reflect.get(error as object, "policyLevel");
           if (level === "observe" || level === "protect" || level === "verify" || level === "assure") {
@@ -892,7 +904,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     const infoChanged: string[] = [];
     for (const [name, baseCheck] of Object.entries(policy.checks ?? {})) {
       const headCheck = headPolicy?.checks?.[name];
-      if (!headCheck || headCheck.run === baseCheck.run) continue;
+      if (!headCheck || headCheck.run === baseCheck.run &&
+        JSON.stringify(headCheck.setup ?? []) === JSON.stringify(baseCheck.setup ?? [])) continue;
       const failed = data.some(({ bundle }) =>
         bundle.checks.some((entry) => entry.name === name && entry.outcome !== "success"));
       if (failed) degradedChanged.push(name);
