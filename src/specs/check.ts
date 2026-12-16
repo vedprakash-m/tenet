@@ -54,6 +54,7 @@ const rules = {
   "TN-BUDGET-WARN": "budget",
   "TN-KIT-EDITED": null,
   "TN-LOCK-MISMATCH": null,
+  "TN-ONBOARD-REQUIRED": null,
   "TN-SCHEMA": null,
   "TN-SPEC-BLESSED-COPY": null,
   "TN-SPEC-DUP-ID": null,
@@ -597,6 +598,9 @@ async function requiredDocumentFindings(
   const findings: Finding[] = [];
   const existing = await Promise.all(required.map((filename) =>
     readDocument(cwd, filename, texts)));
+  if (!hasConfiguredLadder && existing.every((text) => text === null)) {
+    return [makeFinding("TN-ONBOARD-REQUIRED", "error", intent, null, {})];
+  }
   for (const [index, text] of existing.entries()) {
     if (text !== null) continue;
     const filename = required[index];
