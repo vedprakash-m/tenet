@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { parse } from "yaml";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { buildVerify, emptyDeps } from "./build.ts";
 
@@ -10,9 +12,20 @@ const { decodeBundle, mergeMatrix, readBundle } = await import("../../dist/verif
 const tested = { commit: "a".repeat(40), head: "a".repeat(40), base: "b".repeat(40), kind: "head" };
 const run = { id: "41", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 };
 const policy = {
-  level: "observe", specs: { id_prefix: "R" },
-  checks: { unit: { setup: ["setup"], run: "tests", report: "go-test-json", report_from: "stdout" } },
+  level: "observe" as const, specs: { id_prefix: "R" },
+  checks: { unit: { setup: ["setup"], run: "tests", report: "go-test-json" as const, report_from: "stdout" as const } },
 };
+
+test("repository test check serializes tests with a 600000 ms timeout", async () => {
+  const configuration = parse(await readFile("tenet.yaml", "utf8")) as {
+    checks: { test: { run: string; report: string } };
+  };
+  const command = configuration.checks.test;
+  assert.match(command.run, /--test-concurrency=1(?:\s|$)/);
+  assert.match(command.run, /--test-timeout=600000(?:\s|$)/);
+  assert.match(command.run, /--test-reporter=junit/);
+  assert.equal(command.report, "junit");
+});
 
 test("sealed checks do not pass the outer seal to their commands", async (t) => {
   const repo = await tmpRepo("verify-seal-environment");

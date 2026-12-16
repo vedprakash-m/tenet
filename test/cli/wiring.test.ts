@@ -212,6 +212,7 @@ test("wiring: dist/cli.js runs verify --run-checks", async () => {
     await repository.cleanup();
   }
 });
+
 test("wiring: sealed verify --run-checks executes the pinned setup and run and marks the PR replacement", async (t) => {
   const repository = await seedRepository("wiring-verify-replacement");
   t.after(repository.cleanup);
