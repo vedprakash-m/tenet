@@ -207,17 +207,8 @@ export const commandHelp = {
   },
   verify: {
     name: "verify",
-    description: "Run checks, collect a bundle, record CI proof, or backfill historical proof",
-    options: [
-      "--run-checks",
-      "--bundle",
-      "--record",
-      "--local",
-      "--backfill <pr...>",
-      "--dry-run",
-      "--output-only",
-      "--work <work>",
-    ],
+    description: "Run checks, collect a bundle, or record CI proof",
+    options: ["--run-checks", "--bundle", "--record", "--local", "--work <work>"],
   },
   mcp: { name: "mcp", description: "Serve the Tenet MCP tools over stdio", usage: "tenet mcp" },
 } satisfies Record<string, CommandHelp>;

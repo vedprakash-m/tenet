@@ -32,8 +32,6 @@ The GitHub Actions workflows configure and run these commands for you.
 | `tenet verify --run-checks` | Runs configured checks and creates an evidence bundle. |
 | `tenet verify --bundle` | Collects evidence from existing CI reports. |
 | `tenet verify --record` | Posts or updates the GitHub check and keeps a proof record. |
-| `tenet verify --backfill <pr...>` | Records advisory proof for already-merged pull requests from surviving CI artifacts, merge data and reviews. Repeat PR numbers after one `--backfill` flag to process a batch. |
-| `tenet verify --backfill <pr...> --dry-run` | Validates and prints the same backfill records without reading or writing `refs/tenet/records`; `--output-only` is an alias. |
 
 The 0.1 proof card is advisory. Alpha.1 can enforce rule modes; repository branch protection still decides which required checks stop a merge.
 
@@ -41,11 +39,11 @@ At 0.3.0, `verify --record` can sign an evaluation receipt, write it to `refs/te
 
 ## Historical proof backfill
 
-Run the backfill from a checkout whose `origin` is the GitHub repository. Set `TENET_GITHUB_TOKEN`, `GITHUB_TOKEN` or `GH_TOKEN`; the token needs actions/artifact read access and, for a real run, permission to update `refs/tenet/records`. Use `GITHUB_REPOSITORY` to override repository discovery when needed.
+Use the protected **Tenet historical records backfill** workflow in GitHub Actions. It accepts comma- or space-separated pull request numbers and runs only from the repository's default branch. Set `test_workflow` to the historical producer's workflow name or file (this repository defaults to `CI`). Leave `dry_run` enabled to validate and print the resulting cards without reading or writing `refs/tenet/records`; choose `false` only after reviewing that output.
 
-`--backfill` accepts only merged pull requests. It requires a completed CI run and every `tenet-bundle-*` artifact for the exact final head, and it re-runs the normal deterministic card evaluation without publishing a check. The record preserves the pull request, final head, base, merge commit, run and attempt, artifact IDs, and surviving review IDs and content digests. It is explicitly `backfilled`, its badge is `advisory`, and its strength is conservatively `ci` / `self`: the backfill does not claim live-recorder independence, a signature, an approval, or evidence that no longer exists.
+The one-off workflow accepts only merged pull requests. It requires a completed CI run and every `tenet-bundle-*` artifact for the exact final head, and it re-runs the normal deterministic card evaluation without publishing a check. The record preserves the pull request, final head, base, merge commit, run and attempt, artifact IDs, and surviving review IDs and content digests. It is explicitly `backfilled`, its badge is `advisory`, and its strength is conservatively `ci` / `self`: the backfill does not claim live-recorder independence, a signature, an approval, or evidence that no longer exists.
 
-Missing, expired, malformed or identity-mismatched bundles stop the whole PR backfill without writing that record. Reviews are copied only as surviving forge observations; they are not reconstructed as approvals. Real writes use the existing records-ref compare-and-swap writer and are idempotent by immutable record path. Re-running the same inputs is a no-op; a path holding different bytes is refused. This command is intentionally one-time recovery, not a substitute for the recorder, and it does not publish checks, signed evidence or missing historical review decisions.
+Missing, expired, malformed or identity-mismatched bundles stop that PR backfill without writing its record. Reviews are copied only as surviving forge observations; they are not reconstructed as approvals. Real writes use the existing records-ref compare-and-swap writer and are idempotent by immutable record path. Re-running the same inputs is a no-op; a path holding different bytes is refused. This workflow is intentionally one-time recovery, not a substitute for the recorder, and it does not publish checks, signed evidence or missing historical review decisions. No backfill network operation is available from the public CLI.
 
 ## Alpha.1 records
 

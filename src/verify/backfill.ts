@@ -281,6 +281,7 @@ export async function backfillPullRequest(
     records: RecordsStore;
     version: string;
     dryRun: boolean;
+    workflow?: string;
   },
 ): Promise<BackfillResult> {
   const repository = safeRepository(repositoryInput);
@@ -292,7 +293,7 @@ export async function backfillPullRequest(
   await ensureCommit(options.cwd, pr.base);
   await ensureCommit(options.cwd, pr.head);
   const policy = await loadPolicy({ cwd: options.cwd, ref: pr.base });
-  const workflow = policy.ci?.test_workflow ?? "Tenet tests";
+  const workflow = options.workflow ?? policy.ci?.test_workflow ?? "Tenet tests";
   const run = await options.forge.latestRun(pr.head, workflow);
   if (!run || !matchesWorkflow(run, workflow)) {
     throw new Error("no complete historical run exists for the final pull request head");
@@ -315,6 +316,7 @@ export async function backfillPullRequest(
     render: renderCheckSummary,
     version: options.version,
     publishCheck: false,
+    ...(options.workflow ? { workflow: options.workflow } : {}),
   });
   validateHistoricalCard(pr, evaluated.card);
   const card = markBackfilled(evaluated.card, repository, evidence);

@@ -81,6 +81,7 @@ export type RecordOptions = {
   signingKey?: ReceiptKey;
   evidence?: RecordsStore;
   publishCheck?: boolean;
+  workflow?: string;
 };
 
 const emptySubject: Subject = { blessed: false, requirements: [], protected: [], workflow_changed: false, blessings_changed: [] };
@@ -768,7 +769,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
     return undefined;
   }) : undefined;
-  const workflow = loaded?.policy.ci?.test_workflow ?? "Tenet tests";
+  const workflow = options.workflow ?? loaded?.policy.ci?.test_workflow ?? "Tenet tests";
   if (!run) run = await forge.latestRun(head, workflow);
 
   const host: string[] = [];
@@ -793,7 +794,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           }
           return undefined;
         });
-        data = verifiedBundles(downloaded.bundles, run, base, loaded?.policy.ci?.test_workflow ?? "Tenet tests");
+        data = verifiedBundles(downloaded.bundles, run, base, workflow);
         if (!pr && data.some(({ bundle }) => bundle.tested.commit !== run?.head)) {
           throw new Error("non-PR tested revision differs from workflow run");
         }

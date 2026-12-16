@@ -332,6 +332,34 @@ test("recorder accepts bundles when the policy names the test workflow by file",
       assert.equal(row.card.items[0].result, expected, path);
       assert.equal(row.card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"), expected === "not-run", path);
     }
+    const run = {
+      id: "84", attempt: 2, workflow: "CI", path: ".github/workflows/ci.yml",
+      head, repository, startedAt: at,
+    };
+    const historical = bundle(head, base);
+    const model = JSON.parse(historical.files.get("bundle.json")!.toString());
+    model.run = { ...model.run, id: run.id, attempt: run.attempt, workflow: run.workflow };
+    historical.files.set("bundle.json", Buffer.from(JSON.stringify(model)));
+    const pull = { number: 1, head, base, body };
+    const [row] = await recordAll(
+      { kind: "workflow_run", repository, run, base },
+      { ...deps, policy: async () => policy },
+      {
+        cwd: repo.path, now: () => new Date(at), version: packageVersion, render: () => "card",
+        workflow: "CI",
+        checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
+        policyBlob: async () => base, previousBase: async () => head, waitForRetry: async () => {},
+        forge: {
+          findPullRequests: async () => [pull], getPullRequest: async () => pull,
+          latestRun: async () => run,
+          downloadBundles: async () => ({ total: 1, missing: 0, bundles: [historical] }),
+          upsertCheckRun: async () => {},
+        },
+        records: memoryStore(),
+      },
+    );
+    assert.equal(row.card.items[0].result, "passed");
+    assert.equal(row.card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"), false);
   } finally { await repo.cleanup(); }
 });
 

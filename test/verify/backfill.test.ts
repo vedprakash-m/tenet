@@ -11,6 +11,7 @@ const {
   writeBackfilledRecord,
 } = await import("../../dist/verify/backfill.js");
 const { validate } = await import("../../dist/core/schema.js");
+const { parseDryRun, parsePullRequests, runBackfill } = await import("../../scripts/backfill-records.mjs");
 
 const repository = "fixture/history";
 const head = "a".repeat(40);
@@ -107,6 +108,23 @@ function memoryStore() {
     },
   };
 }
+
+test("workflow script accepts explicit PR lists and defaults to output-only", () => {
+  assert.deepEqual(parsePullRequests("12, 34 12"), [12, 34]);
+  assert.throws(() => parsePullRequests("12, nope"), /positive pull request/);
+  assert.equal(parseDryRun(undefined), true);
+  assert.equal(parseDryRun("true"), true);
+  assert.equal(parseDryRun("false"), false);
+  assert.throws(() => parseDryRun("yes"), /true or false/);
+});
+
+test("workflow script refuses an untrusted Actions ref before any network work", async () => {
+  await assert.rejects(() => runBackfill({
+    GITHUB_ACTIONS: "true",
+    GITHUB_REF: "refs/heads/feature",
+    TENET_TRUSTED_REF: "refs/heads/main",
+  }), /trusted main/);
+});
 
 test("historical evidence binds the final head and surviving source identities", () => {
   assert.equal(repositoryFromRemote("git@github.com:fixture/history.git"), repository);

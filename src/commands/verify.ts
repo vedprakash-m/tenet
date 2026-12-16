@@ -31,7 +31,6 @@ import { GitEvidence } from "../verify/evidence.js";
 import { subject } from "../kernel/subjects.js";
 import { latestAcceptedResult } from "../work/assignments.js";
 import { refuseQuickPullRequestMutation, selectedWork } from "../work/records.js";
-import { backfillPullRequest, repositoryForBackfill } from "../verify/backfill.js";
 
 const deps: VerifyDeps = { check, touched, deltas, parseDoc, sectionDigest };
 
@@ -522,44 +521,7 @@ async function decisionRecorder(
   };
 }
 
-function backfillNumbers(value: string | boolean | string[] | undefined): number[] | null {
-  const raw = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
-  if (!raw.length || raw.some((item) => !/^[1-9]\d*$/.test(item))) return null;
-  const numbers = [...new Set(raw.map(Number))];
-  return numbers.every((item) => Number.isSafeInteger(item)) ? numbers : null;
-}
-
-async function backfill(context: VerifyCommandContext) {
-  const numbers = backfillNumbers(context.options["--backfill"]);
-  if (!numbers) return usage("--backfill needs one or more positive pull request numbers");
-  if (context.args.length || context.options["--work"] !== undefined) {
-    return usage("--backfill does not accept positional arguments or --work");
-  }
-  const outputOnly = context.options["--dry-run"] === true || context.options["--output-only"] === true;
-  const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
-  if (!token) return usage("provide TENET_GITHUB_TOKEN, GITHUB_TOKEN, or GH_TOKEN for historical backfill");
-  const repository = await repositoryForBackfill(context.cwd, process.env);
-  const forge = new GitHubForge(repository, githubRequest(token, process.env.GITHUB_API_URL));
-  const records = new GitRecords(context.cwd);
-  const results = [];
-  for (const number of numbers) {
-    results.push(await backfillPullRequest(repository, number, deps, {
-      cwd: context.cwd, forge, records, version, dryRun: outputOnly,
-    }));
-  }
-  return { value: results.length === 1 ? results[0] : results };
-}
-
 async function verify(context: VerifyCommandContext) {
-  if (context.options["--backfill"] !== undefined) {
-    const incompatible = ["run-checks", "bundle", "record", "local"]
-      .some((flag) => context.options[`--${flag}`] === true);
-    if (incompatible) return usage("--backfill must be used as the only verification mode");
-    return backfill(context);
-  }
-  if (context.options["--dry-run"] === true || context.options["--output-only"] === true) {
-    return usage("--dry-run and --output-only are available only with --backfill");
-  }
   const modes = ["run-checks", "bundle", "record", "local"].filter(
     (flag) => context.options[`--${flag}`] === true,
   );
@@ -582,7 +544,7 @@ async function verify(context: VerifyCommandContext) {
       if (process.env.GITHUB_EVENT_NAME === "pull_request_target") lifecycle = lifecycleDelivery(event, process.env);
       if (lifecycle === null) parsed = recorderEvent(event, process.env);
       else {
-        const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
+        const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
         if (!token) return usage("provide the recorder's GitHub token");
         return lifecycleRecorder(lifecycle, event, token, context);
       }
@@ -593,7 +555,7 @@ async function verify(context: VerifyCommandContext) {
         policyBase: oid((await git(["rev-parse", "HEAD^{commit}"], { cwd: context.cwd })).trim()),
       };
     }
-    const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
+    const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
     if (!token) return usage("provide the recorder's GitHub token");
     const forge = new GitHubForge(parsed.repository, githubRequest(token, process.env.GITHUB_API_URL));
     const records = new GitRecords(cwd);
