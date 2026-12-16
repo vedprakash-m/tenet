@@ -1,4 +1,6 @@
+import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import readline from "node:readline";
 import os from "node:os";
 import { runTool } from "./tools.js";
 import type { ProcessIdentity } from "./types.js";
@@ -10,11 +12,92 @@ export type HolderState =
 	| "inaccessible"
 	| "ambiguous";
 
+type WindowsQuery = {
+	resolve: (value: unknown) => void;
+	reject: (error: Error) => void;
+};
+let windowsShell: ReturnType<typeof spawn> | undefined;
+let windowsRequests = new Map<number, WindowsQuery>();
+let windowsQueue: number[] = [];
+let windowsSequence = 0;
+let windowsBoot: Promise<string> | undefined;
+
+function windowsQuery(command: string): Promise<unknown> {
+	const shell =
+		windowsShell ??
+		spawn(
+			"powershell.exe",
+			["-NoProfile", "-NonInteractive", "-Command", "-"],
+			{ stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
+		);
+	if (!windowsShell) {
+		windowsShell = shell;
+		if (!shell.stdout)
+			throw new Error("Windows process query stdout is unavailable");
+		const output = readline.createInterface({ input: shell.stdout });
+		output.on("line", (line) => {
+			const match = /^TENET-PROCESS-RESULT:(\d+):(.*)$/.exec(line);
+			if (!match) return;
+			const id = Number(match[1]);
+			const request = windowsRequests.get(id);
+			if (!request) return;
+			windowsRequests.delete(id);
+			windowsQueue = windowsQueue.filter((queued) => queued !== id);
+			const response = JSON.parse(match[2] ?? "{}") as {
+				ok: boolean;
+				value?: unknown;
+				error?: string;
+			};
+			if (response.ok) request.resolve(response.value);
+			else
+				request.reject(
+					new Error(response.error ?? "Windows process query failed"),
+				);
+			if (windowsRequests.size === 0) unrefWindowsShell(shell);
+		});
+		shell.stderr?.resume();
+		shell.once("error", (error) => rejectWindowsRequests(error));
+		shell.once("close", () =>
+			rejectWindowsRequests(new Error("Windows process query shell closed")),
+		);
+	}
+	shell.ref();
+	for (const stream of [shell.stdin, shell.stdout, shell.stderr]) {
+		if (stream && "ref" in stream && typeof stream.ref === "function")
+			stream.ref();
+	}
+	const id = ++windowsSequence;
+	const result = new Promise<unknown>((resolve, reject) => {
+		windowsRequests.set(id, { resolve, reject });
+		windowsQueue.push(id);
+	});
+	shell.stdin?.write(
+		`try { $result = & { ${command} }; [Console]::Out.WriteLine('TENET-PROCESS-RESULT:${id}:' + (ConvertTo-Json -InputObject @{ok=$true; value=$result} -Compress -Depth 4)) } catch { [Console]::Out.WriteLine('TENET-PROCESS-RESULT:${id}:' + (ConvertTo-Json -InputObject @{ok=$false; error=$_.Exception.Message} -Compress -Depth 4)) }\n`,
+	);
+	return result;
+}
+
+function unrefWindowsShell(shell: ReturnType<typeof spawn>): void {
+	shell.unref();
+	for (const stream of [shell.stdin, shell.stdout, shell.stderr]) {
+		if (stream && "unref" in stream && typeof stream.unref === "function")
+			stream.unref();
+	}
+}
+
+function rejectWindowsRequests(error: Error): void {
+	for (const id of windowsQueue) windowsRequests.get(id)?.reject(error);
+	windowsRequests = new Map();
+	windowsQueue = [];
+	windowsShell = undefined;
+}
+
 export async function captureProcessIdentity(
 	pid: number,
 	commandHint: string,
 	cwd: string,
 	ownsGroup = false,
+	includeDescendants = true,
 ): Promise<ProcessIdentity> {
 	const bootPromise = readBootId(cwd);
 	let started_at: string;
@@ -46,7 +129,9 @@ export async function captureProcessIdentity(
 			: {}),
 		command,
 	};
-	identity.owned_processes = await captureOwnedProcesses(identity, cwd);
+	identity.owned_processes = includeDescendants
+		? await captureOwnedProcesses(identity, cwd)
+		: [{ pid, started_at }];
 	return identity;
 }
 
@@ -135,7 +220,7 @@ export async function stopProcessIdentity(
 			if (!(await ownedProcessMatches(target, cwd))) continue;
 			await runTool({
 				command: "taskkill",
-				args: ["/T", "/PID", String(target.pid)],
+				args: ["/T", "/F", "/PID", String(target.pid)],
 				cwd,
 				allowFailure: true,
 			});
@@ -253,7 +338,7 @@ async function captureOwnedProcesses(
 ): Promise<Array<{ pid: number; started_at: string }>> {
 	const pids =
 		process.platform === "win32"
-			? await windowsProcessTree(identity.pid, cwd)
+			? await windowsProcessTree(identity.pid)
 			: identity.pgid !== undefined
 				? await processGroupMembers(identity.pgid, cwd)
 				: await posixProcessTree(identity.pid, cwd);
@@ -335,7 +420,7 @@ async function processGroupMembers(
 		.map(([pid]) => pid);
 }
 
-async function windowsProcessTree(pid: number, cwd: string): Promise<number[]> {
+async function windowsProcessTree(pid: number): Promise<number[]> {
 	const command = [
 		`$root = ${pid}`,
 		"$rows = Get-CimInstance Win32_Process",
@@ -351,16 +436,9 @@ async function windowsProcessTree(pid: number, cwd: string): Promise<number[]> {
 		"}",
 		"$wanted | Sort-Object",
 	].join("; ");
-	const result = await runTool({
-		command: "powershell.exe",
-		args: ["-NoProfile", "-NonInteractive", "-Command", command],
-		cwd,
-		allowFailure: true,
-	});
-	return result.stdout
-		.split(/\r?\n/)
-		.map((line) => Number(line.trim()))
-		.filter((pid) => Number.isInteger(pid) && pid > 0);
+	const result = await windowsQuery(command);
+	const pids = Array.isArray(result) ? result : [result];
+	return pids.map(Number).filter((pid) => Number.isInteger(pid) && pid > 0);
 }
 
 async function readBootId(cwd: string): Promise<string> {
@@ -375,17 +453,10 @@ async function readBootId(cwd: string): Promise<string> {
 		});
 		return result.stdout.trim();
 	}
-	const result = await runTool({
-		command: "powershell.exe",
-		args: [
-			"-NoProfile",
-			"-NonInteractive",
-			"-Command",
-			"(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')",
-		],
-		cwd,
-	});
-	return result.stdout.trim();
+	windowsBoot ??= windowsQuery(
+		"(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')",
+	).then(String);
+	return await windowsBoot;
 }
 
 async function readStartedAt(pid: number, cwd: string): Promise<string> {
@@ -425,17 +496,19 @@ async function readStartedAt(pid: number, cwd: string): Promise<string> {
 		}
 		return startedAt;
 	}
-	const result = await runTool({
-		command: "powershell.exe",
-		args: [
-			"-NoProfile",
-			"-NonInteractive",
-			"-Command",
-			`$p = Get-Process -Id ${pid}; $p.StartTime.ToUniversalTime().ToString('o')`,
-		],
-		cwd,
-	});
-	return result.stdout.trim();
+	try {
+		process.kill(pid, 0);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+			(error as NodeJS.ErrnoException).code = "ENOENT";
+			throw error;
+		}
+	}
+	return String(
+		await windowsQuery(
+			`$ErrorActionPreference = 'Stop'; $p = Get-Process -Id ${pid}; $p.StartTime.ToUniversalTime().ToString('o')`,
+		),
+	);
 }
 
 async function readCommand(

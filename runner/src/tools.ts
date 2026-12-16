@@ -105,16 +105,21 @@ export function githubCliEnvironmentError(error: unknown): RunnerError | null {
 	const detail = commandErrorDetail(error);
 	const missing =
 		(error as NodeJS.ErrnoException).code === "ENOENT" ||
-		/\b(?:authentication|not logged|auth login|bad credentials|401)\b/i.test(
+		/\b(?:authentication|not logged|auth login|bad credentials|401|no git remotes? found)\b/i.test(
 			detail,
 		);
 	if (!missing) return null;
+	const noRemote = /no git remotes? found/i.test(detail);
 	return new RunnerError(
 		"TN-ENV-GIT-FAILED",
-		`GitHub CLI is unavailable or unauthenticated: ${detail}`,
+		noRemote
+			? `GitHub CLI cannot find a repository remote: ${detail}`
+			: `GitHub CLI is unavailable or unauthenticated: ${detail}`,
 		{
 			exitCode: 3,
-			fix: "Install gh and run gh auth login, then retry.",
+			fix: noRemote
+				? "Add the repository's origin remote, then retry."
+				: "Install gh and run gh auth login, then retry.",
 		},
 	);
 }

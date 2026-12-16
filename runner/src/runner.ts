@@ -53,7 +53,7 @@ import {
 	stopReservation,
 	withReservationStateLock,
 } from "./state.js";
-import { git, runTool } from "./tools.js";
+import { git, githubCliEnvironmentError, runTool } from "./tools.js";
 import type {
 	Adapter,
 	AdapterName,
@@ -874,6 +874,8 @@ async function quickAssignment(
 					files: [],
 				};
 	} catch (error) {
+		const environment = githubCliEnvironmentError(error);
+		if (environment) throw environment;
 		throw new RunnerError(
 			"TN-WORK-STALE",
 			`${work} details could not be read from the forge: ${commandErrorDetail(error)}`,

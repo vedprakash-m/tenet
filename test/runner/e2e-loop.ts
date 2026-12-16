@@ -12,6 +12,337 @@ const { start, stopReservation } = await import("../../runner/dist/index.js");
 
 type AdapterName = "command" | "copilot-cli";
 
+export async function runStationLoop(): Promise<Record<string, unknown>> {
+	const temporary = await mkdtemp(
+		path.join(os.tmpdir(), "tenet-runner-stations-"),
+	);
+	const checkout = path.join(temporary, "checkout");
+	const remote = path.join(temporary, "origin.git");
+	const alias = "CP-STATIONS";
+	const branch = "tenet/cp-stations-careful";
+	const stations = [
+		"intake",
+		"define",
+		"build",
+		"verify",
+		"integrate",
+		"close",
+	];
+	const packet = `tenet/packets/${alias}-stations`;
+	const records: Array<{ type: string; data: Record<string, unknown> }> = [];
+	const observed: string[] = [];
+	const leases: string[] = [];
+	const released: string[] = [];
+	const fences = new Map<string, string | null>();
+	let position = 0;
+	let approved = false;
+	let ready = false;
+	let created = false;
+	let lease = 0;
+	let stopped = false;
+	const pull = { number: 17, head: branch, base: "main" };
+	const workItem = () => ({
+		alias,
+		id: alias,
+		station: stations[position] ?? "close",
+		status: position === stations.length ? "done" : "active",
+		lane: "careful",
+		endpoint: position === stations.length ? "integrated" : null,
+	});
+	const mutation = () => ({ work: workItem(), events: [], next: null });
+	const reservation = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"works",
+		`${alias}.json`,
+	);
+	try {
+		await mkdir(checkout);
+		git(temporary, ["init", "--bare", remote]);
+		git(checkout, ["init", "--initial-branch=main"]);
+		git(checkout, ["config", "user.name", "Tenet Stations"]);
+		git(checkout, ["config", "user.email", "stations@example.invalid"]);
+		git(checkout, ["config", "core.autocrlf", "false"]);
+		await writeFile(path.join(checkout, ".gitignore"), ".tenet/\n");
+		await writeFile(path.join(checkout, "README.md"), "station proof\n");
+		git(checkout, ["add", "."]);
+		git(checkout, ["commit", "-m", "Initialize station proof"]);
+		git(checkout, ["remote", "add", "origin", remote]);
+		git(checkout, ["push", "-u", "origin", "main"]);
+		git(temporary, [
+			`--git-dir=${remote}`,
+			"symbolic-ref",
+			"HEAD",
+			"refs/heads/main",
+		]);
+		git(checkout, ["remote", "set-head", "origin", "main"]);
+		await mkdir(path.join(checkout, ".tenet"), { recursive: true });
+		const host = path.join(here, "fixtures", "e2e-host", "host.mjs");
+		await writeFile(
+			path.join(checkout, ".tenet", "runner.yaml"),
+			JSON.stringify({
+				schema_version: 1,
+				default_adapter: "command",
+				adapters: {
+					command: {
+						argv: [process.execPath, host, "{card}", "{skill}", "{assignment}"],
+					},
+				},
+				limits: { timeout_minutes: 10, ci_wait_minutes: 5 },
+				transcripts: "keep",
+			}),
+		);
+		const core = {
+			async workNew(input: { cwd: string }) {
+				git(input.cwd, ["switch", "-c", branch]);
+				await mkdir(path.join(input.cwd, packet), { recursive: true });
+				await writeFile(
+					path.join(input.cwd, packet, "packet.yaml"),
+					`id: ${alias}\n`,
+				);
+				await writeFile(
+					path.join(input.cwd, packet, "agent.md"),
+					"Run the fake host.\n",
+				);
+				return {
+					...mutation(),
+					branch,
+					written: [`${packet}/packet.yaml`, `${packet}/agent.md`],
+				};
+			},
+			async workNext() {
+				const observe = (station: string) => {
+					if (observed.at(-1) !== station) observed.push(station);
+				};
+				if (position === 0) {
+					observe("intake");
+					position = 1;
+				}
+				if (position === 1 && !approved) {
+					observe("define");
+					return {
+						records_revision: null,
+						work: workItem(),
+						next_actions: [
+							{
+								who: "person",
+								action: "approve",
+								command: "tenet decide",
+								request: { id: "station-approval", name: "approve-definition" },
+							},
+						],
+					};
+				}
+				if (position === 1) {
+					observe("define");
+					position = 2;
+				}
+				if (position === 4) {
+					observe("integrate");
+					position = 5;
+				}
+				if (position === 5) {
+					observe("close");
+					position = 6;
+				}
+				const current = stations[position];
+				if (current) observe(current);
+				if (!current)
+					return { records_revision: null, work: workItem(), next_actions: [] };
+				return {
+					records_revision: null,
+					work: workItem(),
+					next_actions: [
+						{
+							who: "agent",
+							action: `agent/${current}`,
+							command: `tenet assign --step ${current} --work ${alias}`,
+						},
+					],
+				};
+			},
+			async workAssign(input: { cwd: string; step: string }) {
+				const filename = `${packet}/assignment-${input.step}.json`;
+				const file = path.join(input.cwd, filename);
+				const output = `station-${input.step}.txt`;
+				const assignment = {
+					schema_version: 1,
+					work: alias,
+					station: input.step,
+					step: input.step,
+					attempt: 1,
+					card: `${packet}/agent.md`,
+					allowed_paths: [output],
+				};
+				await writeFile(
+					file,
+					JSON.stringify({ ...assignment, station_output: output }),
+				);
+				return {
+					assignment,
+					digest: createHash("sha256")
+						.update(await readFile(file))
+						.digest("hex"),
+					path: filename,
+				};
+			},
+			async workResult(input: { file: string }) {
+				const result = JSON.parse(await readFile(input.file, "utf8"));
+				assert.equal(result.step, stations[position]);
+				assert.match(
+					result.outputs[0],
+					new RegExp(`^station-${result.step}\\.txt@sha256:[0-9a-f]{64}$`),
+				);
+				position += 1;
+				return { ...mutation(), accepted: true };
+			},
+			async recordRun(input: { file: string }) {
+				records.push(JSON.parse(await readFile(input.file, "utf8")));
+				return mutation();
+			},
+			async workLease() {
+				lease += 1;
+				const id = `lease-${lease}`;
+				leases.push(id);
+				return {
+					...mutation(),
+					lease: {
+						id,
+						expires: new Date(
+							Date.now() + (lease === 2 ? 60_000 : 30 * 60_000),
+						).toISOString(),
+					},
+				};
+			},
+			async workRelease(input: { lease: string }) {
+				released.push(input.lease);
+				const current = JSON.parse(await readFile(reservation, "utf8"));
+				fences.set(input.lease, current.fence);
+				return mutation();
+			},
+			async workEscalate() {
+				throw new Error("unexpected escalation");
+			},
+		};
+		const forge = {
+			async findPullRequests() {
+				return created ? [pull] : [];
+			},
+			async createDraft() {
+				created = true;
+				return pull;
+			},
+			async ready() {
+				ready = true;
+			},
+			async headForPullRequest() {
+				return branch;
+			},
+		};
+		const first = await start({
+			cwd: checkout,
+			adapter: "command",
+			allowUntested: true,
+			until: "approval",
+			newWork: {
+				title: "Station proof",
+				type: "feature",
+				workType: "code",
+				lane: "careful",
+				base: "main",
+			},
+			core,
+			forge,
+		});
+		assert.deepEqual(first.works, [
+			{ work: alias, state: "reached", attempt: 1 },
+		]);
+		assert.equal(position, 1);
+		const stop = await stopReservation(checkout, alias);
+		assert.equal(stop.confirmed, true);
+		assert.equal(stop.stop_state, "stopped");
+		stopped = true;
+		approved = true;
+		for (let index = 0; index < 2; index += 1) {
+			const resumed = await start({
+				cwd: checkout,
+				works: [alias],
+				adapter: "command",
+				allowUntested: true,
+				until: "pull-request",
+				core,
+				forge,
+			});
+			assert.deepEqual(resumed.works, [
+				{ work: alias, state: "reached", attempt: index + 2 },
+			]);
+		}
+		const done = await start({
+			cwd: checkout,
+			works: [alias],
+			adapter: "command",
+			allowUntested: true,
+			until: "done",
+			core,
+			forge,
+		});
+		assert.deepEqual(done.works, [
+			{ work: alias, state: "reached", attempt: 4 },
+		]);
+		assert.deepEqual(observed, stations);
+		assert.equal(ready, true);
+		assert.equal(created, true);
+		assert.equal(stopped, true);
+		assert.ok(leases.length >= 5);
+		assert.ok(leases.includes("lease-2"));
+		assert.ok(released.includes("lease-3"));
+		assert.equal(fences.get("lease-3"), "lease-2");
+		assert.equal(
+			records.filter((record) => record.type === "run.started").length,
+			2,
+		);
+		assert.equal(
+			records.filter((record) => record.type === "run.ended").length,
+			2,
+		);
+		assert.deepEqual(
+			records
+				.filter((record) => record.type === "run.ended")
+				.map((record) => record.data.state),
+			["done", "done"],
+		);
+		const final = JSON.parse(await readFile(reservation, "utf8"));
+		assert.equal(final.phase, "reached");
+		assert.equal(final.stop_state, "stopped");
+		assert.equal(final.lease_id, null);
+		const branchHead = git(checkout, ["ls-remote", "origin", branch]).split(
+			"\t",
+		)[0];
+		assert.equal(branchHead, final.receipts.push.sha);
+		for (const station of ["build", "verify"])
+			assert.equal(
+				git(final.worktree, ["show", `HEAD:station-${station}.txt`]),
+				station,
+			);
+		return {
+			stations: observed,
+			records: records.length,
+			leases: leases.length,
+			released: released.length,
+			pull: pull.number,
+			branch,
+		};
+	} finally {
+		await rm(temporary, {
+			recursive: true,
+			force: true,
+			maxRetries: 5,
+			retryDelay: 250,
+		});
+	}
+}
+
 export async function runLocalLoop(
 	adapter: AdapterName,
 	scenario:

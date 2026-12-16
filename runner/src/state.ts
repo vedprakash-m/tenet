@@ -337,6 +337,8 @@ export async function withReservationStateLock<T>(
 		process.pid,
 		process.argv[1] ?? "tenet-runner",
 		checkout,
+		false,
+		false,
 	);
 	const claims = path.join(checkout, ".tenet", "runner", "state-claims");
 	const claimId = randomUUID();
@@ -524,7 +526,8 @@ async function stopReservationUnlocked(
 		state === "absent" || state === "reused"
 			? true
 			: state === "live"
-				? await stopProcessIdentity(reservation.identity, checkout)
+				? reservation.identity.pid === process.pid ||
+					(await stopProcessIdentity(reservation.identity, checkout))
 				: false;
 	const hostIdentity = reservation.host_identity ?? null;
 	const hostState = hostIdentity

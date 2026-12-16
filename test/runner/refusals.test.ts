@@ -112,7 +112,18 @@ test("runner maps missing GitHub sign-in to an environment error", () => {
 	assert.equal(mapped?.exitCode, 3);
 });
 
-test("runner reports quick pull-request lookup failures as work refusals", async () => {
+test("runner maps missing Git remotes to an environment error", () => {
+	const error = new Error("gh pr view failed") as Error & {
+		result: { code: number; stdout: string; stderr: string };
+	};
+	error.result = { code: 1, stdout: "", stderr: "no git remotes found" };
+	const mapped = githubCliEnvironmentError(error);
+	assert.equal(mapped?.code, "TN-ENV-GIT-FAILED");
+	assert.equal(mapped?.exitCode, 3);
+	assert.match(mapped?.fix ?? "", /origin remote/);
+});
+
+test("runner reports a missing git remote as an environment refusal for pr-n", async () => {
 	const repo = await tmpRepo("runner-quick-pr-lookup");
 	try {
 		await repo.write("README.md", "quick lookup refusal\n");
@@ -135,14 +146,28 @@ test("runner reports quick pull-request lookup failures as work refusals", async
 			allowUntested: true,
 			forge: {
 				async headForPullRequest() {
-					throw new Error("pull request not found");
+					throw new Error("gh: no git remotes found");
 				},
 			},
 		});
 		assert.deepEqual(result.works, [
-			{ work: "pr-1", state: "refused", attempt: 0, code: "TN-WORK-STALE" },
+			{ work: "pr-1", state: "refused", attempt: 0, code: "TN-ENV-GIT-FAILED" },
 		]);
 		assert.notEqual(result.works[0]?.code, "TN-INTERNAL");
+		const ordinary = await start({
+			cwd: repo.path,
+			works: ["pr-1"],
+			adapter: "command",
+			allowUntested: true,
+			forge: {
+				async headForPullRequest() {
+					throw new Error("pull request not found");
+				},
+			},
+		});
+		assert.deepEqual(ordinary.works, [
+			{ work: "pr-1", state: "refused", attempt: 0, code: "TN-WORK-STALE" },
+		]);
 	} finally {
 		await repo.cleanup();
 	}

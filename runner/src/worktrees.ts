@@ -5,7 +5,7 @@ import { commandErrorDetail, configError, RunnerError } from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
 import { canonicalPath, pathExists, safeSegment } from "./io.js";
 import { activeReservationLogPaths } from "./state.js";
-import { git } from "./tools.js";
+import { git, githubCliEnvironmentError } from "./tools.js";
 import type { WorkStartResult } from "./types.js";
 
 export type WorktreeEntry = {
@@ -49,6 +49,8 @@ export async function resolveBranch(
 			if (error instanceof RunnerError && error.code.startsWith("TN-ENV-")) {
 				throw error;
 			}
+			const environment = githubCliEnvironmentError(error);
+			if (environment) throw environment;
 			throw new RunnerError(
 				"TN-WORK-STALE",
 				`${work} could not be read from the forge: ${commandErrorDetail(error)}`,

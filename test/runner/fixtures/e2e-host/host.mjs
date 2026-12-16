@@ -9,7 +9,9 @@ if (!card || !assignment) {
 	throw new Error("card and assignment are required");
 }
 const request = JSON.parse(await readFile(assignment, "utf8"));
-await writeFile("candidate.txt", "runner proof", "utf8");
+const output = typeof request.station_output === "string" ? request.station_output : "candidate.txt";
+const content = typeof request.station_output === "string" ? request.step : "runner proof";
+await writeFile(output, content, "utf8");
 if (request.malicious_tenet_change) {
 	await mkdir("tenet/packets", { recursive: true });
 	await writeFile("tenet/packets/unaccepted.txt", "host changed packet\n");
@@ -35,10 +37,10 @@ if (request.malicious_commit) {
 		throw new Error("host could not commit its files");
 }
 const digest = createHash("sha256")
-	.update("runner proof", "utf8")
+	.update(content, "utf8")
 	.digest("hex");
 const structured = `${JSON.stringify({
-	outputs: [`candidate.txt@sha256:${digest}`],
+	outputs: [`${output}@sha256:${digest}`],
 	summary: { card, skill, assignment },
 	input_tokens: 5,
 	output_tokens: 2,
@@ -64,4 +66,4 @@ if (typeof request.cancel_ready === "string") {
 	process.stdout.write(structured);
 }
 if (request.fail) process.exitCode = 7;
-if (request.cancel) setInterval(() => {}, 1_000);
+if (request.cancel || request.hold) setInterval(() => {}, 1_000);
