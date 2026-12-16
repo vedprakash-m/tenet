@@ -40,12 +40,17 @@ async function kitDigest(root, relative = "") {
 }
 
 async function packageVersion(prefix) {
-	const filename = path.join(prefix, "node_modules", "@vedprakash-m", "tenet", "package.json");
+	const filename = path.join(installedRoot(prefix), "package.json");
 	return JSON.parse(await readFile(filename, "utf8")).version;
 }
 
+function installedRoot(prefix) {
+	const unix = path.join(prefix, "lib", "node_modules", "@vedprakash-m", "tenet");
+	return existsSync(unix) ? unix : path.join(prefix, "node_modules", "@vedprakash-m", "tenet");
+}
+
 function cli(prefix, repo, args, env = process.env) {
-	const filename = path.join(prefix, "node_modules", "@vedprakash-m", "tenet", "dist", "cli.js");
+	const filename = path.join(installedRoot(prefix), "dist", "cli.js");
 	return JSON.parse(command(process.execPath, [filename, "--json", "--cwd", repo, ...args], repo, env));
 }
 
@@ -85,7 +90,7 @@ async function main() {
 		const version = await packageVersion(prefix);
 		if (!/^0\.4\.0(?:[-+]|$)/.test(version)) throw new Error(`candidate must be 0.4.0, got ${version}`);
 		const candidateIntegrity = await integrity(candidate);
-		const candidateKit = await kitDigest(path.join(prefix, "node_modules", "@vedprakash-m", "tenet", "kit"));
+		const candidateKit = await kitDigest(path.join(installedRoot(prefix), "kit"));
 		for (const { repo, vendor } of repositories) {
 			const result = cli(prefix, repo, ["upgrade"], { ...process.env, TENET_INSTALL_INTEGRITY: candidateIntegrity });
 			if (!result.ok || result.result.from !== "0.3.0" || result.result.to !== version) throw new Error(JSON.stringify(result));
