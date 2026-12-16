@@ -117,7 +117,7 @@ export async function captureProcessIdentity(
 	const boot_id = await bootPromise;
 	const command =
 		process.platform === "darwin" && !started_at.startsWith("absent:")
-			? ((await readCommand(pid, cwd)) ?? commandHint)
+			? ((await readCommand(pid, cwd, true)) ?? commandHint)
 			: commandHint;
 	const identity: ProcessIdentity = {
 		host: os.hostname(),

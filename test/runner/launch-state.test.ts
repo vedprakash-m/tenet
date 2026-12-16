@@ -40,4 +40,11 @@ test("runner launches two works concurrently with parallel 2", async () => {
 		JSON.stringify(proof.reservations),
 	);
 	assert.equal(proof.records, 4);
+	for (const reservation of proof.reservations as Array<{
+		host_identity: { pid: number; started_at: string } | null;
+	}>) {
+		assert.ok(reservation.host_identity);
+		assert.ok(reservation.host_identity.pid > 0);
+		assert.doesNotMatch(reservation.host_identity.started_at, /^absent:/);
+	}
 });

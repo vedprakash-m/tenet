@@ -1089,6 +1089,12 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 	const checkout = path.join(temporary, "checkout");
 	const remote = path.join(temporary, "origin.git");
 	const aliases = ["CP-A", "CP-B"];
+	const identitiesReady = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"parallel-identities",
+	);
 	const branches = new Map(
 		aliases.map((alias) => [alias, `tenet/${alias.toLowerCase()}-parallel`]),
 	);
@@ -1098,6 +1104,8 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 		git(checkout, ["init", "--initial-branch=main"]);
 		git(checkout, ["config", "user.name", "Tenet E2E"]);
 		git(checkout, ["config", "user.email", "tenet-e2e@example.invalid"]);
+		git(checkout, ["config", "core.autocrlf", "false"]);
+		git(checkout, ["config", "core.safecrlf", "false"]);
 		const host = path.join(here, "fixtures", "e2e-host", "host.mjs");
 		const config = {
 			schema_version: 1,
@@ -1142,6 +1150,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 						assignment:
 							"Create candidate.txt with the exact content 'runner proof'.",
 						allowed_paths: ["candidate.txt"],
+						identity_release: identitiesReady,
 					},
 					null,
 					2,
@@ -1166,6 +1175,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 
 		const accepted = new Set<string>();
 		const records: unknown[] = [];
+		const errors: string[] = [];
 		let launchCount = 0;
 		let releaseCount = 0;
 		let releaseBarrier!: () => void;
@@ -1268,36 +1278,87 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 			until: "pull-request",
 			core,
 			forge,
+			onError: (error) => errors.push(`${error.code}: ${error.message}`),
 			beforeHostStart: async () => {
 				launchCount += 1;
 				if (launchCount === 2) {
 					releaseBarrier();
 					return;
 				}
-				const timeout = new Promise<never>((_resolve, reject) => {
-					setTimeout(
-						() =>
-							reject(
-								new Error(
-									"second work did not enter the host launch transition",
+				let timeout: NodeJS.Timeout | undefined;
+				try {
+					await Promise.race([
+						bothLaunching,
+						new Promise<never>((_resolve, reject) => {
+							timeout = setTimeout(
+								() =>
+									reject(
+										new Error(
+											"second work did not enter the host launch transition",
+										),
+									),
+								60_000,
+							);
+						}),
+					]);
+				} finally {
+					if (timeout) clearTimeout(timeout);
+				}
+			},
+			beforeHostPoll: async () => {
+				const states = await Promise.all(
+					aliases.map(async (alias) => {
+						try {
+							return JSON.parse(
+								await readFile(
+									path.join(
+										checkout,
+										".tenet",
+										"runner",
+										"works",
+										`${alias}.json`,
+									),
+									"utf8",
 								),
-							),
-						60_000,
-					);
-				});
-				await Promise.race([bothLaunching, timeout]);
+							);
+						} catch (error) {
+							if ((error as NodeJS.ErrnoException).code === "ENOENT")
+								return null;
+							throw error;
+						}
+					}),
+				);
+				if (states.every((state) => state?.host_identity)) {
+					try {
+						await writeFile(identitiesReady, "ready\n", { flag: "wx" });
+					} catch (error) {
+						if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+					}
+				}
 			},
 		});
 		assert.equal(releaseCount, 2);
 		const reservations = await Promise.all(
-			aliases.map(async (alias) =>
-				JSON.parse(
-					await readFile(
-						path.join(checkout, ".tenet", "runner", "works", `${alias}.json`),
-						"utf8",
-					),
-				),
-			),
+			aliases.map(async (alias) => {
+				try {
+					return JSON.parse(
+						await readFile(
+							path.join(checkout, ".tenet", "runner", "works", `${alias}.json`),
+							"utf8",
+						),
+					);
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+						throw new Error(
+							`${alias} reservation missing: ${errors.join("; ")}`,
+							{
+								cause: error,
+							},
+						);
+					}
+					throw error;
+				}
+			}),
 		);
 		return {
 			works: result.works,
