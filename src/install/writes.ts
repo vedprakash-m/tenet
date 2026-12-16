@@ -866,11 +866,17 @@ export async function planWriteSet(
       }),
     });
   }
+  const unownedKitPaths = new Set<string>();
   for (const itemPath of plan.created) {
     if (itemPath === ".tenet/manifest.json") continue;
     const planned = files.get(itemPath);
     if (!planned) throw new Error(`No content was planned for ${itemPath}.`);
     const { state } = await fileForWrite(cwd, itemPath);
+    if (options.command === "upgrade" && priorManifest?.version === releaseInfo.version &&
+      itemPath.startsWith(".tenet/kit/") && state.exists &&
+      !priorManifest.created.some((item) => item.path === itemPath)) {
+      unownedKitPaths.add(itemPath);
+    }
     const after = sha256Bytes(Buffer.from(planned.content, "utf8"));
     if (state.exists && state.sha256 !== after && !options.force) throw installError("TN-INIT-EXISTS", itemPath);
     writes.push({
@@ -889,7 +895,7 @@ export async function planWriteSet(
     ...plan.blocks.map((block) => block.path),
     ...plan.keys.map((key) => key.path),
     ...await priorManagedPaths(cwd, priorManifest),
-  ])].sort(compareUtf16);
+  ])].filter((itemPath) => !unownedKitPaths.has(itemPath)).sort(compareUtf16);
   const plannedBlocks = new Map<string, { state: FileState; managed: ManagedBlock }>();
   for (const block of plan.blocks) {
     if (block.path === ".gitattributes") continue;
