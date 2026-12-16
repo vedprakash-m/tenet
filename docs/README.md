@@ -6,6 +6,7 @@ Version 0.3.0 includes signed evidence and the two-job verifier. Live override i
 - [Commands](commands.md) - command options and output
 - [Concepts](concepts.md) - specifications, blessing and proof cards
 - [FAQ](faq.md) - common questions
+- [External pilot guide](pilot/outside-maintainer.md) - run a bounded pilot without publishing sensitive records
 - [0.2.0 alpha.1 commands and board](commands.md) - rule modes, decision records and the fuller board
 - [Signed evidence](signed-evidence.md) - receipts, signatures and evidence stores
 - [The two-job verifier](two-job-verifier.md) - sealed tests and attest jobs
