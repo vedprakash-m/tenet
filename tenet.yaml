@@ -41,6 +41,9 @@ specs:
     - {path: specs/plan/alpha.1.md, level: L2}
     - {path: specs/plan/alpha.2.md, level: L2}
 stop: {failing_evaluations: 3}
+ci:
+  mode: existing-job
+  test_workflow: .github/workflows/ci.yml
 checks:
   lint: {setup: [npm ci], run: npm run lint, report: none}
   test:

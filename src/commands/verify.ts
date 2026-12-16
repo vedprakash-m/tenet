@@ -67,6 +67,12 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   if (env.GITHUB_EVENT_NAME !== "workflow_run" || event.action !== "completed") throw new Error("expected a completed workflow or edited pull request");
   const raw = object(event.workflow_run);
   const run = workflowRun({ ...raw, repository: { ...object(event.repository), ...object(raw.repository) } });
+  if (run.event && run.event !== "pull_request" && run.event !== "push") {
+    throw new Error("expected a pull request or push workflow run");
+  }
+  if (run.event === "push" && run.branch && run.default_branch && run.branch !== run.default_branch) {
+    throw new Error("push workflow run is not on the default branch");
+  }
   const pulls = Array.isArray(raw.pull_requests) ? raw.pull_requests.map((item) => number(object(item).number, 1)) : [];
   return { kind: "workflow_run", repository, run, pulls };
 }
@@ -577,9 +583,22 @@ async function verify(context: VerifyCommandContext) {
         cwd, now: context.now, version, render: renderCheckSummary,
         forge, records,
         evidence: new GitEvidence(cwd),
+        ...(process.env.TENET_RECORDS_ONLY === "1" ? { publishCheck: false } : {}),
         ...(signingKey ? { signingKey } : {}),
       });
-      return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };
+      return {
+        value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote },
+        ...(result.wrote ? {} : {
+          findings: [{ ...message("TN-RECORD-NOT-KEPT", {}),
+            code: "TN-RECORD-NOT-KEPT",
+            severity: "error" as const,
+            rule: null,
+            file: null,
+            line: null,
+          }],
+          exitCode: 1,
+        }),
+      };
     } catch (error) {
       if (!(error instanceof StaleRecorderDelivery)) throw error;
       return {
