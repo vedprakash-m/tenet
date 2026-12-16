@@ -213,7 +213,7 @@ test("wiring: dist/cli.js runs verify --run-checks", async () => {
   }
 });
 
-test("wiring: sealed verify --run-checks executes the PR replacement setup and run", async (t) => {
+test("wiring: sealed verify --run-checks executes the pinned setup and run and marks the PR replacement", async (t) => {
   const repository = await seedRepository("wiring-verify-replacement");
   t.after(repository.cleanup);
   const policy = (prefix: string) => JSON.stringify({
@@ -259,9 +259,9 @@ test("wiring: sealed verify --run-checks executes the PR replacement setup and r
   }));
   assert.equal(output.command, "verify");
   const bundle = JSON.parse(await readFile(path.join(repository.path, "tenet-bundle", "bundle.json"), "utf8")) as {
-    checks: Array<{ name: string; outcome: string; "x-proposed"?: boolean }>;
+    checks: Array<{ name: string; outcome: string; "x-proposed"?: boolean; "x-proposed-command"?: boolean }>;
   };
-  assert.deepEqual(bundle.checks.map(({ name, outcome, "x-proposed": proposed }) => [name, outcome, proposed]),
-    [["unit", "success", undefined]]);
-  assert.equal(await readFile(path.join(repository.path, "ran.txt"), "utf8"), "head-setup;head-run;");
+  assert.deepEqual(bundle.checks.map(({ name, outcome, "x-proposed": proposed, "x-proposed-command": command }) => [name, outcome, proposed, command]),
+    [["unit", "success", undefined, true]]);
+  assert.equal(await readFile(path.join(repository.path, "ran.txt"), "utf8"), "base-setup;base-run;");
 });

@@ -27,6 +27,21 @@ test("repository test check serializes tests with a 600000 ms timeout", async ()
   assert.equal(command.report, "junit");
 });
 
+test("sealed checks do not pass the outer seal to their commands", async (t) => {
+  const repo = await tmpRepo("verify-seal-environment");
+  t.after(repo.cleanup);
+  repo.git(["commit", "--allow-empty", "-qm", "initial"]);
+  const previous = process.env.TENET_SEALED;
+  process.env.TENET_SEALED = "1";
+  t.after(() => { if (previous === undefined) delete process.env.TENET_SEALED; else process.env.TENET_SEALED = previous; });
+  const result = await runChecks({
+    ...policy,
+    checks: { unit: { run: `node -e "if (process.env.TENET_SEALED !== undefined) process.exit(1)"`, report: "none" } },
+  }, { cwd: repo.path, tested, run, repository: "test/project" }, emptyDeps);
+  assert.equal(result.bundle.checks[0].outcome, "success");
+  assert.ok(result.bundle.checks[0]["x-subject-before"]);
+});
+
 test("test job runs setup first, captures report bytes after failure and bundles them", async () => {
   const repo = await tmpRepo("verify-bundle");
   try {
@@ -53,7 +68,7 @@ test("test job runs setup first, captures report bytes after failure and bundles
 });
 
 for (const level of ["observe", "protect"] as const) {
-  test(`test job runs replacement definitions at ${level} and marks only new names as proposed`, async (t) => {
+  test(`test job runs pinned commands at ${level} and marks replacement commands as proposed`, async (t) => {
     const repo = await tmpRepo(`verify-replacement-${level}`);
     t.after(repo.cleanup);
     const commands: string[] = [];
@@ -78,11 +93,11 @@ for (const level of ["observe", "protect"] as const) {
       },
     });
     assert.deepEqual(commands, [
-      "replacement setup 1", "replacement setup 2", "replacement run",
+      "base setup", "base run",
       "retained setup", "retained run", "new setup", "new run",
     ]);
-    assert.deepEqual(result.bundle.checks.map(({ name, outcome, "x-proposed": marked }) =>
-      [name, outcome, marked]), [["unit", "success", undefined], ["retained", "success", undefined], ["added", "success", true]]);
+    assert.deepEqual(result.bundle.checks.map(({ name, outcome, "x-proposed": marked, "x-proposed-command": command }) =>
+      [name, outcome, marked, command]), [["unit", "success", undefined, true], ["retained", "success", undefined, undefined], ["added", "success", true, undefined]]);
   });
 }
 
