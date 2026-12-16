@@ -25,8 +25,12 @@ jobs:
       - run: npm run build
       - run: npm run build --workspace @vedprakash-m/tenet-runner
       - name: Pack the exact core and runner pair
+        # A tag run must match the starter's pin. A manual run skips that check so its
+        # artifact can be used to pin the starter before tagging.
         run: |
-          npm run pack:release -- --destination "$RUNNER_TEMP/tenet-package" --starter examples/starter/tenet.lock
+          starter=()
+          case "${GITHUB_REF}" in refs/tags/v*) starter=(--starter examples/starter/tenet.lock) ;; esac
+          npm run pack:release -- --destination "$RUNNER_TEMP/tenet-package" "${starter[@]}"
       - run: npm test
         env:
           TENET_RELEASE_TARBALL_DIR: ${{ runner.temp }}/tenet-package
@@ -81,7 +85,6 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
       - run: npm install --global npm@11.19.1
-      - run: npm ci
       - uses: actions/download-artifact@v4
         with:
           name: tenet-release-package
