@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const lanes = ["quick", "careful", "deep", "express"];
 const hour = 3_600_000;
@@ -165,7 +166,7 @@ function measure(snapshot, asOfRaw, asOf, recordsRef, recordsTip) {
 	};
 }
 
-function selectedOutcomes(snapshot, start, asOf) {
+export function selectedOutcomes(snapshot, start, asOf) {
 	const strict = array(snapshot.work_outcomes);
 	const legacy = array(snapshot.verified_outcomes);
 	const candidates = [
@@ -386,7 +387,7 @@ function nearestRank(sorted, percentile) {
 	return value === undefined ? null : oneDecimal(value);
 }
 
-function git(cwd, args) {
+export function git(cwd, args) {
 	const result = spawnSync("git", ["-C", cwd, ...args], {
 		encoding: "utf8",
 		env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
@@ -400,7 +401,7 @@ function git(cwd, args) {
 	return result.stdout;
 }
 
-function validTime(value) {
+export function validTime(value) {
 	if (!isText(value)) return null;
 	const parsed = Date.parse(value);
 	return Number.isFinite(parsed) ? parsed : null;
@@ -429,9 +430,11 @@ const record = (value) =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 const array = (value) => (Array.isArray(value) ? value : []);
 
-try {
-	main();
-} catch (error) {
-	process.stderr.write(`pilot-metrics: ${error.message}\n`);
-	process.exitCode = 1;
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+	try {
+		main();
+	} catch (error) {
+		process.stderr.write(`pilot-metrics: ${error.message}\n`);
+		process.exitCode = 1;
+	}
 }
