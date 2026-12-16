@@ -19,10 +19,6 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 - Reference runner transcripts remain local and opt-in. Default run records keep only allowlisted structured diagnostics.
 - Release procedures validate core and runner versions, tarball digests, starter pins and partial publication as one matching pair.
 
-### Migrations
-
-- None.
-
 ## 0.2.0
 
 ### Added

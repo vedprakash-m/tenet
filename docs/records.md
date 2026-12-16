@@ -1,6 +1,6 @@
 # Tenet records
 
-> **Pending.** This page describes the records publication proposed by [PR 224](https://github.com/vedprakash-m/tenet/pull/224). The `refs/tenet/records` ref is not yet published until PR 224 merges and the repository owner approves the workflow permission.
+> **Pending.** This page describes [PR 224](https://github.com/vedprakash-m/tenet/pull/224). The `refs/tenet/records` ref is not yet published until PR 224 merges and the repository owner approves the workflow permission.
 
 The records ref keeps the evidence and activity that can be read without going through the pull-request UI. It is a Git ref, not a branch. A clone does not receive it unless the remote has it and the clone fetches it.
 
@@ -65,15 +65,29 @@ The MCP server does not fetch the records ref. It reads the local ref if the cal
 
 A host can fetch the ref before starting MCP, use the local ref after `tenet board --fetch`, or pass a pinned snapshot. MCP itself has no approved fetch operation today.
 
+PR 224 adds `tenet_reconstruct`. It answers from the local records ref only:
+
+- whether an accepted decision authorizes the pull request;
+- whether the exact-head checks passed, failed or are unknown;
+- whether work may proceed;
+- which records fields are unknown and who can resolve them.
+
+`tenet_reconstruct` does not fetch the remote and does not guess a missing result. It reads the pull-request work ID, proof, accepted decision and request records from the pinned local tip.
+
 ## Publication status
 
-PR 224 proposes a separate `workflow_run` job for successful CI on `main`. The job would:
+PR 224 proposes a separate `workflow_run` job for successful CI from this repository. The job would:
 
-- use the exact completed `main` commit;
+- check out the repository's default branch;
+- handle same-repository pull-request and merge/main CI records;
 - build the protected recorder;
 - run `tenet verify --record`;
 - need `contents: write` to update the ref;
-- read Actions data and write checks with the remaining approved permissions.
+- read Actions data and write checks with `actions: read` and `checks: write`;
+- read pull-request data with `pull-requests: read`;
+- keep the merge complete if publication fails, by warning and leaving records for later retry or backfill.
+
+The CI workflow also produces and uploads a Tenet verification bundle for Ubuntu runs on `main` and same-repository pull-request heads.
 
 This is not a new branch. It does not publish pull-request heads or rerun code from a pull request.
 

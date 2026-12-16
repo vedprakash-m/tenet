@@ -1,0 +1,54 @@
+# What works today
+
+This page names shipped behavior, advisory behavior and work that is not built yet. It does not count an open pull request or a draft packet as released behavior.
+
+## Shipped by release
+
+| Capability | Today | Release |
+|---|---|---|
+| Install and remove Tenet | Built. `tenet init`, `upgrade`, `doctor` and `remove` manage the repository setup. | 0.1.0 |
+| Specification inventory and drafting | Built. `tenet onboard` prepares an assignment; `bless` accepts sections by an explicit human choice. | 0.1.0 |
+| Specification checks and fixes | Built. `tenet check`, `fix` and `split` report or repair specification structure and citations. | 0.1.0 |
+| Specification context and MCP | Built. `tenet context` and the local MCP server read approved repository context. | 0.1.0 |
+| Proof cards and local verification | Built. `tenet verify --local` creates a local preview; CI workflows collect evidence. | 0.1.0 |
+| Board and full board views | Built. `tenet board` shows specifications and, in later releases, work and decision state. | 0.1.0 and 0.2.0 |
+| Work events, leases and replay | Built. Tenet keeps work events and reduces work state. | 0.2.0 |
+| Alpha.1 rule modes and policy levels | Built for the rules that ship in the package. `observe` records, `advise` reports what would block, and `enforce` blocks as the rule specifies. | 0.2.0 |
+| Pull-request decisions | Built for recorded and replayed decisions. Live forge replay remains later-boundary work. | 0.2.0 |
+| Signed evidence | Built for the private-key Ed25519 recorder path. Public Sigstore/OIDC fallbacks are not automatic. | 0.3.0 |
+| Two-job sealed verification | Built. The test job and attest job keep test execution and signing separate. | 0.3.0 |
+| Work commands | Built on main. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. 0.4.0 is not published to npm yet. | 0.4.0, pending publication |
+| Quick-pull-request work refusal | Built on main. Commands for `pr-<n>` work refuse local mutation except the allowed read and replay operations. 0.4.0 is not published to npm yet. | 0.4.0, pending publication |
+| Reference runner | The runner package and local adapter flow are built, but live real-sandbox careful-lane proof remains pending and 0.4.0 is not published. | 0.4.0, pending publication |
+| Core and runner release pair | The matching-pair groundwork is built. Live publication and proof remain pending. | 0.4.0, pending publication |
+| Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository after the merge. | 0.4.0, pending package publication |
+
+## Records
+
+`refs/tenet/records` publication is not active yet. PR [#224](https://github.com/vedprakash-m/tenet/pull/224) proposes a protected workflow and remains open. Publication needs Owner approval.
+
+After publication, `tenet board --fetch` will read the records ref and MCP can read the local ref. PR 224 also proposes `tenet_reconstruct`, which reads a pull-request work result from the local records ref only.
+
+See [Records](records.md).
+
+## Health indicators
+
+The core health evaluator is built. It can compare committed baselines, reports and changed lines. This does not mean every indicator is enforced.
+
+PR [#236](https://github.com/vedprakash-m/tenet/pull/236) proposes a baseline and advisory health report for coverage, complexity and architecture. It needs Owner approval and does not change `tenet.yaml` today.
+
+Not built:
+
+- automatic baseline tightening;
+- merge-time health atomicity;
+- protected runner supervision;
+- 30-day durability view;
+- enforced health policy for this repository.
+
+See [Health indicators](health.md).
+
+## Evidence and release state
+
+Advisory means Tenet reports or records the result without making it the reason a pull request stops. Enforced means the pinned rule can block when all required inputs apply.
+
+The 0.4.0 live careful-lane sandbox proof remains pending. Tenet must not describe that proof as observed or passed until it exists.

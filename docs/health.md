@@ -23,6 +23,24 @@ Additional health features have different status:
 | Merge-time atomicity | Not built. |
 | Protected runner supervision | Not built. |
 
+## Draft baseline in PR 236
+
+[PR 236](https://github.com/vedprakash-m/tenet/pull/236) is open and has no applied `tenet.yaml` health policy. It proposes:
+
+- `.tenet/health-baseline.json` for changed-line coverage, cognitive complexity and architecture cycles;
+- `scripts/health-report.mjs` to turn LCOV, Biome and module-graph data into a health report;
+- an advisory health ratchet for the `src` area.
+
+The baseline and report script are draft work, not active repository policy. The draft does not change `tenet.yaml`; it needs Owner approval before it can become enforced or advisory policy.
+
+The draft baseline is for the core `src` tree. It is not a claim that the repository already blocks on these indicators. It marks:
+
+- coverage as a scalar result;
+- cognitive complexity as a finding-set result;
+- architecture cycles as a finding-set result.
+
+The draft health report is built and tested as self-config, but live main-branch enforcement remains not built.
+
 ## Indicator inputs
 
 An indicator declares:
