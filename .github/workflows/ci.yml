@@ -45,6 +45,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+        env:
+          # Separate Node test-file processes share the build and keep separate fixtures.
+          TENET_TEST_CONCURRENCY: ${{ runner.os == 'Windows' && '4' || '1' }}
       - run: npm run check:examples
       - name: Generate Tenet verification bundle
         id: tenet-bundle
