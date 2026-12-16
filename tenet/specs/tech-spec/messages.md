@@ -35,7 +35,7 @@ sections:
 | `TN-HEALTH-CONFIG-CHANGED` | Health report for {check} drifted from pinned tool or scope configuration ({detail}). | Update <base> tenet.yaml checks.{check} or restore the pinned analyzer configuration. |
 | `TN-HEALTH-INCOMPATIBLE` | Indicator {indicator} received conflicting or multiple health reports for {check}. | Bind one authoritative single report per checks.<name> run. |
 | `TN-HEALTH-PROVENANCE` | Health report for {indicator} lacks required metadata or mismatches target architecture modules ({detail}). | Emit valid tenet-health-json/sarif provenance matching health.architecture.modules, or run as advisory. |
-| `TN-HEALTH-REGRESSED` | Health indicator {indicator} regressed beyond tolerance ({detail}). | Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waive. |
+| `TN-HEALTH-REGRESSED` | Health indicator {indicator} regressed beyond tolerance ({detail}). | Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waiver. |
 | `TN-INIT-NO-TTY` | `tenet init` needs an interactive terminal to confirm its plan. | Run it in a terminal, or pass `--yes` to accept the plan. |
 | `TN-REMOVE-NO-TTY` | `tenet remove` needs an interactive terminal to confirm its plan. | Run it in a terminal, or pass `--yes` to accept the plan. |
 | `TN-BLESS-OPEN-CONFLICT` | Section {slug} has unresolved conflicts or open questions ({ids}). | Resolve {ids} in Conflicts or Open questions, then run `tenet bless`. |
@@ -93,6 +93,7 @@ sections:
 | `TN-POLICY-SCHEMA` | tenet.yaml does not match the alpha.0 schema: {detail}. | Fix tenet.yaml or remove fields that are not available in alpha.0. |
 | `TN-PROTECTED` | Change modifies protected path {path}. | Revert edits to {path} or open a change-policy decision request via `tenet decide`. |
 | `TN-RECORD-BUNDLE` | Recorded CI bundle {run_id} failed verification: {reason}. | Re-run the CI verification workflow and check bundle integrity. |
+| `TN-RECORD-NOT-KEPT` | Records publication was not retained after its compare-and-swap retries. | Inspect the recorder log and rerun the workflow. |
 | `TN-RECORD-STALE-DELIVERY` | Workflow run {run_id} tested {head}, but every listed pull request now has a different head. | Wait for verification of the current pull request heads. |
 | `TN-RECORD-TIP` | Records ref tip drifted from {expected} to {actual} during board read. | Re-run `tenet board --fetch` to read a consistent snapshot. |
 | `TN-SEALED-DIRTY` | Sealed test job modified tracked files before completing check {check}. | Remove working-tree writes during CI checks and re-run. |

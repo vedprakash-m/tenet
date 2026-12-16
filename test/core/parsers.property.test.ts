@@ -23,6 +23,7 @@ import { loadKit, verifyLock } from "../../dist/policy/kit.js";
 import { loadPolicy } from "../../dist/policy/load.js";
 import { validate } from "../../dist/core/schema.js";
 import { readYaml } from "../../dist/core/yaml.js";
+import { HealthInputError, readHealthReport } from "../../dist/reports/health.js";
 import type { InstallManifest, LocalManifest, PendingManifest } from "../../dist/install/types.js";
 import { packageVersion } from "../helpers/packageVersion.ts";
 
@@ -302,4 +303,188 @@ test("property: lock parser handles CRLF/LF/mixed, trailing whitespace, BOM, emp
       (error: unknown) => (error as { code?: string }).code === bad.expectedCode,
     );
   }
+});
+
+const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+const ZERO_DIGEST = `sha256:${"a".repeat(64)}`;
+
+function withEolAndBom(rng: () => number, text: string, forceBom = false): Uint8Array {
+  const eol = pick(rng, ["\n", "\r\n"] as const);
+  const normalized = text.replaceAll("\r\n", "\n").replaceAll("\n", eol);
+  const body = Buffer.from(normalized, "utf8");
+  return forceBom || rng() > 0.5 ? Buffer.concat([UTF8_BOM, body]) : body;
+}
+
+function assertMalformedHealth(format: "tenet-health-json" | "sarif" | "lcov", bytes: Uint8Array, expectedCode = "TN-REPORT-MALFORMED"): void {
+  assert.throws(
+    () => readHealthReport(format, bytes),
+    (error: unknown) => error instanceof HealthInputError && error.code === expectedCode,
+  );
+}
+
+function checkNativeHealth(rng: () => number): void {
+  for (let i = 0; i < 40; i += 1) {
+    const file = `src/mod_${i}/${randomText(rng, 2, 6).replaceAll(" ", "_")}.ts`;
+    const findingCount = 1 + (i % 4);
+    const findings = Array.from({ length: findingCount }, (_, idx) => {
+      const line = 1 + idx * 5 + Math.floor(rng() * 3);
+      return {
+        rule_id: `rule-${idx}`,
+        file: rng() > 0.5 ? `./${file}` : file.replaceAll("/", "\\"),
+        line,
+        end_line: line + (rng() > 0.5 ? 2 : 0),
+        snippet_hash: `sha256:${createHash("sha256").update(`snip-${i}-${idx}`).digest("hex")}`,
+        referenced_paths: rng() > 0.5 ? [`./src/ref_${idx}.ts`] : undefined,
+      };
+    });
+    const payload = {
+      schema_version: 1,
+      coverage: { complete: true, analyzed_paths: [file] },
+      scope_digest: ZERO_DIGEST,
+      entries: [
+        { kind: "finding_set", area: "core", indicator: "complexity", findings },
+        {
+          kind: "scalar",
+          area: "core",
+          indicator: "coverage",
+          population: "area",
+          unit: "pct",
+          direction: "up",
+          numerator: 10 + i,
+          denominator: 20 + i,
+        },
+      ],
+    };
+    const parsed = readHealthReport("tenet-health-json", withEolAndBom(rng, JSON.stringify(payload, null, 2)));
+    assert.equal(parsed.format, "tenet-health-json");
+    if (parsed.format !== "tenet-health-json") throw new Error("unreachable");
+    assert.equal(parsed.rawItems, findingCount);
+    assert.equal(parsed.entries.length, 2);
+    const fEntry = parsed.entries[0];
+    assert.equal(fEntry?.kind, "finding_set");
+    if (fEntry?.kind === "finding_set") {
+      for (const f of fEntry.findings) {
+        assert.equal(f.file, file);
+        assert.ok(!f.referenced_paths || f.referenced_paths.every((p) => !p.startsWith("./") && !p.includes("\\")));
+      }
+    }
+  }
+  let deep: Record<string, unknown> = { leaf: 1 };
+  for (let d = 0; d < 66; d += 1) deep = { child: deep };
+  assertMalformedHealth("tenet-health-json", Buffer.from(JSON.stringify(deep), "utf8"));
+  assertMalformedHealth("tenet-health-json", Buffer.from(JSON.stringify({ tolerance: { kind: "absolute", value: 0 } }), "utf8"));
+  assertMalformedHealth("tenet-health-json", Buffer.from([0xff, 0xfe, 0xfd]));
+  assertMalformedHealth("tenet-health-json", withEolAndBom(rng, "{broken", true));
+  const tooMany = Array.from({ length: 20_001 }, () => ({
+    rule_id: "r1",
+    file: "src/a.ts",
+    line: 1,
+    end_line: 1,
+    snippet_hash: ZERO_DIGEST,
+  }));
+  assertMalformedHealth("tenet-health-json", Buffer.from(JSON.stringify({
+    schema_version: 1,
+    coverage: { complete: true, analyzed_paths: ["src/a.ts"] },
+    scope_digest: ZERO_DIGEST,
+    entries: [{ kind: "finding_set", area: "a", indicator: "i", findings: tooMany }],
+  }), "utf8"));
+}
+
+function checkSarifHealth(rng: () => number): void {
+  for (let i = 0; i < 40; i += 1) {
+    const file = `src/s_${i}/mod.ts`;
+    const eolChoice = pick(rng, ["\r\n", "\n"] as const);
+    const report = {
+      version: "2.1.0",
+      runs: [
+        {
+          properties: { coverage: { complete: true, analyzed_paths: [file] }, scope_digest: ZERO_DIGEST },
+          results: [
+            {
+              ruleId: `lint-${i}`,
+              message: { text: `msg${eolChoice}with\t\tspaces` },
+              locations: [
+                {
+                  physicalLocation: {
+                    artifactLocation: { uri: `./${encodeURIComponent("src")}/s_${i}/mod.ts` },
+                    region: { startLine: 1 + (i % 10), endLine: 2 + (i % 10), snippet: { text: `a${eolChoice}\tb` } },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const parsed = readHealthReport("sarif", withEolAndBom(rng, JSON.stringify(report, null, 2)));
+    assert.equal(parsed.format, "sarif");
+    if (parsed.format !== "sarif") throw new Error("unreachable");
+    assert.equal(parsed.rawItems, 1);
+    assert.equal(parsed.findings[0]?.file, file);
+    assert.equal(parsed.coverage.complete, true);
+  }
+  for (const badSarif of [
+    JSON.stringify({ version: "2.0.0", runs: [] }),
+    JSON.stringify({ version: "2.1.0", runs: [] }),
+    JSON.stringify({ version: "2.1.0", runs: [{ properties: { scope_digest: ZERO_DIGEST, coverage: { complete: true, analyzed_paths: ["a.ts"] } }, results: [{ ruleId: "r", locations: [] }] }] }),
+    JSON.stringify({ version: "2.1.0", runs: [{ properties: { scope_digest: ZERO_DIGEST, coverage: { complete: true, analyzed_paths: ["../escape.ts"] } }, results: [] }] }),
+    JSON.stringify({ version: "2.1.0", runs: [{ properties: { scope_digest: ZERO_DIGEST, coverage: { complete: true, analyzed_paths: ["a.ts"] } }, results: [{ ruleId: "r", locations: [{ physicalLocation: { artifactLocation: { uri: "%ZZ" }, region: { startLine: 1 } } }] }] }] }),
+    JSON.stringify({ version: "2.1.0", runs: [{ properties: { scope_digest: ZERO_DIGEST, coverage: { complete: true, analyzed_paths: ["a.ts"] } }, results: Array.from({ length: 20_001 }, () => ({})) }] }),
+  ]) {
+    assertMalformedHealth("sarif", withEolAndBom(rng, badSarif));
+  }
+  assertMalformedHealth("sarif", Buffer.from(JSON.stringify({
+    version: "2.1.0",
+    runs: [
+      { properties: { scope_digest: ZERO_DIGEST, coverage: { complete: true, analyzed_paths: ["a.ts"] } }, results: [] },
+      { properties: { scope_digest: `sha256:${"b".repeat(64)}`, coverage: { complete: true, analyzed_paths: ["a.ts"] } }, results: [] },
+    ],
+  }), "utf8"), "TN-HEALTH-CONFIG-CHANGED");
+}
+
+function buildLcovCase(rng: () => number, i: number): { raw: string; expectedHit: number; lineCount: number } {
+  const lineCount = 1 + (i % 6);
+  const daLines: string[] = [];
+  let expectedHit = 0;
+  for (let l = 1; l <= lineCount; l += 1) {
+    const hit1 = rng() > 0.5 ? 1 : 0;
+    const hit2 = rng() > 0.6 ? 2 : 0;
+    daLines.push(`DA:${l},${hit1}`, `DA:${l},${hit2}`);
+    if (hit1 > 0 || hit2 > 0) expectedHit += 1;
+  }
+  return { raw: [`TN:suite_${i}`, `SF:./src/file_${i}.ts`, ...daLines, "end_of_record", ""].join("\n"), expectedHit, lineCount };
+}
+
+function checkLcovHealth(rng: () => number): void {
+  for (let i = 0; i < 40; i += 1) {
+    const { raw, expectedHit, lineCount } = buildLcovCase(rng, i);
+    const parsed = readHealthReport("lcov", withEolAndBom(rng, raw));
+    assert.equal(parsed.format, "lcov");
+    if (parsed.format !== "lcov") throw new Error("unreachable");
+    assert.equal(parsed.numerator, expectedHit);
+    assert.equal(parsed.denominator, lineCount);
+    assert.deepEqual(parsed.missingMetadata, ["coverage.complete", "scope_digest"]);
+  }
+  for (const badLcov of [
+    "",
+    "  \r\n  ",
+    "DA:1,1\nend_of_record\n",
+    "SF:../outside.ts\nDA:1,1\nend_of_record\n",
+    "SF:src/a.ts\nDA:0,1\nend_of_record\n",
+    "SF:src/a.ts\nDA:1,-2\nend_of_record\n",
+    `SF:src/a.ts\n${Array.from({ length: 20_001 }, (_, idx) => `DA:${idx + 1},1`).join("\n")}\nend_of_record\n`,
+  ]) {
+    assertMalformedHealth("lcov", withEolAndBom(rng, badLcov));
+  }
+}
+
+test("property: health report parsers (tenet-health-json, sarif, lcov) handle seeded CRLF, BOM, malformed, and size-limit inputs", () => {
+  const rng = makeRng(20261216);
+  const oversized = new Uint8Array(52_428_801);
+  for (const format of ["tenet-health-json", "sarif", "lcov"] as const) {
+    assertMalformedHealth(format, oversized);
+  }
+  checkNativeHealth(rng);
+  checkSarifHealth(rng);
+  checkLcovHealth(rng);
 });

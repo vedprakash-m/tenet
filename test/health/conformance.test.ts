@@ -336,5 +336,6 @@ test("[R-175] the recorder blocks a regression against the pinned policy and bas
       assert.equal(result.conclusion, "failure");
       assert.equal(result.card.health?.totals.regressed, 1);
       assert.match(renderCard(result.card), /TN-HEALTH-REGRESSED/);
+      assert.match(renderCard(result.card), /Would have blocked: .*payment-health in payments regressed \(TN-HEALTH-REGRESSED\)/);
     });
 });

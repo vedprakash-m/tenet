@@ -93,7 +93,7 @@ export const messageTemplates = {
   },
   "TN-HEALTH-REGRESSED": {
     "message": "Health indicator {indicator} regressed beyond tolerance ({detail}).",
-    "fix": "Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waive."
+    "fix": "Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waiver."
   },
   "TN-REMOVE-NO-TTY": {
     message: "`tenet remove` needs an interactive terminal to confirm its plan.",
@@ -294,6 +294,10 @@ export const messageTemplates = {
   "TN-RECORD-BUNDLE": {
     "message": "Recorded CI bundle {run_id} failed verification: {reason}.",
     "fix": "Re-run the CI verification workflow and check bundle integrity."
+  },
+  "TN-RECORD-NOT-KEPT": {
+    "message": "Records publication was not retained after its compare-and-swap retries.",
+    "fix": "Inspect the recorder log and rerun the workflow."
   },
   "TN-RECORD-STALE-DELIVERY": {
     "message": "Workflow run {run_id} tested {head}, but every listed pull request now has a different head.",

@@ -1,0 +1,35 @@
+{
+  "adapter": "copilot-cli",
+  "version": "1.0.126",
+  "platform": "win32",
+  "ran_at": "2026-12-12T21:15:07.245Z",
+  "checks": [
+    {
+      "name": "host starts",
+      "ok": true
+    },
+    {
+      "name": "host exits without an infrastructure error",
+      "ok": true
+    },
+    {
+      "name": "structured output is parseable",
+      "ok": true
+    },
+    {
+      "name": "terminal usage is available",
+      "ok": true
+    }
+  ],
+  "capabilities": {
+    "headless": "enforced",
+    "structured_output": "enforced",
+    "usage": "declared",
+    "cost": "declared",
+    "path_restriction": "declared",
+    "network_restriction": "none",
+    "tool_isolation": "declared",
+    "cancel": "declared"
+  },
+  "host_version_output_digest": "sha256:e900b7a4c993f256d176cf02f22d430b74d0e60f4eb00c82bfff69641fd1cc90"
+}

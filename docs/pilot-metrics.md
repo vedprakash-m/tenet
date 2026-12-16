@@ -28,3 +28,13 @@ sample size.
 
 See `tenet/vision.md`, `tenet/specs/tech-spec.md` §8, and
 `tenet/specs/tech-spec/contracts.md` §5 for the definitions.
+
+## Announcement gate
+
+`npm run report:announcement -- --ref origin/main` reads merged PRs from
+first-parent Git history and compares them to the same records reducer. It
+reports careful and quick changes separately and names the missing kernel
+evidence for each PR. It never fetches or writes. Use `--records-ref <ref>` to
+read a published records ref and `--as-of <ISO-8601>` for reproducible output.
+When no records ref exists, every PR is reported as missing its outcome and
+claims rather than inferred from merge or CI status.

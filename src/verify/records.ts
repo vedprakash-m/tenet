@@ -83,7 +83,7 @@ export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lin
     files[health] = (snapshot.files[health] ?? "") + entry.healthObservations.map((item) => jcs(item) + "\n").join("");
   }
   const previous = snapshot.files[latest];
-  const last = previous ? JSON.parse(previous) as RunLocator : undefined;
+  const last = previous ? readProofRecord(latest, Buffer.from(previous, "utf8")).data as RunLocator : undefined;
   if (!last || Date.parse(entry.startedAt) > Date.parse(last.startedAt) ||
     (Date.parse(entry.startedAt) === Date.parse(last.startedAt) && entry.run.id === last.id && entry.run.attempt > last.attempt)) {
     files[latest] = `${jcs({ ...entry.run, startedAt: entry.startedAt, evaluation_id: id })}\n`;
@@ -448,7 +448,12 @@ function packAllows(pack: LifecyclePack, from: unknown, to: string): boolean {
 function existingForgeEvents(snapshot: RecordsSnapshot, pr: number): Event[] {
   const prefix = "works/pr-" + pr + "/events/";
   return Object.entries(snapshot.files).filter(([filename]) => filename.startsWith(prefix)).map(([filename, bytes]) => {
-    const raw: unknown = JSON.parse(bytes);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(bytes);
+    } catch {
+      throw eventFinding(filename, "event", "");
+    }
     if (!validate("event", raw).ok) throw eventFinding(filename, "event", "");
     return raw as Event;
   }).sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
