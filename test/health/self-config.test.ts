@@ -62,7 +62,19 @@ function draftedPolicy(digests = computeConfigDigests(root)) {
   };
 }
 
-test("drafted tenet.yaml health configuration conforms to tenet-yaml schema", () => {
+test("committed tenet.yaml health configuration conforms to schema and stays advisory-only", () => {
+  const existing = parseDocument(readFileSync(path.join(root, "tenet.yaml"), "utf8")).toJS() as {
+    rules?: Record<string, string>;
+    health?: { indicators?: Record<string, { mode?: string }> };
+  };
+  const checkedExisting = validate("tenet-yaml", existing);
+  assert.equal(checkedExisting.ok, true, JSON.stringify(checkedExisting));
+  assert.equal(existing.rules?.["health-ratchet"], "advise");
+  const entries = Object.entries(existing.health?.indicators ?? {});
+  assert.equal(entries.length, 3);
+  for (const [name, ind] of entries) {
+    assert.equal(ind.mode, "advise", `${name} must remain in advise mode`);
+  }
   const policy = draftedPolicy();
   const checked = validate("tenet-yaml", policy);
   assert.equal(checked.ok, true, JSON.stringify(checked));

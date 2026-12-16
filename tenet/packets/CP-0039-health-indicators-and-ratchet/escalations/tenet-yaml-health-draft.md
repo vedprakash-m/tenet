@@ -1,12 +1,12 @@
-# Draft `tenet.yaml` Health Configuration & 20-PR Advisory Dry Run
+# Tenet Health Configuration (`tenet.yaml`, Advisory Mode) & 20-PR Dry Run
 
-**Status:** Needs Owner approval (`tenet.yaml` left unmodified per `AGENTS.md` and PRD R-209).  
+**Status:** Owner-approved in advisory-only mode (`advise`, non-blocking) on 2026-12-15, governed by the **`change-policy`** decision (`kind: "approve"`, `name: "change-policy"` per PRD `R-103` / `TN-PROTECTED` for modifying `tenet.yaml` and seeding `.tenet/health-baseline.json`, and `TN-POLICY-RULE-DECISION` for promoting `rules.health-ratchet` from the `observe` default to `advise`).  
 **Seed baseline:** `.tenet/health-baseline.json` (observed at `origin/main` commit `284fab6`).  
 **Converter & checks:** `scripts/health-report.mjs`, validated by `test/health/self-config.test.ts`.
 
-## 1. Proposed `tenet.yaml` additions
+## 1. Applied `tenet.yaml` health configuration
 
-`tenet.yaml` currently sets `level: observe` (`rules["health-ratchet"]` defaults to `level` when omitted, capping indicators at `observe`). To evaluate indicators in **advisory** mode without promoting the repository's overall level yet, add `rules`, `areas`, the three `checks`, and `health` below:
+`tenet.yaml` sets `level: observe` (`rules["health-ratchet"]` defaults to `level` when omitted, capping indicators at `observe`). Under the approved `change-policy` decision, `rules`, `areas`, the three `checks`, and `health` below evaluate all three indicators in **advisory** mode without promoting the repository's overall level or blocking any change:
 
 ```yaml
 rules:
@@ -112,7 +112,7 @@ health:
   - `changed-line-coverage`: reads `.tenet/health/coverage.lcov` from `npm run coverage` (`node --test --enable-source-maps --experimental-test-coverage`), normalizes Windows/POSIX `SF:` paths, joins with `mapDiff(base, head)` added/changed `src/**/*.ts` hunks (excluding `src/types/generated.ts`), and emits `tenet-health-json`.
   - `cognitive-complexity`: runs `biome lint --reporter=json src`, reads `lint/complexity/noExcessiveCognitiveComplexity` diagnostics from `biome.json` (`maxAllowedComplexity: 15`, level `info`), captures normalized function snippets (`snippet_hash`), and emits `tenet-health-json`.
   - `architecture-cycles`: parses internal relative `.ts`/`.js` imports across the 16 `src/` modules defined above (matching `test/architecture.test.ts`), emitting the dependency graph (`16` modules, `71` directed edges, `0` cycles) as `tenet-health-json`.
-- **Advisory mode + tolerance:** Per `reports/Code health without friction.md` and `tenet/packets/CP-0039-health-indicators-and-ratchet/preflight.md`, all three indicators start in `advise` (`blocks: false`), `changed-line-coverage` sets `low_sample_under: 20` and a `0.05` absolute ratio tolerance below the `85.77%` observed baseline (`80.77%` floor), and `cognitive-complexity` uses `scope: touched_lines` so pre-existing complexity debt is ratcheted without failing unrelated edits.
+- **Advisory mode + tolerance:** Per [health.md §§2–3](../../../specs/tech-spec/health.md#2-health-evaluation-and-tamper-routing-alg-16), [catalog.md `R-175`](../../../specs/prd/catalog.md), and [preflight.md](../preflight.md), all three indicators run in `advise` (`blocks: false`), `changed-line-coverage` sets `low_sample_under: 20` and a `0.05` absolute ratio tolerance below the `85.77%` observed baseline (`80.77%` floor), and `cognitive-complexity` uses `scope: touched_lines` so pre-existing complexity debt is ratcheted without failing unrelated edits.
 
 ## 2. Seed Baseline (`.tenet/health-baseline.json`)
 
@@ -167,9 +167,9 @@ Across the 20-PR sample:
   - **PR `#194` (`3540/4505`, `78.6%`):** True negative signal (`965` uncovered lines in the initial CP-0020 milestone landing — many were CLI/work error branches whose follow-ups in `#210` (`52/52`) and `#215` (`92/108`) brought touched coverage back above floor).
 - **Unknown / coverage-harness noise:** **1 / 20 PRs = `5 unknown-status alerts per 100 PRs`** under the local 90s per-PR budget.
   - **PR `#214` (`TN-GATE-UNKNOWN`):** Re-running `test/install/cli.test.ts` + `test/verify/group-c.test.ts` under V8 `--experimental-test-coverage` timed out at 90s (and even 240s locally on Windows because `cli.test.ts` spawns numerous subprocesses under coverage instrumentation). On CI (`npm run coverage` runs the full suite with no 90s cap), this `ETIMEDOUT` does not occur.
-- **Combined noisy alerts (`#218` + `#214`):** **`10 per 100 PRs`** under a constrained local subset runner; **`<= 5 per 100 PRs`** under full CI `npm run coverage` — within the `< 10%` false-positive threshold in `reports/Code health without friction.md`.
+- **Combined noisy alerts (`#218` + `#214`):** **`10 per 100 PRs`** under a constrained local subset runner; **`<= 5 per 100 PRs`** under full CI `npm run coverage` — within the rolling-30d `10%` false-positive / `not_useful` counter budget defined in [catalog.md `R-177`](../../../specs/prd/catalog.md) and [health.md §2](../../../specs/tech-spec/health.md#2-health-evaluation-and-tamper-routing-alg-16).
 
-### Owner checklist to activate
+### Governance & next steps
 
-1. Review and paste the `rules`, `areas`, `checks`, and `health` blocks above into `tenet.yaml`.
-2. Verify CI `npm run coverage` emits `.tenet/health/coverage.lcov` cleanly on `ubuntu-latest` / `windows-latest` before promoting any indicator from `advise` to `enforce`.
+1. **Change-policy decision (`change-policy`):** Record the approved `change-policy` decision (`kind: "approve"`, `name: "change-policy"`) covering `tenet.yaml` (`TN-PROTECTED`), `.tenet/health-baseline.json` (`TN-HEALTH-BASELINE`), and promoting `rules.health-ratchet` to `advise` above `level: observe` (`TN-POLICY-RULE-DECISION`).
+2. **Advisory-only guarantee:** Every indicator under `health.indicators` is pinned to `mode: advise` (`blocks: false`, `0` gate credit). Verify CI `npm run coverage` emits `.tenet/health/coverage.lcov` cleanly on `ubuntu-latest` / `windows-latest` and review real-PR observations before proposing any future `change-policy` promotion to `enforce`.
