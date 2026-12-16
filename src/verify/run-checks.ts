@@ -94,7 +94,7 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
   const checks = new Map(Object.entries(policy.checks ?? {}).map(([name, check]) => [name, { check, proposed: false }]));
   if (policy.level === "observe" || policy.level === "protect") {
     for (const [name, check] of Object.entries(options.proposed ?? {})) {
-      if (!checks.has(name)) checks.set(name, { check, proposed: true });
+      checks.set(name, { check, proposed: !checks.has(name) });
     }
   }
   const entries: CheckEntry[] = [];

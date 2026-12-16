@@ -212,3 +212,56 @@ test("wiring: dist/cli.js runs verify --run-checks", async () => {
     await repository.cleanup();
   }
 });
+
+test("wiring: sealed verify --run-checks executes the PR replacement setup and run", async (t) => {
+  const repository = await seedRepository("wiring-verify-replacement");
+  t.after(repository.cleanup);
+  const policy = (prefix: string) => JSON.stringify({
+    standard: "0.1.0-alpha.0",
+    kit_path: "kit",
+    paths: { records: "tenet" },
+    level: "observe",
+    specs: { id_prefix: "R" },
+    checks: {
+      unit: {
+        setup: [`node -e "require('node:fs').appendFileSync('ran.txt','${prefix}-setup;')"`],
+        run: `node -e "require('node:fs').appendFileSync('ran.txt','${prefix}-run;')"`,
+        report: "none",
+      },
+    },
+  });
+  await repository.write("tenet.yaml", policy("base"));
+  repository.git(["add", "."]);
+  repository.git(["commit", "-qm", "base check"]);
+  const base = repository.git(["rev-parse", "HEAD"]).trim();
+  await repository.write("tenet.yaml", policy("head"));
+  repository.git(["add", "."]);
+  repository.git(["commit", "-qm", "replace check"]);
+  const head = repository.git(["rev-parse", "HEAD"]).trim();
+  const event = path.join(repository.path, "event.json");
+  await repository.write("event.json", JSON.stringify({
+    action: "opened",
+    repository: { full_name: "example/wiring" },
+    number: 1,
+    pull_request: { number: 1, head: { sha: head }, base: { sha: base } },
+  }));
+  const output = envelope(runCli(repository.path, ["verify", "--run-checks"], {
+    GITHUB_REPOSITORY: "example/wiring",
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_EVENT_PATH: event,
+    GITHUB_SHA: head,
+    GITHUB_RUN_ID: "7",
+    GITHUB_RUN_ATTEMPT: "1",
+    GITHUB_WORKFLOW: "Tenet tests",
+    GITHUB_JOB: "test",
+    TENET_JOB_INDEX: "0",
+    TENET_SEALED: "1",
+  }));
+  assert.equal(output.command, "verify");
+  const bundle = JSON.parse(await readFile(path.join(repository.path, "tenet-bundle", "bundle.json"), "utf8")) as {
+    checks: Array<{ name: string; outcome: string; "x-proposed"?: boolean }>;
+  };
+  assert.deepEqual(bundle.checks.map(({ name, outcome, "x-proposed": proposed }) => [name, outcome, proposed]),
+    [["unit", "success", undefined]]);
+  assert.equal(await readFile(path.join(repository.path, "ran.txt"), "utf8"), "head-setup;head-run;");
+});
