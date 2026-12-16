@@ -16,6 +16,7 @@ export type ReportKind = TestReportKind | HealthFormat;
 export type CheckEntry = Bundle["checks"][number] & {
   "x-report-kind"?: ReportKind;
   "x-proposed"?: boolean;
+  "x-proposed-command"?: boolean;
 };
 export type VerificationBundle = Omit<Bundle, "checks"> & { checks: CheckEntry[]; "x-repository"?: string };
 export type BundleFiles = Map<string, Buffer>;

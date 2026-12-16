@@ -2,7 +2,17 @@ import { jcs, sha256 } from "../core/hash.js";
 import { parseDecisionReply, type DecisionAnswerEvent } from "./decisions.js";
 import { bundleLimit, readArtifact, type BundleData } from "./bundle.js";
 
-export type PullRequest = { number: number; body: string; head: string; base: string; updatedAt?: string; author?: string };
+export type PullRequest = {
+  number: number;
+  body: string;
+  head: string;
+  base: string;
+  updatedAt?: string;
+  author?: string;
+  mergedAt?: string;
+  mergedBy?: string;
+  mergeCommit?: string;
+};
 export type WorkflowRun = {
   id: string; attempt: number; workflow: string; head: string; repository: string; startedAt: string;
   /** The workflow file, such as `.github/workflows/tenet-tests.yml`, when the forge reports it. */
@@ -10,6 +20,7 @@ export type WorkflowRun = {
   /** The forge-reported branch names used to prove a default-branch tip. */
   branch?: string;
   default_branch?: string;
+  event?: string;
 };
 export type Conclusion = "success" | "neutral" | "failure";
 export type Downloaded = { total: number; missing: number; bundles: BundleData[]; expiredAt?: string };
@@ -46,8 +57,10 @@ export function workflowRun(value: unknown): WorkflowRun {
   const path = workflowFile(text(raw.path));
   const branch = text(raw.head_branch);
   const defaultBranch = text(repo.default_branch);
+  const event = text(raw.event);
   return { id: String(id), attempt, workflow, head, repository, startedAt, ...(path ? { path } : {}),
-    ...(branch ? { branch } : {}), ...(defaultBranch ? { default_branch: defaultBranch } : {}) };
+    ...(branch ? { branch } : {}), ...(defaultBranch ? { default_branch: defaultBranch } : {}),
+    ...(event ? { event } : {}) };
 }
 
 /** The workflow file a forge path names, without any `@ref` suffix. */
@@ -81,8 +94,14 @@ function pullRequest(value: unknown): PullRequest {
       !/^[a-f0-9]{40,64}$/.test(head) || !/^[a-f0-9]{40,64}$/.test(base)) throw new Error("invalid pull request metadata");
   const updatedAt = text(raw.updated_at);
   const author = text(object(raw.user).login);
+  const mergedAt = text(raw.merged_at);
+  const mergedBy = text(object(raw.merged_by).login);
+  const mergeCommit = text(raw.merge_commit_sha);
   return { number, head, base, body: text(raw.body), ...(author ? { author } : {}),
-    ...(Number.isFinite(Date.parse(updatedAt)) ? { updatedAt } : {}) };
+    ...(Number.isFinite(Date.parse(updatedAt)) ? { updatedAt } : {}),
+    ...(Number.isFinite(Date.parse(mergedAt)) ? { mergedAt } : {}),
+    ...(mergedBy ? { mergedBy } : {}),
+    ...(/^[a-f0-9]{40,64}$/.test(mergeCommit) ? { mergeCommit } : {}) };
 }
 
 export class GitHubForge implements ForgeAdapter {
@@ -176,7 +195,7 @@ export class GitHubForge implements ForgeAdapter {
   }
 
   async findPullRequests(head: string): Promise<PullRequest[]> {
-    return (await this.pages("/pulls?state=open")).map(pullRequest).filter((pr) => pr.head === head);
+    return (await this.pages(`/commits/${encodeURIComponent(head)}/pulls`)).map(pullRequest);
   }
 
   async getPullRequest(number: number): Promise<PullRequest> {

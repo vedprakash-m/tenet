@@ -110,8 +110,8 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
   const adapter = new GitHubForge(repository, async (method: string, resource: string, data?: unknown) => {
     fake.request(method, resource, data);
     const result = (value: unknown) => ({ status: 200, data: value });
-    if (resource.includes("/pulls?") && resource.endsWith("page=1")) return result([pr(1), ...Array.from({ length: 99 }, (_, i) => pr(i + 3, base))]);
-    if (resource.includes("/pulls?")) return result([pr(2)]);
+    if (resource.includes(`/commits/${head}/pulls?`) && resource.endsWith("page=1")) return result([pr(1), ...Array.from({ length: 99 }, (_, i) => pr(i + 3, base))]);
+    if (resource.includes(`/commits/${head}/pulls?`)) return result([pr(2)]);
     if (resource.endsWith("/pulls/1")) return result(pr(1));
     if (resource.includes("/commits/")) return result({ check_runs: prior ? [{ id: 61, head_sha: head, name: "Tenet" }] : [] });
     if (method === "POST" || method === "PATCH") { prior = true; return result({}); }
@@ -124,7 +124,10 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
     if (resource.endsWith("/artifacts/2/zip")) return ++downloads < 3 ? { status: 503, data: null } : result(archive);
     return assert.fail(resource);
   });
-  assert.deepEqual((await adapter.findPullRequests(head)).map((item: { number: number }) => item.number), [1, 2]);
+  assert.deepEqual(
+    (await adapter.findPullRequests(head)).map((item: { number: number }) => item.number),
+    [1, ...Array.from({ length: 99 }, (_, index) => index + 3), 2],
+  );
   assert.equal((await adapter.getPullRequest(1)).body, body);
   await adapter.upsertCheckRun({ head, summary: "one", conclusion: "success" });
   await adapter.upsertCheckRun({ head, summary: "two", conclusion: "neutral" });
@@ -192,6 +195,7 @@ test("recorder handles CI outcome rows, forks with a shared head, push, edits an
       ["exit", "passed", "check failed after its tests passed"], ["timeout", "not-run", "not checked: check timed out"],
       ["unavailable", "not-run", "not checked: 1 of 2 bundles unavailable"], ["refused", "not-run", "not checked: bundle refused (TN-RECORD-BUNDLE)"],
       ["lost-record", "passed", "results not kept"], ["fallback", "passed", "policy failed to load at head; using previous policy from base (tenet.yaml)"],
+      ["lost-second", "passed", undefined],
     ]) {
       const calls: string[] = [];
       const summaries: string[] = [];
@@ -210,7 +214,9 @@ test("recorder handles CI outcome rows, forks with a shared head, push, edits an
           },
           upsertCheckRun: async (request: { head: string; summary: string }) => { calls.push(request.head); summaries.push(request.summary); },
         },
-        records: state === "lost-record" ? { ...memoryStore(), write: async () => false } : memoryStore(),
+        records: state === "lost-record" ? { ...memoryStore(), write: async () => false } :
+          state === "lost-second" ? { ...memoryStore(), write: async (_snapshot, files) =>
+            !Object.keys(files).some((name) => name.includes("/pr-2/")) } : memoryStore(),
       };
       const configured = state === "fallback" ? { ...deps, policy: async (ref: string) => { if (ref === base) throw new Error("policy"); return policy; } } : deps;
       const rows = await recordAll(event, configured, options);
@@ -219,6 +225,11 @@ test("recorder handles CI outcome rows, forks with a shared head, push, edits an
       assert.notEqual(rows[0].card.evaluation_id, rows[1].card.evaluation_id);
       assert.equal(rows[0].card.items[0].result, expected, state);
       if (reason) assert.ok(rows[0].card.degraded.includes(reason), state);
+      if (state === "lost-second") {
+        assert.equal(rows[0].wrote, true);
+        assert.equal(rows[1].wrote, false);
+        assert.equal((await record(event, configured, options)).wrote, false);
+      }
       if (state === "pass") {
         const card = rows[0].card;
         assert.equal(rows[0].conclusion, "success");
@@ -373,6 +384,8 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   before?: Record<string, string>; after: Record<string, string>;
   remove?: string[];
   xml?: string; level?: string; realSpecs?: boolean; bareDigest?: boolean; loseRecords?: boolean;
+  publishCheck?: boolean; finalPrHead?: string;
+  stalePrBase?: boolean;
   check?: import("../../src/verify/bundle.ts").VerifyDeps["check"];
 }) {
   const repo = await tmpRepo("verify-regression");
@@ -391,13 +404,27 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   repo.git(["add", "-A"]);
   repo.git(["commit", "-qm", "base"]);
   const base = repo.git(["rev-parse", "HEAD"]).trim();
+  let pushBase = base;
+  if (options.stalePrBase) {
+    await repo.write("intermediate.txt", "main moved\n");
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "intermediate main commit"]);
+    pushBase = repo.git(["rev-parse", "HEAD"]).trim();
+  }
   if (options.remove?.length) repo.git(["rm", "--", ...options.remove]);
   for (const [file, content] of Object.entries(options.after)) await repo.write(file, content);
   repo.git(["add", "-A"]);
   repo.git(["commit", "-qm", "test subject"]);
   const head = repo.git(["rev-parse", "HEAD"]).trim();
-  const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at };
-  const pull = { number: 1, head, base, body: body.replace("C-1", "R-1") };
+  const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at,
+    ...(options.stalePrBase ? { event: "push", branch: "main", default_branch: "main" } : {}) };
+  const pull = {
+    number: 1,
+    head: options.finalPrHead ?? head,
+    base,
+    body: body.replace("C-1", "R-1"),
+    ...(options.finalPrHead ? { mergeCommit: head, mergedAt: "2026-12-12T00:00:00Z", mergedBy: "owner" } : {}),
+  };
   const store = memoryStore();
   const order: string[] = [];
   const checkRuns: Array<{ summary: string; conclusion: string }> = [];
@@ -416,7 +443,8 @@ async function recordFixture(t: import("node:test").TestContext, options: {
       ], blessings_changed: [] }),
     }),
   };
-  const result = await record({ kind: "workflow_run", repository, run, pulls: [1], base }, deps, {
+  const result = await record({ kind: "workflow_run", repository, run, pulls: [1],
+    ...(options.stalePrBase ? { policyBase: head } : { base }) }, deps, {
     cwd: repo.path,
     now: () => new Date(at), version: packageVersion, render: renderCheckSummary,
     checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
@@ -428,7 +456,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
     },
     forge: {
       getPullRequest: async () => pull, findPullRequests: async () => [pull], latestRun: async () => run,
-      downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, base, "pass", options.xml)] }),
+      downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, pushBase, "pass", options.xml)] }),
       upsertCheckRun: async (request) => { order.push("publish"); checkRuns.push(request); },
     },
     records: {
@@ -438,9 +466,45 @@ async function recordFixture(t: import("node:test").TestContext, options: {
         return options.loseRecords ? false : store.write(snapshot, files);
       },
     },
+    ...(options.publishCheck === false ? { publishCheck: false } : {}),
   });
-  return { result, order, store, checkRuns };
+  return { result, order, store, checkRuns, head };
 }
+
+test("merged default-branch runs bind to the associated pull request without publishing a check", async (t) => {
+  const { result, store, checkRuns, head } = await recordFixture(t, {
+    after: { "test/retry.test.ts": "test('[R-1] retry once', () => {});\n" },
+    finalPrHead: "f".repeat(40),
+    publishCheck: false,
+  });
+  assert.equal(result.card.tested.head, head);
+  assert.equal(checkRuns.length, 0);
+  assert.ok(Object.keys(store.files).some((name) => name.startsWith("proof/pr-1/")));
+  assert.ok(!Object.keys(store.files).some((name) => name.startsWith("proof/main/")));
+});
+
+test("merged push bundles use the push base when the PR base is older", async (t) => {
+  const { result, store } = await recordFixture(t, {
+    after: { "test/retry.test.ts": "test('[AB-1] retry once', () => {});\n" },
+    finalPrHead: "f".repeat(40), stalePrBase: true, publishCheck: false,
+  });
+  assert.equal(result.conclusion, "success");
+  assert.equal(result.wrote, true);
+  assert.equal(result.card.items[0].result, "passed");
+  assert.ok(Object.keys(store.files).some((name) => name.startsWith("proof/pr-1/")));
+});
+
+test("a setup-only PR replacement is noted without replacing the pinned command", async (t) => {
+  const policy = [
+    "standard: 0.1.0-alpha.0", "kit_path: kit", "specs:", "  id_prefix: R",
+    "  documents: [{path: intent.md, level: L1}]",
+    "checks: {unit: {setup: [npm ci], run: npm test, report: junit}}", "",
+  ].join("\n");
+  const { result } = await recordFixture(t, {
+    after: { "tenet.yaml": policy, "test/retry.test.ts": "test('[R-1] retry once', () => {});\n" },
+  });
+  assert.ok(result.card.why.some(({ text }) => text === "check command changed for unit; runs base policy (takes effect after merge)"));
+});
 
 test("the signed recorder handles workflows present on only one side of the diff", async (t) => {
   const policy = "standard: ~0.1\nlevel: verify\nkit_path: kit\nspecs: {id_prefix: R, documents: [{path: intent.md, level: L1}]}\nchecks: {unit: {run: npm test, report: junit}}\nci: {mode: tenet-workflow, test_workflow: Tenet tests}\n";

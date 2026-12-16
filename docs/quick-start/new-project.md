@@ -37,6 +37,12 @@ invocation so the packed-candidate proof can run without a terminal or registry.
 It keeps `tenet check` from passing unless it reports zero errors, warnings,
 and advises.
 
+The separate `--timing-only` proof runs both documented journeys with plain
+`tenet init` and the tested tarball's SHA-512 in `TENET_INSTALL_INTEGRITY`.
+It supplies a scripted terminal and default answers; it does not use
+`--offline`. It reports the first useful finding and the full journey time and
+fails if either is above ten minutes.
+
 Answer the purpose and project-kind prompts. If registry verification is
 unavailable, use `tenet init --offline`; add `--yes` only when running without a
 terminal. Tenet writes the draft intent and repository setup but leaves the

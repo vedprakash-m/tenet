@@ -202,6 +202,7 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 | `TN-CITE-FILE`, `TN-CITE-RANGE`, `TN-CITE-HEADING`, `TN-CITE-TEST` (rule `citations-valid`); `TN-BUDGET` (`budget`); `TN-WEAK-*` (`tests-not-weakened`); `TN-PROTECTED` (`protected-surfaces`); `TN-ACC-UNPASSED` (`acceptance-passed`); `TN-HEALTH-*` (`TN-HEALTH-BASELINE`, `TN-HEALTH-CONFIG-CHANGED`, `TN-HEALTH-INCOMPATIBLE`, `TN-HEALTH-PROVENANCE`, `TN-HEALTH-REGRESSED`) and `TN-WAIVER-EXPIRED` (`health-ratchet`); `TN-GATE-STOP` (`stop-threshold`); `TN-GATE-TRUST` (`protected-surfaces`); `TN-GATE-REVIEW` (`review-converged`); `TN-GATE-CLAIM`, `TN-GATE-APPROVE-NOT-EVIDENCE`, `TN-GATE-SELF-WAIVE` (the claim's rule) | rule (`severity: "error"` in `enforce`, `"advise"` in `advise`) | 1 in `enforce`, else 0 |
 | `TN-REPORT-MISSING`, `TN-REPORT-MALFORMED`, `TN-RECORD-BUNDLE`, `TN-RECORD-TIP`, `TN-LOCK-MISMATCH`, `TN-POLICY-BRANCH`, `TN-POLICY-LEVEL-UNAVAILABLE`, `TN-POLICY-ALPHA0-CAP`, `TN-BUDGET-WARN`, `TN-SPEC-INFERRED`, `TN-SUBJ-DIRTY`, `TN-EV-ORPHAN`, `TN-DEC-STALE`, `TN-DEC-EXPIRED`, `TN-DEC-AMBIGUOUS`, `TN-MIG-LEGACY` | warning, shown as degraded | 0 |
 | `TN-WORK-DUPLICATE`, `TN-WORK-LEASE` (0.1.0) | warning | 0 |
+| `TN-RECORD-NOT-KEPT` | records publication | 1 |
 
 **Proposed, needs Owner approval.** `TN-RECORD-STALE-DELIVERY` is a warning (exit 0).
 

@@ -13,6 +13,7 @@ Version 0.4.0 adds careful-lane work commands and the reference runner. The live
 - [Outside pilot](pilot.md) - joining and running the approved outside-pilot protocol
 - [Concepts](concepts.md) - specifications, blessing and proof cards
 - [FAQ](faq.md) - common questions
+- [External pilot guide](pilot/outside-maintainer.md) - run a bounded pilot without publishing sensitive records
 - [0.2.0 alpha.1 commands and board](commands.md) - rule modes, decision records and the fuller board
 - [Signed evidence](signed-evidence.md) - receipts, signatures and evidence stores
 - [The two-job verifier](two-job-verifier.md) - sealed tests and attest jobs

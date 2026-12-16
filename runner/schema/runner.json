@@ -1,0 +1,51 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://schemas.tenet.dev/runner/v1.json",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["schema_version"],
+	"properties": {
+		"schema_version": { "const": 1 },
+		"default_adapter": { "enum": ["claude-code", "copilot-cli", "command"] },
+		"adapters": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"claude-code": { "$ref": "#/$defs/executable" },
+				"copilot-cli": { "$ref": "#/$defs/executable" },
+				"command": {
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["argv"],
+					"properties": {
+						"argv": {
+							"type": "array",
+							"minItems": 1,
+							"items": { "type": "string", "minLength": 1 }
+						}
+					}
+				}
+			}
+		},
+		"limits": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"timeout_minutes": { "type": "integer", "minimum": 1, "maximum": 240 },
+				"ci_wait_minutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
+				"usd_per_step": { "type": "number", "exclusiveMinimum": 0 }
+			}
+		},
+		"allow_unenforced_usd": { "type": "boolean" },
+		"transcripts": { "enum": ["drop", "keep"] }
+	},
+	"$defs": {
+		"executable": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"executable": { "type": "string", "minLength": 1 }
+			}
+		}
+	}
+}
