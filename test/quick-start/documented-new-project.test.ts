@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import {
 	documentedExistingRepositoryCommands,
 	documentedNewProjectCommands,
 	firstUsefulFinding,
 	hasNoFindings,
+	kitDigest,
 	timingSummary,
 } from "../../scripts/quick-start/prove.mjs";
 
@@ -42,7 +46,18 @@ test("timing records the first useful finding and fails above ten minutes", () =
 		first_useful_finding_seconds: 599,
 		journey_seconds: 600,
 	});
+
 	assert.throws(() => timingSummary("existing", 601, 602), /limit 600s/);
 	assert.throws(() => timingSummary("existing", 590, 601), /limit 600s/);
 	assert.throws(() => timingSummary("existing", null, 5), /useful finding/);
+});
+
+test("quick-start kit digest converts line endings before hashing", async (t) => {
+	const root = await mkdtemp(path.join(os.tmpdir(), "tenet-quick-kit-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const filename = path.join(root, "example.txt");
+	await writeFile(filename, "first\r\nsecond\r");
+	const crlf = await kitDigest(root);
+	await writeFile(filename, "first\nsecond\n");
+	assert.equal(await kitDigest(root), crlf);
 });
