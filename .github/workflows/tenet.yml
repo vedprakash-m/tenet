@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
@@ -38,7 +38,6 @@ jobs:
           npm run build
       - name: Record CI proof
         id: record
-        continue-on-error: true
         env:
           TENET_GITHUB_TOKEN: ${{ github.token }}
           TENET_SIGNING_BACKEND: ${{ vars.TENET_SIGNING_BACKEND }}
@@ -47,5 +46,5 @@ jobs:
           TENET_RECORDS_ONLY: "1"
         run: node dist/cli.js verify --record
       - name: Report publication failure without blocking merge
-        if: steps.record.outcome == 'failure'
+        if: failure() && steps.record.outcome == 'failure'
         run: echo "::warning title=Tenet records were not published::The merged change remains complete; inspect the recorder log and rerun or backfill."

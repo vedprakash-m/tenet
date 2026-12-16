@@ -63,12 +63,12 @@ test("this repository publishes successful main CI to the records ref with an ap
   assert.equal(records.concurrency["cancel-in-progress"], false);
   const checkout = records.jobs.record.steps.find((step: { uses?: string }) =>
     step.uses?.startsWith("actions/checkout@"));
-  assert.equal(checkout.with.ref, `\${{ github.event.repository.default_branch }}`);
+  assert.equal(checkout.with.ref, `\${{ github.event.workflow_run.head_sha }}`);
   assert.equal(checkout.with["fetch-depth"], 0);
   const writer = records.jobs.record.steps.find((step: { name?: string }) =>
     step.name === "Record CI proof");
   assert.equal(writer.run, "node dist/cli.js verify --record");
-  assert.equal(writer["continue-on-error"], true);
+  assert.equal(writer["continue-on-error"], undefined);
   assert.equal(writer.env.TENET_GITHUB_TOKEN, `\${{ github.token }}`);
   assert.equal(writer.env.TENET_RECORDS_ONLY, "1");
   assert.ok(writer.env.TENET_SIGNING_BACKEND);
