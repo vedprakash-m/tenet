@@ -29,7 +29,7 @@ This page names shipped behavior, advisory behavior and work that is not built y
 
 ## Records
 
-`refs/tenet/records` publication is not active yet. PR [#224](https://github.com/vedprakash-m/tenet/pull/224) remains open. The Owner approved the workflow, but the PR still needs its independent review and CI gates before merge.
+The publication workflow from PR [#224](https://github.com/vedprakash-m/tenet/pull/224) is merged. No records are published yet: `refs/tenet/records` appears after the first successful CI run on `main`.
 
 After publication, `tenet board --fetch` will read the records ref. MCP can also read the local ref. `tenet_reconstruct` is already merged and reads a pull-request work result from the local records ref only.
 

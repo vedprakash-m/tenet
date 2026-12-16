@@ -1,5 +1,7 @@
 # Join the outside pilot
 
+The step-by-step guide for a maintainer running the pilot is [pilot/outside-maintainer.md](pilot/outside-maintainer.md).
+
 The outside-pilot protocol is approved, but no pilot project has started. The Owner must name the project, contact, dates and publication boundary before work begins.
 
 Tenet keeps the pilot as a small test. It contributes 1 project to the 3-project goal, not the whole goal by itself.

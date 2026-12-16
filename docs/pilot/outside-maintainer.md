@@ -1,5 +1,7 @@
 # External pilot maintainer guide
 
+For what the pilot is and who can join, see [Join the outside pilot](../pilot.md).
+
 Use this guide only after the pilot Owner has named the project, pinned the Tenet
 candidate and agreed the publication boundary. This is a runbook for one pilot,
 not permission to send project data to Tenet.

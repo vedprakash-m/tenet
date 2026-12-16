@@ -1,6 +1,6 @@
 # Tenet records
 
-> **Publication pending.** The Owner approved [PR 224](https://github.com/vedprakash-m/tenet/pull/224), but the PR remains open while the independent review and CI gates finish. The publication workflow is not active until that PR merges. The records-only reconstruction tool from [PR 242](https://github.com/vedprakash-m/tenet/pull/242) is already merged.
+> **No records published yet.** The publication workflow from [PR 224](https://github.com/vedprakash-m/tenet/pull/224) is merged and runs after each successful CI run on `main`. No run has published yet, so `refs/tenet/records` doesn't exist on the remote. The records-only reconstruction tool from [PR 242](https://github.com/vedprakash-m/tenet/pull/242) is merged.
 
 The records ref keeps the evidence and activity that can be read without going through the pull-request UI. It is a Git ref, not a branch. A clone does not receive it unless the remote has it and the clone fetches it.
 
@@ -76,7 +76,7 @@ A host can fetch the ref before starting MCP, use the local ref after `tenet boa
 
 ## Publication status
 
-PR 224 proposes a separate `workflow_run` job for successful CI from this repository. When it publishes, the job will:
+A separate `workflow_run` job (`.github/workflows/tenet.yml`, from PR 224) runs after successful CI on `main` in this repository. It:
 
 - check out the repository's default branch;
 - publish records for the completed default-branch CI run;
@@ -85,7 +85,7 @@ PR 224 proposes a separate `workflow_run` job for successful CI from this reposi
 - need `contents: write` to update the ref;
 - read Actions data with `actions: read`;
 - read pull-request data with `pull-requests: read`;
-- keep the merge complete if publication fails, by warning and leaving records for later retry or backfill.
+- fail the job if the record can't be kept (`TN-RECORD-NOT-KEPT`, exit 1). The merge itself stays complete; the missing record can be rerun or backfilled.
 
 The CI workflow also produces and uploads a Tenet verification bundle for Ubuntu runs on `main` and same-repository pull-request heads.
 
