@@ -23,23 +23,27 @@ Additional health features have different status:
 | Merge-time atomicity | Not built. |
 | Protected runner supervision | Not built. |
 
-## Advisory health in this repository
+## Repository health on main
 
-[PR 236](https://github.com/vedprakash-m/tenet/pull/236) turned on health for this repository in advisory mode. `tenet.yaml` sets `health-ratchet: advise` and a `health:` block with three indicators, all `mode: advise`:
+[PR 236](https://github.com/vedprakash-m/tenet/pull/236) is merged. It turns health on for this repository in **advisory mode**:
 
-- changed-line coverage;
-- cognitive complexity;
-- architecture cycles.
+- `rules.health-ratchet` is `advise`;
+- the repository stays at `level: observe`;
+- the `src` area has coverage, cognitive-complexity and architecture-cycle indicators;
+- every indicator has `mode: advise`;
+- no health indicator is `enforce`.
 
-`.tenet/health-baseline.json` holds the baseline, and `scripts/health-report.mjs` turns LCOV, Biome and module-graph data into a health report. The policy level stays `observe`. Health findings advise; none of them blocks a change.
+The repository does not block on these health findings today. Advising means Tenet reports what could block if the rule is promoted later.
 
-The draft baseline is for the core `src` tree. It is not a claim that the repository already blocks on these indicators. It marks:
+The committed baseline is `.tenet/health-baseline.json`:
 
 - coverage as a scalar result;
 - cognitive complexity as a finding-set result;
 - architecture cycles as a finding-set result.
 
-The draft health report is built and tested as self-config, but live main-branch enforcement remains not built.
+`scripts/health-report.mjs` turns coverage, complexity and module-graph data into a health report. The baseline and report script are active main-branch setup, but live enforcement remains not built.
+
+Health diagnostics now lead with the plain-word result. Error codes stay in parentheses after the result, for example: `X in area regressed (TN-HEALTH-REGRESSED)`. This wording is maintained by [PR 245](https://github.com/vedprakash-m/tenet/pull/245).
 
 ## Indicator inputs
 

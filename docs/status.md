@@ -22,12 +22,16 @@ This page names shipped behavior, advisory behavior and work that is not built y
 | Reference runner | The runner package and local adapter flow are built, but live real-sandbox careful-lane proof remains pending and 0.4.0 is not published. | 0.4.0, pending publication |
 | Core and runner release pair | The matching-pair groundwork is built. Live publication and proof remain pending. | 0.4.0, pending publication |
 | Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository after the merge. | 0.4.0, pending package publication |
+| Records-only reconstruction | Built and merged. `tenet_reconstruct` reads only the local `refs/tenet/records` ref and never fetches. | Main |
+| Repository health | Built in advisory mode. Coverage, cognitive complexity and architecture cycles report findings; none block today. | Main |
+| Health diagnostic wording | Built. Proof-card and health reasons lead with plain words and put error codes in parentheses. | Main |
+| Outside pilot protocol | E1-E12 are approved. A named project, dates, contact and publication boundary are still required. The pilot is not started. | Protocol approved; pilot not started |
 
 ## Records
 
-`refs/tenet/records` publication is not active yet. PR [#224](https://github.com/vedprakash-m/tenet/pull/224) proposes a protected workflow and remains open. Publication needs Owner approval.
+`refs/tenet/records` publication is not active yet. PR [#224](https://github.com/vedprakash-m/tenet/pull/224) remains open. The Owner approved the workflow, but the PR still needs its independent review and CI gates before merge.
 
-After publication, `tenet board --fetch` will read the records ref and MCP can read the local ref. The MCP tool `tenet_reconstruct` ([#242](https://github.com/vedprakash-m/tenet/pull/242)) is built: it reads a pull-request work result from the local records ref only, so it has answers once records are published.
+After publication, `tenet board --fetch` will read the records ref. MCP can also read the local ref. `tenet_reconstruct` is already merged and reads a pull-request work result from the local records ref only.
 
 See [Records](records.md).
 
@@ -35,7 +39,7 @@ See [Records](records.md).
 
 The core health evaluator is built. It can compare committed baselines, reports and changed lines. This does not mean every indicator is enforced.
 
-This repository runs health in advisory mode ([#236](https://github.com/vedprakash-m/tenet/pull/236)): coverage, complexity and architecture indicators report findings but never block a change.
+PR [#236](https://github.com/vedprakash-m/tenet/pull/236) merged the repository baseline and advisory health configuration. Coverage, complexity and architecture report findings, but none enforce or block.
 
 Not built:
 

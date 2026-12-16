@@ -1,6 +1,6 @@
 # Tenet records
 
-> **Pending.** This page describes [PR 224](https://github.com/vedprakash-m/tenet/pull/224). The `refs/tenet/records` ref is not yet published until PR 224 merges and the repository owner approves the workflow permission.
+> **Publication pending.** The Owner approved [PR 224](https://github.com/vedprakash-m/tenet/pull/224), but the PR remains open while the independent review and CI gates finish. The publication workflow is not active until that PR merges. The records-only reconstruction tool from [PR 242](https://github.com/vedprakash-m/tenet/pull/242) is already merged.
 
 The records ref keeps the evidence and activity that can be read without going through the pull-request UI. It is a Git ref, not a branch. A clone does not receive it unless the remote has it and the clone fetches it.
 
@@ -65,7 +65,7 @@ The MCP server does not fetch the records ref. It reads the local ref if the cal
 
 A host can fetch the ref before starting MCP, use the local ref after `tenet board --fetch`, or pass a pinned snapshot. MCP itself has no approved fetch operation today.
 
-`tenet_reconstruct` ([#242](https://github.com/vedprakash-m/tenet/pull/242)) is built. It reconstructs a pull request's work result and answers from the local records ref only:
+`tenet_reconstruct`, added by [PR 242](https://github.com/vedprakash-m/tenet/pull/242), answers from the local records ref only:
 
 - whether an accepted decision authorizes the pull request;
 - whether the exact-head checks passed, failed or are unknown;
@@ -76,14 +76,14 @@ A host can fetch the ref before starting MCP, use the local ref after `tenet boa
 
 ## Publication status
 
-PR 224 proposes a separate `workflow_run` job for successful CI from this repository. The job would:
+PR 224 proposes a separate `workflow_run` job for successful CI from this repository. When it publishes, the job will:
 
 - check out the repository's default branch;
-- handle same-repository pull-request and merge/main CI records;
+- publish records for the completed default-branch CI run;
 - build the protected recorder;
 - run `tenet verify --record`;
 - need `contents: write` to update the ref;
-- read Actions data and write checks with `actions: read` and `checks: write`;
+- read Actions data with `actions: read`;
 - read pull-request data with `pull-requests: read`;
 - keep the merge complete if publication fails, by warning and leaving records for later retry or backfill.
 
