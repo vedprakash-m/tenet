@@ -23,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: npm run build --workspace @vedprakash-m/tenet-runner
       - name: Pack the exact core and runner pair
         run: |
           npm run pack:release -- --destination "$RUNNER_TEMP/tenet-package" --starter examples/starter/tenet.lock
@@ -59,6 +60,7 @@ jobs:
           name: tenet-release-package
           path: ${{ runner.temp }}/tenet-package
       - run: npm run prove:release -- --directory "$RUNNER_TEMP/tenet-package"
+        shell: bash
       - run: node --experimental-strip-types --test test/release/packed.test.ts
         env:
           TENET_RELEASE_PACKED_DIR: ${{ runner.temp }}/tenet-package
