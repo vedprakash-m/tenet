@@ -189,6 +189,25 @@ test("dist CLI runs init, repeat init, doctor, upgrade and remove", async (t) =>
   assert.equal(await readFile(path.join(repo.path, "README.md"), "utf8"), "# CLI fixture\n");
 });
 
+test("check after existing-repository init does not misreport onboarding files as malformed", async (t) => {
+  const repo = await tmpRepo("install-check-before-onboard");
+  t.after(repo.cleanup);
+  repo.git(["config", "user.name", "Fixture Owner"]);
+  repo.git(["config", "user.email", "fixture@example.invalid"]);
+  repo.git(["remote", "add", "origin", "https://github.com/fixture/checkout.git"]);
+  await repo.write("README.md", "# Existing repository\n");
+  repo.git(["add", "README.md"]);
+  repo.git(["commit", "-qm", "fixture"]);
+
+  assert.equal(run(repo.path, "init", "--yes", "--offline").child.status, 0);
+  const checked = run(repo.path, "check");
+  if (!checked.envelope.ok) {
+    const errors = JSON.stringify(checked.envelope.errors);
+    assert.doesNotMatch(errors, /TN-SCHEMA/);
+    assert.match(errors, /tenet onboard/i);
+  }
+});
+
 test("[AC-C1] [R2-19] one-file onboarding keeps a same-version upgrade unchanged", async (t) => {
   const repo = await tmpRepo("install-upgrade-onboard-layout");
   t.after(repo.cleanup);
