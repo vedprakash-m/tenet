@@ -315,6 +315,10 @@ export const messageTemplates = {
     "message": "Test report {path} was not found.",
     "fix": "Run tests to generate {path}, or provide an existing report path."
   },
+  "TN-ONBOARD-REQUIRED": {
+    "message": "The configured specifications have not been drafted.",
+    "fix": "Run `tenet onboard` to draft the configured specifications."
+  },
   "TN-SCHEMA": {
     "message": "File {path} failed {schema} schema validation at {pointer}.",
     "fix": "Update {path} at {pointer} to match the {schema} schema."
