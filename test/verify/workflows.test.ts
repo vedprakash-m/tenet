@@ -86,8 +86,10 @@ test("this repository publishes successful main CI to the records ref with an ap
   assert.match(producer.if, /github\.event_name == 'push'/);
   assert.equal(producer.run, "node dist/cli.js verify --run-checks");
   assert.equal(producer.env.TENET_SEALED, "1");
-  assert.equal(producer["continue-on-error"], true);
-  assert.equal(bundle["continue-on-error"], true);
+  assert.equal(producer["continue-on-error"], undefined);
+  assert.equal(bundle["continue-on-error"], undefined);
+  assert.match(bundle.if, /success\(\)/);
+  assert.match(bundle.if, /steps\.tenet-bundle\.outcome == 'success'/);
   assert.equal(bundle.with.name, "tenet-bundle-verify-0");
   assert.equal(bundle.with.path, "tenet-bundle/");
   assert.equal(policy.ci.test_workflow, ".github/workflows/ci.yml");
