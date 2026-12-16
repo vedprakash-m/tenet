@@ -1,0 +1,531 @@
+import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import readline from "node:readline";
+import os from "node:os";
+import { runTool } from "./tools.js";
+import type { ProcessIdentity } from "./types.js";
+
+export type HolderState =
+	| "live"
+	| "absent"
+	| "reused"
+	| "inaccessible"
+	| "ambiguous";
+
+type WindowsQuery = {
+	resolve: (value: unknown) => void;
+	reject: (error: Error) => void;
+};
+let windowsShell: ReturnType<typeof spawn> | undefined;
+let windowsRequests = new Map<number, WindowsQuery>();
+let windowsQueue: number[] = [];
+let windowsSequence = 0;
+let windowsBoot: Promise<string> | undefined;
+
+function windowsQuery(command: string): Promise<unknown> {
+	const shell =
+		windowsShell ??
+		spawn(
+			"powershell.exe",
+			["-NoProfile", "-NonInteractive", "-Command", "-"],
+			{ stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
+		);
+	if (!windowsShell) {
+		windowsShell = shell;
+		if (!shell.stdout)
+			throw new Error("Windows process query stdout is unavailable");
+		const output = readline.createInterface({ input: shell.stdout });
+		output.on("line", (line) => {
+			const match = /^TENET-PROCESS-RESULT:(\d+):(.*)$/.exec(line);
+			if (!match) return;
+			const id = Number(match[1]);
+			const request = windowsRequests.get(id);
+			if (!request) return;
+			windowsRequests.delete(id);
+			windowsQueue = windowsQueue.filter((queued) => queued !== id);
+			const response = JSON.parse(match[2] ?? "{}") as {
+				ok: boolean;
+				value?: unknown;
+				error?: string;
+			};
+			if (response.ok) request.resolve(response.value);
+			else
+				request.reject(
+					new Error(response.error ?? "Windows process query failed"),
+				);
+			if (windowsRequests.size === 0) unrefWindowsShell(shell);
+		});
+		shell.stderr?.resume();
+		shell.once("error", (error) => rejectWindowsRequests(error));
+		shell.once("close", () =>
+			rejectWindowsRequests(new Error("Windows process query shell closed")),
+		);
+	}
+	shell.ref();
+	for (const stream of [shell.stdin, shell.stdout, shell.stderr]) {
+		if (stream && "ref" in stream && typeof stream.ref === "function")
+			stream.ref();
+	}
+	const id = ++windowsSequence;
+	const result = new Promise<unknown>((resolve, reject) => {
+		windowsRequests.set(id, { resolve, reject });
+		windowsQueue.push(id);
+	});
+	shell.stdin?.write(
+		`try { $result = & { ${command} }; [Console]::Out.WriteLine('TENET-PROCESS-RESULT:${id}:' + (ConvertTo-Json -InputObject @{ok=$true; value=$result} -Compress -Depth 4)) } catch { [Console]::Out.WriteLine('TENET-PROCESS-RESULT:${id}:' + (ConvertTo-Json -InputObject @{ok=$false; error=$_.Exception.Message} -Compress -Depth 4)) }\n`,
+	);
+	return result;
+}
+
+function unrefWindowsShell(shell: ReturnType<typeof spawn>): void {
+	shell.unref();
+	for (const stream of [shell.stdin, shell.stdout, shell.stderr]) {
+		if (stream && "unref" in stream && typeof stream.unref === "function")
+			stream.unref();
+	}
+}
+
+function rejectWindowsRequests(error: Error): void {
+	for (const id of windowsQueue) windowsRequests.get(id)?.reject(error);
+	windowsRequests = new Map();
+	windowsQueue = [];
+	windowsShell = undefined;
+}
+
+export async function captureProcessIdentity(
+	pid: number,
+	commandHint: string,
+	cwd: string,
+	ownsGroup = false,
+	includeDescendants = true,
+): Promise<ProcessIdentity> {
+	const bootPromise = readBootId(cwd);
+	let started_at: string;
+	try {
+		started_at = await readStartedAt(pid, cwd);
+	} catch (error) {
+		if (
+			(error as NodeJS.ErrnoException).code !== "ENOENT" &&
+			!/Cannot find a process|No such process|no such process/i.test(
+				String(error),
+			)
+		) {
+			throw error;
+		}
+		started_at = `absent:${new Date().toISOString()}`;
+	}
+	const boot_id = await bootPromise;
+	const command =
+		process.platform === "darwin" && !started_at.startsWith("absent:")
+			? ((await readCommand(pid, cwd)) ?? commandHint)
+			: commandHint;
+	const identity: ProcessIdentity = {
+		host: os.hostname(),
+		boot_id,
+		pid,
+		started_at,
+		...(process.platform !== "win32" && ownsGroup
+			? { pgid: pid, owns_group: true }
+			: {}),
+		command,
+	};
+	identity.owned_processes = includeDescendants
+		? await captureOwnedProcesses(identity, cwd)
+		: [{ pid, started_at }];
+	return identity;
+}
+
+export async function probeProcessIdentity(
+	expected: ProcessIdentity,
+	cwd: string,
+): Promise<HolderState> {
+	if (expected.host !== os.hostname()) return "ambiguous";
+	try {
+		const boot_id = await readBootId(cwd);
+		const started_at = await readStartedAt(expected.pid, cwd);
+		if (boot_id !== expected.boot_id) {
+			return "reused";
+		}
+		if (started_at !== expected.started_at) {
+			const descendants = await missingLeaderState(expected, cwd);
+			return descendants === "absent" ? "reused" : descendants;
+		}
+		if (process.platform === "darwin") {
+			const command = await readCommand(expected.pid, cwd, true);
+			if (command === null || command !== expected.command) {
+				const descendants = await missingLeaderState(expected, cwd);
+				return descendants === "absent" ? "reused" : descendants;
+			}
+		}
+		return "live";
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT")
+			return await missingLeaderState(expected, cwd);
+		const result = (
+			error as Error & {
+				result?: { code: number; stderr: string };
+			}
+		).result;
+		if (
+			result?.code === 1 ||
+			/no such process|not found/i.test(result?.stderr ?? "")
+		) {
+			return await missingLeaderState(expected, cwd);
+		}
+		if (/access.*denied|permission denied/i.test(String(error)))
+			return "inaccessible";
+		return "ambiguous";
+	}
+}
+
+async function missingLeaderState(
+	expected: ProcessIdentity,
+	cwd: string,
+): Promise<HolderState> {
+	if ((await readBootId(cwd)) !== expected.boot_id) return "reused";
+	let recordedLive = false;
+	let recordedReused = false;
+	await Promise.all(
+		(expected.owned_processes ?? []).map(async (owned) => {
+			try {
+				const startedAt = await readStartedAt(owned.pid, cwd);
+				if (startedAt === owned.started_at) recordedLive = true;
+				else recordedReused = true;
+			} catch {
+				// An absent recorded process does not keep the identity live.
+			}
+		}),
+	);
+	if (recordedLive) return "live";
+	if (process.platform === "win32")
+		return recordedReused ? "ambiguous" : "absent";
+	if (expected.pgid === undefined) return "absent";
+	const members = await processGroupMembers(expected.pgid, cwd);
+	if (members.length > 0) return "ambiguous";
+	return "absent";
+}
+
+export async function stopProcessIdentity(
+	identity: ProcessIdentity,
+	cwd: string,
+): Promise<boolean> {
+	const state = await probeProcessIdentity(identity, cwd);
+	const owned = await mergeOwnedProcesses(identity, cwd, [], state === "live");
+	if (state !== "live" && owned.length === 0)
+		return state === "absent" || state === "reused";
+	if (process.platform !== "win32") {
+		await signalOwnedProcesses(identity, owned, "SIGTERM", cwd);
+	} else {
+		for (const target of owned) {
+			if (!(await ownedProcessMatches(target, cwd))) continue;
+			await runTool({
+				command: "taskkill",
+				args: ["/T", "/F", "/PID", String(target.pid)],
+				cwd,
+				allowFailure: true,
+			});
+		}
+	}
+	const first = await waitForOwnedGone(identity, owned, cwd, 10_000);
+	if (first) return true;
+	if (process.platform !== "win32") {
+		await signalOwnedProcesses(identity, owned, "SIGKILL", cwd);
+	} else {
+		for (const target of await mergeOwnedProcesses(
+			identity,
+			cwd,
+			owned,
+			false,
+		)) {
+			if (!(await ownedProcessMatches(target, cwd))) continue;
+			await runTool({
+				command: "taskkill",
+				args: ["/T", "/F", "/PID", String(target.pid)],
+				cwd,
+				allowFailure: true,
+			});
+		}
+	}
+	const confirmed = await mergeOwnedProcesses(identity, cwd, owned, false);
+	return await waitForOwnedGone(identity, confirmed, cwd, 10_000);
+}
+
+async function signalOwnedProcesses(
+	identity: ProcessIdentity,
+	owned: Array<{ pid: number; started_at: string }>,
+	signal: NodeJS.Signals,
+	cwd: string,
+): Promise<void> {
+	if (identity.pgid !== undefined) {
+		const ownedGroupAlive = await Promise.all(
+			owned.map((target) => ownedProcessMatches(target, cwd)),
+		);
+		if (!ownedGroupAlive.some(Boolean)) return;
+		try {
+			process.kill(-identity.pgid, signal);
+			return;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+		}
+	}
+	for (const target of owned) {
+		if (!(await ownedProcessMatches(target, cwd))) continue;
+		try {
+			process.kill(target.pid, signal);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+		}
+	}
+}
+
+async function ownedProcessMatches(
+	target: { pid: number; started_at: string },
+	cwd: string,
+): Promise<boolean> {
+	return (
+		(await readStartedAt(target.pid, cwd).catch(() => null)) ===
+		target.started_at
+	);
+}
+
+async function waitForOwnedGone(
+	identity: ProcessIdentity,
+	owned: Array<{ pid: number; started_at: string }>,
+	cwd: string,
+	timeoutMs: number,
+): Promise<boolean> {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		const live = await Promise.all(
+			owned.map(async (process) => {
+				const started = await readStartedAt(process.pid, cwd).catch(() => null);
+				return started === process.started_at;
+			}),
+		);
+		if (
+			live.every((value) => !value) &&
+			(process.platform === "win32" ||
+				identity.pgid === undefined ||
+				(await processGroupMembers(identity.pgid, cwd)).length === 0)
+		) {
+			return true;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 250));
+	}
+	return false;
+}
+
+async function mergeOwnedProcesses(
+	identity: ProcessIdentity,
+	cwd: string,
+	known: Array<{ pid: number; started_at: string }> = [],
+	captureCurrent = true,
+): Promise<Array<{ pid: number; started_at: string }>> {
+	const merged = new Map<string, { pid: number; started_at: string }>();
+	for (const process of [
+		...(identity.owned_processes ?? []),
+		...known,
+		...(captureCurrent ? await captureOwnedProcesses(identity, cwd) : []),
+	]) {
+		merged.set(`${process.pid}:${process.started_at}`, process);
+	}
+	return [...merged.values()].sort((a, b) => a.pid - b.pid);
+}
+
+async function captureOwnedProcesses(
+	identity: ProcessIdentity,
+	cwd: string,
+): Promise<Array<{ pid: number; started_at: string }>> {
+	const pids =
+		process.platform === "win32"
+			? await windowsProcessTree(identity.pid)
+			: identity.pgid !== undefined
+				? await processGroupMembers(identity.pgid, cwd)
+				: await posixProcessTree(identity.pid, cwd);
+	const owned: Array<{ pid: number; started_at: string }> = [];
+	for (const pid of new Set([identity.pid, ...pids])) {
+		try {
+			owned.push({ pid, started_at: await readStartedAt(pid, cwd) });
+		} catch (error) {
+			const result = (error as Error & { result?: { stderr?: string } }).result;
+			const missing =
+				(error as NodeJS.ErrnoException).code === "ENOENT" ||
+				/no such process|not found|does not exist|cannot find a process/i.test(
+					`${error}\n${result?.stderr ?? ""}`,
+				);
+			if (!missing) throw error;
+		}
+	}
+	return owned;
+}
+
+async function posixProcessTree(pid: number, cwd: string): Promise<number[]> {
+	const result = await runTool({
+		command: "ps",
+		args: ["-axo", "pid=,ppid="],
+		cwd,
+		allowFailure: true,
+	});
+	if (result.code !== 0) return [];
+	const children = new Map<number, number[]>();
+	for (const line of result.stdout.split(/\r?\n/)) {
+		const [child, parent] = line.trim().split(/\s+/).map(Number);
+		if (
+			child === undefined ||
+			parent === undefined ||
+			!Number.isInteger(child) ||
+			!Number.isInteger(parent)
+		)
+			continue;
+		const rows = children.get(parent) ?? [];
+		rows.push(child);
+		children.set(parent, rows);
+	}
+	const found = new Set([pid]);
+	const queue = [pid];
+	while (queue.length > 0) {
+		const parent = queue.shift();
+		if (parent === undefined) break;
+		for (const child of children.get(parent) ?? []) {
+			if (!found.has(child)) {
+				found.add(child);
+				queue.push(child);
+			}
+		}
+	}
+	return [...found];
+}
+
+async function processGroupMembers(
+	pgid: number,
+	cwd: string,
+): Promise<number[]> {
+	const result = await runTool({
+		command: "ps",
+		args: ["-axo", "pid=,pgid="],
+		cwd,
+		allowFailure: true,
+	});
+	if (result.code !== 0) return [];
+	return result.stdout
+		.split(/\r?\n/)
+		.map((line) => line.trim().split(/\s+/).map(Number))
+		.filter(
+			(row): row is [number, number] =>
+				row.length === 2 &&
+				Number.isInteger(row[0]) &&
+				Number.isInteger(row[1]) &&
+				row[1] === pgid,
+		)
+		.map(([pid]) => pid);
+}
+
+async function windowsProcessTree(pid: number): Promise<number[]> {
+	const command = [
+		`$root = ${pid}`,
+		"$rows = Get-CimInstance Win32_Process",
+		"$wanted = [System.Collections.Generic.HashSet[int]]::new()",
+		"$queue = [System.Collections.Generic.Queue[int]]::new()",
+		"$queue.Enqueue($root)",
+		"while ($queue.Count -gt 0) {",
+		"  $parent = $queue.Dequeue()",
+		"  [void]$wanted.Add($parent)",
+		"  foreach ($row in $rows) {",
+		"    if ([int]$row.ParentProcessId -eq $parent -and $wanted.Add([int]$row.ProcessId)) { $queue.Enqueue([int]$row.ProcessId) }",
+		"  }",
+		"}",
+		"$wanted | Sort-Object",
+	].join("; ");
+	const result = await windowsQuery(command);
+	const pids = Array.isArray(result) ? result : [result];
+	return pids.map(Number).filter((pid) => Number.isInteger(pid) && pid > 0);
+}
+
+async function readBootId(cwd: string): Promise<string> {
+	if (process.platform === "linux") {
+		return (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim();
+	}
+	if (process.platform === "darwin") {
+		const result = await runTool({
+			command: "sysctl",
+			args: ["-n", "kern.boottime"],
+			cwd,
+		});
+		return result.stdout.trim();
+	}
+	windowsBoot ??= windowsQuery(
+		"(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')",
+	).then(String);
+	return await windowsBoot;
+}
+
+async function readStartedAt(pid: number, cwd: string): Promise<string> {
+	if (process.platform === "linux") {
+		const stat = await readFile(`/proc/${pid}/stat`, "utf8");
+		const end = stat.lastIndexOf(")");
+		const fields = stat.slice(end + 2).split(/\s+/);
+		const ticks = fields[19];
+		if (!ticks) {
+			const error = new Error(`cannot read start time for pid ${pid}`);
+			(error as NodeJS.ErrnoException).code = "ENOENT";
+			throw error;
+		}
+		return ticks;
+	}
+	if (process.platform === "darwin") {
+		const result = await runTool({
+			command: "ps",
+			args: ["-o", "lstart=", "-p", String(pid)],
+			cwd,
+			allowFailure: true,
+		});
+		const startedAt = result.stdout.trim();
+		if (result.code === 1 && startedAt.length === 0) {
+			const error = new Error(`process ${pid} is absent`);
+			(error as NodeJS.ErrnoException).code = "ENOENT";
+			throw error;
+		}
+		if (result.code !== 0) {
+			const detail = result.stderr.trim() || `exited with ${result.code}`;
+			throw new Error(`ps -o lstart= -p ${pid} ${detail}`);
+		}
+		if (!startedAt) {
+			const error = new Error(`process ${pid} is absent`);
+			(error as NodeJS.ErrnoException).code = "ENOENT";
+			throw error;
+		}
+		return startedAt;
+	}
+	try {
+		process.kill(pid, 0);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+			(error as NodeJS.ErrnoException).code = "ENOENT";
+			throw error;
+		}
+	}
+	return String(
+		await windowsQuery(
+			`$ErrorActionPreference = 'Stop'; $p = Get-Process -Id ${pid}; $p.StartTime.ToUniversalTime().ToString('o')`,
+		),
+	);
+}
+
+async function readCommand(
+	pid: number,
+	cwd: string,
+	allowAbsent = false,
+): Promise<string | null> {
+	const result = await runTool({
+		command: "ps",
+		args: ["-o", "comm=", "-p", String(pid)],
+		cwd,
+		allowFailure: true,
+	});
+	if (result.code !== 0) {
+		if (allowAbsent) return null;
+		const detail = result.stderr.trim() || `exited with ${result.code}`;
+		throw new Error(`ps -o comm= -p ${pid} ${detail}`);
+	}
+	return result.stdout.trim();
+}

@@ -35,7 +35,7 @@ sections:
 | `TN-HEALTH-CONFIG-CHANGED` | Health report for {check} drifted from pinned tool or scope configuration ({detail}). | Update <base> tenet.yaml checks.{check} or restore the pinned analyzer configuration. |
 | `TN-HEALTH-INCOMPATIBLE` | Indicator {indicator} received conflicting or multiple health reports for {check}. | Bind one authoritative single report per checks.<name> run. |
 | `TN-HEALTH-PROVENANCE` | Health report for {indicator} lacks required metadata or mismatches target architecture modules ({detail}). | Emit valid tenet-health-json/sarif provenance matching health.architecture.modules, or run as advisory. |
-| `TN-HEALTH-REGRESSED` | Health indicator {indicator} regressed beyond tolerance ({detail}). | Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waive. |
+| `TN-HEALTH-REGRESSED` | Health indicator {indicator} regressed beyond tolerance ({detail}). | Reduce the regression within tolerance/max_new or record a forge-verified accept-health-regression waiver. |
 | `TN-INIT-NO-TTY` | `tenet init` needs an interactive terminal to confirm its plan. | Run it in a terminal, or pass `--yes` to accept the plan. |
 | `TN-REMOVE-NO-TTY` | `tenet remove` needs an interactive terminal to confirm its plan. | Run it in a terminal, or pass `--yes` to accept the plan. |
 | `TN-BLESS-OPEN-CONFLICT` | Section {slug} has unresolved conflicts or open questions ({ids}). | Resolve {ids} in Conflicts or Open questions, then run `tenet bless`. |

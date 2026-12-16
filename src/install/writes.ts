@@ -866,11 +866,17 @@ export async function planWriteSet(
       }),
     });
   }
+  const unownedKitPaths = new Set<string>();
   for (const itemPath of plan.created) {
     if (itemPath === ".tenet/manifest.json") continue;
     const planned = files.get(itemPath);
     if (!planned) throw new Error(`No content was planned for ${itemPath}.`);
     const { state } = await fileForWrite(cwd, itemPath);
+    if (options.command === "upgrade" && priorManifest?.version === releaseInfo.version &&
+      itemPath.startsWith(".tenet/kit/") && state.exists &&
+      !priorManifest.created.some((item) => item.path === itemPath)) {
+      unownedKitPaths.add(itemPath);
+    }
     const after = sha256Bytes(Buffer.from(planned.content, "utf8"));
     if (state.exists && state.sha256 !== after && !options.force) throw installError("TN-INIT-EXISTS", itemPath);
     writes.push({
@@ -889,7 +895,7 @@ export async function planWriteSet(
     ...plan.blocks.map((block) => block.path),
     ...plan.keys.map((key) => key.path),
     ...await priorManagedPaths(cwd, priorManifest),
-  ])].sort(compareUtf16);
+  ])].filter((itemPath) => !unownedKitPaths.has(itemPath)).sort(compareUtf16);
   const plannedBlocks = new Map<string, { state: FileState; managed: ManagedBlock }>();
   for (const block of plan.blocks) {
     if (block.path === ".gitattributes") continue;
@@ -1034,22 +1040,25 @@ export async function planWriteSet(
     const { state, managed } = planned;
     const previousMetadata = reusedBlock(priorManifest, block.path);
     const priorCreated = priorManifest?.created.find((item) => item.path === block.path);
-    const currentIsInstalled = previousMetadata !== undefined &&
-      normalizeLineEndings(state.text ?? "") === normalizeLineEndings(managed.target);
-    if (state.text === null || priorCreated) {
+    const priorCreatedOnlyTenet = priorCreated !== undefined && state.sha256 === priorCreated.sha256;
+    const reusePriorBlockMetadata = previousMetadata !== undefined && (
+      normalizeLineEndings(state.text ?? "") === normalizeLineEndings(managed.target) ||
+      managed.previous?.startsWith(previousMetadata.marker) === true
+    );
+    manifest.created = manifest.created.filter((item) => item.path !== block.path);
+    if (state.text === null || priorCreatedOnlyTenet) {
       const created = { path: block.path, sha256: sha256Bytes(Buffer.from(managed.target, "utf8")) };
-      manifest.created = manifest.created.filter((item) => item.path !== block.path);
       manifest.created.push(created);
     }
     manifest.blocks.push({
       path: block.path,
       kind: block.kind,
       marker: blockMarker(block.kind, releaseInfo.version),
-      previous_block: currentIsInstalled
+      previous_block: reusePriorBlockMetadata
         ? previousMetadata.previous_block ??
           (previousMetadata.previous_existed ? "" : null)
         : managed.previous ?? (state.exists && state.text === "" ? "" : null),
-      prefix_sep: currentIsInstalled ? previousMetadata.prefix_sep ?? "" : managed.prefixSep,
+      prefix_sep: reusePriorBlockMetadata ? previousMetadata.prefix_sep ?? "" : managed.prefixSep,
     });
     writes.push({
       id: `block:${String(++writeIndex).padStart(3, "0")}:${block.path}`,
