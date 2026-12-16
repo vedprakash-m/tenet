@@ -1,0 +1,7 @@
+{
+  "name": "quick-start-existing",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
