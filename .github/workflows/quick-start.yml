@@ -54,3 +54,28 @@ jobs:
           candidate="$(find "$RUNNER_TEMP/tenet-candidate" -maxdepth 1 -name '*.tgz' -print -quit)"
           test -n "$candidate"
           npm run prove:quick-start -- --candidate "$candidate"
+
+  timing:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: tenet-quick-start-candidate
+          path: ${{ runner.temp }}/tenet-candidate
+      - name: Time both documented journeys
+        shell: bash
+        run: |
+          candidate="$(find "$RUNNER_TEMP/tenet-candidate" -maxdepth 1 -name '*.tgz' -print -quit)"
+          test -n "$candidate"
+          npm run prove:quick-start -- --candidate "$candidate" --timing-only
