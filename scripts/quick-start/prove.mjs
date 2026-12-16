@@ -180,7 +180,7 @@ function tenetJson(cli, repository, ...arguments_) {
 	);
 }
 
-async function kitDigest(root, relative = "") {
+export async function kitDigest(root, relative = "") {
 	const directory = path.join(root, ...relative.split("/").filter(Boolean));
 	const files = [];
 	for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -208,7 +208,7 @@ async function kitDigest(root, relative = "") {
 		.map(
 			(file) =>
 				`${file.name}\0${createHash("sha256")
-					.update(file.contents)
+					.update(file.contents.toString("utf8").replaceAll("\r\n", "\n").replaceAll("\r", "\n"))
 					.digest("hex")}`,
 		);
 	return createHash("sha256").update(lines.join("\n")).digest("hex");
