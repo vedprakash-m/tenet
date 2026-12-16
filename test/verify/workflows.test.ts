@@ -43,7 +43,7 @@ test("workflow templates keep the producer read-only, record from the default br
 });
 
 test("this repository publishes successful main CI to the records ref with an approval gate", () => {
-  const records = parse(readFileSync(".github/workflows/tenet-records.yml", "utf8"));
+  const records = parse(readFileSync(".github/workflows/tenet.yml", "utf8"));
   const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
   const policy = parse(readFileSync("tenet.yaml", "utf8"));
   assert.deepEqual(records.on.workflow_run, {
@@ -90,7 +90,7 @@ test("this repository publishes successful main CI to the records ref with an ap
   assert.equal(bundle["continue-on-error"], true);
   assert.equal(bundle.with.name, "tenet-bundle-verify-0");
   assert.equal(bundle.with.path, "tenet-bundle/");
-  assert.equal(policy.ci.test_workflow, "CI");
+  assert.equal(policy.ci.test_workflow, ".github/workflows/ci.yml");
 });
 
 test("verify is registered with mutually exclusive flags and reads only the CI event for recorder input", async () => {
@@ -121,7 +121,7 @@ test("verify is registered with mutually exclusive flags and reads only the CI e
       head_branch: "main", run_started_at: "2026-12-11T12:00:00Z",
       repository: { full_name: "fixture/project", default_branch: "main" }, pull_requests: [] } },
     { GITHUB_REPOSITORY: "fixture/project", GITHUB_EVENT_NAME: "workflow_run" }),
-  /push workflow run/);
+  /pull request or push/);
   assert.throws(() => recorderEvent({ repository: { full_name: "elsewhere/project" } },
     { GITHUB_REPOSITORY: "fixture/project" }), /repository differs/);
 });

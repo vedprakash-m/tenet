@@ -1,4 +1,4 @@
-name: Tenet records
+name: Tenet
 
 # Owner approval required before merge: this job writes refs/tenet/records.
 on:

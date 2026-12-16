@@ -67,8 +67,10 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   if (env.GITHUB_EVENT_NAME !== "workflow_run" || event.action !== "completed") throw new Error("expected a completed workflow or edited pull request");
   const raw = object(event.workflow_run);
   const run = workflowRun({ ...raw, repository: { ...object(event.repository), ...object(raw.repository) } });
-  if (run.event !== "push") throw new Error("expected a push workflow run");
-  if (run.branch && run.default_branch && run.branch !== run.default_branch) {
+  if (run.event && run.event !== "pull_request" && run.event !== "push") {
+    throw new Error("expected a pull request or push workflow run");
+  }
+  if (run.event === "push" && run.branch && run.default_branch && run.branch !== run.default_branch) {
     throw new Error("push workflow run is not on the default branch");
   }
   const pulls = Array.isArray(raw.pull_requests) ? raw.pull_requests.map((item) => number(object(item).number, 1)) : [];
