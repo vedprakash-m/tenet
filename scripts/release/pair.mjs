@@ -106,7 +106,7 @@ export async function kitDigest(root) {
 	const lines = files
 		.map((file) => ({
 			name: file.name.replaceAll("\\", "/"),
-			contents: file.contents
+			normalized: file.contents
 				.toString("utf8")
 				.replaceAll("\r\n", "\n")
 				.replaceAll("\r", "\n"),
@@ -119,7 +119,7 @@ export async function kitDigest(root) {
 		)
 		.map(
 			(file) =>
-				`${file.name}\0${createHash("sha256").update(file.contents).digest("hex")}`,
+				`${file.name}\0${createHash("sha256").update(file.normalized).digest("hex")}`,
 		);
 	return createHash("sha256").update(lines.join("\n")).digest("hex");
 }

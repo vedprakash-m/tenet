@@ -490,6 +490,16 @@ test("release workflows pin the proven npm CLI for every setup-node job", async 
 	}
 });
 
+test("kit digest converts CRLF and CR before hashing", async (t) => {
+	const kit = await mkdtemp(path.join(os.tmpdir(), "tenet-kit-digest-"));
+	t.after(() => rm(kit, { recursive: true, force: true }));
+	const filename = path.join(kit, "example.txt");
+	await writeFile(filename, "first\r\nsecond\r");
+	const converted = await kitDigest(kit);
+	await writeFile(filename, "first\nsecond\n");
+	assert.equal(await kitDigest(kit), converted);
+});
+
 test("fake runner fixture packs with the contracted exact dependency and licence", async (t) => {
 	const destination = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-pack-"),
