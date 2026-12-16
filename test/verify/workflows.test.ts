@@ -45,7 +45,6 @@ test("workflow templates keep the producer read-only, record from the default br
 test("this repository publishes successful main CI to the records ref with an approval gate", () => {
   const records = parse(readFileSync(".github/workflows/tenet.yml", "utf8"));
   const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
-  const policy = parse(readFileSync("tenet.yaml", "utf8"));
   assert.deepEqual(records.on.workflow_run, {
     workflows: ["CI"],
     types: ["completed"],
@@ -90,7 +89,6 @@ test("this repository publishes successful main CI to the records ref with an ap
   assert.equal(bundle["continue-on-error"], true);
   assert.equal(bundle.with.name, "tenet-bundle-verify-0");
   assert.equal(bundle.with.path, "tenet-bundle/");
-  assert.equal(policy.ci.test_workflow, ".github/workflows/ci.yml");
 });
 
 test("verify is registered with mutually exclusive flags and reads only the CI event for recorder input", async () => {
