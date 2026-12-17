@@ -1,5 +1,7 @@
 # External pilot maintainer guide
 
+For what the pilot is and who can join, see [Join the outside pilot](../pilot.md).
+
 Use this guide only after the pilot Owner has named the project, pinned the Tenet
 candidate and agreed the publication boundary. This is a runbook for one pilot,
 not permission to send project data to Tenet.
@@ -74,8 +76,8 @@ part of the normal interactive setup.
 The inventory-only command does not draft specifications. Run `tenet onboard`
 to create the drafting assignment, ask the agent to draft the specifications,
 then review and bless them before using `tenet check` as a setup gate. Running
-`tenet check` immediately after inventory-only currently reports `TN-SCHEMA` for
-the absent default ladder; it is not a failed install. Do not use that early
+`tenet check` immediately after inventory-only reports `TN-ONBOARD-REQUIRED`
+(exit 1): the specifications haven't been drafted yet. It is not a failed install. Do not use that early
 result as evidence for a verified change.
 
 The setup commit above is required before onboarding: `onboard` reads `HEAD`
