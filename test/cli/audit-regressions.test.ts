@@ -91,6 +91,41 @@ test("result with a missing result file returns TN-USAGE-WORK instead of TN-INTE
   assert.equal(res.envelope.errors[0]?.code, "TN-USAGE-WORK");
 });
 
+async function resultRepo(name: string) {
+  const repo = await tmpRepo(name);
+  await repo.write("README.md", "# Result path\n");
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "initial"]);
+  assert.equal(runCli(repo.path, "init", "--yes", "--offline").status, 0);
+  repo.git(["add", "-A"]);
+  repo.git(["commit", "-qm", "set up tenet"]);
+  const packet = runCli(repo.path, "new", "--title", "Result path", "--type", "spec", "--work-type", "spec",
+    "--lane", "careful", "--base", repo.git(["branch", "--show-current"]).trim());
+  assert.equal(packet.status, 0);
+  return repo;
+}
+
+test("result accepts an absolute path inside the repository instead of TN-INTERNAL", async (t) => {
+  const repo = await resultRepo("audit-result-absolute");
+  t.after(repo.cleanup);
+  await repo.write("res.json", "{}\n");
+  const res = runCli(repo.path, "result", path.join(repo.path, "res.json"), "--work", "CP-0001");
+  assert.notEqual(res.envelope.errors[0]?.code, "TN-INTERNAL");
+  assert.notEqual(res.envelope.errors[0]?.code, "TN-PATH-ESCAPE");
+  assert.equal(res.envelope.errors[0]?.code, "TN-SCHEMA");
+});
+
+test("result with a file outside the repository returns TN-USAGE-WORK", async (t) => {
+  const repo = await resultRepo("audit-result-outside");
+  t.after(repo.cleanup);
+  const outside = await tmpRepo("audit-result-outside-file");
+  t.after(outside.cleanup);
+  await outside.write("res.json", "{}\n");
+  const res = runCli(repo.path, "result", path.join(outside.path, "res.json"), "--work", "CP-0001");
+  assert.equal(res.status, 2);
+  assert.equal(res.envelope.errors[0]?.code, "TN-USAGE-WORK");
+});
+
 test("rules refuses to loosen a rule below the active level floor instead of bricking tenet.yaml", async (t) => {
   const repo = await tmpRepo("audit-rules-loosen");
   t.after(repo.cleanup);
