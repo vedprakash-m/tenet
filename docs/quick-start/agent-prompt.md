@@ -37,11 +37,12 @@ candidate installs.
 
 The skeleton checks candidate installation, repository initialization,
 inventory generation, and the local board on Linux, Windows, and macOS. It
-prints pending placeholders for:
+reports these stages as `PENDING` because they need a person or a qualified
+host:
 
 - Pull-request and merge behavior
 - Human blessing and the governed specification change
-- CP-0055 runner checkpoints and careful-lane execution
+- Careful-lane execution with the reference runner
 - Qualification of the prompt on a real host
 
-Passing candidate preparation does not complete a pending placeholder.
+Passing candidate preparation does not complete a pending stage.
