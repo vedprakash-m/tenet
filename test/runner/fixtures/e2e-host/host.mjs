@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const [card, skill, assignment] = process.argv.slice(2);
@@ -64,6 +64,20 @@ if (typeof request.cancel_ready === "string") {
 	await writeFile(request.cancel_ready, "settled\n", "utf8");
 } else {
 	process.stdout.write(structured);
+}
+if (typeof request.identity_release === "string") {
+	const deadline = Date.now() + 60_000;
+	while (true) {
+		try {
+			await access(request.identity_release);
+			break;
+		} catch (error) {
+			if (error.code !== "ENOENT") throw error;
+			if (Date.now() >= deadline)
+				throw new Error("parallel host identities were not persisted");
+			await new Promise((resolve) => setTimeout(resolve, 25));
+		}
+	}
 }
 if (request.fail) process.exitCode = 7;
 if (request.cancel || request.hold) setInterval(() => {}, 1_000);
