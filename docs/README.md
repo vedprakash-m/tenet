@@ -1,9 +1,16 @@
 # Tenet documentation
 
-Version 0.3.0 includes signed evidence and the two-job verifier. Live override is planned for 0.3.1.
+Version 0.4.0 adds careful-lane work commands and the reference runner. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
 - [Commands](commands.md) - command options and output
+- [Work commands](work-commands.md) - careful-lane work, refusals and `assign --step`
+- [Reference runner](reference-runner.md) - the 0.4.0 runner and its pending live proof
+- [Release install](release-install.md) - installing a release and checking it
+- [Records](records.md) - the records ref, fetching and board/MCP reads
+- [Health indicators](health.md) - baselines, modes, waivers and changed-line coverage
+- [What works today](status.md) - shipped, advisory and not-built capabilities
+- [Outside pilot](pilot.md) - joining and running the approved outside-pilot protocol
 - [Concepts](concepts.md) - specifications, blessing and proof cards
 - [FAQ](faq.md) - common questions
 - [External pilot guide](pilot/outside-maintainer.md) - run a bounded pilot without publishing sensitive records
