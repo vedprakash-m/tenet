@@ -138,4 +138,4 @@ Missing signing material, evidence loss and stale deliveries are handled by the 
 - The runner does not call a model itself.
 - The runner does not produce evidence; CI and the recorder produce evidence.
 - The runner has no daemon or scheduler.
-- Real-sandbox runner and host evidence remains pending until CP-0055 is proved.
+- The live real-sandbox careful-lane proof remains pending (L-0061 decision 4).
