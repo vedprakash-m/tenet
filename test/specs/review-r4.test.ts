@@ -244,6 +244,29 @@ test("r4 B6 a new blessed requirement is touched by its head-side line", async (
   }
 });
 
+test("touched reads only the records folder, so copies elsewhere never collide", async () => {
+  const repository = await tmpRepo("touched-records-scope");
+  try {
+    await repository.write("tenet/intent.md", specification([
+      "- R-1 Ours. {origin: asked}",
+    ]));
+    await repository.write("pkg/scenarios/a/before/tenet/intent.md", specification([
+      "- R-1 A fixture copy. {origin: asked}",
+    ]));
+    await repository.write("pkg/scenarios/b/before/tenet/intent.md", specification([
+      "- R-1 Another fixture copy. {origin: asked}",
+    ]));
+    const base = await commitAll(repository, "base");
+    await repository.write("src/a.ts", "changed\n");
+    const head = await commitAll(repository, "head");
+    assert.deepEqual(await touched(base, head, ["R-1"], { cwd: repository.path }), [
+      { id: "R-1", why: "implements" },
+    ]);
+  } finally {
+    await repository.cleanup();
+  }
+});
+
 test("CP-0044 touched reads the policy ID prefix", async () => {
   const repository = await tmpRepo("cp-0044-touched-prefix");
   try {
