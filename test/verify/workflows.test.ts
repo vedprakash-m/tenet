@@ -227,3 +227,24 @@ test("repository CI never cancels a default-branch run, so records can publish a
   assert.equal(ci.concurrency.group, "ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}");
   assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
 });
+
+test("sealed Ubuntu CI fetches history before producing advisory health reports", () => {
+  const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+  const steps = ci.jobs.verify.steps;
+  const checkout = steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/checkout@"));
+  const producer = steps.find((step: { name?: string }) => step.name === "Generate Tenet verification bundle");
+  const uploader = steps.find((step: { name?: string }) => step.name === "Upload Tenet verification bundle");
+  assert.equal(checkout.with["fetch-depth"], "${{ matrix.os == 'ubuntu-latest' && 0 || 1 }}");
+  assert.ok(steps.indexOf(checkout) < steps.indexOf(producer));
+  assert.ok(steps.indexOf(producer) < steps.indexOf(uploader));
+  assert.equal(producer.env.TENET_SEALED, "1");
+  assert.equal(producer["continue-on-error"], undefined);
+  const policy = parse(readFileSync("tenet.yaml", "utf8"));
+  for (const name of ["coverage", "complexity", "architecture"]) {
+    assert.equal(policy.checks[name].report_path, `.tenet/health/${name}-report.json`);
+    assert.equal(policy.checks[name].report, "tenet-health-json");
+  }
+  for (const indicator of Object.values(policy.health.indicators) as Array<{ mode: string }>) {
+    assert.equal(indicator.mode, "advise");
+  }
+});
