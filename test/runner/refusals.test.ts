@@ -315,7 +315,7 @@ test("runner refuses new work without origin before creating state", async () =>
 		});
 		assert.deepEqual(result.works, [
 			{
-				work: "--new",
+				work: "No origin",
 				state: "refused",
 				attempt: 0,
 				code: "TN-ENV-GIT-FAILED",
@@ -369,7 +369,7 @@ test("runner refuses an unknown new-work base before creating state", async () =
 		});
 		assert.deepEqual(result.works, [
 			{
-				work: "--new",
+				work: "Unknown base",
 				state: "refused",
 				attempt: 0,
 				code: "TN-USAGE-WORK",
@@ -383,6 +383,30 @@ test("runner refuses an unknown new-work base before creating state", async () =
 	} finally {
 		await repo.cleanup();
 	}
+});
+
+test("runner reports the new title and both base options when origin HEAD is unset", async (t) => {
+	const repo = await tmpRepo("runner-new-default-base");
+	t.after(repo.cleanup);
+	await repo.write("README.md", "default base\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "initial"]);
+	repo.git(["remote", "add", "origin", repo.path]);
+	await repo.write(".tenet/runner.yaml", `${JSON.stringify({
+		schema_version: 1, default_adapter: "command",
+		adapters: { command: { argv: [process.execPath, "-e", "0"] } },
+	})}\n`);
+	const findings: Array<{ code: string; fix: string }> = [];
+	const result = await start({
+		cwd: repo.path, adapter: "command", allowUntested: true,
+		newWork: { title: "Windows base", type: "feature", workType: "code", lane: "careful" },
+		onError: (finding) => findings.push(finding),
+	});
+	assert.deepEqual(result.works, [{ work: "Windows base", state: "refused", attempt: 0, code: "TN-USAGE-WORK" }]);
+	assert.equal(findings[0]?.code, "TN-USAGE-WORK");
+	assert.match(findings[0]?.fix ?? "", /--base <branch>/);
+	assert.match(findings[0]?.fix ?? "", /git remote set-head origin --auto/);
+	await assert.rejects(stat(path.join(repo.path, ".tenet", "runner", "works")), /ENOENT/);
 });
 
 test("runner restores work state when launch refuses before a host", async () => {
