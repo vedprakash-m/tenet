@@ -200,6 +200,10 @@ Alpha.0 closed-unmerged PRs stop at their last evaluation. **Merge queues** (L-0
 
 **Writing:** idempotent by path (identical content no-op, conflict refused); git plumbing (`hash-object`, `mktree`, `commit-tree`, `update-ref`, committer `tenet-recorder`, message `tenet: <kind> <id>`, no working tree touch); retries rejected pushes up to 8 times with 0.5–3 s jitter (final failure shows "results not kept", `failure` at `verify` per §10). **Retention:** alpha.0 keeps all runs; alpha.1+ on each new month `rules/` file prunes `proof/<work>/<evaluation_id>/<run>-<attempt>.json` older than 30 days unless referenced by `latest`, `decisions/`, or `works/`. Not fetched by default (`tenet board --fetch`).
 
+**Records reader authority.** `board --fetch` stages the incoming records tip and advances the locally kept tip only if it is unchanged or a descendant of the previously kept tip. If continuity cannot be proved, refuse the update and keep the previous tip. A first fetch provides records history but grants no publisher authority.
+
+**Current proof.** `board` and a `verify` operation that consumes a stored card report current proof as unknown unless trusted inputs supply the expected repository, pull request and head and authenticated evidence binds all three to the exact card. Receipt, card, subject, evaluation and signing authority must agree. A fork may be the tested source, but it cannot establish publisher authority. A valid card for an older head remains history and carries no current verification or authorization credit. A board without an independent current subject shows the stored card as history. Readers use locally available evidence and already authorized inputs. They make no additional network reads under R-080.
+
 ## 5. Verify: sealed tests and signed records (alpha.2 on)
 
 **Sealed test job:** no secrets, read-only, network denied, allowlisted variables, no shared cache, recorded runner image. It computes the subject before and after each check; changed tracked files make the check inconclusive (`TN-SEALED-DIRTY`). It passes only on exit 0 with a valid report.
