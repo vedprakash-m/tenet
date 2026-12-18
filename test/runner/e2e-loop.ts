@@ -370,6 +370,12 @@ export async function runLocalLoop(
 		.update(`assignment-${alias}`)
 		.digest("hex");
 	const cancelReady = path.join(checkout, ".tenet", "runner", "cancel-ready");
+	const resultIdentityReady = path.join(
+		checkout,
+		".tenet",
+		"runner",
+		"result-identity-ready",
+	);
 	const reservationName = path.join(
 		checkout,
 		".tenet",
@@ -433,6 +439,7 @@ export async function runLocalLoop(
 		let clockMillis = Date.now();
 		let launchCheckpointObserved = false;
 		const records: unknown[] = [];
+		const errors: string[] = [];
 		const releaseSnapshots: Array<{ lease: string; fence: string | null }> = [];
 		const pullRequest = { number: 1, head: branch, base: "main" };
 		const core = {
@@ -474,6 +481,9 @@ export async function runLocalLoop(
 								? { malicious_commit: true }
 								: {}),
 							...(scenario === "failed" ? { fail: true } : {}),
+							...(scenario === "result-refused"
+								? { identity_release: resultIdentityReady }
+								: {}),
 							...(scenario === "cancelled"
 								? { cancel: true, cancel_ready: cancelReady }
 								: {}),
@@ -681,6 +691,7 @@ export async function runLocalLoop(
 			now,
 			core,
 			forge,
+			onError: (error) => errors.push(`${error.code}: ${error.message}`),
 			...(scenario === "launch-intent"
 				? {
 						beforeHostStart: async () => {
@@ -724,6 +735,27 @@ export async function runLocalLoop(
 						},
 					}
 				: {}),
+			...(scenario === "result-refused"
+				? {
+						beforeHostPoll: async () => {
+							const reservation = JSON.parse(
+								await readFile(reservationName, "utf8"),
+							);
+							assert.equal(reservation.phase, "running");
+							assert.ok(reservation.host_identity);
+							assert.doesNotMatch(
+								reservation.host_identity.started_at,
+								/^absent:/,
+							);
+							await writeFile(resultIdentityReady, "ready\n", {
+								flag: "wx",
+							}).catch((error) => {
+								if ((error as NodeJS.ErrnoException).code !== "EEXIST")
+									throw error;
+							});
+						},
+					}
+				: {}),
 		});
 		if (scenario === "launch-check-failure") {
 			assert.equal(after.works[0]?.state, "refused");
@@ -751,14 +783,18 @@ export async function runLocalLoop(
 			return { adapter, released: true, restored: true };
 		}
 		if (scenario === "result-refused") {
-			assert.deepEqual(after.works, [
-				{
-					work: alias,
-					state: "refused",
-					attempt: 0,
-					code: "TN-WORK-STALE",
-				},
-			]);
+			assert.deepEqual(
+				after.works,
+				[
+					{
+						work: alias,
+						state: "refused",
+						attempt: 0,
+						code: "TN-WORK-STALE",
+					},
+				],
+				errors.join("; "),
+			);
 			assert.deepEqual(
 				records.map((record) => (record as { type: string }).type),
 				["run.started", "run.ended"],
