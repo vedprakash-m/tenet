@@ -62,6 +62,14 @@ The 0.1 proof card is advisory. Alpha.1 can enforce rule modes; repository branc
 
 Since 0.3.0, `verify --record` can sign an evaluation receipt, write it to `refs/tenet/evidence/` and publish the check. Missing signing material adds `unsigned` with `failure` at `verify` or `assure`. An ordinary pull request delivery whose listed PR heads no longer match the workflow head can return `TN-RECORD-STALE-DELIVERY` with no card or receipt; rerun verification on the current PR head.
 
+## Historical proof backfill
+
+Use the protected **Tenet historical records backfill** workflow in GitHub Actions. It accepts comma- or space-separated pull request numbers and runs only from the repository's default branch. Set `test_workflow` to the historical producer's workflow name or file (this repository defaults to `CI`). Leave `dry_run` enabled to validate and print the resulting cards without reading or writing `refs/tenet/records`; choose `false` only after reviewing that output.
+
+The one-off workflow accepts only merged pull requests. It requires a completed CI run and every `tenet-bundle-*` artifact for the exact final head, and it re-runs the normal deterministic card evaluation without publishing a check. The record preserves the pull request, final head, base, merge commit, run and attempt, artifact IDs, and surviving review IDs and content digests. It is explicitly `backfilled`, its badge is `advisory`, and its strength is conservatively `ci` / `self`: the backfill does not claim live-recorder independence, a signature, an approval, or evidence that no longer exists.
+
+Missing, expired, malformed or identity-mismatched bundles stop that PR backfill without writing its record. Reviews are copied only as surviving forge observations; they are not reconstructed as approvals. Real writes use the existing records-ref compare-and-swap writer and are idempotent by immutable record path. Re-running the same inputs is a no-op; a path holding different bytes is refused. This workflow is intentionally one-time recovery, not a substitute for the recorder, and it does not publish checks, signed evidence or missing historical review decisions. No backfill network operation is available from the public CLI.
+
 ## Alpha.1 records
 
 Since 0.2.0, Alpha.1 keeps immutable decisions and presentations under `decisions/requests/` and `decisions/presentations/`. Forge observations go to `observations/pr-<n>/`; work events go to `works/pr-<n>/events/`. Live forge replay is parked; it is not planned for a release.
