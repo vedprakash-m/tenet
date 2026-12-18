@@ -234,7 +234,7 @@ test("sealed Ubuntu CI fetches history before producing advisory health reports"
   const checkout = steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/checkout@"));
   const producer = steps.find((step: { name?: string }) => step.name === "Generate Tenet verification bundle");
   const uploader = steps.find((step: { name?: string }) => step.name === "Upload Tenet verification bundle");
-  assert.equal(checkout.with["fetch-depth"], "${{ matrix.os == 'ubuntu-latest' && 0 || 1 }}");
+  assert.equal(checkout.with["fetch-depth"], 0);
   assert.ok(steps.indexOf(checkout) < steps.indexOf(producer));
   assert.ok(steps.indexOf(producer) < steps.indexOf(uploader));
   assert.equal(producer.env.TENET_SEALED, "1");
