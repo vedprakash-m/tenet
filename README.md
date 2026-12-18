@@ -45,7 +45,7 @@ You see at a glance what the change promised, what was proven on the exact commi
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet
+npm install --global @vedprakash-m/tenet@0.4.0
 tenet --version
 ~~~
 
@@ -82,8 +82,9 @@ In an unattended terminal, add `--yes` as well.
 The [quick-start journeys][quick-start] cover existing repositories, new
 projects, existing CI, local settings, agent prompts, and packed candidates.
 The candidate proof runs the shipped starter and all four temporary-repository
-fixtures on Linux, macOS, and Windows. Runner and qualifying-host steps remain
-explicitly pending until CP-0055 lands and the host is qualified.
+fixtures on Linux, macOS, and Windows. The automated proof does not run the
+agent or the runner; those stages need a qualified host and a person. The live
+real-sandbox careful-lane proof is still pending.
 
 ## How it works
 
@@ -101,23 +102,25 @@ flowchart LR
 - **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.2.0
+## What you get in 0.4.0
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
 - **Agent context:** your agents get only the blessed specifications their task touches, through `AGENTS.md`, skills or a local MCP server.
 - **Proof cards** on GitHub pull requests, including from forks: requirements touched, tests that passed on the tested commit, and deleted or skipped tests.
-- **Checks and a board** for broken citations, unblessed drafts, changed sources and specification debt.
+- **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
-New in 0.2.0, Protect:
+New in 0.4.0, the careful lane:
 
-- **Rules you turn on.** Each rule observes, advises or enforces, set with `tenet level` and `tenet rules`. On a fixed backtest of 100 real pull requests, the two rules it covers wrongly blocked one.
-- **Decisions on pull requests.** Capture is proven against recorded events and independent decision cases until 0.3.1; the live forge replay arrives in 0.3.1.
-- **Replayable records.** Work, events and decisions are typed records that replay to the same state on any machine.
-- **The full board.** Work, decisions, reviews, runs, friction and 30-day flow, as JSON, Markdown or a self-contained HTML page.
+- **Work commands.** Sixteen commands (`new`, `status`, `next`, `move`, `result`, `decide`, `escalate`, `resume` and more) manage a work item. See [work commands](docs/work-commands.md).
+- **The reference runner.** `@vedprakash-m/tenet-runner` runs work items in their own worktrees. See the [reference runner](docs/reference-runner.md). The live real-sandbox careful-lane proof is still pending.
+- **Quick start** for new projects and existing repositories.
+- **One matched pair.** Core and runner ship together at the same version.
+- **Advisory health** for this repository, and a records publishing workflow on `refs/tenet/records`. No records are published yet.
+- `tenet check` before onboarding reports `TN-ONBOARD-REQUIRED` and exits 1.
 
-See the [0.2.0 release notes][notes] for details.
+See the [changelog](kit/CHANGELOG.md) for details.
 
 ## Commands
 
@@ -173,10 +176,10 @@ tenet upgrade --offline
 
 ## Roadmap
 
-- **0.2.0 · Protect (current):** rules you turn on, decisions on pull requests, the full board.
-- **0.3.0 · Verify:** signed evidence and a hardened CI verifier. An unavailable required control fails its check.
-- **0.3.1 planned:** live override, live decision replay, a second-identity fork, branch protection with `neutral` and `failure`, public Sigstore, and merge-queue observations.
-- **0.4.0 · Careful lane:** reference agents, independently written tests for risky changes, a minimal runner.
+- **0.2.0 · Protect:** rules you turn on, decisions on pull requests, the full board.
+- **0.3.0 · Verify (shipped):** signed evidence and a hardened CI verifier. An unavailable required control fails its check.
+- **0.4.0 · Careful lane (current):** work commands, the reference runner, and the quick start. The live real-sandbox careful-lane proof is still pending.
+- **Parked:** live override, live decision replay, a second-identity fork, branch protection with `neutral` and `failure`, public Sigstore, and merge-queue observations. No release is planned for them; they return if users need them.
 
 Standard milestone names and npm versions are distinct: standard `0.1.0-alpha.1` ships as npm `0.2.0`; alpha.2 ships as npm `0.3.0`; standard `0.1.0` ships as npm `0.4.0`; standard `0.1.x` point releases map to npm `0.4.x` and later point releases.
 
@@ -200,5 +203,4 @@ Code is licensed under [Apache-2.0](LICENSE). The standard and documentation are
 [vision]: https://github.com/vedprakash-m/tenet/blob/main/tenet/vision.md
 [plan]: https://github.com/vedprakash-m/tenet/blob/main/tenet/specs/plan.md
 [issues]: https://github.com/vedprakash-m/tenet/issues
-[notes]: https://github.com/vedprakash-m/tenet/blob/main/tenet/packets/CP-0069-alpha1-contracts-blessed/release-notes-v0.2.0.md
 [license-docs]: https://github.com/vedprakash-m/tenet/blob/main/LICENSE-docs

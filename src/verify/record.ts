@@ -312,11 +312,16 @@ async function specifications(
     copies: Map<string, Buffer>;
   };
   async function read(ref: string): Promise<Snapshot> {
-    const names = (await git(["ls-tree", "-r", "--name-only", "-z", ref], { cwd }))
+    // Specifications live under the records folder; copies elsewhere (starter
+    // projects, templates, fixtures) are not this project's requirements.
+    const records = policy.paths.records.replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
+    const scope = records === "" || records === "." ? [] : ["--", records];
+    const all = (await git(["ls-tree", "-r", "--name-only", "-z", ref], { cwd })).split("\0").filter(Boolean);
+    const names = (await git(["ls-tree", "-r", "--name-only", "-z", ref, ...scope], { cwd }))
       .split("\0").filter((name) => name.endsWith(".md"));
     const blobs = await catFileBatch(ref, names, { cwd });
     const docs = new Map<string, ParsedSpecification>();
-    const tracked = new Set(names);
+    const tracked = new Set(all);
     const copies = new Set<string>();
     for (const [filename, content] of blobs) {
       const doc = parse?.(filename, content.toString("utf8"), parseOptions);

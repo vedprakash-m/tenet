@@ -8,8 +8,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # Pull requests share a group per ref; every other run gets its own, so no main
+  # run is ever cancelled. Records publish only after a completed, successful run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   red-team:
@@ -30,6 +32,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 22
