@@ -112,7 +112,7 @@ export async function start(options: StartOptions): Promise<StartResult> {
 		loaded.checkout,
 		await activeReservationLogPaths(loaded.checkout),
 	);
-	const requested = options.newWork ? ["--new"] : (options.works ?? []);
+	const requested = options.newWork ? [options.newWork.title] : (options.works ?? []);
 	if (requested.length === 0) {
 		throw new RunnerError(
 			"TN-USAGE-WORK",
@@ -2177,7 +2177,7 @@ async function defaultBranch(cwd: string): Promise<string> {
 	if (result.code === 0) return result.stdout.trim().replace(/^origin\//, "");
 	throw new RunnerError("TN-USAGE-WORK", "The base branch is unknown.", {
 		exitCode: 2,
-		fix: "Pass --base <branch> or configure origin/HEAD.",
+		fix: "Pass --base <branch> or run git remote set-head origin --auto.",
 	});
 }
 
