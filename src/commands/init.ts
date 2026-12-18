@@ -154,13 +154,16 @@ function preflightText(result: Awaited<ReturnType<typeof runPreflight>>): string
   return lines.join("\n");
 }
 
-function successText(value: InitResult, offline: boolean, hasTestCheck: boolean): string {
+function successText(value: InitResult, offline: boolean, hasTestCheck: boolean, hasCommit: boolean): string {
   if (value.cancelled) return "Cancelled. No files were changed.";
   const count = value.wrote.created.length + value.wrote.blocks.length +
     value.wrote.keys.length + value.wrote.local_keys.length;
   const findings = value.findings.length
     ? `First findings: ${value.findings.map(({ message }) => message).join(" · ")}`
     : "First findings: none";
+  const next = hasCommit
+    ? "Next: tenet onboard drafts your specifications."
+    : "Next: commit your setup files, then run tenet onboard to draft your specifications.";
   if (offline && value.findings.some(({ kind }) => kind === "local-integrity")) {
     const otherFindings = value.findings.filter(({ kind }) => kind !== "local-integrity");
     return [
@@ -170,14 +173,14 @@ function successText(value: InitResult, offline: boolean, hasTestCheck: boolean)
         ? [`First findings: ${otherFindings.map(({ message }) => message).join(" · ")}`]
         : []),
       ...(!hasTestCheck ? ["No test check configured. Add checks.test in tenet.yaml (see docs/getting-started.md#configure-your-tests)."] : []),
-      "Next: tenet onboard drafts your specifications.",
+      next,
     ].join("\n");
   }
   return [
     `Set up Tenet${count === 0 ? " (already current)" : ""}.`,
     findings,
     ...(!hasTestCheck ? ["No test check configured. Add checks.test in tenet.yaml (see docs/getting-started.md#configure-your-tests)."] : []),
-    "Next: tenet onboard drafts your specifications.",
+    next,
   ].join("\n");
 }
 
@@ -331,7 +334,7 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
           }
         }
         if (!context.json) {
-          context.stdout.write(`${successText(value, offline, prepared.facts.runner !== null)}\n`);
+          context.stdout.write(`${successText(value, offline, prepared.facts.runner !== null, prepared.facts.repository.head !== null)}\n`);
         }
         return { result: context.json ? value : null, findings: [] };
       } catch (error) {
