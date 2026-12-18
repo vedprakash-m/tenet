@@ -298,7 +298,7 @@ export async function workNew(
     input.base ??
     await optionalGit(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd);
   if (!baseRef) {
-    throw issue("TN-USAGE-WORK", "No default base branch is available.", "Pass --base <branch>.");
+    throw issue("TN-USAGE-WORK", "No default base branch is available.", "Pass --base <branch> or run git remote set-head origin --auto.");
   }
   const baseCommit = recovery?.value.base_commit ??
     await git(["rev-parse", "--verify", `${baseRef}^{commit}`], { cwd }).then((value) => value.trim());
