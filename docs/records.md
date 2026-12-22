@@ -1,6 +1,6 @@
 # Tenet records
 
-> **Records ref exists.** The publication workflow from [PR 224](https://github.com/vedprakash-m/tenet/pull/224) is merged and runs after successful CI on `main`. The remote `refs/tenet/records` ref exists. Its contents do not prove that every merged change has a verified outcome. The records-only reconstruction tool from [PR 242](https://github.com/vedprakash-m/tenet/pull/242) is merged.
+> **Records ref exists.** [PR 224](https://github.com/vedprakash-m/tenet/pull/224) merged the publication workflow. It runs after successful CI on `main`. The remote `refs/tenet/records` ref exists. Having that ref does not prove every merged change has a verified outcome. [PR 242](https://github.com/vedprakash-m/tenet/pull/242) merged the records-only reconstruction tool.
 
 The records ref keeps the evidence and activity that can be read without going through the pull-request UI. It is a Git ref, not a branch. A clone does not receive it unless the remote has it and the clone fetches it.
 
@@ -91,4 +91,4 @@ The CI workflow also produces and uploads a Tenet verification bundle for Ubuntu
 
 This is not a new branch. It does not publish pull-request heads or rerun code from a pull request.
 
-The remote records ref exists, but a fresh clone still may not fetch it until `board --fetch` or a host setup step requests it. Tenet can also use board and specification data available in the repository. Publication does not reconstruct old pull-request proof or historical decisions; backfill needs a separate decision.
+A fresh clone starts without the records ref until it fetches it. Tenet can still read board and specification data already in the repository. Publication does not rebuild old pull-request proof or decisions; backfill needs a separate decision.
