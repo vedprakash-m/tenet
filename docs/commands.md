@@ -7,6 +7,8 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | Command | Options and behavior |
 |---|---|
 | `tenet init` | Lists setup writes and asks for confirmation. `--yes` accepts defaults, `--local-hosts` explicitly allows supported local host edits, and `--vendor` copies the kit into the repository. `--force` can replace colliding setup files. Repeat `--host <name>` to select `claude`, `cursor`, `copilot` or `vscode` when its marker is absent. With no detected or selected host, portable skills remain under `.agents/skills/`. |
+| `tenet agent` | Checks reference agent cards, permissions and references. Run `tenet agent check [card] [--json]`. |
+| `tenet build` | Regenerates managed host bindings. Use `--target agents-md`; `--check` reports drift without writing. |
 | `tenet onboard` | Reads committed files and writes an inventory and drafting assignment under `.tenet/onboard/`. `--inventory-only` is the local inspection step. `--layout one-file` and `--layout separate` override layout selection. `--refresh` requests an updated assignment. |
 | `tenet onboard --card` | Checks that citations resolve, records the draft revision and lists changed files. Pass `--pr <number>` when a pull request is open. |
 | `tenet bless` | Reviews and approves sections in a terminal. Use `--doc <path>` or `--section <slug>` to narrow the session. |
@@ -24,6 +26,7 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet upgrade` | Refreshes the lock and managed files for the installed package version. At the same version, it refreshes the kit digest in a pristine lock and adds new files to a vendored kit; it leaves user-edited lock values alone. |
 | `tenet remove` | Shows what will be removed or kept before asking for confirmation. Pass `--yes` when running without a terminal. It then lists every removed file and kept item. `.tenet/onboard/interview.json` is kept because it contains the Owner's answers. |
 | `tenet doctor` | Reports tool availability, lock verification and workflow status. |
+| `tenet skill` | Lists kit and project skills used by host bindings. Run `tenet skill list [--host <host>]` to inspect a specific host binding. |
 
 ## Work commands (0.4.0)
 
