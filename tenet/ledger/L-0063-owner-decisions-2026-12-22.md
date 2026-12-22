@@ -21,10 +21,11 @@ The Owner decides:
 4. **Schema site.** GitHub Pages is turned on for this repository, to publish the schemas only, at the address L-0031 chose.
 5. **CP-0014 count.** CP-0014 requires five verified changes, at least two careful. Three of the five form the sequence its earlier contract described: introduce a guarantee, refactor while keeping it, then extend it across another boundary. A later trim of the contract dropped that explanation, which made the two numbers look contradictory.
 6. **L-0062.** The text of [L-0062](L-0062-031x-items-parked.md) is approved as written.
+7. **Stale status text.** Until the project's own status text is brought up to date, the ledger, git history and the Owner's recorded decisions win over AGENTS.md, plan §0, `tenet/now.md` and packet statuses.
 
 ## Evidence
 
-Ved replied "Approve all" to the Captain's plan and its five recommendations on 2026-12-22.
+Ved replied "Approve all" to the Captain's plan and its five recommendations on 2026-12-22. Item 7 is from the Owner's brief to the Captain on the same day.
 
 ## Consequences
 

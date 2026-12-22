@@ -43,7 +43,7 @@ Updated 2026-11-23 by the M0 session after round 2 merged (L-0034, L-0035, L-003
 | Alpha.1 build | **done:** CP-0069 and its downstream CP-0049, CP-0007, CP-0050 and CP-0008 shipped in npm 0.2.0 | — |
 | CP-0019 live replay | **parked:** local projections pass, and live forge replay has no release planned (L-0062) | return only when a user needs live replay |
 | CP-0070, CP-0071 | **done:** round 3 fixes and board escalation fixes shipped in 0.2.0 | — |
-| Sandbox | The private `vedprakash-m/tenet-sandbox` holds Ed25519 replay paths; the former public-sandbox observations are parked (L-0062) | no active sandbox release path; return only if a user needs one |
+| Sandbox | The private `vedprakash-m/tenet-sandbox` holds Ed25519 replay paths; a second public sandbox (L-0056 D4) is for synthetic branch-protection, CI §10 and Sigstore replay paths | the six observations in L-0062 are parked; the live careful-lane proof is still pending (L-0061 item 4) |
 | 100-PR backtest cohort | **done:** the 0.2.0 fixed cohort passed with 1 false block per 100 and a 0.2 active-minute mean (L-0051, L-0052, L-0054) | — |
 | M0 checklist items 6–8 | **done**: `blocked_by` matches §2; `npm run check:examples` passes; red-team list matches ci.md §7 | — |
 
