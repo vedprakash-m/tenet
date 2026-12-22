@@ -22,6 +22,31 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet remove` | Shows what will be removed or kept before asking for confirmation. Pass `--yes` when running without a terminal. It then lists every removed file and kept item. `.tenet/onboard/interview.json` is kept because it contains the Owner's answers. |
 | `tenet doctor` | Reports tool availability, lock verification and workflow status. |
 
+## Work commands (0.4.0)
+
+These commands manage a work item and append structured effects to its history. They are described in [work commands](work-commands.md).
+
+| Command | What it does |
+|---|---|
+| `tenet new` | Creates a work packet and branch. |
+| `tenet status` | Shows current work state, requests, leases and conflicts. |
+| `tenet next` | Shows a work item's next actions. |
+| `tenet inspect` | Inspects work events, decisions, leases, runs and pins. |
+| `tenet lease` | Takes or renews an advisory work lease. |
+| `tenet release` | Releases an advisory work lease. |
+| `tenet assign` | Creates a bound agent step assignment. |
+| `tenet move` | Moves a work item to a station or holding status. |
+| `tenet task` | Completes a work task (`tenet task done <task-id>`). |
+| `tenet escalate` | Blocks a work item and requests a decision. |
+| `tenet decide` | Answers a locally provable work decision. |
+| `tenet resolve` | Requests forge resolution of an event conflict. |
+| `tenet result` | Accepts a step result and appends its proposed events. |
+| `tenet record` | Records a run event or an independent test pin. |
+| `tenet resume` | Finishes partly appended local effects and reports next actions. |
+| `tenet close` | Computes and closes a work item's endpoint. |
+
+The reference runner has its own commands, in [reference runner](reference-runner.md).
+
 ## CI commands
 
 The GitHub Actions workflows configure and run these commands for you.
@@ -29,17 +54,17 @@ The GitHub Actions workflows configure and run these commands for you.
 | Command | Behavior |
 |---|---|
 | `tenet verify --local` | Runs configured checks on the working tree against the default branch's merge base, builds the bundle without network calls, and prints a local preview proof card. |
-| `tenet verify --run-checks` | Runs configured checks and creates an evidence bundle. |
+| `tenet verify --run-checks` | Runs configured checks and creates an evidence bundle. At `observe` and `protect`, an existing check runs its target-policy `setup` and `run`; a pull request's replacement command is marked proposed and takes effect after merge. New check names are marked as proposed and can run. At `verify` and `assure`, only target-policy checks run. |
 | `tenet verify --bundle` | Collects evidence from existing CI reports. |
 | `tenet verify --record` | Posts or updates the GitHub check and keeps a proof record. |
 
 The 0.1 proof card is advisory. Alpha.1 can enforce rule modes; repository branch protection still decides which required checks stop a merge.
 
-At 0.3.0, `verify --record` can sign an evaluation receipt, write it to `refs/tenet/evidence/` and publish the check. Missing signing material adds `unsigned` with `failure` at `verify` or `assure`. An ordinary pull request delivery whose listed PR heads no longer match the workflow head can return `TN-RECORD-STALE-DELIVERY` with no card or receipt; rerun verification on the current PR head.
+Since 0.3.0, `verify --record` can sign an evaluation receipt, write it to `refs/tenet/evidence/` and publish the check. Missing signing material adds `unsigned` with `failure` at `verify` or `assure`. An ordinary pull request delivery whose listed PR heads no longer match the workflow head can return `TN-RECORD-STALE-DELIVERY` with no card or receipt; rerun verification on the current PR head.
 
 ## Alpha.1 records
 
-In 0.2.0, Alpha.1 keeps immutable decisions and presentations under `decisions/requests/` and `decisions/presentations/`. Forge observations go to `observations/pr-<n>/`; work events go to `works/pr-<n>/events/`. The live forge replay is planned for 0.3.1.
+Since 0.2.0, Alpha.1 keeps immutable decisions and presentations under `decisions/requests/` and `decisions/presentations/`. Forge observations go to `observations/pr-<n>/`; work events go to `works/pr-<n>/events/`. Live forge replay is parked; it is not planned for a release.
 
 Common alpha.1 findings include `TN-MIG-LEGACY` for legacy import facts, `TN-EV-*` for event graph and replay problems, `TN-DEC-*` for request and answer binding, `TN-GATE-*` for gate refusal or missing inputs, and `TN-RECORD-TIP` or `TN-EV-DUP` for record-store problems. The exact code, severity and fix are in the technical contract.
 

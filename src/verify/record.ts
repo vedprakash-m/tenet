@@ -80,6 +80,7 @@ export type RecordOptions = {
   currentCandidateRevision?: (ref: string, cwd: string) => Promise<string | null>;
   signingKey?: ReceiptKey;
   evidence?: RecordsStore;
+  publishCheck?: boolean;
 };
 
 const emptySubject: Subject = { blessed: false, requirements: [], protected: [], workflow_changed: false, blessings_changed: [] };
@@ -311,11 +312,16 @@ async function specifications(
     copies: Map<string, Buffer>;
   };
   async function read(ref: string): Promise<Snapshot> {
-    const names = (await git(["ls-tree", "-r", "--name-only", "-z", ref], { cwd }))
+    // Specifications live under the records folder; copies elsewhere (starter
+    // projects, templates, fixtures) are not this project's requirements.
+    const records = policy.paths.records.replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
+    const scope = records === "" || records === "." ? [] : ["--", records];
+    const all = (await git(["ls-tree", "-r", "--name-only", "-z", ref], { cwd })).split("\0").filter(Boolean);
+    const names = (await git(["ls-tree", "-r", "--name-only", "-z", ref, ...scope], { cwd }))
       .split("\0").filter((name) => name.endsWith(".md"));
     const blobs = await catFileBatch(ref, names, { cwd });
     const docs = new Map<string, ParsedSpecification>();
-    const tracked = new Set(names);
+    const tracked = new Set(all);
     const copies = new Set<string>();
     for (const [filename, content] of blobs) {
       const doc = parse?.(filename, content.toString("utf8"), parseOptions);
@@ -518,7 +524,12 @@ export async function record(event: VerifyEvent, deps: VerifyDeps, options: Reco
   const first = results[0];
   if (!first && event.kind === "workflow_run" && event.pulls?.length) throw new StaleRecorderDelivery(event.run);
   if (!first) throw new Error("no matching change");
-  return first;
+  return {
+    ...first,
+    wrote: results.every((result) => result.wrote),
+    conclusion: results.some((result) => result.conclusion === "failure") ? "failure" :
+      results.some((result) => result.conclusion === "neutral") ? "neutral" : "success",
+  };
 }
 
 export async function recordAll(event: VerifyEvent | UnmergedClose, deps: VerifyDeps, options: RecordOptions): Promise<CardResult[]> {
@@ -533,7 +544,8 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   const prs = event.kind === "edited" ? [await forge.getPullRequest(event.number)] : event.pulls?.length
     ? await Promise.all([...new Set(event.pulls)].map((number) => forge.getPullRequest(number)))
     : await forge.findPullRequests(event.run.head);
-  const candidates: Array<PullRequest | undefined> = event.kind === "edited" ? prs : prs.filter((pr) => pr.head === event.run.head);
+  const candidates: Array<PullRequest | undefined> = event.kind === "edited" ? prs : prs.filter((pr) =>
+    pr.head === event.run.head || pr.mergeCommit === event.run.head);
   candidates.sort((a, b) => (a?.number ?? 0) - (b?.number ?? 0));
   if (candidates.length === 0 && event.kind === "workflow_run" && !prs.length) candidates.push(undefined);
   const results: Evaluation[] = [];
@@ -684,7 +696,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   void initial;
   void lost;
   void evidenceDegraded;
-  await publish(results, summaries(results, options).text, options);
+  if (options.publishCheck !== false) await publish(results, summaries(results, options).text, options);
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
 }
 
@@ -752,10 +764,15 @@ async function publish(results: Evaluation[], summary: string, options: RecordOp
 
 async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: VerifyDeps, options: RecordOptions): Promise<Evaluation> {
   const { forge, cwd } = options;
-  const head = commit(pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
+  const head = commit(event.kind === "workflow_run" && pr?.mergeCommit === event.run.head
+    ? event.run.head
+    : pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
   let run = event.kind === "workflow_run" ? event.run : null;
-  let base = pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
-  const policyBase = base ?? (event.kind === "workflow_run" ? event.policyBase : undefined);
+  const mergedPush = event.kind === "workflow_run" && event.run.event === "push" && pr?.mergeCommit === event.run.head;
+  let base = event.kind === "workflow_run" && mergedPush ? event.base : pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
+  const policyBase = event.kind === "workflow_run" && mergedPush
+    ? event.policyBase ?? event.base ?? pr?.base
+    : base ?? (event.kind === "workflow_run" ? event.policyBase : undefined);
   let policyLevelHint: Policy["level"] | undefined;
   let loaded = policyBase ? await policyFor(commit(policyBase), deps, options).catch((error) => {
     const level: unknown = Reflect.get(error as object, "policyLevel");
@@ -782,6 +799,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       } else {
         base ??= downloaded.bundles[0]?.bundle.tested.base;
         if (!base) throw new Error("bundle has no target revision");
+        if (mergedPush) {
+          const ancestors = (await git(["rev-list", "--first-parent", run.head], { cwd })).trim().split("\n");
+          if (!ancestors.includes(base)) throw new Error("bundle base is not a first-parent ancestor of the merged head");
+        }
         if (!policyBase && !loaded) loaded = await policyFor(commit(base), deps, options).catch((error) => {
           const level: unknown = Reflect.get(error as object, "policyLevel");
           if (level === "observe" || level === "protect" || level === "verify" || level === "assure") {
@@ -891,7 +912,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     const infoChanged: string[] = [];
     for (const [name, baseCheck] of Object.entries(policy.checks ?? {})) {
       const headCheck = headPolicy?.checks?.[name];
-      if (!headCheck || headCheck.run === baseCheck.run) continue;
+      if (!headCheck || headCheck.run === baseCheck.run &&
+        JSON.stringify(headCheck.setup ?? []) === JSON.stringify(baseCheck.setup ?? [])) continue;
       const failed = data.some(({ bundle }) =>
         bundle.checks.some((entry) => entry.name === name && entry.outcome !== "success"));
       if (failed) degradedChanged.push(name);
@@ -1024,7 +1046,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         const counters = healthCounters(observed.filter((item) => item.indicator === result.indicator), ownerIds, now);
         if (counters.demotionFlag) notes.push(`${result.indicator} exceeded its health finding budget · ${counters.owners.join(", ")}`);
       }
-      if (result.status !== "regressed" || result.mode === "observe" || !pr?.author || !forge.postDecisionRequest || !ownerIds.length) continue;
+      if (result.status !== "regressed" || result.mode === "observe" || !pr?.author ||
+        pr.mergedAt || !forge.postDecisionRequest || !ownerIds.length) continue;
       const pending = Object.entries(decisions?.files ?? {}).some(([filename, bytes]) => {
         if (!filename.startsWith("decisions/requests/")) return false;
         const request = JSON.parse(bytes) as { repository?: string; work?: string; evaluation_id?: string; target?: string; expires_at?: string; decision_name?: string };

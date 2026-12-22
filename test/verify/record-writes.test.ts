@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { GitEvidence } from "../../dist/verify/evidence.js";
-import { GitRecords } from "../../dist/verify/records.js";
+import { GitRecords, recordForgeEvent, recordsFiles } from "../../dist/verify/records.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 test("recorder stores retain existing blobs after the checkout fetches with a blob filter", async (t) => {
@@ -68,4 +68,73 @@ test("recorder stores explain a rejected push on stderr and leave the existing t
   ]);
   assert.match(run.stderr, /refs\/tenet\/records[^\r\n]*stale info/);
   assert.match(run.stderr, /refs\/tenet\/evidence[^\r\n]*stale info/);
+});
+
+test("records readers throw structured TN-SCHEMA findings on corrupt latest and forge event JSON", async () => {
+  assert.throws(
+    () =>
+      recordsFiles(
+        {
+          work: "pr-1",
+          run: { id: "100", attempt: 1 },
+          startedAt: "2026-12-16T00:00:00Z",
+          at: "2026-12-16T00:01:00Z",
+          card: {
+            schema_version: 1,
+            evaluation_id: "01TESTEVALUATION0000000000",
+            work: "pr-1",
+            subject: {
+              target: "refs/heads/main",
+              base: "a".repeat(40),
+              head: "b".repeat(40),
+              tested_commit: "b".repeat(40),
+              kind: "head",
+            },
+            level: "observe",
+            conclusion: "success",
+            gates: [],
+            rules: [],
+            summary: "ok",
+            created_at: "2026-12-16T00:01:00Z",
+          } as never,
+        },
+        { tip: "c".repeat(40), files: { "proof/pr-1/latest": "{corrupt latest" } },
+      ),
+    (error: unknown) =>
+      typeof error === "object" &&
+      error !== null &&
+      (error as { code?: string; file?: string }).code === "TN-SCHEMA" &&
+      (error as { file?: string }).file === "proof/pr-1/latest",
+  );
+
+  await assert.rejects(
+    () =>
+      recordForgeEvent({
+        delivery: {
+          delivery: "d-1",
+          attempt: 1,
+          repository: "acme/demo",
+          pr: 1,
+          action: "ready_for_review",
+          head_sha: "b".repeat(40),
+          at: "2026-12-16T00:00:00Z",
+        },
+        pack: { stations: ["define", "build"] },
+        store: {
+          readForge: async () => ({
+            tip: "c".repeat(40),
+            files: {
+              "works/pr-1/events/01AAAAAAAAAAAAAAAAAAAAAAAA.json": "{corrupt event",
+            },
+          }),
+          write: async () => true,
+        },
+        now: () => new Date("2026-12-16T00:00:00Z"),
+      }),
+    (error: unknown) =>
+      typeof error === "object" &&
+      error !== null &&
+      (error as { code?: string; file?: string }).code === "TN-SCHEMA" &&
+      (error as { file?: string }).file === "works/pr-1/events/01AAAAAAAAAAAAAAAAAAAAAAAA.json",
+  );
 });

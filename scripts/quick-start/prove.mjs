@@ -25,6 +25,12 @@ const newProjectJourney = path.join(
 	"quick-start",
 	"new-project.md",
 );
+const existingRepositoryJourney = path.join(
+	projectRoot,
+	"docs",
+	"quick-start",
+	"existing-repository.md",
+);
 const newProjectStartMarker = "<!-- tenet-quick-start:new-project -->";
 const newProjectEndMarker = "<!-- /tenet-quick-start:new-project -->";
 
@@ -51,12 +57,51 @@ export function hasNoFindings(output) {
 	return /^Check: 0 errors · 0 warnings · 0 advises\s*$/mu.test(output);
 }
 
+export async function documentedExistingRepositoryCommands(filename = existingRepositoryJourney) {
+	const text = await readFile(filename, "utf8");
+	const commands = [...text.matchAll(/```sh\r?\n([\s\S]*?)\r?\n```/g)]
+		.flatMap((match) => match[1].split(/\r?\n/).map((line) => line.trim()));
+	const expected = [
+		"npm install --global ./vedprakash-m-tenet-<version>.tgz",
+		"tenet --version",
+		"tenet init",
+		"git add -A",
+		'git commit -m "Set up Tenet"',
+		"tenet onboard --inventory-only",
+	];
+	const actual = commands.filter((command) => expected.includes(command));
+	if (actual.join("\n") !== expected.join("\n")) {
+		fail("The existing-repository journey must document install, version, init and inventory in order");
+	}
+	return actual;
+}
+
+export function firstUsefulFinding(output) {
+	const line = output.split(/\r?\n/).find((value) =>
+		/^First findings: (?!none$|0 total\b).+/u.test(value),
+	);
+	return line?.replace(/^First findings: /u, "") ?? null;
+}
+
+export function timingSummary(journey, firstSeconds, totalSeconds, limitSeconds = 600) {
+	if (firstSeconds === null || firstSeconds < 0 || totalSeconds < firstSeconds) {
+		throw new Error(`${journey}: a useful finding must occur during the journey`);
+	}
+	if (firstSeconds > limitSeconds) {
+		throw new Error(`${journey}: first useful finding took ${firstSeconds}s (limit ${limitSeconds}s)`);
+	}
+	if (totalSeconds > limitSeconds) {
+		throw new Error(`${journey}: journey took ${totalSeconds}s (limit ${limitSeconds}s)`);
+	}
+	return { journey, first_useful_finding_seconds: firstSeconds, journey_seconds: totalSeconds };
+}
+
 function fail(message) {
 	throw new Error(message);
 }
 
 function parseArguments(arguments_) {
-	const options = { requireAll: false, keepTemporary: false, fixtures: [] };
+	const options = { requireAll: false, keepTemporary: false, timingOnly: false, fixtures: [] };
 	for (let index = 0; index < arguments_.length; index += 1) {
 		const argument = arguments_[index];
 		if (argument === "--candidate") {
@@ -69,9 +114,11 @@ function parseArguments(arguments_) {
 			options.requireAll = true;
 		} else if (argument === "--keep-temporary") {
 			options.keepTemporary = true;
+		} else if (argument === "--timing-only") {
+			options.timingOnly = true;
 		} else if (argument === "--help") {
 			console.log(
-				"Usage: prove:quick-start -- --candidate <package.tgz> [--fixture <name>] [--require-all] [--keep-temporary]",
+				"Usage: prove:quick-start -- --candidate <package.tgz> [--fixture <name>] [--require-all] [--keep-temporary] [--timing-only]",
 			);
 			process.exit(0);
 		} else {
@@ -119,12 +166,13 @@ function command(command, arguments_, cwd, environment = process.env) {
 	return result.stdout;
 }
 
-function documentedCommand(commandLine, cwd, environment, capture = false) {
+function documentedCommand(commandLine, cwd, environment, capture = false, input) {
 	console.log(`$ ${commandLine}`);
 	const result = spawnSync(commandLine, {
 		cwd,
 		encoding: "utf8",
 		env: environment,
+		...(input === undefined ? {} : { input }),
 		shell: true,
 		stdio: capture ? "pipe" : "inherit",
 		timeout: 300_000,
@@ -140,7 +188,7 @@ function documentedCommand(commandLine, cwd, environment, capture = false) {
 			`${commandLine} failed in ${cwd} with ${String(result.status ?? result.signal)}`,
 		);
 	}
-	return result.stdout ?? "";
+	return `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
 }
 
 function git(cwd, ...arguments_) {
@@ -533,11 +581,68 @@ async function proveDocumentedNewProject(candidate, scratch) {
 		if (documented === "tenet check" && !hasNoFindings(output)) {
 			fail("The documented tenet check must produce no findings");
 		}
+		if (documented === "tenet onboard --inventory-only") {
+			if (output.includes("Working tree has uncommitted changes.")) fail(`${name}: onboarding was run on a dirty tree`);
+			await access(path.join(repository, ".tenet", "onboard", "assignment.json"));
+		}
 	}
 	await access(path.join(repository, "tenet", "intent.md"));
 	console.log(
 		"PASS documented new project: packed candidate runs the marked journey with no findings",
 	);
+}
+
+async function proveTimedJourney(name, commands, candidate, scratch) {
+	const repository = path.join(scratch, "repositories", `timed-${name}`);
+	const prefix = path.join(scratch, `timed-prefix-${name}`);
+	await mkdir(repository, { recursive: true });
+	await mkdir(prefix, { recursive: true });
+	if (name === "existing-repository") {
+		await cp(path.join(fixturesRoot, "existing", "repository"), repository, { recursive: true });
+		git(repository, "init", "-b", "main", "--quiet");
+		git(repository, "config", "user.name", "Tenet Quick Start");
+		git(repository, "config", "user.email", "quick-start@example.invalid");
+		git(repository, "add", ".");
+		git(repository, "commit", "-qm", "Create existing repository");
+	}
+	const integrity = `sha512-${createHash("sha512").update(await readFile(candidate)).digest("base64")}`;
+	const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
+	const npmPrefixKey = Object.keys(process.env).find((key) => key.toLowerCase() === "npm_config_prefix") ?? "npm_config_prefix";
+	const globalBin = process.platform === "win32" ? prefix : path.join(prefix, "bin");
+	const environment = {
+		...process.env,
+		GIT_AUTHOR_NAME: "Tenet Quick Start",
+		GIT_AUTHOR_EMAIL: "quick-start@example.invalid",
+		GIT_COMMITTER_NAME: "Tenet Quick Start",
+		GIT_COMMITTER_EMAIL: "quick-start@example.invalid",
+		TENET_INSTALL_INTEGRITY: integrity,
+		npm_config_audit: "false",
+		npm_config_fund: "false",
+		[npmPrefixKey]: prefix,
+		[pathKey]: `${globalBin}${path.delimiter}${process.env[pathKey] ?? ""}`,
+	};
+	const start = performance.now();
+	let first = null;
+	for (const documented of commands) {
+		const commandLine = documented.startsWith("npm install --global ")
+			? `npm install --global "${candidate}"`
+			: documented;
+		const init = documented === "tenet init";
+		const output = documentedCommand(
+			commandLine,
+			repository,
+			init ? { ...environment, NODE_OPTIONS: `${environment.NODE_OPTIONS ?? ""} --require="${path.join(fixturesRoot, "terminal.cjs").replaceAll("\\", "/")}"`.trim() } : environment,
+			true,
+			init ? "\n".repeat(20) : undefined,
+		);
+		const finding = firstUsefulFinding(output);
+		if (first === null && finding) first = { seconds: (performance.now() - start) / 1000, finding };
+		if (documented === "tenet check" && !hasNoFindings(output)) {
+			fail("The documented tenet check must produce no findings");
+		}
+	}
+	const summary = timingSummary(name, first?.seconds ?? null, (performance.now() - start) / 1000);
+	console.log(`TIMING ${JSON.stringify({ ...summary, first_useful_finding: first.finding })}`);
 }
 
 async function main() {
@@ -596,6 +701,12 @@ async function main() {
 		const candidateIntegrity = `sha512-${createHash("sha512")
 			.update(await readFile(candidate))
 			.digest("base64")}`;
+		if (options.timingOnly) {
+			await proveTimedJourney("new-project", await documentedNewProjectCommands(), candidate, scratch);
+			await proveTimedJourney("existing-repository", await documentedExistingRepositoryCommands(), candidate, scratch);
+			completed = true;
+			return;
+		}
 		await proveDocumentedNewProject(candidate, scratch);
 		const selected = await fixtureNames(options.fixtures);
 		for (const name of selected) {

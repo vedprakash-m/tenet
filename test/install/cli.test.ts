@@ -84,6 +84,22 @@ function runWithIntegrity(repo: string, integrity: string, ...args: string[]) {
   } };
 }
 
+function humanInit(repo: string, offline = false): string {
+  const env = { ...process.env };
+  if (offline) {
+    delete env.TENET_INSTALL_INTEGRITY;
+    env.TENET_TEST_REGISTRY_INTEGRITY = "not-found";
+  } else {
+    env.TENET_INSTALL_INTEGRITY = `sha512-${"A".repeat(86)}==`;
+  }
+  const child = spawnSync(process.execPath, [cli, "--cwd", repo, "init", "--yes", ...(offline ? ["--offline"] : [])], {
+    cwd: process.cwd(), encoding: "utf8", shell: false, windowsHide: true,
+    env,
+  });
+  assert.equal(child.status, 0, child.stderr);
+  return child.stdout;
+}
+
 function runWithRegistryError(repo: string, error: string, ...args: string[]) {
   const env = {
     ...process.env,
@@ -159,6 +175,9 @@ test("dist CLI runs init, repeat init, doctor, upgrade and remove", async (t) =>
   const first = run(repo.path, "init", "--yes");
   assert.equal(first.child.status, 0, first.child.stdout);
   assert.match(first.child.stderr, /Will create:/);
+  const human = humanInit(repo.path);
+  assert.match(human, /Next: tenet onboard drafts your specifications/);
+  assert.doesNotMatch(human, /Next: commit your setup files/);
   assert.match(first.child.stderr, /tenet\.yaml/);
   assert.equal(first.envelope.command, "init");
   assert.equal(first.envelope.ok, true);
@@ -187,6 +206,28 @@ test("dist CLI runs init, repeat init, doctor, upgrade and remove", async (t) =>
   assert.equal((remove.envelope.result as { reminder: string | null }).reminder !== null, true);
   await assert.rejects(readFile(path.join(repo.path, "tenet.lock")));
   assert.equal(await readFile(path.join(repo.path, "README.md"), "utf8"), "# CLI fixture\n");
+});
+
+test("check after existing-repository init does not misreport onboarding files as malformed", async (t) => {
+  const repo = await tmpRepo("install-check-before-onboard");
+  t.after(repo.cleanup);
+  repo.git(["config", "user.name", "Fixture Owner"]);
+  repo.git(["config", "user.email", "fixture@example.invalid"]);
+  repo.git(["remote", "add", "origin", "https://github.com/fixture/checkout.git"]);
+  await repo.write("README.md", "# Existing repository\n");
+  repo.git(["add", "README.md"]);
+  repo.git(["commit", "-qm", "fixture"]);
+
+  assert.equal(run(repo.path, "init", "--yes", "--offline").child.status, 0);
+  const checked = run(repo.path, "check");
+  assert.equal(checked.child.status, 1);
+  assert.equal(checked.envelope.ok, false);
+  assert.deepEqual(checked.envelope.errors.map((finding) => finding.code), ["TN-ONBOARD-REQUIRED"]);
+  assert.match(checked.envelope.errors[0]?.fix ?? "", /tenet onboard/i);
+  await repo.write("tenet/vision.md", "# Vision\n");
+  const partial = run(repo.path, "check");
+  assert.equal(partial.child.status, 1);
+  assert.ok(partial.envelope.errors.some((finding) => finding.code === "TN-SCHEMA"));
 });
 
 test("[AC-C1] [R2-19] one-file onboarding keeps a same-version upgrade unchanged", async (t) => {
@@ -324,6 +365,9 @@ test("[AB-D3] [F-10] offline empty-repo init keeps local integrity and other fin
 
   const installed = runWithoutIntegrity(repo.path, "init", "--yes", "--offline");
   assert.equal(installed.child.status, 0, installed.child.stderr);
+  const human = humanInit(repo.path, true);
+  assert.match(human, /Next: commit your setup files, then run tenet onboard/);
+  assert.doesNotMatch(human, /Next: tenet onboard drafts/);
   const findings = (installed.envelope.result as { findings: Array<{ kind: string }> }).findings;
   assert.ok(findings.some(({ kind }) => kind === "local-integrity"));
   assert.ok(findings.some(({ kind }) => kind === "no-test-report"));

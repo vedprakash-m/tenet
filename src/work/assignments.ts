@@ -445,9 +445,9 @@ export async function workAssign(
 }
 
 function parseOutput(reference: string): { path: string; hash: string } | undefined {
-  const match = /^(.*)@(sha256:[a-f0-9]{64})$/.exec(reference);
-  if (!match?.[1] || !match[2]) return undefined;
-  return { path: match[1], hash: match[2] };
+  const hash = /^(.*)@(sha256:[a-f0-9]{64})$/.exec(reference);
+  if (!hash?.[1] || !hash[2]) return undefined;
+  return { path: hash[1], hash: hash[2] };
 }
 
 async function resultAssignments(identity: WorkIdentity, result: StepResult): Promise<{
@@ -561,7 +561,10 @@ export async function workResult(
   const { identity } = await readWork(selector, options);
   refuseQuickPullRequestMutation(identity, "result");
   return withWorkLock(identity, async () => {
-    const filename = await confine(resultFile, identity.cwd);
+    // The command passes an absolute path resolved from where it ran; confine
+    // only accepts repository-relative paths.
+    const relativeFile = path.isAbsolute(resultFile) ? path.relative(identity.cwd, resultFile) : resultFile;
+    const filename = await confine(relativeFile, identity.cwd);
     const parsed = await readJson(filename);
     if (!validate("step-result", parsed).ok || !isObject(parsed)) {
       throw problem("TN-SCHEMA", "The result does not match step-result.", "Correct the result file.");

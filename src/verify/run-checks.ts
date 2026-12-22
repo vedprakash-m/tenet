@@ -57,6 +57,7 @@ export function executeCommand(
       detached,
       stdio: ["ignore", "pipe", "inherit"],
       windowsHide: true,
+      env: { ...process.env, TENET_SEALED: undefined },
       ...(bash ? {} : { windowsVerbatimArguments: true }),
     });
     const chunks: Buffer[] = [];
@@ -91,15 +92,20 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
   const directory = await confine(options.directory ?? "tenet-bundle", options.cwd);
   await mkdir(await confine(".tenet/reports", options.cwd), { recursive: true });
   const clock = options.elapsed ?? (() => performance.now());
-  const checks = new Map(Object.entries(policy.checks ?? {}).map(([name, check]) => [name, { check, proposed: false }]));
+  const checks = new Map(Object.entries(policy.checks ?? {}).map(([name, check]) => [name, { check, proposed: false, proposedCommand: false }]));
   if (policy.level === "observe" || policy.level === "protect") {
     for (const [name, check] of Object.entries(options.proposed ?? {})) {
-      if (!checks.has(name)) checks.set(name, { check, proposed: true });
+      const pinned = checks.get(name);
+      if (!pinned) checks.set(name, { check, proposed: true, proposedCommand: false });
+      else if (pinned.check.run !== check.run ||
+        JSON.stringify(pinned.check.setup ?? []) !== JSON.stringify(check.setup ?? [])) {
+        pinned.proposedCommand = true;
+      }
     }
   }
   const entries: CheckEntry[] = [];
   const files = new Map<string, Buffer>();
-  for (const [name, { check, proposed }] of checks) {
+  for (const [name, { check, proposed, proposedCommand }] of checks) {
     if (!/^[A-Za-z0-9_.-]+$/.test(name) || name === "." || name === "..") throw new Error("invalid check name");
     const kind = check.report;
     const ext = extensions[kind];
@@ -177,6 +183,7 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
       ...healthMetadata,
       "x-report-kind": kind,
       ...(proposed ? { "x-proposed": true } : {}),
+      ...(proposedCommand ? { "x-proposed-command": true } : {}),
       ...(subjectBefore && subjectAfter ? {
         "x-subject-before": subjectBefore.digest,
         "x-subject-after": subjectAfter.digest,

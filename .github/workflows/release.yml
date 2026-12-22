@@ -22,9 +22,19 @@ jobs:
       - run: npm install --global npm@11.19.1
       - run: npm ci
       - run: npm run lint
+      - run: npm run build
+      - run: npm run build --workspace @vedprakash-m/tenet-runner
+      - name: Pack the exact core and runner pair
+        # A tag run must match the starter's pin. A manual run skips that check so its
+        # artifact can be used to pin the starter before tagging.
+        run: |
+          starter=()
+          case "${GITHUB_REF}" in refs/tags/v*) starter=(--starter examples/starter/tenet.lock) ;; esac
+          npm run pack:release -- --destination "$RUNNER_TEMP/tenet-package" "${starter[@]}"
       - run: npm test
         env:
           TENET_RELEASE_TARBALL_DIR: ${{ runner.temp }}/tenet-package
+          TENET_RELEASE_PACKED_DIR: ${{ runner.temp }}/tenet-package
       - name: Record the tarball digest
         working-directory: ${{ runner.temp }}/tenet-package
         run: sha256sum ./*.tgz > SHA256SUMS
@@ -53,12 +63,14 @@ jobs:
         with:
           name: tenet-release-package
           path: ${{ runner.temp }}/tenet-package
+      - run: npm run prove:release -- --directory "$RUNNER_TEMP/tenet-package"
+        shell: bash
       - run: node --experimental-strip-types --test test/release/packed.test.ts
         env:
           TENET_RELEASE_PACKED_DIR: ${{ runner.temp }}/tenet-package
 
   publish:
-    # Runs only for a pushed v* tag, after one tarball passed the journey on all three platforms.
+    # Runs only for a pushed v* tag, after the pair passed the journey on all three platforms.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: packed-journey
     runs-on: ubuntu-latest
@@ -67,6 +79,7 @@ jobs:
       contents: write   # create the GitHub release
       id-token: write   # npm provenance
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -79,25 +92,25 @@ jobs:
       - name: Check the tag matches the package version
         working-directory: ${{ runner.temp }}/tenet-package
         run: |
-          tgz=$(ls ./*.tgz)
-          version=$(tar -xOzf "$tgz" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
+          version=$(node -p "require('./pair.json').core.version")
           test "v$version" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} does not match package version $version"; exit 1; }
           sha256sum -c SHA256SUMS
-      - name: Publish the tested tarball to npm
+      - name: Publish the tested core and runner to npm
         # A prerelease version (one with a "-" suffix, such as 0.3.0-rc.1) goes to the
         # "next" dist-tag (onboarding §4), so `npm install` keeps resolving the last stable release.
-        working-directory: ${{ runner.temp }}/tenet-package
         run: |
           dist_tag=latest
           case "${GITHUB_REF_NAME}" in *-*) dist_tag=next ;; esac
-          npm publish ./*.tgz --provenance --access public --tag "$dist_tag"
+          node scripts/release/publish-if-needed.mjs --directory "$RUNNER_TEMP/tenet-package" --role core --tag "$dist_tag"
+          node scripts/release/publish-if-needed.mjs --directory "$RUNNER_TEMP/tenet-package" --role runner --tag "$dist_tag"
+          node scripts/release/verify-publication.mjs --directory "$RUNNER_TEMP/tenet-package" --starter examples/starter/tenet.lock
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-      - name: Create the GitHub release with the same tarball
+      - name: Create the GitHub release with the same pair
         working-directory: ${{ runner.temp }}/tenet-package
         run: |
           prerelease=()
           case "${GITHUB_REF_NAME}" in *-*) prerelease=(--prerelease) ;; esac
-          gh release create "${GITHUB_REF_NAME}" ./*.tgz SHA256SUMS --repo "${GITHUB_REPOSITORY}" --title "Tenet ${GITHUB_REF_NAME}" --generate-notes "${prerelease[@]}"
+          gh release create "${GITHUB_REF_NAME}" ./*.tgz SHA256SUMS pair.json --repo "${GITHUB_REPOSITORY}" --title "Tenet ${GITHUB_REF_NAME}" --generate-notes "${prerelease[@]}"
         env:
           GH_TOKEN: ${{ github.token }}

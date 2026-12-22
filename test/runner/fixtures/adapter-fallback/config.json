@@ -1,0 +1,5 @@
+{
+	"default_adapter": "missing",
+	"discovery": ["claude-code", "copilot-cli"],
+	"command_discovered": false
+}

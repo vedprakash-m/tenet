@@ -2,15 +2,16 @@
 
 The candidate first screen below uses the same quick-start copy as the
 `README.md` quick-start section. The careful-change and qualifying-host
-portions of the complete journey remain pending until CP-0055 provides the
-required runner and the host is qualified.
+portions of the complete journey need a person and a qualified host. The
+automated proof reports them as pending; the reference runner itself ships in
+0.4.0.
 
 ## Quick start
 
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet
+npm install --global @vedprakash-m/tenet@0.4.0
 tenet --version
 ~~~
 
@@ -37,8 +38,9 @@ In an unattended terminal, add `--yes` as well.
 The [quick-start journeys][quick-start] cover existing repositories, new
 projects, existing CI, local settings, agent prompts, and packed candidates.
 The candidate proof runs the shipped starter and all four temporary-repository
-fixtures on Linux, macOS, and Windows. Runner and qualifying-host steps remain
-explicitly pending until CP-0055 lands and the host is qualified.
+fixtures on Linux, macOS, and Windows. The automated proof does not run the
+agent or the runner; those stages need a qualified host and a person. The live
+real-sandbox careful-lane proof is still pending.
 
 [quick-start]: https://github.com/vedprakash-m/tenet/blob/main/docs/quick-start/README.md
 [starter]: https://github.com/vedprakash-m/tenet/tree/main/examples/starter

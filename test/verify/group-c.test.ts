@@ -153,7 +153,7 @@ test("[AB-C2] [F-54] verify --local runs working-tree checks against default bra
   assert.match(uxDoc, /verify --local/);
 });
 
-test("[AB-C3] [F-55] card notes when head changes a failing base check command and getting-started explains setup PR configuration", async (t) => {
+test("[AB-C3] [F-55] card notes when head changes setup for a failing base check and getting-started explains setup PR configuration", async (t) => {
   const repo = await tmpRepo("c3-check-changed");
   t.after(repo.cleanup);
   repo.git(["config", "user.name", "Fixture Owner"]);
@@ -185,7 +185,7 @@ test("[AB-C3] [F-55] card notes when head changes a failing base check command a
     specs: { id_prefix: "R", documents: [{ path: "intent.md", level: "L1" }] },
     owners: [{ id: "owner", name: "Owner", roles: ["owner"] }],
     checks: {
-      test: { run: `node -e "console.log('head')"`, report: "none", report_from: "file" },
+      test: { setup: [`node -e "console.log('head setup')"`], run: "broken-command", report: "none", report_from: "file" },
     },
   }, null, 2));
   repo.git(["add", "-A"]);

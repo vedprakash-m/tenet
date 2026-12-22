@@ -7,8 +7,9 @@ These pages describe the two ways to try the same packed Tenet candidate:
 
 Before choosing a journey, read the [prerequisites and prompt](agent-prompt.md).
 The published README quick start is mirrored in
-[readme-first-screen.md](readme-first-screen.md); runner and qualifying-host
-stages remain pending until CP-0055 lands and the host is qualified.
+[readme-first-screen.md](readme-first-screen.md). The reference runner ships in
+0.4.0. The automated proof does not run it; careful-lane and qualifying-host
+stages need a qualified host and a person.
 
 ## What you need
 
@@ -49,6 +50,10 @@ This groundwork currently proves:
 3. Confirm the generated setup and the shipped `examples/starter` payload with
    `doctor`.
 4. Build onboarding inventories.
+
+The `timing` CI job runs the documented new-project and existing-repository
+journeys on Linux, Windows and macOS. It records the time to the first useful
+finding and the full journey; either exceeding ten minutes fails the job.
 5. Read the local `board`.
 6. Run `check` and the configured `npm test` check in the shipped starter.
 
@@ -62,8 +67,10 @@ yet:
 - Run a careful change through the reference runner and work commands.
 - Run the shipped agent prompt on a qualifying host.
 
-The quick-start prover prints these as `PENDING`. A pending stage is not a pass
-and does not make CI pass it silently.
+The quick-start prover prints these as `PENDING` because they need a person or
+a qualified host, not because the runner is missing. A pending stage is not a
+pass and does not make CI pass it silently. The live real-sandbox careful-lane
+proof is still pending (L-0061 decision 4).
 
 ## Prove a candidate
 
@@ -72,5 +79,5 @@ npm run prove:quick-start -- --candidate ./vedprakash-m-tenet-<version>.tgz
 ```
 
 The command proves the shipped starter after the selected temporary fixtures.
-Use `--require-all` only after the runner and qualifying-host stages have been
-implemented; before then it intentionally fails on pending stages.
+Use `--require-all` only when a person and a qualified host have completed the
+remaining stages; otherwise it intentionally fails on pending stages.
