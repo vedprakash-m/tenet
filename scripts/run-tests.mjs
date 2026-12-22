@@ -64,7 +64,7 @@ mkdirSync(healthDirectory, { recursive: true });
 const rawCoverage = path.join(healthDirectory, ".coverage.raw.lcov");
 const nodeArgs = [
   "--test",
-
+  `--test-concurrency=${testConcurrency}`,
   `--test-timeout=${testTimeoutMs}`,
 ];
 if (coverage) {
@@ -84,36 +84,17 @@ if (coverage) {
     "--test-reporter-destination=stderr",
   );
 }
-const runnerPrefix = path.join(root, "test", "runner") + path.sep;
-const serialRunnerFiles = !coverage && process.platform === "win32" && testConcurrency > 1
-  ? files.filter((file) => path.resolve(file).startsWith(runnerPrefix))
-  : [];
-const serial = new Set(serialRunnerFiles);
-const batches = [
-  { files: files.filter((file) => !serial.has(file)), concurrency: testConcurrency },
-  { files: serialRunnerFiles, concurrency: 1 },
-];
+nodeArgs.push(...files);
+
 const started = performance.now();
-let exitCode = 0;
-for (const batch of batches) {
-  if (!batch.files.length) continue;
-  const remainingMs = suiteTimeoutMs - Math.floor(performance.now() - started);
-  const result = remainingMs > 0
-    ? await runTestProcess([...nodeArgs, `--test-concurrency=${batch.concurrency}`, ...batch.files], remainingMs)
-    : { timedOut: true, signal: null, status: null };
-  if (result.timedOut) {
-    console.error(
-      `Tenet test suite timed out after ${suiteTimeoutMs} ms on ${process.platform}; any recent TENET TEST START/END lines identify the affected tests.`,
-    );
-    process.exit(1);
-  }
-  if (result.signal) {
-    console.error(`Tenet test runner terminated by ${result.signal} on ${process.platform}.`);
-    process.exit(1);
-  }
-  exitCode ||= result.status ?? 1;
-}
+const childResult = await runTestProcess(nodeArgs);
 const suiteTimeMs = Math.round(performance.now() - started);
+if (childResult.timedOut) {
+  console.error(
+    `Tenet test suite timed out after ${suiteTimeoutMs} ms on ${process.platform}; any recent TENET TEST START/END lines identify the affected tests.`,
+  );
+  process.exit(1);
+}
 
 if (!coverage && process.env.GITHUB_STEP_SUMMARY) {
   writeFileSync(
@@ -133,9 +114,12 @@ if (coverage) {
   rmSync(rawCoverage, { force: true });
 }
 
-process.exitCode = exitCode;
+if (childResult.signal) {
+  console.error(`Tenet test runner terminated by ${childResult.signal} on ${process.platform}.`);
+}
+process.exitCode = childResult.status ?? 1;
 
-async function runTestProcess(args, timeoutMs) {
+async function runTestProcess(args) {
   const child = spawn(process.execPath, args, {
     cwd: root,
     stdio: "inherit",
@@ -171,7 +155,7 @@ async function runTestProcess(args, timeoutMs) {
       terminationError = error;
       child.kill("SIGKILL");
     }
-  }, timeoutMs);
+  }, suiteTimeoutMs);
   let outcome;
   try {
     outcome = await result;

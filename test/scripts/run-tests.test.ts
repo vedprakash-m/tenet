@@ -10,7 +10,7 @@ test("[AB-1] Windows verification runs runner files serially after the concurren
   const root = await mkdtemp(path.join(os.tmpdir(), "tenet-test-pool-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(path.join(root, "package.json"), '{"type":"module"}');
-  const runner = fileURLToPath(new URL("../../scripts/run-tests.mjs", import.meta.url));
+  const runner = fileURLToPath(new URL("../../scripts/run-windows-tests.mjs", import.meta.url));
   const files = ["test/pool-a.test.js", "test/pool-b.test.js", "test/runner/a.test.js", "test/runner/b.test.js"];
   await mkdir(path.join(root, "test/runner"), { recursive: true });
   for (const [index, filename] of files.entries()) {
@@ -34,13 +34,8 @@ test("[AB-1] Windows verification runs runner files serially after the concurren
   const [poolA, poolB, runnerA, runnerB] = await Promise.all(files.map(async (_, index) =>
     JSON.parse(await readFile(path.join(root, `fixture-${index}.json`), "utf8"))));
   assert.equal(poolA.parent, poolB.parent);
-  if (process.platform === "win32") {
-    assert.equal(runnerA.parent, runnerB.parent);
-    assert.notEqual(runnerA.parent, poolA.parent);
-    assert.ok(Math.max(poolA.end, poolB.end) <= runnerA.start);
-    assert.ok(runnerA.end <= runnerB.start);
-  } else {
-    assert.equal(runnerA.parent, poolA.parent);
-    assert.equal(runnerB.parent, poolA.parent);
-  }
+  assert.equal(runnerA.parent, runnerB.parent);
+  assert.notEqual(runnerA.parent, poolA.parent);
+  assert.ok(Math.max(poolA.end, poolB.end) <= runnerA.start);
+  assert.ok(runnerA.end <= runnerB.start);
 });
