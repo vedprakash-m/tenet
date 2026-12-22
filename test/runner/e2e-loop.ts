@@ -1212,14 +1212,17 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 		const accepted = new Set<string>();
 		const records: unknown[] = [];
 		const errors: string[] = [];
+		const stages: string[] = [];
 		let launchCount = 0;
 		let releaseCount = 0;
+		const releaseWorks: string[] = [];
 		let releaseBarrier!: () => void;
 		const bothLaunching = new Promise<void>((resolve) => {
 			releaseBarrier = resolve;
 		});
 		const core = {
 			async workNext(input: { work: string }) {
+				stages.push(`next:${input.work}`);
 				return {
 					records_revision: null,
 					work: work(input.work),
@@ -1235,10 +1238,13 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 				};
 			},
 			async recordRun(input: { file: string }) {
-				records.push(JSON.parse(await readFile(input.file, "utf8")));
+				const record = JSON.parse(await readFile(input.file, "utf8"));
+				stages.push(`record:${record.work}:${record.type}`);
+				records.push(record);
 				return { work: work(aliases[0] ?? ""), events: [], next: null };
 			},
 			async workAssign(input: { work: string }) {
+				stages.push(`assign:${input.work}`);
 				const packet = `tenet/packets/${input.work}-parallel`;
 				return {
 					assignment: {
@@ -1258,6 +1264,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 				};
 			},
 			async workResult(input: { work: string }) {
+				stages.push(`result:${input.work}`);
 				accepted.add(input.work);
 				return {
 					accepted: true,
@@ -1267,6 +1274,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 				};
 			},
 			async workLease(input: { work: string }) {
+				stages.push(`lease:${input.work}`);
 				return {
 					lease: {
 						id: `lease-${input.work}`,
@@ -1278,7 +1286,9 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 				};
 			},
 			async workRelease(input: { work: string }) {
+				stages.push(`release:${input.work}`);
 				releaseCount += 1;
+				releaseWorks.push(input.work);
 				return { work: work(input.work), events: [], next: null };
 			},
 			async workEscalate() {
@@ -1373,7 +1383,9 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 				}
 			},
 		});
-		assert.equal(releaseCount, 2);
+		assert.equal(releaseCount, 2, JSON.stringify({
+			releaseWorks, launchCount, works: result.works, errors, stages,
+		}));
 		const reservations = await Promise.all(
 			aliases.map(async (alias) => {
 				try {
@@ -1401,6 +1413,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 			concurrentLaunches: launchCount,
 			records: records.length,
 			reservations,
+			errors,
 		};
 	} finally {
 		await rm(temporary, {
