@@ -55,7 +55,7 @@ Stop and escalate (standard §11) when tests keep failing after 3 sessions, the 
 
 ## Current state
 
-Milestone **M0 (Foundation)**: everything is a draft awaiting the Owner's approval (CP-0001). Do not start M1 packets until CP-0001 closes. See [tenet/now.md](tenet/now.md).
+Milestone **M1**: npm 0.4.0 is published. The Owner waived the M0 gate on 2026-12-22 ([L-0063](tenet/ledger/L-0063-owner-decisions-2026-12-22.md)), so M1 packets may start. The specifications are still drafts, and the vision is still unsigned. Where [tenet/now.md](tenet/now.md) or a packet's status disagrees with the ledger or git history, trust the ledger and git history.
 
 ## Stack (from M1)
 
