@@ -53,8 +53,8 @@ If the coordinator supplied a release tarball, verify its published checksum
 before installing it:
 
 ~~~sh
-gh release download <pinned-version> --pattern "vedprakash-m-tenet-<pinned-version>.tgz"
-gh release download <pinned-version> --pattern "SHA256SUMS"
+gh release download <pinned-version> --repo vedprakash-m/tenet --pattern "vedprakash-m-tenet-<pinned-version>.tgz"
+gh release download <pinned-version> --repo vedprakash-m/tenet --pattern "SHA256SUMS"
 sha256sum -c SHA256SUMS
 npm install --global ./vedprakash-m-tenet-<pinned-version>.tgz
 ~~~

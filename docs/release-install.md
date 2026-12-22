@@ -4,7 +4,7 @@
 
 ## Release package pair
 
-Tenet 0.4.0 publishes matching core and reference-runner packages. The release process packs both tarballs from the same tested source, pins the runner to the exact core version and verifies that both artifacts contain the applicable licence materials.
+The v0.4.0 tag and release metadata exist. The release process packs matching core and reference-runner packages from the same tested source, pins the runner to the exact core version and verifies that both artifacts contain the applicable licence materials. Package availability on every npm registry view is not confirmed here.
 
 The matching pair is validated together in an empty temporary project. The checks include:
 
