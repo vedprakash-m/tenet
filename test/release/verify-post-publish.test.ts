@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { parse } from "yaml";
 import { expectedTarballIntegrity, kitDigest, writePair } from "../../scripts/release/pair.mjs";
 import { verifyPostPublish } from "../../scripts/release/verify-post-publish.mjs";
 
@@ -96,4 +97,23 @@ test("post-publish check rejects a provisional starter and a stale lock hash", a
 	await f.writeLock(f.lock);
 	await writeFile(f.manifest, JSON.stringify({ created: [{ path: "tenet.lock", sha256: "wrong" }] }));
 	await assert.rejects(f.verify(), /Starter manifest/);
+});
+
+test("[AB-1] manual workflow validates the release run ID before downloading and verifying the artifact", async () => {
+	const workflow = parse(await readFile(new URL("../../.github/workflows/verify-published.yml", import.meta.url), "utf8"));
+	assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
+	assert.deepEqual(workflow.permissions, { contents: "read", actions: "read" });
+	const { env, steps } = workflow.jobs.verify;
+	assert.equal(env.RELEASE_RUN_ID, "${{ inputs.release_run_id }}");
+	assert.ok(steps[0].run.includes('[[ ! "$RELEASE_RUN_ID" =~ ^[0-9]+$ ]]'));
+	assert.ok(steps[0].run.includes("exit 1"));
+	for (const step of steps) {
+		if (step.uses) assert.match(step.uses, /@[0-9a-f]{40}$/);
+		if (step.run) assert.ok(!step.run.includes("${{"));
+	}
+	const artifact = steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/download-artifact@"));
+	assert.equal(artifact.with["run-id"], "${{ env.RELEASE_RUN_ID }}");
+	assert.equal(artifact.with.name, "tenet-release-package");
+	assert.match(steps.at(-1).run, /verify-post-publish\.mjs --directory "\$RUNNER_TEMP\/tenet-package" --starter examples\/starter\/tenet\.lock/);
+	assert.match(steps.at(-1).run, /verify-publication\.mjs --directory .* --schemas/);
 });
