@@ -16,13 +16,6 @@ const healthDirectory = path.join(root, ".tenet", "health");
 const suitePath = path.join(root, ".tenet", "health-suite-time.json");
 const coverage = process.argv.includes("--coverage");
 const roots = process.argv.slice(2).filter((argument) => argument !== "--coverage");
-if (process.platform === "win32" && roots.length === 0 && Number(process.env.TENET_TEST_CONCURRENCY) > 1) {
-  const scheduler = fileURLToPath(new URL("./run-windows-tests.mjs", import.meta.url));
-  const child = spawnSync(process.execPath, [scheduler], { cwd: root, stdio: "inherit", windowsHide: true });
-  if (child.error) throw child.error;
-  if (child.signal) console.error(`Tenet test runner terminated by ${child.signal} on ${process.platform}.`);
-  process.exit(child.status ?? 1);
-}
 if (roots.length === 0) roots.push("test");
 const testTimeoutMs = positiveInteger(
   process.env.TENET_TEST_TIMEOUT_MS,
