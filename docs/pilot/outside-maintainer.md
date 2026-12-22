@@ -27,7 +27,7 @@ Before installation, put these values in the pilot's private project record:
 | Comparison | Frozen paired tasks and reconstruction cases |
 | Publication | Exact fields that may leave the project |
 
-The coordinator supplies the candidate identity. Do not silently substitute a
+The Captain supplies the candidate identity. Do not silently substitute a
 newer version during the pilot. If an upgrade is required, record a new
 candidate epoch and keep results from the two epochs separate.
 
@@ -37,7 +37,7 @@ project to V-H1's three-project denominator, not all three. Freeze the
 comparison protocol before outcomes: at least two comparable real tasks in each
 condition per agent/task-class cell, and at least 12 reconstruction attempts
 with equal sufficient-evidence and unresolved cases. Use the same agent
-definition, model, harness, toolset and task class; historical comparisons
+definition, model, harness, toolset and task class; Past comparisons
 without matching identities are observational only.
 
 ## 2. Install and establish setup
