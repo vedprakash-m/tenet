@@ -17,12 +17,12 @@ This page names shipped behavior, advisory behavior and work that is not built y
 | Pull-request decisions | Built for recorded and replayed decisions. Live forge replay remains later-boundary work. | 0.2.0 |
 | Signed evidence | Built for the private-key Ed25519 recorder path. Public Sigstore/OIDC fallbacks are not automatic. | 0.3.0 |
 | Two-job sealed verification | Built. The test job and attest job keep test execution and signing separate. | 0.3.0 |
-| Work commands | Built on the 0.4.0 branch and tag. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. | 0.4.0 |
-| Quick-pull-request work refusal | Built. Commands for `pr-<n>` work refuse local mutation except the allowed read and replay operations. | 0.4.0 |
-| Reference runner | Built. The runner package and local adapter flow exist, but the live real-sandbox careful-lane proof remains pending. | 0.4.0 |
-| Core and runner release pair | The matching-pair and 0.4.0 release tag exist. Package publication is not confirmed for every registry view. | 0.4.0 |
+| Work commands | Built on the 0.4.0 tag. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. | 0.4.0 |
+| Quick-pull-request work refusal | Built. Commands for `pr-<n>` refuse local work mutations except the allowed read and replay operations. | 0.4.0 |
+| Reference runner | Built. The local runner and adapters exist; the live real-sandbox careful-lane proof is still pending. | 0.4.0 |
+| Core and runner release pair | Core and runner 0.4.0 are published on npm. The tag and matching-pair metadata are present. | 0.4.0 |
 | Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository. | 0.4.0 |
-| Base recovery fixes | PR [#266](https://github.com/vedprakash-m/tenet/pull/266) added `--base`/origin-head recovery for `tenet new`; PR [#267](https://github.com/vedprakash-m/tenet/pull/267) carried the same recovery through the runner; PR [#268](https://github.com/vedprakash-m/tenet/pull/268) told first-run init users to commit before onboarding. | Merged fixes |
+| Post-0.4.0 base recovery fixes | PR [#266](https://github.com/vedprakash-m/tenet/pull/266) named `--base` and origin-head recovery in the `tenet new` error; PR [#267](https://github.com/vedprakash-m/tenet/pull/267) named the same options in runner creation output; PR [#268](https://github.com/vedprakash-m/tenet/pull/268) told first-run init users to commit before onboarding. These fixes are not in 0.4.0. | Post-release fixes |
 | Records-only reconstruction | Built and merged. `tenet_reconstruct` reads only the local `refs/tenet/records` ref and never fetches. | Main |
 | Repository health | Built in advisory mode. Coverage, cognitive complexity and architecture cycles report findings; none block today. | Main |
 | Health diagnostic wording | Built. Proof-card and health reasons lead with plain words and put error codes in parentheses. | Main |
