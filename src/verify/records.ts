@@ -12,6 +12,8 @@ import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
 
+import { deriveOutcome, type OutcomePull } from "./outcomes.js";
+
 export const recordsRef = "refs/tenet/records";
 
 export function reportRecorderStorageError(ref: string, operation: string, error: unknown): void {
@@ -41,6 +43,7 @@ export type RecordEntry = {
   fullCard?: string;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
+  outcome?: { pull: OutcomePull; now: Date; signed: boolean };
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -75,6 +78,7 @@ export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lin
     return {};
   }
   const files: Lines = { [key]: content };
+  if (entry.outcome) writeOutcome(entry, snapshot, files);
   if (entry.fullCard && entry.card.overflow_ref === `${prefix}${id}/${safeKey(entry.run.id)}-${entry.run.attempt}-card.md`) {
     files[entry.card.overflow_ref] = entry.fullCard;
   }
@@ -99,6 +103,26 @@ export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lin
   return files;
 }
 
+function streamEvents(snapshot: RecordsSnapshot, prefix: string): Event[] {
+  return Object.entries(snapshot.files).flatMap(([name, contents]) => {
+    if (!name.startsWith(prefix) || !/^[^/]+\.json$/.test(name.slice(prefix.length))) return [];
+    let event: unknown;
+    try { event = JSON.parse(contents); } catch { /* rejected below */ }
+    if (!validate("event", event).ok || name !== prefix + (event as Event).id + ".json") {
+      throw Object.assign(new Error(`TN-EV-SCHEMA: ${name}`), { code: "TN-EV-SCHEMA" });
+    }
+    return [event as Event];
+  });
+}
+
+function writeOutcome(entry: RecordEntry, snapshot: RecordsSnapshot, files: Lines): void {
+  const outcome = entry.outcome;
+  if (!outcome || outcome.pull.touchesPacket) return;
+  const prefix = `works/pr-${outcome.pull.number}/events/`;
+  const change = deriveOutcome({ ...entry.card, signed: outcome.signed }, outcome.pull, streamEvents(snapshot, prefix), outcome.now);
+  for (const event of change?.events ?? []) files[`${prefix}${event.id}.json`] = jcs(event) + "\n";
+}
+
 export async function keepRecord(
   store: RecordsStore,
   entry: RecordEntry,
@@ -110,6 +134,7 @@ export async function keepRecord(
     `${prefix}latest`,
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
+  if (entry.outcome && !entry.outcome.pull.touchesPacket) paths.push(`works/pr-${entry.outcome.pull.number}/events/`);
   if (entry.healthObservations?.length) paths.push(`health/observations/${entry.at.slice(0, 7)}.jsonl`);
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await store.read(paths);
@@ -214,7 +239,20 @@ export class GitRecords implements RecordsStore {
     const options = { cwd: this.cwd };
     const oid = await this.tip();
     if (!oid) return { tip: null, files: {} };
-    const blobs = await catFileBatch(oid, paths, { ...options, allowMissing: true });
+    const prefixes = paths.filter((name) => name.endsWith("/"));
+    const exact = paths.filter((name) => !name.endsWith("/"));
+    if (prefixes.length) {
+      for (const entry of await readRawTree(oid, options)) {
+        const name = entry.path.toString("utf8");
+        if (prefixes.some((prefix) => name.startsWith(prefix)) && name.endsWith(".json")) {
+          if (entry.mode !== "100644" && entry.mode !== "100755") {
+            throw Object.assign(new Error(`TN-EV-SCHEMA: ${name}`), { code: "TN-EV-SCHEMA" });
+          }
+          exact.push(name);
+        }
+      }
+    }
+    const blobs = await catFileBatch(oid, exact, { ...options, allowMissing: true });
     return { tip: oid, files: Object.fromEntries([...blobs].map(([key, bytes]) => [key, bytes.toString("utf8")])) };
   }
 

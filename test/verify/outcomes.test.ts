@@ -4,6 +4,9 @@ import { GitHubForge, type PullRequest } from "../../dist/verify/forge.js";
 import { parseAcceptance } from "../../dist/reports/index.js";
 import { deriveOutcome, type OutcomeCard } from "../../dist/verify/outcomes.js";
 
+import { keepRecord, type RecordsStore } from "../../dist/verify/records.js";
+import type { ProofCard } from "../../dist/types/generated.js";
+
 const createdAt = "2026-12-22T01:00:00Z";
 const mergedAt = "2026-12-22T02:00:00Z";
 const editedAt = "2026-12-22T03:00:00Z";
@@ -104,4 +107,37 @@ test("[AB-4] unavailable evaluations and packet changes produce no quick events"
   assert.equal(deriveOutcome(passing, { ...pull, mergeCommit: base }, [], evaluatedAt), null);
   const malformed = { id: "no-ulid", prev: [], work: "pr-1", type: "work.closed" };
   assert.throws(() => deriveOutcome(passing, pull, [malformed], evaluatedAt), /TN-EV-SCHEMA/);
+});
+
+test("[AB-5] keepRecord writes the proof and outcome events in one retried write", async () => {
+  let snapshot = { tip: null as string | null, files: {} as Record<string, string> };
+  let attempts = 0;
+  const writes: Record<string, string>[] = [];
+  const store: RecordsStore = {
+    async read() { return snapshot; },
+    async write(previous, files) {
+      assert.equal(previous, snapshot);
+      writes.push(files);
+      attempts++;
+      if (attempts === 1) return false;
+      snapshot = { tip: "saved", files: { ...snapshot.files, ...files } };
+      return true;
+    },
+  };
+  const input = {
+    work: "pr-1", run: { id: "7", attempt: 1 }, at: evaluatedAt.toISOString(), startedAt: mergedAt,
+    card: passing as ProofCard, outcome: { pull, now: evaluatedAt, signed: false },
+  };
+  assert.equal(await keepRecord(store, input, async () => {}), true);
+  assert.deepEqual(writes[0], writes[1]);
+  const eventPaths = Object.keys(snapshot.files).filter((key) => key.startsWith("works/pr-1/events/"));
+  assert.equal(eventPaths.length, 2);
+  assert.ok(snapshot.files["proof/pr-1/example/7-1.json"]);
+  assert.equal(await keepRecord(store, input), true);
+  assert.equal(attempts, 2);
+
+  const malformed = "works/pr-1/events/01KVD4A4G0T1K7Z6Z1FN5X7Y7Q.json";
+  snapshot.files[malformed] = "{";
+  await assert.rejects(() => keepRecord(store, { ...input, run: { id: "8", attempt: 1 } }), /TN-EV-SCHEMA/);
+  assert.equal(attempts, 2);
 });

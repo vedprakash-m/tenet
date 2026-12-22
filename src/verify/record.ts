@@ -63,6 +63,7 @@ type Evaluation = CardResult & {
     policy_resolved: boolean;
   };
   healthBaseline?: KeepBaselineResult;
+  outcome?: { pull: PullRequest & { touchesPacket: boolean }; now: Date };
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
 export type RecordOptions = {
@@ -399,7 +400,7 @@ async function firstSetupPaths(tested: VerificationBundle["tested"], cwd: string
   return paths;
 }
 
-async function changedSurfaces(tested: VerificationBundle["tested"], policy: Policy, cwd: string): Promise<Pick<Subject, "protected" | "workflow_changed"> & { firstSetup: boolean }> {
+async function changedSurfaces(tested: VerificationBundle["tested"], policy: Policy, cwd: string): Promise<Pick<Subject, "protected" | "workflow_changed"> & { firstSetup: boolean; files: string[] }> {
   const workflow = policy.ci?.test_workflow;
   const files = (await git(["diff", "--name-only", "--no-renames", "-z", tested.base, tested.commit], { cwd })).split("\0").filter(Boolean);
   const workflowFiles = [".github/workflows/tenet-tests.yml", ".github/workflows/tenet.yml"];
@@ -428,6 +429,7 @@ async function changedSurfaces(tested: VerificationBundle["tested"], policy: Pol
     protected: protectedChanges,
     workflow_changed: protectedChanges.some((file) => workflowFiles.includes(file) && file !== ".github/workflows/tenet.yml"),
     firstSetup: protectedChanges.length < protectedFiles.length,
+    files,
   };
 }
 
@@ -654,6 +656,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       result.wrote = await keepRecord(options.records, {
         work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
         at: options.now().toISOString(), card, rules: result.rules,
+        ...(result.outcome ? { outcome: { ...result.outcome, signed: signedKept } } : {}),
         ...(card.overflow_ref ? { fullCard: renderCard(card) } : {}),
         ...(result.healthObservations ? { healthObservations: result.healthObservations } : {}),
         ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
@@ -884,6 +887,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let declared: Awaited<ReturnType<typeof declaredTags>> = { acceptance: {}, requirement: {} };
   let weakened: Awaited<ReturnType<typeof weakening>> = { found: false, by: [], notes: [], not_checked: [] };
   let candidateStale = false;
+  let outcomePull: Evaluation["outcome"] | undefined;
   let health: Awaited<ReturnType<typeof collectHealth>> | undefined;
   const healthPolicyProblems: string[] = [];
   let approvedHealthPolicy = false;
@@ -981,7 +985,14 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           }),
         }),
       ]);
-      const { firstSetup, ...surfaces } = await changedSurfaces(tested, policy, snapshot.cwd);
+      const { firstSetup, files, ...surfaces } = await changedSurfaces(tested, policy, snapshot.cwd);
+      if (mergedPush && pr && run?.conclusion === "success" && run.branch && run.branch === run.default_branch &&
+          tested.commit === run.head && !snapshot.stale) {
+        const packetRoot = policy.paths.records.replace(/\/+$/, "") + "/packets/";
+        const touchesPacket = files.some((file) => file.startsWith(packetRoot) &&
+          /^CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52})-[^/]+\//.test(file.slice(packetRoot.length)));
+        outcomePull = { pull: { ...pr, touchesPacket }, now: options.now() };
+      }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {
         ...emptySubject,
@@ -1161,6 +1172,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
     : null;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
+    ...(!unavailable && outcomePull ? { outcome: outcomePull } : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
     ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
     ...(healthTightening ? { healthTightening } : {}) };
