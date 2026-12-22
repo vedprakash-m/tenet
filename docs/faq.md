@@ -42,11 +42,11 @@ The board shows specification sections waiting for blessing, changed sources and
 
 ## How are pull-request decisions captured?
 
-Tenet presents an immutable decision request and records a native approval or a reply bound to the pinned evaluation. The 0.2.0 implementation is proven against recorded events and independent decision cases. Live forge replay is parked; it is not planned for a release and will return only if users need it.
+Tenet presents a decision request that it records once and binds to the pinned evaluation. It also records a native approval or a reply. The 0.2.0 implementation was tested with recorded events and independent decision cases. Live forge replay is parked; it is not planned for a release and will return only if users need it.
 
 ## Will Tenet block a pull request?
 
-Setup starts at `observe`, where Tenet records findings. In 0.2.0 and later you can set an adoption level and choose `advise` or `enforce` for each rule. `advise` reports what would have blocked; `enforce` blocks the applicable rule. At `verify` or `assure`, unavailable signing or evidence can produce a failing check. Promoting a rule to a stricter mode requires an approved `change-policy` decision. Repository branch protection separately decides whether a result blocks merge.
+Setup starts at `observe`, where Tenet records findings. You can set an adoption level and choose `advise` or `enforce` for each rule. `advise` reports what would have blocked. `enforce` blocks the applicable rule. At `verify` or `assure`, missing signing or evidence can produce a failing check. Promoting a rule to a stricter mode needs an approved `change-policy` decision. Repository branch protection separately decides whether a result blocks merge.
 
 ## Where can I see which sections are waiting for me?
 
