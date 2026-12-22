@@ -2,7 +2,7 @@ import { jcs, sha256 } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import { reduce } from "../kernel/reduce.js";
 import { parseAcceptance } from "../reports/index.js";
-import type { Event, ProofCard } from "../types/generated.js";
+import type { Board, Event, ProofCard } from "../types/generated.js";
 import type { PullRequest } from "./forge.js";
 
 export type OutcomeCard = Pick<ProofCard, "evaluation_id" | "acceptance_digest"> & {
@@ -109,4 +109,39 @@ export function deriveOutcome(
     },
   }));
   return { events, reasons };
+}
+
+export type WorkOutcome = NonNullable<Board["work_outcomes"]>[number];
+
+function quickOutcome(events: readonly Event[]): WorkOutcome | null {
+  const created = events.find(({ type }) => type === "work.created");
+  const closes = events.filter(({ type }) => type === "work.closed");
+  const closed = closes[0];
+  if (!created?.time || created.data?.lane !== "quick" || !closed?.time ||
+      closes.length !== 1 || closed.by !== "tenet-recorder" || !/^pr-[1-9][0-9]*$/.test(created.work)) return null;
+  const replay = reduce(events, {}, closed.time, { work: created.work });
+  if (!replay.applied.includes(closed.id) || replay.held.length || replay.conflicts.length) return null;
+  const data = closed.data;
+  const endpoint = replay.state?.endpoint;
+  if (endpoint !== "integrated" && endpoint !== "implemented-unverified") return null;
+  const claims = data?.claims;
+  const pr = Number(created.work.slice(3));
+  if (typeof claims !== "object" || claims === null || !("all_satisfied" in claims) || !("unsatisfied" in claims) ||
+      claims.all_satisfied !== (endpoint === "integrated") || !Array.isArray(claims.unsatisfied) ||
+      claims.unsatisfied.some((reason) => typeof reason !== "string" || !reason) ||
+      claims.all_satisfied !== (claims.unsatisfied.length === 0) ||
+      !Number.isSafeInteger(pr) || data?.pr !== pr ||
+      typeof data.evaluation_id !== "string" || !data.evaluation_id ||
+      typeof data.tested_commit !== "string" || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(data.tested_commit) ||
+      typeof data.signed !== "boolean") return null;
+  return {
+    work: created.work, pr, lane: "quick", created_at: created.time, verified_at: closed.time, endpoint,
+    claims: { all_satisfied: claims.all_satisfied, unsatisfied: claims.unsatisfied },
+    evaluation_id: data.evaluation_id, tested_commit: data.tested_commit, signed: data.signed,
+  };
+}
+
+export function projectOutcomes(works: readonly (readonly Event[])[], _packets: readonly unknown[]): WorkOutcome[] {
+  return works.map(quickOutcome).filter((row): row is WorkOutcome => row !== null)
+    .sort((a, b) => a.work < b.work ? -1 : a.work > b.work ? 1 : 0);
 }

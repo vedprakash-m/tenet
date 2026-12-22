@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GitHubForge, type PullRequest } from "../../dist/verify/forge.js";
 import { parseAcceptance } from "../../dist/reports/index.js";
-import { deriveOutcome, type OutcomeCard } from "../../dist/verify/outcomes.js";
+import { deriveOutcome, projectOutcomes, type OutcomeCard } from "../../dist/verify/outcomes.js";
 
 import { keepRecord, type RecordsStore } from "../../dist/verify/records.js";
+import { validate } from "../../dist/core/schema.js";
 import type { ProofCard } from "../../dist/types/generated.js";
 
 const createdAt = "2026-12-22T01:00:00Z";
@@ -133,6 +134,10 @@ test("[AB-5] keepRecord writes the proof and outcome events in one retried write
   const eventPaths = Object.keys(snapshot.files).filter((key) => key.startsWith("works/pr-1/events/"));
   assert.equal(eventPaths.length, 2);
   assert.ok(snapshot.files["proof/pr-1/example/7-1.json"]);
+  const board = JSON.parse(snapshot.files["board/board.json"] ?? "null");
+  assert.equal(validate("board", board).ok, true);
+  assert.equal(board.work_outcomes[0].work, "pr-1");
+  assert.equal(board.work_outcomes[0].tested_commit, head);
   assert.equal(await keepRecord(store, input), true);
   assert.equal(attempts, 2);
 
@@ -140,4 +145,18 @@ test("[AB-5] keepRecord writes the proof and outcome events in one retried write
   snapshot.files[malformed] = "{";
   await assert.rejects(() => keepRecord(store, { ...input, run: { id: "8", attempt: 1 } }), /TN-EV-SCHEMA/);
   assert.equal(attempts, 2);
+});
+
+test("[AB-6] the projection sorts work IDs and retains implemented-unverified outcomes", () => {
+  const a = deriveOutcome(passing, pull, [], evaluatedAt);
+  const b = deriveOutcome(passing, { ...pull, number: 2, body: "" }, [], evaluatedAt);
+  assert.ok(a && b);
+  const outcomes = projectOutcomes([b.events, a.events], []);
+  assert.deepEqual(outcomes.map(({ work, endpoint }) => [work, endpoint]), [
+    ["pr-1", "integrated"], ["pr-2", "implemented-unverified"],
+  ]);
+  assert.equal(outcomes[0]?.created_at, createdAt);
+  assert.equal(outcomes[0]?.verified_at, "2026-12-22T04:00:00Z");
+  assert.deepEqual(outcomes[1]?.claims, { all_satisfied: false, unsatisfied: ["no-acceptance"] });
+  assert.deepEqual(projectOutcomes([a.events.slice(1)], []), []);
 });

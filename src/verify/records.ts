@@ -7,12 +7,12 @@ import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { reduce, type ReplayPack } from "../kernel/reduce.js";
 import { answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
-import type { Decision, Event, ProofCard } from "../types/generated.js";
+import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
 
-import { deriveOutcome, type OutcomePull } from "./outcomes.js";
+import { deriveOutcome, projectOutcomes, type OutcomePull } from "./outcomes.js";
 
 export const recordsRef = "refs/tenet/records";
 
@@ -43,7 +43,10 @@ export type RecordEntry = {
   fullCard?: string;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
-  outcome?: { pull: OutcomePull; now: Date; signed: boolean };
+  outcome?: {
+    pull: OutcomePull; now: Date; signed: boolean;
+    specs?: Pick<Board, "specs" | "pending_blessings" | "spec_debt">;
+  };
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -78,7 +81,7 @@ export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lin
     return {};
   }
   const files: Lines = { [key]: content };
-  if (entry.outcome) writeOutcome(entry, snapshot, files);
+  if (entry.outcome) writeOutcome(entry.card, entry.outcome, snapshot, files);
   if (entry.fullCard && entry.card.overflow_ref === `${prefix}${id}/${safeKey(entry.run.id)}-${entry.run.attempt}-card.md`) {
     files[entry.card.overflow_ref] = entry.fullCard;
   }
@@ -115,12 +118,26 @@ function streamEvents(snapshot: RecordsSnapshot, prefix: string): Event[] {
   });
 }
 
-function writeOutcome(entry: RecordEntry, snapshot: RecordsSnapshot, files: Lines): void {
-  const outcome = entry.outcome;
-  if (!outcome || outcome.pull.touchesPacket) return;
+function writeOutcome(card: ProofCard, outcome: NonNullable<RecordEntry["outcome"]>, snapshot: RecordsSnapshot, files: Lines): void {
   const prefix = `works/pr-${outcome.pull.number}/events/`;
-  const change = deriveOutcome({ ...entry.card, signed: outcome.signed }, outcome.pull, streamEvents(snapshot, prefix), outcome.now);
+  const change = outcome.pull.touchesPacket ? null : deriveOutcome(
+    { ...card, signed: outcome.signed }, outcome.pull, streamEvents(snapshot, prefix), outcome.now,
+  );
   for (const event of change?.events ?? []) files[`${prefix}${event.id}.json`] = jcs(event) + "\n";
+
+  const all = { tip: snapshot.tip, files: { ...snapshot.files, ...files } };
+  const streams = [...new Set(Object.keys(all.files).flatMap((name) => {
+    const match = /^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.exec(name);
+    return match ? [name.slice(0, name.lastIndexOf("/") + 1)] : [];
+  }))];
+  const board: Board = {
+    schema_version: 1, as_of: outcome.now.toISOString(),
+    read: { main: card.tested.commit, branches: [], records: snapshot.tip },
+    specs: [], pending_blessings: [], spec_debt: [], ...outcome.specs,
+    work_outcomes: projectOutcomes(streams.map((name) => streamEvents(all, name)), []),
+  };
+  if (!validate("board", board).ok) throw new Error("TN-SCHEMA: board/board.json");
+  files["board/board.json"] = jcs(board) + "\n";
 }
 
 export async function keepRecord(
@@ -134,7 +151,7 @@ export async function keepRecord(
     `${prefix}latest`,
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
-  if (entry.outcome && !entry.outcome.pull.touchesPacket) paths.push(`works/pr-${entry.outcome.pull.number}/events/`);
+  if (entry.outcome) paths.push("works/");
   if (entry.healthObservations?.length) paths.push(`health/observations/${entry.at.slice(0, 7)}.jsonl`);
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await store.read(paths);
@@ -244,7 +261,7 @@ export class GitRecords implements RecordsStore {
     if (prefixes.length) {
       for (const entry of await readRawTree(oid, options)) {
         const name = entry.path.toString("utf8");
-        if (prefixes.some((prefix) => name.startsWith(prefix)) && name.endsWith(".json")) {
+        if (prefixes.some((prefix) => name.startsWith(prefix)) && /^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name)) {
           if (entry.mode !== "100644" && entry.mode !== "100755") {
             throw Object.assign(new Error(`TN-EV-SCHEMA: ${name}`), { code: "TN-EV-SCHEMA" });
           }

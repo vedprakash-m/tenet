@@ -23,7 +23,8 @@ import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
-import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
+import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
+import { board as readSpecsBoard } from "../views/specs-board.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 
 export type VerifyEvent =
@@ -63,7 +64,7 @@ type Evaluation = CardResult & {
     policy_resolved: boolean;
   };
   healthBaseline?: KeepBaselineResult;
-  outcome?: { pull: PullRequest & { touchesPacket: boolean }; now: Date };
+  outcome?: Omit<NonNullable<RecordEntry["outcome"]>, "signed">;
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
 export type RecordOptions = {
@@ -991,7 +992,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         const packetRoot = policy.paths.records.replace(/\/+$/, "") + "/packets/";
         const touchesPacket = files.some((file) => file.startsWith(packetRoot) &&
           /^CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52})-[^/]+\//.test(file.slice(packetRoot.length)));
-        outcomePull = { pull: { ...pr, touchesPacket }, now: options.now() };
+        const now = options.now();
+        const { specs, pending_blessings, spec_debt } = await readSpecsBoard({ cwd: snapshot.cwd, now });
+        outcomePull = { pull: { ...pr, touchesPacket }, now, specs: { specs, pending_blessings, spec_debt } };
       }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {

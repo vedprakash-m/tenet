@@ -8,6 +8,34 @@
     "^x-": {}
   },
   "$defs": {
+    "work_outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "work": { "type": "string", "pattern": "^(?:pr-[1-9][0-9]*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$" },
+        "pr": { "type": ["integer", "null"], "minimum": 1 },
+        "lane": { "enum": ["quick", "careful", "deep"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "verified_at": { "type": "string", "format": "date-time" },
+        "endpoint": { "enum": ["integrated", "checked", "implemented-unverified"] },
+        "claims": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "all_satisfied": { "type": "boolean" },
+            "unsatisfied": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+          },
+          "required": ["all_satisfied", "unsatisfied"]
+        },
+        "evaluation_id": { "type": "string", "minLength": 1 },
+        "tested_commit": { "type": "string", "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$" },
+        "signed": { "type": "boolean" }
+      },
+      "required": [
+        "work", "pr", "lane", "created_at", "verified_at", "endpoint",
+        "claims", "evaluation_id", "tested_commit", "signed"
+      ]
+    },
     "metric": {
       "type": "object",
       "additionalProperties": false,
@@ -729,6 +757,10 @@
   "properties": {
     "schema_version": {
       "const": 1
+    },
+    "work_outcomes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/work_outcome" }
     },
     "as_of": {
       "type": "string",

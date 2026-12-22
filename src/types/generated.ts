@@ -76,6 +76,21 @@ export type Assignment = {
 
 export type Board = {
   schema_version: 1;
+  work_outcomes?: Array<{
+  work: string;
+  pr: number | null;
+  lane: "quick" | "careful" | "deep";
+  created_at: string;
+  verified_at: string;
+  endpoint: "integrated" | "checked" | "implemented-unverified";
+  claims: {
+  all_satisfied: boolean;
+  unsatisfied: Array<string>;
+};
+  evaluation_id: string;
+  tested_commit: string;
+  signed: boolean;
+}>;
   as_of: string;
   read: {
   main: string | null;
