@@ -16,7 +16,7 @@ npm install --save-dev @vedprakash-m/tenet@0.4.1
 npx tenet --version
 ~~~
 
-npm and npx need registry access to fetch uncached packages. With Tenet already installed, `init` and `upgrade` normally get package integrity from npm. If Tenet reports `TN-ENV-REGISTRY` or you know the registry is blocked, use `tenet init --offline` or `tenet upgrade --offline`. These commands record local package integrity. The flag belongs to Tenet and works after the tool and its dependencies are installed. You can run `tenet doctor` to check the lock and available tools.
+npm and npx need registry access to fetch uncached packages. If Tenet reports `TN-ENV-REGISTRY` or you know the registry is blocked, use `tenet init --offline` or `tenet upgrade --offline`. These commands record local package integrity. The flag belongs to Tenet and works after the tool and its dependencies are installed. Run `tenet doctor` to check the lock and available tools.
 
 An unversioned npm install follows the registry's `latest` package. For a reproducible installation or upgrade, add an exact package version and keep the core and runner pair on the same version.
 
@@ -57,7 +57,7 @@ tenet upgrade
 tenet doctor
 ~~~
 
-Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock and managed setup files for the installed package version. Commit the regenerated lock and workflows before opening a new pull request.
+Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock and managed setup files for the installed package version. Commit the updated lock and workflows before opening a new pull request.
 
 ### Configure signing
 
