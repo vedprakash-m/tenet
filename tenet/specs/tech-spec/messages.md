@@ -93,11 +93,13 @@ sections:
 | `TN-POLICY-SCHEMA` | tenet.yaml does not match the alpha.0 schema: {detail}. | Fix tenet.yaml or remove fields that are not available in alpha.0. |
 | `TN-PROTECTED` | Change modifies protected path {path}. | Revert edits to {path} or open a change-policy decision request via `tenet decide`. |
 | `TN-RECORD-BUNDLE` | Recorded CI bundle {run_id} failed verification: {reason}. | Re-run the CI verification workflow and check bundle integrity. |
+| `TN-RECORD-NOT-KEPT` | Records publication was not retained after its compare-and-swap retries. | Inspect the recorder log and rerun the workflow. |
 | `TN-RECORD-STALE-DELIVERY` | Workflow run {run_id} tested {head}, but every listed pull request now has a different head. | Wait for verification of the current pull request heads. |
 | `TN-RECORD-TIP` | Records ref tip drifted from {expected} to {actual} during board read. | Re-run `tenet board --fetch` to read a consistent snapshot. |
 | `TN-SEALED-DIRTY` | Sealed test job modified tracked files before completing check {check}. | Remove working-tree writes during CI checks and re-run. |
 | `TN-REPORT-MALFORMED` | Test report {path} is not valid {kind} input. | Fix the {kind} report format, XML entity rules, or size/case limits for {path}. |
 | `TN-REPORT-MISSING` | Test report {path} was not found. | Run tests to generate {path}, or provide an existing report path. |
+| `TN-ONBOARD-REQUIRED` | The configured specifications have not been drafted. | Run `tenet onboard` to draft the configured specifications. |
 | `TN-SCHEMA` | File {path} failed {schema} schema validation at {pointer}. | Update {path} at {pointer} to match the {schema} schema. |
 | `TN-SPEC-BLESSED-COPY` | Blessed copy for section {slug} is missing or changed on disk. | Run `tenet bless` to restore or re-bless section {slug}. |
 | `TN-SPEC-DUP-ID` | Duplicate specification ID {id}. | Run `tenet fix` to assign a new ID, or remove the duplicate {id}. |

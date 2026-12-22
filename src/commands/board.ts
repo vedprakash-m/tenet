@@ -9,13 +9,17 @@ import { fail } from "../core/output.js";
 import { loadPolicy } from "../policy/index.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
 import type { Board } from "../types/generated.js";
+import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
 import type {
 	BoardEventSnapshot,
 	BoardSnapshot,
 	BoardWorkSnapshot,
 } from "../views/board-snapshot.js";
-import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
-import { board, type SpecsBoard, renderSpecsBoard } from "../views/specs-board.js";
+import {
+	board,
+	renderSpecsBoard,
+	type SpecsBoard,
+} from "../views/specs-board.js";
 
 function text(value: unknown): string | undefined {
 	return typeof value === "string" && value.length > 0 ? value : undefined;
@@ -59,7 +63,8 @@ async function fetchRecords(cwd: string): Promise<void> {
 	try {
 		await fetchRecordsWithContinuity(cwd);
 	} catch (error) {
-		const detail = error instanceof Error ? error.message.trim() : String(error);
+		const detail =
+			error instanceof Error ? error.message.trim() : String(error);
 		const words = message("TN-ENV-GIT-FAILED", {
 			command: "git fetch origin refs/tenet/records",
 			detail: detail || "unknown error",
@@ -75,25 +80,27 @@ function jsonValue(contents: Uint8Array | string, filename: string): unknown {
 				? contents
 				: Buffer.from(contents).toString("utf8"),
 		);
-	} catch (error) {
-		throw new Error(
-			`Invalid records JSON at ${filename}: ${
-				error instanceof Error ? error.message : String(error)
-			}`,
-		);
+	} catch {
+		const words = message("TN-SCHEMA", {
+			path: filename,
+			schema: "records",
+			pointer: "",
+		});
+		throw {
+			...fail("TN-SCHEMA", words.message, words.fix),
+			file: filename,
+		};
 	}
 }
 
-function queueDecision(value: Record<string, unknown>):
-	| {
-			request_id: string;
-			work?: string;
-			target?: string;
-			decision_kind?: string;
-			actor_eligible?: boolean;
-			expires_at?: string;
-	  }
-	| null {
+function queueDecision(value: Record<string, unknown>): {
+	request_id: string;
+	work?: string;
+	target?: string;
+	decision_kind?: string;
+	actor_eligible?: boolean;
+	expires_at?: string;
+} | null {
 	const requestId = text(value.request_id) ?? text(value.id);
 	if (!requestId) return null;
 	const work = text(value.work);
@@ -119,7 +126,10 @@ function snapshotSpecBoard(specification: SpecsBoard): BoardSnapshot {
 			branches: [...specification.read.branches],
 			records: specification.read.records,
 		},
-		specs: specification.specs.map((spec) => ({ ...spec, flags: [...spec.flags] })),
+		specs: specification.specs.map((spec) => ({
+			...spec,
+			flags: [...spec.flags],
+		})),
 		pending_blessings: specification.pending_blessings.map((entry) => ({
 			...entry,
 			conflicts: [...entry.conflicts],
@@ -217,8 +227,8 @@ async function readRecordsSnapshot(
 					.split(/\r?\n/)
 					.filter(Boolean)
 					.map((line) => jsonValue(line, filename));
-			} else if (!filename.endsWith("/latest")) {
-				alpha0Records[filename] = jsonValue(contents, filename);
+			} else if (filename.startsWith("proof/") && filename.endsWith(".md")) {
+				alpha0Records[filename] = Buffer.from(contents).toString("utf8");
 			} else {
 				alpha0Records[filename] = jsonValue(contents, filename);
 			}
@@ -360,7 +370,9 @@ export async function applySince(
 	cwd: string,
 	resolvedSince: string,
 ): Promise<void> {
-	const specPaths = [...new Set((snapshot.specs ?? []).map(({ path }) => path))];
+	const specPaths = [
+		...new Set((snapshot.specs ?? []).map(({ path }) => path)),
+	];
 	const changed = await changedPaths(cwd, resolvedSince, specPaths);
 	const changedRecords = await changedRecordPaths(cwd, resolvedSince);
 	snapshot.specs = (snapshot.specs ?? []).map((spec) => ({
@@ -436,7 +448,8 @@ function changedSince(value: {
 	changed_since?: boolean;
 	changed_since_rev?: boolean;
 }): boolean | undefined {
-	if (value.changed_since === true || value.changed_since_rev === true) return true;
+	if (value.changed_since === true || value.changed_since_rev === true)
+		return true;
 	return value.changed_since === false || value.changed_since_rev === false
 		? false
 		: undefined;
@@ -486,7 +499,10 @@ export const boardCommand = {
 		...(commandHelp.board.options ?? []),
 		{ flags: "--since <ref>", description: "Show records changed since a ref" },
 		{ flags: "--fetch", description: "Fetch the records ref before reading" },
-		{ flags: "--open", description: "Publish now.md and now.html, then open it" },
+		{
+			flags: "--open",
+			description: "Publish now.md and now.html, then open it",
+		},
 	],
 	network: (options: CommandContext["options"]) => options["--fetch"] === true,
 	async run(context: CommandContext) {
@@ -498,7 +514,9 @@ export const boardCommand = {
 			throw fail("TN-USAGE-BOARD", words.message, words.fix);
 		}
 		const since = text(context.options["--since"]);
-		const resolvedSince = since ? await sinceCommit(since, context.cwd) : undefined;
+		const resolvedSince = since
+			? await sinceCommit(since, context.cwd)
+			: undefined;
 		const fetch = context.options["--fetch"] === true;
 		const open = context.options["--open"] === true;
 		const policy = await loadPolicy({ cwd: context.cwd });
@@ -521,13 +539,15 @@ export const boardCommand = {
 				: snapshotSpecBoard(specification);
 			snapshot.repository = path.basename(context.cwd);
 			const branch = (
-				await git(["branch", "--show-current"], { cwd: context.cwd }).catch(() => "")
+				await git(["branch", "--show-current"], { cwd: context.cwd }).catch(
+					() => "",
+				)
 			).trim();
 			if (branch) snapshot.branch = branch;
 			const revision = (
-				await git(["rev-parse", "--short=7", "HEAD"], { cwd: context.cwd }).catch(
-					() => "",
-				)
+				await git(["rev-parse", "--short=7", "HEAD"], {
+					cwd: context.cwd,
+				}).catch(() => "")
 			).trim();
 			if (revision) snapshot.rev = revision;
 			snapshot.level = snapshot.policy?.level ?? policy.level;

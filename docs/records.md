@@ -1,0 +1,94 @@
+# Tenet records
+
+> **No records published yet.** The publication workflow from [PR 224](https://github.com/vedprakash-m/tenet/pull/224) is merged and runs after each successful CI run on `main`. No run has published yet, so `refs/tenet/records` doesn't exist on the remote. The records-only reconstruction tool from [PR 242](https://github.com/vedprakash-m/tenet/pull/242) is merged.
+
+The records ref keeps the evidence and activity that can be read without going through the pull-request UI. It is a Git ref, not a branch. A clone does not receive it unless the remote has it and the clone fetches it.
+
+## What the ref holds
+
+The recorder stores proof records under `proof/`:
+
+- `proof/<work>/<evaluation-id>/<run-id>-<attempt>.json` contains a proof card.
+- `proof/<work>/<evaluation-id>/<run-id>-<attempt>-card.md` contains the full card when a card is too large for a GitHub check summary.
+- `proof/<work>/latest` names the latest run.
+
+The ref also stores:
+
+- `rules/<month>.jsonl` for rule and mode outcomes;
+- `health/observations/<month>.jsonl` for health observations;
+- decision requests and presentations;
+- work events and forge observations;
+- proof and overflow-card paths used to reconstruct a result.
+
+These are immutable files once a record key is written. The recorder retries a changed records tip before appending. It uses a force-with-lease push, not a blind force push.
+
+## Fetch and read the ref
+
+Fetch only when you want network data:
+
+~~~sh
+git fetch --no-tags origin +refs/tenet/records:refs/tenet/records
+~~~
+
+Read the fetched tip:
+
+~~~sh
+git rev-parse refs/tenet/records^{commit}
+~~~
+
+Read one file:
+
+~~~sh
+git show refs/tenet/records:proof/main/latest
+~~~
+
+Replace `proof/main/latest` with the path you need. The ref uses Git paths, so no `.git` or local checkout copy is part of the record address.
+
+## `tenet board --fetch`
+
+`tenet board --fetch` fetches `refs/tenet/records` from `origin`, then reads records for the board. It also compares the records tip the fetch was based on with the local ref tip.
+
+If the tips drift between fetch and read, Tenet reports `TN-RECORD-TIP`. Run the command again after concurrent recorder runs finish:
+
+~~~sh
+tenet board --fetch
+~~~
+
+Without `--fetch`, the board reads the local ref and specification state. The network fetch is opt-in.
+
+## MCP
+
+The MCP server does not fetch the records ref. It reads the local ref if the caller has one.
+
+- `tenet_next` checks `refs/tenet/records` and uses it to determine the next work action.
+- `tenet_status` reports policy level and specification state, plus an optional work state. It does not fetch records.
+
+A host can fetch the ref before starting MCP, use the local ref after `tenet board --fetch`, or pass a pinned snapshot. MCP itself has no approved fetch operation today.
+
+`tenet_reconstruct`, added by [PR 242](https://github.com/vedprakash-m/tenet/pull/242), answers from the local records ref only:
+
+- whether an accepted decision authorizes the pull request;
+- whether the exact-head checks passed, failed or are unknown;
+- whether work may proceed;
+- which records fields are unknown and who can resolve them.
+
+`tenet_reconstruct` does not fetch the remote and does not guess a missing result. It reads the pull-request work ID, proof, accepted decision and request records from the pinned local tip.
+
+## Publication status
+
+A separate `workflow_run` job (`.github/workflows/tenet.yml`, from PR 224) runs after successful CI on `main` in this repository. It:
+
+- check out the repository's default branch;
+- publish records for the completed default-branch CI run;
+- build the protected recorder;
+- run `tenet verify --record`;
+- need `contents: write` to update the ref;
+- read Actions data with `actions: read`;
+- read pull-request data with `pull-requests: read`;
+- fail the job if the record can't be kept (`TN-RECORD-NOT-KEPT`, exit 1). The merge itself stays complete; the missing record can be rerun or backfilled.
+
+The CI workflow also produces and uploads a Tenet verification bundle for Ubuntu runs on `main` and same-repository pull-request heads.
+
+This is not a new branch. It does not publish pull-request heads or rerun code from a pull request.
+
+Until publication exists, a fresh clone may see no local records ref. Tenet can still use board and specification data that are available in the repository. Publication does not reconstruct old pull-request proof or historical decisions; backfill needs a separate decision.

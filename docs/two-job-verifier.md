@@ -52,7 +52,7 @@ This gives the verifier fixed-candidate behavior for:
 
 If a pull request or merge candidate moves to a new revision, the evidence must be re-established for that revision.
 
-Fork pull requests are matched by head SHA like any other pull request, and pull requests sharing a head get one combined check. Fixed merge candidates are additionally bound by candidate ID, candidate ref and member work. The live fork and merge-queue observations remain deferred to 0.3.1.
+Fork pull requests are matched by head SHA like any other pull request, and pull requests sharing a head get one combined check. Fixed merge candidates are additionally bound by candidate ID, candidate ref and member work. The live fork and merge-queue observations are parked; no release is planned for them.
 
 For a fixed merge candidate, the recorder marks it stale when the checked-out candidate is stale, the candidate ref no longer resolves to the tested commit, or a member pull request's head is not an ancestor of the tested candidate. A changed member head that is still an ancestor does not make the candidate stale. It does not use the same stale-card path for an ordinary pull request: an ordinary delivery is matched to pull requests that still have the workflow run's head, and a run with no remaining match can stop with no matching change and publish no proof card or receipt.
 
@@ -68,11 +68,11 @@ The boundary does not make self-testing infallible. Independent tests, distingui
 
 An unavailable required control is a different recorded result from a valid override. At `verify` or `assure`, an unavailable required control remains `failure`; it is not changed to `neutral` and is not silently treated as passing. A valid override is an accepted waiver recorded as `accepted-without-verification`, with no verified credit. It does not replace the missing control's evidence or make the unavailable control less visible.
 
-The live override contract and recorder wiring are separate from this outcome rule. Until that wiring exists, the shipped `verify --record` path must not infer or publish an override from unbound input.
+The live override contract and recorder wiring are not built yet and are separate from this outcome rule. Until that wiring exists, the shipped `verify --record` path must not infer or publish an override from unbound input.
 
 ## Sigstore unavailable outcome
 
-Public Sigstore/GitHub attestations are an observed 0.3.1 path, not an automatic signing fallback in the shipped 0.3.0 recorder. A Sigstore probe distinguishes three outcomes:
+Public Sigstore/GitHub attestations are a parked path, not an automatic signing fallback in the shipped 0.3.0 recorder. A Sigstore probe distinguishes three outcomes:
 
 - `signed` means the exact receipt has verified attestations and replay remains consistent;
 - `unsigned` means the verifier returned the explicit no-attestations result for the exact receipt being tested;

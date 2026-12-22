@@ -37,6 +37,12 @@ invocation so the packed-candidate proof can run without a terminal or registry.
 It keeps `tenet check` from passing unless it reports zero errors, warnings,
 and advises.
 
+The separate `--timing-only` proof runs both documented journeys with plain
+`tenet init` and the tested tarball's SHA-512 in `TENET_INSTALL_INTEGRITY`.
+It supplies a scripted terminal and default answers; it does not use
+`--offline`. It reports the first useful finding and the full journey time and
+fails if either is above ten minutes.
+
 Answer the purpose and project-kind prompts. If registry verification is
 unavailable, use `tenet init --offline`; add `--yes` only when running without a
 terminal. Tenet writes the draft intent and repository setup but leaves the
@@ -75,9 +81,12 @@ Use the blessed requirements for the first change and keep its acceptance
 block in the pull request. The change should add the test command that belongs
 in `tenet.yaml`; the proof card makes any proposed policy change visible.
 
-The CP-0020 work commands are available. Pending CP-0055: the careful lane's
-reference-runner step is not runnable in this groundwork. The prover records
-that stage as pending instead of claiming a successful host run.
+The work commands and the reference runner ship in 0.4.0. The careful lane's
+runner step needs a qualified agent host and a person at the approval gates, so
+the automated prover records it as pending instead of claiming a host run. The
+live real-sandbox careful-lane proof is still pending. See
+[work commands](../work-commands.md) and the
+[reference runner](../reference-runner.md).
 
 ## 5. Check the board
 

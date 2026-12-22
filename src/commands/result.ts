@@ -23,8 +23,13 @@ export const resultCommand: CommandSpec = {
         findings: [usageFinding("result", `result file ${filename} cannot be read`, "Pass a readable JSON step result file.")],
       };
     }
-    return workOutcome(() => workResult(stringOption(context, "--work"), filename, {
+    return workOutcome(() => workResult(stringOption(context, "--work"), resolved, {
       cwd: context.cwd, now: context.now,
+    }).catch((error: unknown) => {
+      if (error && typeof error === "object" && (error as { code?: unknown }).code === "TN-PATH-ESCAPE") {
+        throw usageFinding("result", `result file ${filename} is outside the repository`, "Put the step result file inside the repository.");
+      }
+      throw error;
     }));
   },
 };

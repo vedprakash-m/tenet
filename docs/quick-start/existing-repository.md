@@ -37,6 +37,11 @@ Commit the setup files on a branch, open a pull request, and merge that first
 change through the normal repository policy. CI should run on the merge
 candidate, not on an untested source checkout.
 
+```sh
+git add -A
+git commit -m "Set up Tenet"
+```
+
 ## 3. Draft and bless the governed specification
 
 Build the onboarding inventory:
@@ -63,18 +68,18 @@ candidate and merge with the forge's normal approval controls.
 
 ## 5. Exercise a careful change
 
-The CP-0020 work commands are available. The CP-0055 reference runner remains
-pending:
+The work commands and the reference runner both ship in 0.4.0:
 
 ```text
-tenet new ...
-tenet-runner start ...
+tenet new --title "<title>" --type <type> --work-type <type>
+tenet-runner start <work>
 ```
 
-Do not treat the runner placeholder above as runnable. `tenet new` and the
-other work commands are available, but this step remains unproved until the
-reference runner lands. The quick-start verifier reports the runner stage as
-`PENDING`.
+See [work commands](../work-commands.md) and the
+[reference runner](../reference-runner.md). The runner needs a qualified agent
+host and a person at the approval gates. The automated quick-start verifier
+does not run this stage, so it reports it as `PENDING`. The live real-sandbox
+careful-lane proof is still pending.
 
 ## 6. Inspect work and specification debt
 
@@ -94,5 +99,5 @@ authorization.
 The journey succeeds through the available groundwork when the packed candidate
 has the expected version, `init` completes, `doctor` reports the installation,
 onboarding writes an inventory, and `board` reads the temporary repository.
-The remaining card, governed-blessing, careful-lane, and host outcomes stay
-explicitly pending.
+The remaining card, governed-blessing, careful-lane, and host outcomes need a
+person or a qualified host, and the automated proof reports them as pending.

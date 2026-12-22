@@ -111,7 +111,6 @@ export function report(cwd, ref, recordsRef, asOf, limit) {
 	const selected = records.board
 		? selectedOutcomes(records.board, -Infinity, validTime(asOf))
 		: [];
-	const all = records.board ? [...(records.board.work_outcomes ?? []), ...(records.board.verified_outcomes ?? [])] : [];
 	const rows = [];
 	for (const item of raw.split("\0")) {
 		const [commit, merged, subject, title] = item.trim().split("\t");
@@ -119,9 +118,8 @@ export function report(cwd, ref, recordsRef, asOf, limit) {
 		if (!match || !commit) continue;
 		const pr = Number(match[1]);
 		const packets = identify(cwd, commit, title ?? "");
-		const outcome = outcomeFor(all, pr, packets);
 		const selectedOutcome = outcomeFor(selected, pr, packets);
-		const classification = classify(pr, packets, selectedOutcome ?? outcome);
+		const classification = classify(pr, packets, selectedOutcome);
 		rows.push({ pr, merged, commit, title: title?.split("\n")[0] ?? subject, packets: packets.map((item) => item.id), ...classification });
 		if (limit && rows.length >= limit) break;
 	}

@@ -42,6 +42,59 @@ test("workflow templates keep the producer read-only, record from the default br
   }
 });
 
+test("this repository publishes successful main CI to the records ref with an approval gate", () => {
+  const records = parse(readFileSync(".github/workflows/tenet.yml", "utf8"));
+  const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+  const policy = parse(readFileSync("tenet.yaml", "utf8"));
+  assert.deepEqual(records.on.workflow_run, {
+    workflows: ["CI"],
+    types: ["completed"],
+  });
+  assert.deepEqual(records.permissions, {
+    contents: "write",
+    actions: "read",
+    "pull-requests": "read",
+  });
+  assert.match(records.jobs.record.if, /head_repository\.full_name == github\.repository/);
+  assert.match(records.jobs.record.if, /conclusion == 'success'/);
+  assert.match(records.jobs.record.if, /workflow_run\.event == 'push'/);
+  assert.match(records.jobs.record.if, /head_branch == github\.event\.repository\.default_branch/);
+  assert.match(records.concurrency.group, /workflow_run\.id/);
+  assert.equal(records.concurrency["cancel-in-progress"], false);
+  const checkout = records.jobs.record.steps.find((step: { uses?: string }) =>
+    step.uses?.startsWith("actions/checkout@"));
+  assert.equal(checkout.with.ref, `\${{ github.event.workflow_run.head_sha }}`);
+  assert.equal(checkout.with["fetch-depth"], 0);
+  const writer = records.jobs.record.steps.find((step: { name?: string }) =>
+    step.name === "Record CI proof");
+  assert.equal(writer.run, "node dist/cli.js verify --record");
+  assert.equal(writer["continue-on-error"], undefined);
+  assert.equal(writer.env.TENET_GITHUB_TOKEN, `\${{ github.token }}`);
+  assert.equal(writer.env.TENET_RECORDS_ONLY, "1");
+  assert.ok(writer.env.TENET_SIGNING_BACKEND);
+  assert.ok(writer.env.TENET_SIGNING_KEY);
+  assert.ok(writer.env.TENET_SIGNING_KEY_ID);
+  for (const step of records.jobs.record.steps) {
+    if (step.uses) assert.match(step.uses, /^actions\/[a-z-]+@[0-9a-f]{40}$/);
+  }
+  const producer = ci.jobs.verify.steps.find((step: { name?: string }) =>
+    step.name === "Generate Tenet verification bundle");
+  const bundle = ci.jobs.verify.steps.find((step: { name?: string }) =>
+    step.name === "Upload Tenet verification bundle");
+  assert.match(producer.if, /github\.event_name == 'pull_request'/);
+  assert.match(producer.if, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+  assert.match(producer.if, /github\.event_name == 'push'/);
+  assert.equal(producer.run, "node dist/cli.js verify --run-checks");
+  assert.equal(producer.env.TENET_SEALED, "1");
+  assert.equal(producer["continue-on-error"], undefined);
+  assert.equal(bundle["continue-on-error"], undefined);
+  assert.match(bundle.if, /success\(\)/);
+  assert.match(bundle.if, /steps\.tenet-bundle\.outcome == 'success'/);
+  assert.equal(bundle.with.name, "tenet-bundle-verify-0");
+  assert.equal(bundle.with.path, "tenet-bundle/");
+  assert.equal(policy.ci.test_workflow, ".github/workflows/ci.yml");
+});
+
 test("verify is registered with mutually exclusive flags and reads only the CI event for recorder input", async () => {
   const { run } = await import("../../dist/cli.js");
   const { recorderEvent } = await import("../../dist/commands/verify.js");
@@ -56,12 +109,21 @@ test("verify is registered with mutually exclusive flags and reads only the CI e
   { kind: "edited", repository: "fixture/project", number: 3 });
   const completed = recorderEvent({ action: "completed",
     repository: { full_name: "fixture/project", default_branch: "main" },
-    workflow_run: { id: 42, run_attempt: 1, name: "Tenet tests", head_sha: "a".repeat(40),
-      head_branch: "main", run_started_at: "2026-12-11T12:00:00Z", repository: { full_name: "fixture/project" },
+    workflow_run: { id: 42, run_attempt: 1, name: "CI", event: "push", head_sha: "a".repeat(40),
+      head_branch: "main", run_started_at: "2026-12-11T12:00:00Z",
+      repository: { full_name: "fixture/project", default_branch: "main" },
       pull_requests: [] } },
     { GITHUB_REPOSITORY: "fixture/project", GITHUB_EVENT_NAME: "workflow_run" });
   assert.equal(completed.kind === "workflow_run" && completed.run.branch, "main");
   assert.equal(completed.kind === "workflow_run" && completed.run.default_branch, "main");
+  assert.equal(completed.kind === "workflow_run" && completed.run.event, "push");
+  assert.throws(() => recorderEvent({ action: "completed",
+    repository: { full_name: "fixture/project", default_branch: "main" },
+    workflow_run: { id: 43, run_attempt: 1, name: "CI", event: "workflow_dispatch", head_sha: "a".repeat(40),
+      head_branch: "main", run_started_at: "2026-12-11T12:00:00Z",
+      repository: { full_name: "fixture/project", default_branch: "main" }, pull_requests: [] } },
+    { GITHUB_REPOSITORY: "fixture/project", GITHUB_EVENT_NAME: "workflow_run" }),
+  /pull request or push/);
   assert.throws(() => recorderEvent({ repository: { full_name: "elsewhere/project" } },
     { GITHUB_REPOSITORY: "fixture/project" }), /repository differs/);
 });
@@ -158,4 +220,31 @@ test("[CP-0019] GitHub init installs and tracks the capture and recorder workflo
   assert.ok(manifest.created.some(({ path }) => path === capturePath));
   const recorder = parse(readFileSync(repo.path + "/.github/workflows/tenet.yml", "utf8"));
   assert.ok(recorder.on.workflow_run.workflows.includes("Tenet decision capture"));
+});
+
+test("repository CI never cancels a default-branch run, so records can publish after every merge", () => {
+  const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+  assert.equal(ci.concurrency.group, "ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}");
+  assert.equal(ci.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
+});
+
+test("sealed Ubuntu CI fetches history before producing advisory health reports", () => {
+  const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
+  const steps = ci.jobs.verify.steps;
+  const checkout = steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/checkout@"));
+  const producer = steps.find((step: { name?: string }) => step.name === "Generate Tenet verification bundle");
+  const uploader = steps.find((step: { name?: string }) => step.name === "Upload Tenet verification bundle");
+  assert.equal(checkout.with["fetch-depth"], 0);
+  assert.ok(steps.indexOf(checkout) < steps.indexOf(producer));
+  assert.ok(steps.indexOf(producer) < steps.indexOf(uploader));
+  assert.equal(producer.env.TENET_SEALED, "1");
+  assert.equal(producer["continue-on-error"], undefined);
+  const policy = parse(readFileSync("tenet.yaml", "utf8"));
+  for (const name of ["coverage", "complexity", "architecture"]) {
+    assert.equal(policy.checks[name].report_path, `.tenet/health/${name}-report.json`);
+    assert.equal(policy.checks[name].report, "tenet-health-json");
+  }
+  for (const indicator of Object.values(policy.health.indicators) as Array<{ mode: string }>) {
+    assert.equal(indicator.mode, "advise");
+  }
 });

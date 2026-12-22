@@ -51,10 +51,16 @@ async function allFiles(ref: string, cwd: string): Promise<string[]> {
   return (await git(["ls-tree", "-r", "-z", "--name-only", ref], { cwd })).split("\0").filter(Boolean);
 }
 
+function inRecords(filename: string, records: string): boolean {
+  const root = portable(records).replace(/\/+$/, "");
+  return root === "" || root === "." || filename.startsWith(`${root}/`);
+}
+
 async function snapshots(
   ref: string,
   cwd: string,
   prefix: string,
+  records: string,
 ): Promise<{ files: Map<string, string>; docs: Map<string, ParsedDoc> }> {
   const paths = await allFiles(ref, cwd);
   const blobs = await catFileBatch(ref, paths, { cwd });
@@ -63,7 +69,9 @@ async function snapshots(
   for (const [filename, value] of blobs) {
     const text = value.toString("utf8");
     files.set(filename, text);
-    if (filename.endsWith(".md")) {
+    // Only the project's own specification folder: copies elsewhere (starter
+    // projects, templates, fixtures) reuse document names and IDs.
+    if (filename.endsWith(".md") && inRecords(filename, records)) {
       const doc = parseDoc(filename, text, { prefix });
       const tenet = doc.front?.tenet;
       if (
@@ -258,18 +266,19 @@ export async function touched(
 ): Promise<Touched[]> {
   const cwd = options.cwd ?? process.cwd();
   let prefix = options.prefix;
-  if (!prefix) {
-    try {
-      prefix = (await loadPolicy({ cwd })).specs.id_prefix;
-    } catch (error) {
-      if ((error as { code?: unknown }).code !== "TN-POLICY-MISSING") throw error;
-      prefix = "R";
-    }
+  let records = "tenet";
+  try {
+    const policy = await loadPolicy({ cwd });
+    prefix ||= policy.specs.id_prefix;
+    records = policy.paths.records;
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== "TN-POLICY-MISSING") throw error;
   }
+  prefix ||= "R";
   const { diffBase, changes } = await mapDiff(base, head, cwd);
   const [baseState, headState] = await Promise.all([
-    snapshots(diffBase, cwd, prefix),
-    snapshots(head, cwd, prefix),
+    snapshots(diffBase, cwd, prefix, records),
+    snapshots(head, cwd, prefix, records),
   ]);
   const hunks: LocatedHunk[] = changes.flatMap(({ before, after, hunks }) => hunks.map((hunk) => ({
     ...hunk,

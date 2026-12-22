@@ -68,6 +68,12 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   if (env.GITHUB_EVENT_NAME !== "workflow_run" || event.action !== "completed") throw new Error("expected a completed workflow or edited pull request");
   const raw = object(event.workflow_run);
   const run = workflowRun({ ...raw, repository: { ...object(event.repository), ...object(raw.repository) } });
+  if (run.event && run.event !== "pull_request" && run.event !== "push") {
+    throw new Error("expected a pull request or push workflow run");
+  }
+  if (run.event === "push" && run.branch && run.default_branch && run.branch !== run.default_branch) {
+    throw new Error("push workflow run is not on the default branch");
+  }
   const pulls = Array.isArray(raw.pull_requests) ? raw.pull_requests.map((item) => number(object(item).number, 1)) : [];
   return { kind: "workflow_run", repository, run, pulls };
 }
@@ -428,6 +434,17 @@ async function runLocalVerify(context: VerifyCommandContext) {
   }
 }
 
+function openGitHubForge(
+  repository: string,
+  token: string,
+): { forge: GitHubForge } | { refusal: { findings: Finding[]; exitCode: number } } {
+  try {
+    return { forge: new GitHubForge(repository, githubRequest(token, process.env.GITHUB_API_URL)) };
+  } catch (error) {
+    return { refusal: usage(error instanceof Error ? error.message : "invalid GitHub API endpoint") };
+  }
+}
+
 async function lifecycleRecorder(
   delivery: NonNullable<ReturnType<typeof lifecycleDelivery>>,
   event: Record<string, unknown>,
@@ -442,7 +459,9 @@ async function lifecycleRecorder(
   catch { await git(["fetch", "--no-tags", "--filter=blob:none", "origin", base], { cwd }); }
   const policy = await loadPolicy({ cwd, ref: base });
   await verifyLock({ cwd, ref: base });
-  const get = new GitHubForge(repository, githubRequest(token, process.env.GITHUB_API_URL));
+  const opened = openGitHubForge(repository, token);
+  if ("refusal" in opened) return opened.refusal;
+  const get = opened.forge;
   const current = await get.getPullRequest(delivery.pr);
   const packFile = policy.kit_path ? await git(["show", base + ":" + policy.kit_path.replaceAll("\\", "/") + "/packs/minimal/pack.yaml"], { cwd })
     : await readFile(new URL("../../kit/packs/minimal/pack.yaml", import.meta.url), "utf8");
@@ -552,7 +571,9 @@ async function verify(context: VerifyCommandContext) {
     }
     const token = process.env.TENET_GITHUB_TOKEN ?? process.env.GITHUB_TOKEN;
     if (!token) return usage("provide the recorder's GitHub token");
-    const forge = new GitHubForge(parsed.repository, githubRequest(token, process.env.GITHUB_API_URL));
+    const opened = openGitHubForge(parsed.repository, token);
+    if ("refusal" in opened) return opened.refusal;
+    const forge = opened.forge;
     const records = new GitRecords(cwd);
     if (parsed.kind === "workflow_run" && parsed.run.workflow === "Tenet decision capture") {
       return decisionRecorder(parsed, forge, records, context);
@@ -563,9 +584,22 @@ async function verify(context: VerifyCommandContext) {
         cwd, now: context.now, version, render: renderCheckSummary,
         forge, records,
         evidence: new GitEvidence(cwd),
+        ...(process.env.TENET_RECORDS_ONLY === "1" ? { publishCheck: false } : {}),
         ...(signingKey ? { signingKey } : {}),
       });
-      return { value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote } };
+      return {
+        value: { evaluation_id: result.card.evaluation_id, conclusion: result.conclusion, wrote: result.wrote },
+        ...(result.wrote ? {} : {
+          findings: [{ ...message("TN-RECORD-NOT-KEPT", {}),
+            code: "TN-RECORD-NOT-KEPT",
+            severity: "error" as const,
+            rule: null,
+            file: null,
+            line: null,
+          }],
+          exitCode: 1,
+        }),
+      };
     } catch (error) {
       if (!(error instanceof StaleRecorderDelivery)) throw error;
       return {

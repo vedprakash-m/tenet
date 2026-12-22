@@ -352,7 +352,11 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
   const prior = await currentManifest(cwd);
   const pending = await readPendingPlan(cwd, options.environment?.localProfileRoot);
   const installedVersion = options.environment?.installedVersion ?? version;
-  const preflightOptions = { ...options };
+  const vendor = options.vendor ?? (
+    prior?.created.some((item) => kitPath(item.path)) === true ||
+    (prior !== null && (await loadPolicy({ cwd })).kit_path === ".tenet/kit")
+  );
+  const preflightOptions = { ...options, vendor };
   const result = await preflight(preflightOptions);
   if (!result.plan || result.diagnostics.length > 0) {
     throw Object.assign(
@@ -412,10 +416,6 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
   });
   const sameVersion = prior.version === installedVersion;
   const anchorChanges = sameVersion ? await migrateLegacyAnchors(cwd) : [];
-  const vendor = options.vendor ?? (
-    prior.created.some((item) => kitPath(item.path)) ||
-    (await loadPolicy({ cwd })).kit_path === ".tenet/kit"
-  );
   const planned = await planWriteSet(result, {
     ...options,
     ...(sameVersion ? { offline: true } : {}),

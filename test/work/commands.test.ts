@@ -184,6 +184,25 @@ test("new refuses dirty work and creates a branch without committing", async () 
   }
 });
 
+test("new without origin HEAD refuses and names both base recovery options", async (t) => {
+  const repo = await tmpRepo("work-new-no-default-base");
+  t.after(repo.cleanup);
+  await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nkit_path: kit\nlevel: observe\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "--quiet", "-m", "base"]);
+  const input = { title: "No default base", type: "feature", workType: "feature", lane: "careful" };
+  await assert.rejects(workNew(input, { cwd: repo.path, now }), (error: unknown) => {
+    const finding = error as { code?: string; fix?: string; message?: string };
+    assert.equal(finding.code, "TN-USAGE-WORK");
+    assert.match(finding.message ?? "", /No default base branch/);
+    assert.match(finding.fix ?? "", /--base <branch>/);
+    assert.match(finding.fix ?? "", /git remote set-head origin --auto/);
+    return true;
+  });
+  const explicit = await workNew({ ...input, base: "HEAD" }, { cwd: repo.path, now });
+  assert.match(explicit.result.branch, /^tenet\/CP-\d{4}-no-default-base$/);
+});
+
 test("new resumes a matching creation intent without treating it as foreign dirt", async () => {
   const repo = await tmpRepo("work-new-resume");
   try {
@@ -1243,6 +1262,39 @@ test("assign and result bind digests and duplicate results append nothing", asyn
     };
     assert.equal(card.work, "CP-1234");
     assert.equal(card.result.digest, latest.digest);
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("result rejects deletion tombstones even while the output is absent", async () => {
+  const repo = await repository();
+  try {
+    await repo.write("src/parent/child.ts", "remove me\n");
+    const assigned = await workAssign("CP-1234", { step: "work" }, {
+      cwd: repo.path, now, actor: "Builder",
+    });
+    const replacement = "replacement\n";
+    await rm(path.join(repo.path, "src/parent"), { recursive: true });
+    await repo.write("src/parent", replacement);
+    const result = {
+      work: "CP-1234",
+      step: "work",
+      attempt: 1,
+      assignment_digest: assigned.result.digest,
+      outputs: [
+        "src/parent/child.ts@deleted",
+        `src/parent@sha256:${sha256(replacement)}`,
+      ],
+      proposed_events: [],
+    };
+    await repo.write("deleted-result.json", JSON.stringify(result, null, 2) + "\n");
+    await assert.rejects(
+      workResult("CP-1234", "deleted-result.json", {
+        cwd: repo.path, now, actor: "Builder",
+      }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
+    );
   } finally {
     await repo.cleanup();
   }
