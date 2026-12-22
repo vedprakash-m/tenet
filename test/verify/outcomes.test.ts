@@ -394,7 +394,7 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
   assert.equal(pilot.v_m3.lead_time_hours.by_lane.quick.median.sample_size, 3);
 });
 
-test("[AB-9] an invalid board keeps proof and events and rebuilds after repair", async () => {
+test("[AB-9] an invalid board keeps proof and events and rerun rebuilds after repair", async () => {
   const boardPath = "board/board.json";
   for (const payload of ["{", JSON.stringify({ schema_version: 1, as_of: 42 })]) {
     let snapshot = { tip: null as string | null, files: { [boardPath]: payload } as Record<string, string> };
