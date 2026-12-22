@@ -1,0 +1,112 @@
+import { jcs, sha256 } from "../core/hash.js";
+import { validate } from "../core/schema.js";
+import { reduce } from "../kernel/reduce.js";
+import { parseAcceptance } from "../reports/index.js";
+import type { Event, ProofCard } from "../types/generated.js";
+import type { PullRequest } from "./forge.js";
+
+export type OutcomeCard = Pick<ProofCard, "evaluation_id" | "acceptance_digest"> & {
+  tested: Pick<ProofCard["tested"], "commit">;
+  items: Array<Pick<ProofCard["items"][number], "id" | "result" | "coverage">>;
+  tests: Pick<ProofCard["tests"], "report" | "failed" | "failing">;
+  weakening: Pick<ProofCard["weakening"], "found">;
+  rules: Array<Pick<ProofCard["rules"][number], "rule" | "mode" | "would_block">>;
+  unavailable?: boolean;
+  signed?: boolean;
+};
+export type OutcomePull = PullRequest & { touchesPacket?: boolean };
+
+function eventFailure(code: string, detail: string): never {
+  throw Object.assign(new Error(`${code}: ${detail}`), { code });
+}
+
+function eventTime(value: Date | string): string {
+  return new Date(value).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+function outcomeEvent(event: Omit<Event, "id"> & { time: string }): Event {
+  // Encode the timestamp and use stable, content-derived entropy for an idempotent ULID.
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const timestamp = BigInt(Date.parse(event.time)) << 80n;
+  let bits = timestamp + BigInt("0x" + sha256(jcs(event)).slice(0, 20));
+  let id = "";
+  for (let digit = 0; digit < 26; digit += 1) {
+    id = alphabet.charAt(Number(bits & 31n)) + id;
+    bits >>= 5n;
+  }
+  const result = { ...event, id };
+  if (!validate("event", result).ok) eventFailure("TN-EV-SCHEMA", event.work);
+  return result;
+}
+
+function reasonsFor(card: OutcomeCard, pull: OutcomePull, merged: number): string[] {
+  const reasons: string[] = [];
+  const acceptance = parseAcceptance(pull.body);
+  if (!acceptance.items.length || acceptance.problems.length) reasons.push("no-acceptance");
+
+  if (pull.bodyEditedAt !== null) {
+    const edited = Date.parse(pull.bodyEditedAt ?? "");
+    if (!Number.isFinite(edited)) reasons.push("edit-time-unknown");
+    else if (edited > merged) reasons.push("edited-after-merge");
+  }
+  const results = new Map(card.items.map((item) => [item.id, item]));
+  for (const { id } of acceptance.items) {
+    const item = results.get(id);
+    if (card.acceptance_digest !== acceptance.digest || item?.result !== "passed" || item.coverage !== "confirmed") {
+      reasons.push(`item-not-passed:${id}`);
+    }
+  }
+  if (card.tests.report !== "ok" || card.tests.failed !== 0 || card.tests.failing.length) reasons.push("tests-failed");
+  if (card.weakening.found) reasons.push("tests-weakened");
+  for (const rule of card.rules) {
+    if (rule.mode === "enforce" && rule.would_block) reasons.push(`rule-refused:${rule.rule}`);
+  }
+  return [...new Set(reasons)];
+}
+
+export function deriveOutcome(
+  card: OutcomeCard, pull: OutcomePull, existingEvents: readonly unknown[], now: Date,
+): { events: Event[]; reasons: string[] } | null {
+  if (card.unavailable || pull.touchesPacket || pull.mergeCommit !== card.tested.commit) return null;
+  const merged = Date.parse(pull.mergedAt ?? "");
+  if (!Number.isFinite(merged) || merged > now.getTime()) return null;
+  const work = `pr-${pull.number}`;
+  const existing: Event[] = [];
+  for (const event of existingEvents) {
+    if (!validate("event", event).ok) eventFailure("TN-EV-SCHEMA", work);
+    const checked = event as Event;
+    if (checked.work !== work) eventFailure("TN-EV-CROSS-WORK", checked.id);
+    existing.push(checked);
+  }
+  if (existing.some(({ type }) => type === "work.closed")) return null;
+
+  const time = eventTime(now);
+  const events: Event[] = [];
+  if (existing.length) {
+    const replay = reduce(existing, {}, time, { work });
+    const finding = replay.findings[0];
+    if (finding) eventFailure(finding.code, finding.message);
+    if (!replay.state || replay.held.length || replay.conflicts.length) eventFailure("TN-EV-RESOLVE", work);
+  } else {
+    const opened = Date.parse(pull.createdAt ?? "");
+    if (!pull.title?.trim() || !Number.isFinite(opened) || opened > merged) return null;
+    events.push(outcomeEvent({
+      type: "work.created", work, prev: [], time: eventTime(new Date(opened)),
+      by: "tenet-recorder", data: { station: "intake", lane: "quick", title: pull.title },
+    }));
+  }
+  const history = [...existing, ...events];
+  const precedes = new Set(history.flatMap(({ prev }) => prev));
+  const prev = [...new Set(history.map(({ id }) => id).filter((id) => !precedes.has(id)))].sort();
+  const reasons = reasonsFor(card, pull, merged);
+  events.push(outcomeEvent({
+    type: "work.closed", work, prev, time, by: "tenet-recorder",
+    data: {
+      station: "close", endpoint: reasons.length ? "implemented-unverified" : "integrated",
+      claims: { all_satisfied: reasons.length === 0, unsatisfied: reasons },
+      evaluation_id: card.evaluation_id, tested_commit: card.tested.commit, pr: pull.number,
+      signed: card.signed === true,
+    },
+  }));
+  return { events, reasons };
+}

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GitHubForge } from "../../dist/verify/forge.js";
+import { GitHubForge, type PullRequest } from "../../dist/verify/forge.js";
+import { parseAcceptance } from "../../dist/reports/index.js";
+import { deriveOutcome, type OutcomeCard } from "../../dist/verify/outcomes.js";
 
 const createdAt = "2026-12-22T01:00:00Z";
 const mergedAt = "2026-12-22T02:00:00Z";
@@ -44,4 +46,62 @@ test("[AB-1] forge errors leave the description edit time unknown", async () => 
   const [pull] = await forge.findPullRequests(head);
   assert.equal(pull?.updatedAt, editedAt);
   assert.equal(pull?.bodyEditedAt, undefined);
+});
+
+const evaluatedAt = new Date("2026-12-22T04:00:00.100Z");
+const acceptance = "## Acceptance\n- [AB-2] The fixture passes";
+const pull: PullRequest = {
+  ...restPull, head, base, body: acceptance, createdAt, mergedAt, mergeCommit: head, bodyEditedAt: null,
+};
+const passing = {
+  evaluation_id: "example", tested: { commit: head }, acceptance_digest: parseAcceptance(acceptance).digest,
+  items: [{ id: "AB-2", result: "passed", coverage: "confirmed" }],
+  tests: { report: "ok", failed: 0, failing: [] }, weakening: { found: false }, rules: [],
+} satisfies OutcomeCard;
+
+test("[AB-2] a green, unchanged merged acceptance produces exactly one integrated close", () => {
+  const first = deriveOutcome(passing, pull, [], evaluatedAt);
+  assert.ok(first);
+  assert.deepEqual(first, deriveOutcome(passing, pull, [], evaluatedAt));
+  const [created, closed] = first.events;
+  assert.equal(created?.work, "pr-1");
+  assert.equal(created?.time, createdAt);
+  assert.equal(closed?.time, "2026-12-22T04:00:00Z");
+  assert.deepEqual(closed?.prev, [created?.id]);
+  assert.equal(closed?.data?.endpoint, "integrated");
+  assert.deepEqual(first.reasons, []);
+  assert.equal(deriveOutcome(passing, pull, first.events, evaluatedAt), null);
+  const continuation = deriveOutcome(passing, pull, [first.events[0]!], evaluatedAt);
+  assert.deepEqual(continuation?.events, [closed]);
+  assert.equal(deriveOutcome(passing, { ...pull, number: 2 }, [], evaluatedAt)?.events[0]?.work, "pr-2");
+});
+
+test("[AB-3] every quick outcome condition must hold", () => {
+  const cases: Array<[string[], OutcomeCard, PullRequest]> = [
+    [["no-acceptance"], passing, { ...pull, body: "" }],
+    [["no-acceptance"], passing, { ...pull, body: "## Acceptance\n- missing ID" }],
+    [["edited-after-merge"], passing, { ...pull, bodyEditedAt: editedAt }],
+    [["edit-time-unknown"], passing, { ...pull, bodyEditedAt: undefined } as PullRequest],
+    [["item-not-passed:AB-2"], { ...passing, items: [] }, pull],
+    [["item-not-passed:AB-2"], { ...passing, items: [{ id: "AB-2", result: "failed", coverage: "confirmed" }] }, pull],
+    [["item-not-passed:AB-2"], { ...passing, items: [{ id: "AB-2", result: "passed", coverage: "not-confirmed" }] }, pull],
+    [["item-not-passed:AB-2"], { ...passing, acceptance_digest: "wrong" }, pull],
+    [["tests-failed"], { ...passing, tests: { report: "missing", failed: 0, failing: [] } }, pull],
+    [["tests-failed"], { ...passing, tests: { report: "ok", failed: 1, failing: ["failed"] } }, pull],
+    [["tests-weakened"], { ...passing, weakening: { found: true } }, pull],
+    [["rule-refused:budget"], { ...passing, rules: [{ rule: "budget", mode: "enforce", would_block: true }] }, pull],
+  ];
+  for (const [reasons, card, candidate] of cases) {
+    const outcome = deriveOutcome(card, candidate, [], evaluatedAt);
+    assert.deepEqual(outcome?.reasons, reasons);
+    assert.equal(outcome?.events.at(-1)?.data?.endpoint, "implemented-unverified");
+  }
+});
+
+test("[AB-4] unavailable evaluations and packet changes produce no quick events", () => {
+  assert.equal(deriveOutcome({ ...passing, unavailable: true }, pull, [], evaluatedAt), null);
+  assert.equal(deriveOutcome(passing, { ...pull, touchesPacket: true }, [], evaluatedAt), null);
+  assert.equal(deriveOutcome(passing, { ...pull, mergeCommit: base }, [], evaluatedAt), null);
+  const malformed = { id: "no-ulid", prev: [], work: "pr-1", type: "work.closed" };
+  assert.throws(() => deriveOutcome(passing, pull, [malformed], evaluatedAt), /TN-EV-SCHEMA/);
 });
