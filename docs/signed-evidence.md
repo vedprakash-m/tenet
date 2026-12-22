@@ -1,6 +1,6 @@
 # Signed evidence
 
-Tenet 0.3.0 adds signed evidence for verifier results. The attest job writes a signature with a protected identity for the workflow run, and the evidence stays separate from the test job that ran the checks.
+Tenet 0.3.0 adds signed evidence for verifier results. The attest job signs the workflow run with a protected identity, separate from the test job.
 
 ## What a receipt represents
 
@@ -32,7 +32,7 @@ The signing helper and adapter hooks exist, but the shipped `verify --record` pa
 
 In 0.3.0, setting `TENET_SIGNING_BACKEND=sigstore` or `oidc` does not activate a public signing fallback. The installed private-key path does not support those backends, so signing fails and the recorder reports `unsigned` with `failure` at `verify` or `assure`.
 
-Write access to the evidence store alone does not make an unsigned record trusted. At `verify` or `assure`, missing or unusable signing material is reported as `unsigned` with `failure`; it produces no signed receipt. Lower levels do not add this signing result.
+Write access to the evidence store alone does not make an unsigned record trusted. At `verify` or `assure`, missing or unusable signing material is reported as `unsigned` with `failure` and produces no signed receipt. Lower levels do not add this signing result.
 
 For a public Sigstore probe, `unavailable` is distinct from `unsigned`. Missing `gh`, an HTTP or authentication error, invalid verifier output, replay mismatch or process termination makes the probe unavailable and writes no tamper evidence. The explicit no-attestations result for the exact receipt is the only operational result that the tamper probe reports as `unsigned`; all other verifier failures stop the gate.
 
