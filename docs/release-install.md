@@ -15,7 +15,7 @@ The matching pair is validated together in an empty temporary project. The check
 - reused registry publications are accepted only after npm provenance verification;
 - published registry digests match the tested tarballs.
 
-The core and runner are not a peer-bundle fallback: an unavailable match is a package mismatch, not a substitute install.
+Tenet does not let you substitute one package for the missing pair. An unavailable match is a package mismatch.
 
 ## Install the matching pair
 
@@ -38,6 +38,6 @@ The release process reconciles partial publication by version and digest. A part
 - compare registry digests with the tarballs and starter package/version/integrity pins;
 - do not promote a reused publication unless npm provenance is verified for the exact package and integrity;
 - do not promote stale or mismatched packages;
-- complete or withdraw the publication as a release operation.
+- finish or withdraw the publication as a release action.
 
 The package build gate is separate from the announcement and evidence. Pilot completion, a changed release criterion and a licensing decision do not complete a package build by themselves.
