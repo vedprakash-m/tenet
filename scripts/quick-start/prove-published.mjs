@@ -9,6 +9,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const docs = path.join(root, "docs", "quick-start");
 const registry = "https://registry.npmjs.org";
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+const pendingStages = [
+	"agent-drafting (requires a qualifying agent host)",
+	"human-blessing (requires a person to review and bless)",
+	"careful-change (requires a qualifying host and approval gates)",
+];
+
+export function reportPending(log = console.log) {
+	for (const stage of pendingStages) log(`PENDING ${stage}`);
+}
 
 export function validateVersion(value) {
 	if (typeof value !== "string" || !versionPattern.test(value)) throw new Error(`Expected an exact npm version, got ${JSON.stringify(value)}`);
@@ -45,11 +54,11 @@ export function documentedCommands(text, journey) {
 	return lines;
 }
 
-function invoke(command, args, cwd, env = process.env, input) {
+function invoke(command, args, cwd, env = process.env, input, expectedStatus = 0) {
 	const result = spawnSync(command, args, { cwd, env, input, encoding: "utf8", shell: false, windowsHide: true, timeout: 300_000 });
 	if (result.error) throw new Error(`${command} failed: ${result.error.message}`);
 	const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-	if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (${result.status}):\n${output}`);
+	if (result.status !== expectedStatus) throw new Error(`${command} ${args.join(" ")} failed (exit ${result.status}, expected ${expectedStatus}):\n${output}`);
 	return output;
 }
 
@@ -61,9 +70,20 @@ export function assertInstalledVersion(actual, expected, name) {
 	if (actual !== expected) throw new Error(`${name}: installed version ${JSON.stringify(actual)} does not match requested ${expected}`);
 }
 
-export function assertOutput(command, output) {
-	if (command === "tenet check" && !/^Check: 0 errors · 0 warnings · 0 advises\s*$/mu.test(output)) {
-		throw new Error(`${command}: documented zero-finding output changed:\n${output}`);
+export function assertOutput(command, output, journey = "new-project") {
+	if (command === "tenet check") {
+		if (journey === "new-project" && !/^Check: 0 errors · 0 warnings · 0 advises\s*$/mu.test(output)) {
+			throw new Error(`${command}: documented zero-finding output changed:\n${output}`);
+		}
+		if (journey === "existing-repository") {
+			const diagnostic = "The configured specifications have not been drafted. at tenet/intent.md";
+			const code = "why: TN-ONBOARD-REQUIRED";
+			const fix = "→ Run `tenet onboard` to draft the configured specifications.";
+			const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+			if (lines.length !== 3 || lines[0] !== diagnostic || lines[1] !== code || lines[2] !== fix) {
+				throw new Error(`${command}: expected exactly one TN-ONBOARD-REQUIRED finding before drafting:\n${output}`);
+			}
+		}
 	}
 	if (command === "tenet onboard --inventory-only" && !/Drafting assignment: \.tenet\/onboard\/assignment\.json/m.test(output)) {
 		throw new Error(`${command}: documented inventory assignment output changed:\n${output}`);
@@ -112,8 +132,8 @@ export async function installPublished(version, prefix, npm = npmExecutable(), i
 	}
 }
 
-function invokeCommand(command, args, cwd, env, input) {
-	return invoke(command, args, cwd, env, input);
+function invokeCommand(command, args, cwd, env, input, expectedStatus) {
+	return invoke(command, args, cwd, env, input, expectedStatus);
 }
 
 export async function runJourney(journey, commands, prefix, repository, invoke = invokeCommand) {
@@ -122,30 +142,36 @@ export async function runJourney(journey, commands, prefix, repository, invoke =
 	await writeFile(terminal, 'Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true });\n');
 	const manifest = JSON.parse(await readFile(path.join(prefix, ...(process.platform === "win32" ? [] : ["lib"]), "node_modules", "@vedprakash-m", "tenet", "package.json"), "utf8"));
 	for (const command of commands) {
-		let output;
-		if (command.startsWith("npm install --global ")) {
-			output = invoke(process.execPath, [npmExecutable(), "--version"], repository, env);
-		} else if (command === "tenet init") {
-			output = invoke(process.execPath, [cliPath(prefix, "tenet"), "init"], repository, {
-				...env, NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --require="${terminal.replaceAll("\\", "/")}"`.trim(),
-			}, "\n".repeat(20));
-		} else if (command.startsWith("tenet ")) {
-			output = invoke(process.execPath, [cliPath(prefix, "tenet"), ...command.slice(6).split(" ")], repository, env);
-		} else if (command.startsWith("git ")) {
-			output = invoke("git", command.slice(4).match(/"[^"]*"|\S+/g).map((part) => part.replaceAll('"', "")), repository, env);
-		} else throw new Error(`${journey}: unsupported documented command ${command}`);
-		if (command === "tenet --version") assertInstalledVersion(output.trim(), manifest.version, "documented tenet --version");
-		assertOutput(command, output);
-		if (command === "tenet init") {
-			for (const filename of ["tenet.yaml", "tenet.lock", "AGENTS.md"]) await mustExist(repository, filename);
-			if (journey === "new-project") await mustExist(repository, "tenet/intent.md");
+		try {
+			let output;
+			if (command.startsWith("npm install --global ")) {
+				output = invoke(process.execPath, [npmExecutable(), "--version"], repository, env);
+			} else if (command === "tenet init") {
+				output = invoke(process.execPath, [cliPath(prefix, "tenet"), "init"], repository, {
+					...env, NODE_OPTIONS: `${env.NODE_OPTIONS ?? ""} --require="${terminal.replaceAll("\\", "/")}"`.trim(),
+				}, "\n".repeat(20));
+			} else if (command === "tenet check") {
+				output = invoke(process.execPath, [cliPath(prefix, "tenet"), "check"], repository, env, undefined, journey === "existing-repository" ? 1 : 0);
+			} else if (command.startsWith("tenet ")) {
+				output = invoke(process.execPath, [cliPath(prefix, "tenet"), ...command.slice(6).split(" ")], repository, env);
+			} else if (command.startsWith("git ")) {
+				output = invoke("git", command.slice(4).match(/"[^"]*"|\S+/g).map((part) => part.replaceAll('"', "")), repository, env);
+			} else throw new Error("unsupported documented command");
+			if (command === "tenet --version") assertInstalledVersion(output.trim(), manifest.version, "documented tenet --version");
+			assertOutput(command, output, journey);
+			if (command === "tenet init") {
+				for (const filename of ["tenet.yaml", "tenet.lock", "AGENTS.md"]) await mustExist(repository, filename);
+				if (journey === "new-project") await mustExist(repository, "tenet/intent.md");
+			}
+			if (command === "tenet onboard --inventory-only") {
+				if (output.includes("Working tree has uncommitted changes.")) throw new Error("onboarding ran on a dirty checkout");
+				await mustExist(repository, ".tenet/onboard/assignment.json");
+				await mustExist(repository, ".tenet/onboard/inventory.json");
+			}
+			if (command === "tenet board" && !output.trim()) throw new Error("board output is empty");
+		} catch (error) {
+			throw new Error(`${journey}: ${command}: ${error.message}`);
 		}
-		if (command === "tenet onboard --inventory-only") {
-			if (output.includes("Working tree has uncommitted changes.")) throw new Error(`${journey}: onboarding ran on a dirty checkout`);
-			await mustExist(repository, ".tenet/onboard/assignment.json");
-			await mustExist(repository, ".tenet/onboard/inventory.json");
-		}
-		if (command === "tenet board" && !output.trim()) throw new Error(`${journey}: board output is empty`);
 	}
 }
 
@@ -160,7 +186,7 @@ export async function runAll(journeys, run) {
 	const failures = [];
 	for (const journey of journeys) {
 		try { await run(journey); }
-		catch (error) { failures.push(`${journey}: ${error.message}`); }
+		catch (error) { failures.push(error.message.startsWith(`${journey}:`) ? error.message : `${journey}: ${error.message}`); }
 	}
 	if (failures.length) throw new Error(failures.join("\n\n"));
 }
@@ -173,6 +199,7 @@ export async function prove(version, options = {}) {
 	try {
 		await installPublished(version, prefix, options.npm, options.invoke);
 		const names = ["new-project", "existing-repository"];
+		reportPending();
 		await runAll(names, async (name) => {
 			const repository = path.join(rootDirectory, name);
 			await mkdir(repository, { recursive: true });
