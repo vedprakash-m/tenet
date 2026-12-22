@@ -23,7 +23,7 @@ import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
-import { keepRecord, readPacketOutcomes, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
+import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 
 export type VerifyEvent =
@@ -887,7 +887,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let declared: Awaited<ReturnType<typeof declaredTags>> = { acceptance: {}, requirement: {} };
   let weakened: Awaited<ReturnType<typeof weakening>> = { found: false, by: [], notes: [], not_checked: [] };
   let candidateStale = false;
-  let outcomePull: Evaluation["outcome"] | undefined;
+  let outcomeTouchesPacket: boolean | undefined;
   let health: Awaited<ReturnType<typeof collectHealth>> | undefined;
   const healthPolicyProblems: string[] = [];
   let approvedHealthPolicy = false;
@@ -989,12 +989,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       if (mergedPush && pr && run?.conclusion === "success" && run.branch && run.branch === run.default_branch &&
           tested.commit === run.head && !snapshot.stale) {
         const packetRoot = policy.paths.records.replace(/\/+$/, "") + "/packets/";
-        const touchesPacket = files.some((file) => file.startsWith(packetRoot) &&
-          /^CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52})-[^/]+\//.test(file.slice(packetRoot.length)));
-        const now = options.now();
-        const packets = await readPacketOutcomes(snapshot.cwd, tested.commit, policy.paths.records,
-          (policy.owners ?? []).map(({ name }) => name), now);
-        outcomePull = { pull: { ...pr, touchesPacket }, now, packets };
+        outcomeTouchesPacket = files.some((file) => file.startsWith(packetRoot));
       }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {
@@ -1175,7 +1170,16 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
     : null;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
-    ...(!unavailable && outcomePull ? { outcome: outcomePull } : {}),
+    ...(!unavailable && !loaded?.warning && !evidence.missing && !evidence.malformed && !evidence.report.inconclusive &&
+      outcomeTouchesPacket === false && run && pr?.title && pr.createdAt && pr.mergedAt && pr.mergeCommit
+      ? { outcome: {
+        pull: {
+          number: pr.number, title: pr.title, createdAt: pr.createdAt, mergedAt: pr.mergedAt,
+          mergeCommit: pr.mergeCommit, lastEditedAt: pr.lastEditedAt === undefined ? "unknown" : pr.lastEditedAt,
+        },
+        run, acceptance, touchesPacket: false, unavailable: false, checkFailedAfterPass: evidence.checkFailedAfterPass, level, now,
+      } }
+      : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
     ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
     ...(healthTightening ? { healthTightening } : {}) };

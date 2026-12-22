@@ -11,7 +11,7 @@ export type PullRequest = {
   title?: string;
   createdAt?: string;
   /** Null means the forge confirms the description has never been edited. */
-  bodyEditedAt?: string | null;
+  lastEditedAt?: string | null;
   author?: string;
   mergedAt?: string;
   mergedBy?: string;
@@ -214,7 +214,7 @@ export class GitHubForge implements ForgeAdapter {
   }
 
   private async readPull(value: unknown): Promise<PullRequest> {
-    const pull = pullRequest(value);
+    const pull: PullRequest = { ...pullRequest(value), lastEditedAt: "unknown" };
     const id = text(object(value).node_id);
     if (!pull.mergedAt || !id) return pull;
     // Read the body and edit time together so an edit between requests cannot authenticate a different body.
@@ -232,10 +232,10 @@ export class GitHubForge implements ForgeAdapter {
     if (payload.errors || node.id !== id || typeof node.body !== "string") return pull;
     const edit = node.lastEditedAt;
     if (typeof edit === "string" && Number.isFinite(Date.parse(edit))) {
-      return { ...pull, body: node.body, bodyEditedAt: edit };
+      return { ...pull, body: node.body, lastEditedAt: edit };
     }
     if (edit === null && object(node.userContentEdits).totalCount === 0) {
-      return { ...pull, body: node.body, bodyEditedAt: null };
+      return { ...pull, body: node.body, lastEditedAt: null };
     }
     return pull;
   }

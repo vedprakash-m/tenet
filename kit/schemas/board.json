@@ -13,8 +13,9 @@
       "additionalProperties": false,
       "properties": {
         "work": { "type": "string", "pattern": "^(?:pr-[1-9][0-9]*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$" },
-        "pr": { "type": ["integer", "null"], "minimum": 1 },
-        "lane": { "enum": ["quick", "careful", "deep"] },
+        "pr": { "type": "integer", "minimum": 1 },
+        "lane": { "const": "quick" },
+        "title": { "type": "string", "minLength": 1 },
         "created_at": { "type": "string", "format": "date-time" },
         "verified_at": { "type": "string", "format": "date-time" },
         "endpoint": { "enum": ["integrated", "checked", "implemented-unverified"] },
@@ -32,7 +33,7 @@
         "signed": { "type": "boolean" }
       },
       "required": [
-        "work", "pr", "lane", "created_at", "verified_at", "endpoint",
+        "work", "pr", "lane", "title", "created_at", "verified_at", "endpoint",
         "claims", "evaluation_id", "tested_commit", "signed"
       ]
     },

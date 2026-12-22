@@ -78,8 +78,9 @@ export type Board = {
   schema_version: 1;
   work_outcomes?: Array<{
   work: string;
-  pr: number | null;
-  lane: "quick" | "careful" | "deep";
+  pr: number;
+  lane: "quick";
+  title: string;
   created_at: string;
   verified_at: string;
   endpoint: "integrated" | "checked" | "implemented-unverified";

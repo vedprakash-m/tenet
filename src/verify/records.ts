@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { parse } from "yaml";
 import { setTimeout as delay } from "node:timers/promises";
 import { catFileBatch, git, readBlobsById, readRawTree, writeRefFiles } from "../core/git.js";
 import { jcs, sha256, ulid } from "../core/hash.js";
@@ -13,7 +12,7 @@ import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
 
-import { deriveOutcome, projectOutcomes, type OutcomePull, type PacketOutcomeInput } from "./outcomes.js";
+import { deriveOutcome, projectOutcomes, type OutcomeInput } from "./outcomes.js";
 
 export const recordsRef = "refs/tenet/records";
 
@@ -44,10 +43,7 @@ export type RecordEntry = {
   fullCard?: string;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
-  outcome?: {
-    pull: OutcomePull; now: Date; signed: boolean;
-    packets?: PacketOutcomeInput[];
-  };
+  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean };
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -69,7 +65,9 @@ function proofEntryKey(entry: RecordEntry): string {
   return `proof/${safeKey(entry.work)}/${safeKey(entry.card.evaluation_id)}/${safeKey(entry.run.id)}-${entry.run.attempt}${suffix}.json`;
 }
 
-export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lines {
+export function recordsFiles(
+  entry: RecordEntry, snapshot: RecordsSnapshot, report: (error: unknown) => void = () => {},
+): Lines {
   const prefix = `proof/${safeKey(entry.work)}/`;
   const id = safeKey(entry.card.evaluation_id);
   const key = proofEntryKey(entry);
@@ -82,7 +80,14 @@ export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lin
     return {};
   }
   const files: Lines = { [key]: content };
-  if (entry.outcome) writeOutcome(entry.card, entry.outcome, snapshot, files);
+  if (entry.outcome) {
+    try { Object.assign(files, outcomeFiles(entry.card, entry.outcome, snapshot, report)); }
+    catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === "TN-SCHEMA" || code?.startsWith("TN-EV-")) report(error);
+      else throw error;
+    }
+  }
   if (entry.fullCard && entry.card.overflow_ref === `${prefix}${id}/${safeKey(entry.run.id)}-${entry.run.attempt}-card.md`) {
     files[entry.card.overflow_ref] = entry.fullCard;
   }
@@ -110,102 +115,57 @@ export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lin
 function streamEvents(snapshot: RecordsSnapshot, prefix: string): Event[] {
   return Object.entries(snapshot.files).flatMap(([name, contents]) => {
     if (!name.startsWith(prefix) || !/^[^/]+\.json$/.test(name.slice(prefix.length))) return [];
-    let event: unknown;
-    try { event = JSON.parse(contents); } catch { /* rejected below */ }
-    if (!validate("event", event).ok || name !== prefix + (event as Event).id + ".json") {
-      throw Object.assign(new Error(`TN-EV-SCHEMA: ${name}`), { code: "TN-EV-SCHEMA" });
+    let value: unknown;
+    try { value = JSON.parse(contents); } catch { /* rejected below */ }
+    const event = value as Event;
+    if (!validate("event", value).ok || name !== prefix + event.id + ".json" || prefix !== `works/${event.work}/events/`) {
+      throw Object.assign(new Error(`TN-SCHEMA: ${name}`), { code: "TN-SCHEMA" });
     }
-    return [event as Event];
+    return [event];
   });
 }
 
-function decodeObject(bytes: Uint8Array | undefined): WireObject | null {
-  if (!bytes) return null;
-  try { return object(JSON.parse(textDecoder.decode(bytes))); } catch { return null; }
-}
-
-export async function readPacketOutcomes(
-  cwd: string, testedCommit: string, recordsDir: string, owners: string[], now: Date,
-): Promise<PacketOutcomeInput[]> {
-  const options = { cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } };
-  const root = recordsDir.replace(/\/+$/, "") + "/packets/";
-  const paths = (await readRawTree(testedCommit, options)).flatMap((entry) => {
-    const name = entry.path.toString("utf8");
-    if (!name.startsWith(root) || !/^100(?:644|755)$/.test(entry.mode)) return [];
-    const match = /^(CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52})-[^/]+)\/(packet\.yaml|definition\.md|criteria\.json|(?:events|pins)\/[^/]+\.json)$/
-      .exec(name.slice(root.length));
-    return match?.[1] && match[2] ? [{ directory: match[1], file: match[2], oid: entry.oid }] : [];
+function outcomeFiles(
+  card: ProofCard, outcome: NonNullable<RecordEntry["outcome"]>, snapshot: RecordsSnapshot,
+  report: (error: unknown) => void,
+): Lines {
+  const work = `pr-${outcome.pull.number}`;
+  const prefix = `works/${work}/events/`;
+  const change = deriveOutcome({
+    ...outcome, card: { ...card, signed: outcome.signed }, existingEvents: streamEvents(snapshot, prefix),
   });
-  const blobs = await readBlobsById(paths.map(({ oid }) => oid), options);
-  const packets = new Map<string, Map<string, Buffer>>();
-  for (const { directory, file, oid } of paths) {
-    const bytes = blobs.get(oid);
-    if (!bytes) continue;
-    const group = packets.get(directory) ?? new Map<string, Buffer>();
-    group.set(file, bytes);
-    packets.set(directory, group);
+  if (!change) return {};
+  const streams = new Map<string, Event[]>();
+  const others = new Set(Object.keys(snapshot.files).flatMap((name) => {
+    const match = /^works\/(pr-[1-9][0-9]*)\/events\/[^/]+\.json$/.exec(name);
+    return match?.[1] && match[1] !== work ? [match[1]] : [];
+  }));
+  for (const id of others) {
+    try { streams.set(id, streamEvents(snapshot, `works/${id}/events/`)); }
+    catch (error) { report(error); }
   }
-  return [...packets].flatMap(([directory, files]) => {
-    let raw: unknown;
-    try { raw = parse(textDecoder.decode(files.get("packet.yaml"))); } catch { return []; }
+  streams.set(work, [...streamEvents(snapshot, prefix), ...change.events]);
 
-    const packet = object(raw);
-    if (typeof packet.id !== "string" || !directory.startsWith(packet.id + "-") || (packet.lane !== "careful" && packet.lane !== "deep")) return [];
-    const events: Event[] = [];
-    const pins: PacketOutcomeInput["pins"] = [];
-    for (const [file, bytes] of files) {
-      if (file.startsWith("events/")) {
-        const value = decodeObject(bytes);
-        if (!validate("event", value).ok) return [];
-        const event = value as Event;
-        if (file !== `events/${event.id}.json` || event.work !== packet.id) return [];
-        events.push(event);
-      } else if (file.startsWith("pins/")) {
-        const pin = decodeObject(bytes);
-        if (!pin) continue;
-        const { id, digest, definition_approval, definition_digest, writer, tests } = pin;
-        if (typeof id !== "string" || typeof digest !== "string" || typeof definition_approval !== "string" ||
-            typeof definition_digest !== "string" || typeof object(writer).actor !== "string" ||
-            !Array.isArray(tests) || !tests.length || pin.work !== packet.id || file !== `pins/${id}.json`) continue;
-        const { digest: _digest, ...payload } = pin;
-        if (digest !== "sha256:" + sha256(jcs(payload))) continue;
-        pins.push({ id, digest, definitionApproval: definition_approval, definitionDigest: definition_digest, writer: object(writer).actor as string });
-      }
-    }
-    const definition = files.get("definition.md");
-    const criteria = files.get("criteria.json");
-    const criteriaValue = decodeObject(criteria);
-    const validCriteria = criteria && criteriaValue?.work === packet.id && validate("criteria", criteriaValue).ok;
-    // The native records do not bind a closing evaluation to its exact pins or an accepted read-only judge.
-    // Leave those bindings absent until the packet format supplies evidence for them.
-    return [{
-      work: packet.id, events, asOf: now.toISOString(), owners, testedCommit, imported: !!packet.source, pins,
-      ...(definition ? { definitionDigest: "sha256:" + sha256(definition) } : {}),
-      ...(validCriteria ? { criteriaDigest: "sha256:" + sha256(criteria) } : {}),
-    }];
-  });
-}
-
-function writeOutcome(card: ProofCard, outcome: NonNullable<RecordEntry["outcome"]>, snapshot: RecordsSnapshot, files: Lines): void {
-  const prefix = `works/pr-${outcome.pull.number}/events/`;
-  const change = outcome.pull.touchesPacket ? null : deriveOutcome(
-    { ...card, signed: outcome.signed }, outcome.pull, streamEvents(snapshot, prefix), outcome.now,
-  );
-  for (const event of change?.events ?? []) files[`${prefix}${event.id}.json`] = jcs(event) + "\n";
-
-  const all = { tip: snapshot.tip, files: { ...snapshot.files, ...files } };
-  const streams = [...new Set(Object.keys(all.files).flatMap((name) => {
-    const match = /^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.exec(name);
-    return match ? [name.slice(0, name.lastIndexOf("/") + 1)] : [];
-  }))];
-  const board: Board = {
-    schema_version: 1, as_of: outcome.now.toISOString(),
-    read: { main: card.tested.commit, branches: [], records: snapshot.tip },
-    specs: [], pending_blessings: [], spec_debt: [],
-    work_outcomes: projectOutcomes(streams.map((name) => streamEvents(all, name)), outcome.packets ?? []),
+  const boardPath = "board/board.json";
+  const previous = snapshot.files[boardPath];
+  let board: unknown;
+  if (previous === undefined) {
+    board = {
+      schema_version: 1, as_of: outcome.now.toISOString(),
+      read: { main: card.tested.commit, branches: [], records: null },
+      specs: [], pending_blessings: [], spec_debt: [],
+    } satisfies Board;
+  } else {
+    try { board = JSON.parse(previous); } catch { /* rejected below */ }
+  }
+  if (!board || typeof board !== "object" || Array.isArray(board) || object(board).schema_version !== 1) {
+    throw Object.assign(new Error(`TN-SCHEMA: ${boardPath}`), { code: "TN-SCHEMA" });
+  }
+  const work_outcomes = projectOutcomes(streams);
+  return {
+    ...Object.fromEntries(change.events.map((event) => [`${prefix}${event.id}.json`, jcs(event) + "\n"])),
+    [boardPath]: jcs({ ...board, work_outcomes }) + "\n",
   };
-  if (!validate("board", board).ok) throw new Error("TN-SCHEMA: board/board.json");
-  files["board/board.json"] = jcs(board) + "\n";
 }
 
 export async function keepRecord(
@@ -219,11 +179,17 @@ export async function keepRecord(
     `${prefix}latest`,
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
-  if (entry.outcome) paths.push("works/");
+  if (entry.outcome) paths.push("works/", "board/board.json");
+  const reported = new Set<string>();
   if (entry.healthObservations?.length) paths.push(`health/observations/${entry.at.slice(0, 7)}.jsonl`);
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await store.read(paths);
-    const files = recordsFiles(entry, snapshot);
+    const files = recordsFiles(entry, snapshot, (error) => {
+      const detail = String(error);
+      if (reported.has(detail)) return;
+      reported.add(detail);
+      reportRecorderStorageError(recordsRef, "outcome skipped", error);
+    });
     if (!Object.keys(files).length) return true;
     if (await store.write(snapshot, files, `tenet: proof ${entry.card.evaluation_id}`)) return true;
     if (retry < 8) await wait();
@@ -326,19 +292,28 @@ export class GitRecords implements RecordsStore {
     if (!oid) return { tip: null, files: {} };
     const prefixes = paths.filter((name) => name.endsWith("/"));
     const exact = paths.filter((name) => !name.endsWith("/"));
+    const unreadable: Lines = {};
+    const eventFiles = new Set<string>();
     if (prefixes.length) {
       for (const entry of await readRawTree(oid, options)) {
         const name = entry.path.toString("utf8");
         if (prefixes.some((prefix) => name.startsWith(prefix)) && /^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name)) {
           if (entry.mode !== "100644" && entry.mode !== "100755") {
-            throw Object.assign(new Error(`TN-EV-SCHEMA: ${name}`), { code: "TN-EV-SCHEMA" });
+            unreadable[name] = "";
+            continue;
           }
           exact.push(name);
+          eventFiles.add(name);
         }
       }
     }
     const blobs = await catFileBatch(oid, exact, { ...options, allowMissing: true });
-    return { tip: oid, files: Object.fromEntries([...blobs].map(([key, bytes]) => [key, bytes.toString("utf8")])) };
+    const files = { ...unreadable };
+    for (const [key, bytes] of blobs) {
+      try { files[key] = eventFiles.has(key) ? textDecoder.decode(bytes) : bytes.toString("utf8"); }
+      catch { files[key] = ""; }
+    }
+    return { tip: oid, files };
   }
 
   async write(snapshot: RecordsSnapshot, files: Lines, description: string): Promise<boolean> {
