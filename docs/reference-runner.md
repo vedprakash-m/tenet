@@ -2,7 +2,7 @@
 
 > **0.4.0.** The reference runner ships in 0.4.0. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4 and is not claimed as observed.
 
-The reference runner runs one work item at a time or several items in parallel. It uses the same work, assignment and result records as the core product.
+The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
 ## Where it runs
 
@@ -22,7 +22,7 @@ tenet-runner --help
 tenet-runner --version
 ```
 
-`start` accepts aliases, work IDs and `pr-<number>` selectors for pull-request quick work. A new work item requires `--new`; existing work must not include it.
+`start` accepts aliases, work IDs and `pr-<number>` selectors for quick pull-request work. A new work item requires `--new`; existing work must not include it.
 
 | Option | Allowed value | Meaning |
 |---|---|---|
