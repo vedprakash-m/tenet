@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GitHubForge, type PullRequest } from "../../dist/verify/forge.js";
 import { parseAcceptance } from "../../dist/reports/index.js";
-import { deriveOutcome, projectOutcomes, type OutcomeCard } from "../../dist/verify/outcomes.js";
+import { carefulConditions, deriveOutcome, projectOutcomes, type OutcomeCard, type PacketOutcomeInput } from "../../dist/verify/outcomes.js";
 
 import { keepRecord, type RecordsStore } from "../../dist/verify/records.js";
 import { validate } from "../../dist/core/schema.js";
@@ -159,4 +159,44 @@ test("[AB-6] the projection sorts work IDs and retains implemented-unverified ou
   assert.equal(outcomes[0]?.verified_at, "2026-12-22T04:00:00Z");
   assert.deepEqual(outcomes[1]?.claims, { all_satisfied: false, unsatisfied: ["no-acceptance"] });
   assert.deepEqual(projectOutcomes([a.events.slice(1)], []), []);
+});
+
+test("[AB-7] careful outcomes require replay, approval, the closing pins, and an independent read-only judge", () => {
+  const digest = "sha256:" + "4".repeat(64);
+  const criteria = "sha256:" + "5".repeat(64);
+  const pinDigest = "sha256:" + "6".repeat(64);
+  const work = "CP-0072";
+  const event = (sequence: number, type: string, data: Record<string, unknown>, by = "owner") => ({
+    id: String(sequence).padStart(26, "0"), prev: sequence > 1 ? [String(sequence - 1).padStart(26, "0")] : [],
+    work, type, data, by, time: createdAt,
+  });
+  const events = [
+    event(1, "work.created", { station: "intake", lane: "careful" }),
+    event(2, "decision.made", { kind: "approve", name: "approve-definition", option: "approve", definition_digest: digest, criteria_digest: criteria }),
+    event(3, "evidence.recorded", { kind: "pin", pin: "pin", digest: pinDigest }),
+    event(4, "gate", { verdict: "advance" }),
+    event(5, "work.closed", { station: "close", endpoint: "integrated" }),
+  ];
+  const packet: PacketOutcomeInput = {
+    work, events, asOf: mergedAt, owners: ["owner"], testedCommit: head, pr: 17,
+    definitionDigest: digest, criteriaDigest: criteria,
+    pins: [{ id: "pin", digest: pinDigest, definitionApproval: events[1]!.id, definitionDigest: digest, writer: "test-writer" }],
+    closing: { gate: events[3]!.id, evaluation: "example", testedCommit: head, pins: [pinDigest], builder: "builder", judge: "review", signed: false },
+    judgment: { id: "review", evaluation: "example", testedCommit: head, actor: "judge", readOnly: true, accepted: true },
+  };
+  assert.deepEqual(carefulConditions(packet), [true, true, true, true]);
+  assert.equal(projectOutcomes([], [packet])[0]?.lane, "careful");
+  for (const invalid of [
+    { ...packet, imported: true },
+    { ...packet, events: [] },
+    { ...packet, events: events.filter((entry) => entry.type !== "gate") },
+    { ...packet, owners: ["someone-else"] },
+    { ...packet, criteriaDigest: digest },
+    { ...packet, pins: [] },
+    { ...packet, closing: { ...packet.closing!, pins: [criteria] } },
+    { ...packet, judgment: { ...packet.judgment!, readOnly: false } },
+    { ...packet, judgment: { ...packet.judgment!, testedCommit: base } },
+    { ...packet, judgment: { ...packet.judgment!, actor: "builder" } },
+    { ...packet, judgment: { ...packet.judgment!, accepted: false } },
+  ]) assert.deepEqual(projectOutcomes([], [invalid]), []);
 });

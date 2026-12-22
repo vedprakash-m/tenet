@@ -1,5 +1,6 @@
 import { jcs, sha256 } from "../core/hash.js";
 import { validate } from "../core/schema.js";
+import { replay } from "../kernel/replay.js";
 import { reduce } from "../kernel/reduce.js";
 import { parseAcceptance } from "../reports/index.js";
 import type { Board, Event, ProofCard } from "../types/generated.js";
@@ -141,7 +142,100 @@ function quickOutcome(events: readonly Event[]): WorkOutcome | null {
   };
 }
 
-export function projectOutcomes(works: readonly (readonly Event[])[], _packets: readonly unknown[]): WorkOutcome[] {
-  return works.map(quickOutcome).filter((row): row is WorkOutcome => row !== null)
+export type PacketOutcomeInput = {
+  work: string;
+  events: readonly Event[];
+  asOf: string;
+  owners: readonly string[];
+  testedCommit: string;
+  pr?: number;
+  imported?: boolean;
+  definitionDigest?: string;
+  criteriaDigest?: string;
+  pins: Array<{ id: string; digest: string; definitionApproval: string; definitionDigest: string; writer: string }>;
+  /** These bindings must come from accepted evidence for the closing evaluation. */
+  closing?: { gate: string; evaluation: string; testedCommit: string; pins: string[]; builder: string; judge: string; signed: boolean };
+  judgment?: { id: string; evaluation: string; testedCommit: string; actor: string; readOnly: boolean; accepted: boolean };
+};
+
+function ancestors(event: Event | undefined, events: readonly Event[]): Event[] {
+  const byId = new Map(events.map((item) => [item.id, item]));
+  const found = new Map<string, Event>();
+  const pending = [...(event?.prev ?? [])];
+  while (pending.length) {
+    const id = pending.pop();
+    if (id === undefined || found.has(id)) continue;
+    const parent = byId.get(id);
+    if (!parent) continue;
+    found.set(id, parent);
+    pending.push(...parent.prev);
+  }
+  return [...found.values()];
+}
+
+function carefulFacts(packet: PacketOutcomeInput) {
+  const events = packet.events.filter((event) => event.work === packet.work &&
+    (event.time === undefined || Date.parse(event.time) <= Date.parse(packet.asOf)));
+  const reduced = reduce(events, {}, packet.asOf, { work: packet.work });
+  const replayed = replay(events, { work: packet.work }, packet.asOf);
+  const applied = new Set(reduced.applied);
+  const closes = events.filter((event) => applied.has(event.id) && event.type === "work.closed");
+  const closed = closes.length === 1 ? closes[0] : undefined;
+  const created = events.find((event) => applied.has(event.id) && event.type === "work.created");
+  const endpoint = replayed.state?.endpoint;
+  const lane = reduced.state?.lane;
+  const clean = !packet.imported && !!created?.time && !!closed?.time &&
+    (lane === "careful" || lane === "deep") && (endpoint === "checked" || endpoint === "integrated") &&
+    reduced.conflicts.length === 0 && reduced.held.length === 0;
+  return { created, closed, endpoint, lane, clean, applied: events.filter(({ id }) => applied.has(id)) };
+}
+
+function carefulEvidence(packet: PacketOutcomeInput, facts: ReturnType<typeof carefulFacts>) {
+  const closeHistory = ancestors(facts.closed, facts.applied);
+  const closing = packet.closing;
+  const gate = closing && closeHistory.find((event) =>
+    event.id === closing.gate && event.type === "gate" && event.data?.verdict === "advance");
+  const history = gate ? ancestors(gate, facts.applied) : closeHistory;
+  const approvals = new Set(history.filter((event) => event.type === "decision.made" &&
+    event.by !== undefined && packet.owners.includes(event.by) && event.data?.kind === "approve" &&
+    event.data.name === "approve-definition" && event.data.option === "approve" &&
+    packet.definitionDigest && event.data.definition_digest === packet.definitionDigest &&
+    packet.criteriaDigest && event.data.criteria_digest === packet.criteriaDigest).map(({ id }) => id));
+  const pinRecords = history.filter((event) => event.type === "evidence.recorded" && event.data?.kind === "pin");
+  const bound = !!gate && !!closing?.evaluation && !!closing.builder && closing.testedCommit === packet.testedCommit;
+  const pins = bound && closing.pins.length > 0 && closing.pins.every((digest) =>
+    packet.pins.some((pin) => pin.digest === digest && !!pin.writer && pin.writer !== closing.builder &&
+      approvals.has(pin.definitionApproval) && pin.definitionDigest === packet.definitionDigest &&
+      pinRecords.some((record) => record.data?.pin === pin.id && record.data.digest === digest)));
+  const judge = packet.judgment;
+  const reviewed = bound && !!judge?.id && judge.id === closing.judge && judge.accepted && judge.readOnly &&
+    !!judge.actor && judge.actor !== closing.builder && judge.evaluation === closing.evaluation &&
+    judge.testedCommit === closing.testedCommit;
+  return { approved: approvals.size > 0, pins, reviewed };
+}
+
+export function carefulConditions(packet: PacketOutcomeInput): [boolean, boolean, boolean, boolean] {
+  const facts = carefulFacts(packet);
+  const evidence = carefulEvidence(packet, facts);
+  return [facts.clean, evidence.approved, evidence.pins, evidence.reviewed];
+}
+
+function carefulOutcome(packet: PacketOutcomeInput): WorkOutcome | null {
+  const facts = carefulFacts(packet);
+  const { created, closed, lane, endpoint } = facts;
+  const closing = packet.closing;
+  if (!facts.clean || !created?.time || !closed?.time || !closing ||
+      (lane !== "careful" && lane !== "deep") || (endpoint !== "checked" && endpoint !== "integrated")) return null;
+  const evidence = carefulEvidence(packet, facts);
+  if (!evidence.approved || !evidence.pins || !evidence.reviewed) return null;
+  return {
+    work: packet.work, pr: packet.pr ?? null, lane, created_at: created.time, verified_at: closed.time, endpoint,
+    claims: { all_satisfied: true, unsatisfied: [] }, evaluation_id: closing.evaluation,
+    tested_commit: closing.testedCommit, signed: closing.signed,
+  };
+}
+
+export function projectOutcomes(works: readonly (readonly Event[])[], packets: readonly PacketOutcomeInput[]): WorkOutcome[] {
+  return [...works.map(quickOutcome), ...packets.map(carefulOutcome)].filter((row): row is WorkOutcome => row !== null)
     .sort((a, b) => a.work < b.work ? -1 : a.work > b.work ? 1 : 0);
 }

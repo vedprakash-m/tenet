@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { parse } from "yaml";
 import { setTimeout as delay } from "node:timers/promises";
 import { catFileBatch, git, readBlobsById, readRawTree, writeRefFiles } from "../core/git.js";
 import { jcs, sha256, ulid } from "../core/hash.js";
@@ -12,7 +13,7 @@ import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
 
-import { deriveOutcome, projectOutcomes, type OutcomePull } from "./outcomes.js";
+import { deriveOutcome, projectOutcomes, type OutcomePull, type PacketOutcomeInput } from "./outcomes.js";
 
 export const recordsRef = "refs/tenet/records";
 
@@ -45,7 +46,7 @@ export type RecordEntry = {
   healthDecisionKey?: string;
   outcome?: {
     pull: OutcomePull; now: Date; signed: boolean;
-    specs?: Pick<Board, "specs" | "pending_blessings" | "spec_debt">;
+    packets?: PacketOutcomeInput[];
   };
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
@@ -118,6 +119,73 @@ function streamEvents(snapshot: RecordsSnapshot, prefix: string): Event[] {
   });
 }
 
+function decodeObject(bytes: Uint8Array | undefined): WireObject | null {
+  if (!bytes) return null;
+  try { return object(JSON.parse(textDecoder.decode(bytes))); } catch { return null; }
+}
+
+export async function readPacketOutcomes(
+  cwd: string, testedCommit: string, recordsDir: string, owners: string[], now: Date,
+): Promise<PacketOutcomeInput[]> {
+  const options = { cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } };
+  const root = recordsDir.replace(/\/+$/, "") + "/packets/";
+  const paths = (await readRawTree(testedCommit, options)).flatMap((entry) => {
+    const name = entry.path.toString("utf8");
+    if (!name.startsWith(root) || !/^100(?:644|755)$/.test(entry.mode)) return [];
+    const match = /^(CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52})-[^/]+)\/(packet\.yaml|definition\.md|criteria\.json|(?:events|pins)\/[^/]+\.json)$/
+      .exec(name.slice(root.length));
+    return match?.[1] && match[2] ? [{ directory: match[1], file: match[2], oid: entry.oid }] : [];
+  });
+  const blobs = await readBlobsById(paths.map(({ oid }) => oid), options);
+  const packets = new Map<string, Map<string, Buffer>>();
+  for (const { directory, file, oid } of paths) {
+    const bytes = blobs.get(oid);
+    if (!bytes) continue;
+    const group = packets.get(directory) ?? new Map<string, Buffer>();
+    group.set(file, bytes);
+    packets.set(directory, group);
+  }
+  return [...packets].flatMap(([directory, files]) => {
+    let raw: unknown;
+    try { raw = parse(textDecoder.decode(files.get("packet.yaml"))); } catch { return []; }
+
+    const packet = object(raw);
+    if (typeof packet.id !== "string" || !directory.startsWith(packet.id + "-") || (packet.lane !== "careful" && packet.lane !== "deep")) return [];
+    const events: Event[] = [];
+    const pins: PacketOutcomeInput["pins"] = [];
+    for (const [file, bytes] of files) {
+      if (file.startsWith("events/")) {
+        const value = decodeObject(bytes);
+        if (!validate("event", value).ok) return [];
+        const event = value as Event;
+        if (file !== `events/${event.id}.json` || event.work !== packet.id) return [];
+        events.push(event);
+      } else if (file.startsWith("pins/")) {
+        const pin = decodeObject(bytes);
+        if (!pin) continue;
+        const { id, digest, definition_approval, definition_digest, writer, tests } = pin;
+        if (typeof id !== "string" || typeof digest !== "string" || typeof definition_approval !== "string" ||
+            typeof definition_digest !== "string" || typeof object(writer).actor !== "string" ||
+            !Array.isArray(tests) || !tests.length || pin.work !== packet.id || file !== `pins/${id}.json`) continue;
+        const { digest: _digest, ...payload } = pin;
+        if (digest !== "sha256:" + sha256(jcs(payload))) continue;
+        pins.push({ id, digest, definitionApproval: definition_approval, definitionDigest: definition_digest, writer: object(writer).actor as string });
+      }
+    }
+    const definition = files.get("definition.md");
+    const criteria = files.get("criteria.json");
+    const criteriaValue = decodeObject(criteria);
+    const validCriteria = criteria && criteriaValue?.work === packet.id && validate("criteria", criteriaValue).ok;
+    // The native records do not bind a closing evaluation to its exact pins or an accepted read-only judge.
+    // Leave those bindings absent until the packet format supplies evidence for them.
+    return [{
+      work: packet.id, events, asOf: now.toISOString(), owners, testedCommit, imported: !!packet.source, pins,
+      ...(definition ? { definitionDigest: "sha256:" + sha256(definition) } : {}),
+      ...(validCriteria ? { criteriaDigest: "sha256:" + sha256(criteria) } : {}),
+    }];
+  });
+}
+
 function writeOutcome(card: ProofCard, outcome: NonNullable<RecordEntry["outcome"]>, snapshot: RecordsSnapshot, files: Lines): void {
   const prefix = `works/pr-${outcome.pull.number}/events/`;
   const change = outcome.pull.touchesPacket ? null : deriveOutcome(
@@ -133,8 +201,8 @@ function writeOutcome(card: ProofCard, outcome: NonNullable<RecordEntry["outcome
   const board: Board = {
     schema_version: 1, as_of: outcome.now.toISOString(),
     read: { main: card.tested.commit, branches: [], records: snapshot.tip },
-    specs: [], pending_blessings: [], spec_debt: [], ...outcome.specs,
-    work_outcomes: projectOutcomes(streams.map((name) => streamEvents(all, name)), []),
+    specs: [], pending_blessings: [], spec_debt: [],
+    work_outcomes: projectOutcomes(streams.map((name) => streamEvents(all, name)), outcome.packets ?? []),
   };
   if (!validate("board", board).ok) throw new Error("TN-SCHEMA: board/board.json");
   files["board/board.json"] = jcs(board) + "\n";

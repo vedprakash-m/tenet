@@ -23,8 +23,7 @@ import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
-import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
-import { board as readSpecsBoard } from "../views/specs-board.js";
+import { keepRecord, readPacketOutcomes, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 
 export type VerifyEvent =
@@ -993,8 +992,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         const touchesPacket = files.some((file) => file.startsWith(packetRoot) &&
           /^CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52})-[^/]+\//.test(file.slice(packetRoot.length)));
         const now = options.now();
-        const { specs, pending_blessings, spec_debt } = await readSpecsBoard({ cwd: snapshot.cwd, now });
-        outcomePull = { pull: { ...pr, touchesPacket }, now, specs: { specs, pending_blessings, spec_debt } };
+        const packets = await readPacketOutcomes(snapshot.cwd, tested.commit, policy.paths.records,
+          (policy.owners ?? []).map(({ name }) => name), now);
+        outcomePull = { pull: { ...pr, touchesPacket }, now, packets };
       }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {
