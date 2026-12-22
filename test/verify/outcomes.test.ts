@@ -12,6 +12,7 @@ import { emptyDeps } from "./build.ts";
 import { test } from "node:test";
 import { validate } from "../../dist/core/schema.js";
 import { parseAcceptance } from "../../dist/reports/index.js";
+import { loadPolicy } from "../../dist/policy/index.js";
 import type { Event, ProofCard } from "../../dist/types/generated.js";
 import { GitHubForge, type PullRequest } from "../../dist/verify/forge.js";
 import { deriveOutcome, projectOutcomes, type OutcomeCard, type OutcomeInput, type OutcomePull } from "../../dist/verify/outcomes.js";
@@ -267,7 +268,7 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
   }
 
   const repository = "fixture/project";
-  async function deliver(pulls: PullRequest[], id: string, attempt = 1, bundleAvailable = true) {
+  async function deliver(pulls: PullRequest[], id: string, attempt = 1, bundleAvailable = true, pushBase?: string) {
     const candidate = pulls[0];
     assert.ok(candidate?.mergeCommit);
     const tested = candidate.mergeCommit;
@@ -279,15 +280,25 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
     const model = {
       schema_version: 1, "x-repository": repository,
       run: { id, attempt, job: "verify", index: 0, workflow: run.workflow },
-      tested: { commit: tested, head: tested, base: candidate.base, kind: "head" },
+      tested: { commit: tested, head: tested, base: pushBase ?? candidate.base, kind: "head" },
       checks: [{
         name: "unit", exit_code: 0, outcome: "success", duration_ms: 1, report: "report.xml",
         report_sha256: sha256(report), inputs: [],
       }],
     };
     const bundle = decodeBundle(new Map([["bundle.json", Buffer.from(JSON.stringify(model))], ["report.xml", report]]));
-    return recordAll({ kind: "workflow_run", repository, run, base: candidate.base, policyBase: candidate.base }, {
+    return recordAll({ kind: "workflow_run", repository, run, base: pushBase ?? candidate.base, policyBase: candidate.base }, {
       ...emptyDeps, verifyLock: async () => {},
+      ...(id === "106" ? {
+        policy: async (ref, cwd) => ({
+          ...await loadPolicy({ ref, cwd }), standard: "0.1.0-alpha.2", rules: { "citations-valid": "enforce" },
+        }),
+        check: async () => ({
+          findings: [{ code: "TN-REVIEW-CITE", severity: "error", rule: "citations-valid", file: null, line: null,
+            message: "Fixture citation refused by policy.", fix: "Use a declared citation." }],
+          summary: { errors: 1, warnings: 0, advises: 0 },
+        }),
+      } : {}),
       specification: async () => ({ blessed: true, requirements: [], blessings_changed: [] }),
     }, {
       cwd: repo.path, now: () => evaluatedAt, version: "0.4.0", records, render: () => "",
@@ -343,23 +354,34 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
   assert.equal(Object.keys(kept.files).filter((name) => name.startsWith("works/")).length, 6);
   assert.equal(repo.git(["for-each-ref", "refs/tenet/staging"]), "");
 
+  const quick = await merge(5);
+  assert.equal((await deliver([quick], "104", 1, true, packet.base))[0]?.wrote, true);
+  const enforced = await deliver([{ ...quick, number: 6 }], "106");
+  assert.equal(enforced[0]?.wrote, true);
+  const multiPush = await gitRecords.read(["board/board.json"]);
+  const rows = JSON.parse(multiPush.files["board/board.json"] ?? "null").work_outcomes;
+  assert.ok(rows.some(({ work, endpoint }) => work === "pr-5" && endpoint === "integrated"));
+  assert.deepEqual(rows.find(({ work }) => work === "pr-6")?.claims, {
+    all_satisfied: false, unsatisfied: ["rule-refused:citations-valid"],
+  });
+
   const asOf = "2026-12-22T05:00:00Z";
   const io = fakeTty();
   assert.equal(await runCli(["board", "--fetch", "--json"], {
     cwd: repo.path, ...io, now: () => new Date(asOf), checkEnvironment: false,
   }), 0, io.stdout.text);
   const view = JSON.parse(io.stdout.text).result;
-  assert.equal(view.read.records, packetSnapshot.tip);
+  assert.equal(view.read.records, multiPush.tip);
   assert.ok(view.flow.verified_per_week_by_lane.value.quick > 0);
   const announcement = JSON.parse(execFileSync(process.execPath, [
     fileURLToPath(new URL("../../scripts/announcement-gate.mjs", import.meta.url)),
     "--cwd", repo.path, "--ref", "main", "--as-of", asOf, "--json",
   ], { encoding: "utf8" }));
-  assert.equal(announcement.counts.verified, 2);
+  assert.equal(announcement.counts.verified, 3);
   const pilot = JSON.parse(execFileSync(process.execPath, [
     fileURLToPath(new URL("../../scripts/pilot-metrics.mjs", import.meta.url)),
     "--cwd", repo.path, "--as-of", asOf,
   ], { encoding: "utf8" }));
-  assert.equal(pilot.records.tip, packetSnapshot.tip);
-  assert.equal(pilot.v_m3.lead_time_hours.by_lane.quick.median.sample_size, 2);
+  assert.equal(pilot.records.tip, multiPush.tip);
+  assert.equal(pilot.v_m3.lead_time_hours.by_lane.quick.median.sample_size, 3);
 });

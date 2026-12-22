@@ -400,7 +400,7 @@ async function firstSetupPaths(tested: VerificationBundle["tested"], cwd: string
   return paths;
 }
 
-async function changedSurfaces(tested: VerificationBundle["tested"], policy: Policy, cwd: string): Promise<Pick<Subject, "protected" | "workflow_changed"> & { firstSetup: boolean; files: string[] }> {
+async function changedSurfaces(tested: VerificationBundle["tested"], policy: Policy, cwd: string): Promise<Pick<Subject, "protected" | "workflow_changed"> & { firstSetup: boolean }> {
   const workflow = policy.ci?.test_workflow;
   const files = (await git(["diff", "--name-only", "--no-renames", "-z", tested.base, tested.commit], { cwd })).split("\0").filter(Boolean);
   const workflowFiles = [".github/workflows/tenet-tests.yml", ".github/workflows/tenet.yml"];
@@ -429,7 +429,6 @@ async function changedSurfaces(tested: VerificationBundle["tested"], policy: Pol
     protected: protectedChanges,
     workflow_changed: protectedChanges.some((file) => workflowFiles.includes(file) && file !== ".github/workflows/tenet.yml"),
     firstSetup: protectedChanges.length < protectedFiles.length,
-    files,
   };
 }
 
@@ -985,11 +984,16 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           }),
         }),
       ]);
-      const { firstSetup, files, ...surfaces } = await changedSurfaces(tested, policy, snapshot.cwd);
+      const { firstSetup, ...surfaces } = await changedSurfaces(tested, policy, snapshot.cwd);
       if (mergedPush && pr && run?.conclusion === "success" && run.branch && run.branch === run.default_branch &&
           tested.commit === run.head && !snapshot.stale) {
         const packetRoot = policy.paths.records.replace(/\/+$/, "") + "/packets/";
-        outcomeTouchesPacket = files.some((file) => file.startsWith(packetRoot));
+        const local = { cwd: snapshot.cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } };
+        const ranges = [[`${pr.base}...${pr.head}`], [`${tested.commit}^1`, tested.commit]];
+        const changes = await Promise.all(ranges.map((range) => git([
+          "--literal-pathspecs", "diff", "--name-only", "--no-renames", "-z", ...range, "--", packetRoot,
+        ], local))).catch(() => null);
+        if (changes) outcomeTouchesPacket = changes.some((paths) => paths.length > 0);
       }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {
@@ -1142,7 +1146,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
   const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
-  const tamperBlocks = health && ruleOutcomes.some((outcome) => health.tamper.rules.includes(outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
+  const tamperBlocks = health && ruleOutcomes.some((outcome) => health.tamper.rules.some((rule) => rule === outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
   const healthFails = unresolvedHealthPolicy.length || health?.results.some(({ blocks }) => blocks) || tamperBlocks;
   const blocked = card.rules.length || card.degraded.length || card.tests.failed || unavailable;
   const conclusion: Conclusion = healthFails || (blocked && (level === "verify" || level === "assure"))
@@ -1170,7 +1174,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
     : null;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
-    ...(!unavailable && !loaded?.warning && !evidence.missing && !evidence.malformed && !evidence.report.inconclusive &&
+    ...(!unavailable && loaded && !loaded.warning && !evidence.missing && !evidence.malformed && !evidence.report.inconclusive &&
       outcomeTouchesPacket === false && run && pr?.title && pr.createdAt && pr.mergedAt && pr.mergeCommit
       ? { outcome: {
         pull: {
@@ -1178,6 +1182,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           mergeCommit: pr.mergeCommit, lastEditedAt: pr.lastEditedAt === undefined ? "unknown" : pr.lastEditedAt,
         },
         run, acceptance, touchesPacket: false, unavailable: false, checkFailedAfterPass: evidence.checkFailedAfterPass, level, now,
+        rules: ruleOutcomes.map((outcome) => rules.some((rule) => rule === outcome.rule)
+          ? { ...outcome, mode: ruleMode(loaded.policy, outcome.rule) }
+          : outcome),
       } }
       : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),

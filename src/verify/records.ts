@@ -43,7 +43,7 @@ export type RecordEntry = {
   fullCard?: string;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
-  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean };
+  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean; rules?: OutcomeInput["card"]["rules"] };
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -132,7 +132,7 @@ function outcomeFiles(
   const work = `pr-${outcome.pull.number}`;
   const prefix = `works/${work}/events/`;
   const change = deriveOutcome({
-    ...outcome, card: { ...card, signed: outcome.signed }, existingEvents: streamEvents(snapshot, prefix),
+    ...outcome, card: { ...card, signed: outcome.signed, rules: outcome.rules ?? card.rules }, existingEvents: streamEvents(snapshot, prefix),
   });
   if (!change) return {};
   const streams = new Map<string, Event[]>();
