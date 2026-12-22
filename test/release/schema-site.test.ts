@@ -50,8 +50,9 @@ test("[AB-2] wrong and duplicate IDs are refused without writing a partial site"
   await assert.rejects(buildSchemaSite(source, output), /stable schema site/);
   await assert.rejects(readdir(output), /ENOENT/);
   await write(source, "one.json", { $id: "https://vedprakash-m.github.io/tenet/schemas/0.1/one.json" });
-  await write(source, "nested/one.json", { $id: "https://vedprakash-m.github.io/tenet/schemas/0.1/one.json" });
-  await assert.rejects(buildSchemaSite(source, output), /duplicate|stable schema site/);
+  await write(source, "nested/one.json", { $id: "https://vedprakash-m.github.io/tenet/schemas/0.1/nested/one.json" });
+  assert.deepEqual(await buildSchemaSite(source, output), ["schemas/0.1/nested/one.json", "schemas/0.1/one.json"]);
+  assert.throws(() => schemaOutput({ path: "one.json", id: "https://vedprakash-m.github.io/tenet/schemas/0.1/nested/one.json" }), /outside its file path/);
 });
 
 test("[AB-3] traversal and unsafe IDs are refused and release tags are exact", async (t) => {
@@ -71,6 +72,9 @@ test("[AB-3] traversal and unsafe IDs are refused and release tags are exact", a
   await buildSchemaSite(source, output);
   await writeFile(path.join(source, "kit/schemas/index.html"), '{"$id":"https://vedprakash-m.github.io/tenet/schemas/0.1/index.html"}');
   assert.deepEqual(await paths(output), ["index.html", "schemas/0.1/nested/index.json", "schemas/0.1/one.json"]);
+  const child = spawnSync(process.execPath, ["scripts/release/schema-site.mjs", "--tag", "", "--output", path.join(root, "empty")], { encoding: "utf8" });
+  assert.notEqual(child.status, 0);
+  assert.match(child.stderr, /release tag/);
 });
 
 test("[AB-1] tagged schemas use their own IDs and the site never publishes extra files", async (t) => {
@@ -95,4 +99,27 @@ test("[AB-1] tagged schemas use their own IDs and the site never publishes extra
   const output = path.join(root, "site");
   assert.deepEqual(await buildTaggedSchemaSite("v1.2.3", output, source), ["schemas/0.1/one.json"]);
   assert.deepEqual(await paths(output), ["index.html", "schemas/0.1/one.json"]);
+});
+
+test("[AB-1] publishing an older stable tag preserves all newer IDs and their newest content", async (t) => {
+  const root = await scratch(t);
+  const source = path.join(root, "source");
+  await mkdir(source);
+  const git = (args: string[]) => {
+    const child = spawnSync("git", args, { cwd: source, encoding: "utf8" });
+    assert.equal(child.status, 0, child.stderr);
+    return child.stdout.trim();
+  };
+  git(["init", "-q"]);
+  git(["config", "user.name", "Fixture"]);
+  git(["config", "user.email", "fixture@example.invalid"]);
+  const id = "https://vedprakash-m.github.io/tenet/schemas/0.1/one.json";
+  await write(source, "one.json", { $id: id, title: "older" });
+  git(["add", "."]); git(["commit", "-qm", "v1"]); git(["tag", "v1.0.0"]);
+  await write(source, "one.json", { $id: id, title: "newer" });
+  await write(source, "new.json", { $id: "https://vedprakash-m.github.io/tenet/schemas/0.1/new.json" });
+  git(["add", "."]); git(["commit", "-qm", "v2"]); git(["tag", "v2.0.0"]);
+  const output = path.join(root, "site");
+  assert.deepEqual(await buildTaggedSchemaSite("v1.0.0", output, source), ["schemas/0.1/new.json", "schemas/0.1/one.json"]);
+  assert.equal(JSON.parse(await readFile(path.join(output, "schemas/0.1/one.json"), "utf8")).title, "newer");
 });

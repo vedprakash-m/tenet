@@ -28,6 +28,10 @@ function escapeHtml(value) {
 
 export async function buildSchemaSite(source, output) {
   const schemas = await readSchemas(source);
+  return writeSchemaSite(schemas, output);
+}
+
+async function writeSchemaSite(schemas, output) {
   if (!schemas.length) fail("No schemas found");
   const seen = new Set();
   const targets = new Set();
@@ -39,6 +43,7 @@ export async function buildSchemaSite(source, output) {
     targets.add(target);
   }
   const root = path.resolve(output);
+  if (root === path.parse(root).root || root === process.cwd()) fail("unsafe schema output root");
   await mkdir(path.dirname(root), { recursive: true });
   const temporary = await mkdtemp(path.join(path.dirname(root), ".tenet-schema-site-"));
   try {
@@ -60,19 +65,34 @@ export async function buildSchemaSite(source, output) {
 
 export async function buildTaggedSchemaSite(tag, output, cwd = process.cwd()) {
   releaseTag(tag);
+  const stable = run("git", ["tag", "--list", "v*"], { cwd }).trim().split("\n").filter((value) => /^v\d+\.\d+\.\d+$/.test(value));
+  if (!stable.includes(tag)) fail(`release tag not found: ${tag}`);
+  stable.sort((left, right) => {
+    const a = left.slice(1).split(".").map(Number);
+    const b = right.slice(1).split(".").map(Number);
+    return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  });
   const directory = await mkdtemp(path.join(os.tmpdir(), "tenet-schema-tag-"));
   try {
-    const revision = run("git", ["rev-parse", "--verify", `refs/tags/${tag}^{commit}`], { cwd }).trim();
-    const tree = run("git", ["rev-parse", `${revision}:kit/schemas`], { cwd }).trim();
-    const list = run("git", ["ls-tree", "-r", "--name-only", tree], { cwd }).trim().split("\n").filter(Boolean);
-    for (const name of list) {
-      if (name.split("/").some((part) => !part || part === "." || part === ".." || part.includes("\\"))) fail(`unsafe tagged schema path: ${name}`);
-      const target = path.join(directory, "kit", "schemas", ...name.split("/"));
-      await mkdir(path.dirname(target), { recursive: true });
-      const value = run("git", ["cat-file", "blob", `${tree}:${name}`], { cwd });
-      await writeFile(target, value);
+    const schemas = new Map();
+    for (const current of stable) {
+      const revision = run("git", ["rev-parse", "--verify", `refs/tags/${current}^{commit}`], { cwd }).trim();
+      const tree = run("git", ["rev-parse", `${revision}:kit/schemas`], { cwd }).trim();
+      const list = run("git", ["ls-tree", "-r", "--name-only", tree], { cwd }).trim().split("\n").filter(Boolean);
+      const local = new Map();
+      for (const name of list) {
+        if (!name.endsWith(".json")) continue;
+        if (name.split("/").some((part) => !part || part === "." || part === ".." || part.includes("\\"))) fail(`unsafe tagged schema path: ${name}`);
+        const value = run("git", ["cat-file", "blob", `${tree}:${name}`], { cwd });
+        const parsed = JSON.parse(value);
+        const schema = { path: name, id: parsed.$id, value: parsed };
+        const target = schemaOutput(schema);
+        if (local.has(target)) fail(`duplicate schema output in ${current}: ${target}`);
+        local.set(target, schema);
+      }
+      for (const [target, schema] of local) schemas.set(target, schema);
     }
-    return await buildSchemaSite(directory, output);
+    return await writeSchemaSite([...schemas.values()], output);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -86,8 +106,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (key !== "--tag" && key !== "--output" && key !== "--source") fail(`Unknown argument: ${key}`);
     options[key.slice(2)] = args[++index];
   }
-  if (!options.output || options.tag && options.source) fail("Pass --output and either --tag or --source");
-  const files = options.tag ? await buildTaggedSchemaSite(options.tag, options.output) :
+  if (!options.output || options.tag !== undefined && options.source !== undefined || options.tag === undefined && options.source === undefined) fail("Pass --output and either --tag or --source");
+  const files = options.tag !== undefined ? await buildTaggedSchemaSite(options.tag, options.output) :
     await buildSchemaSite(options.source ?? process.cwd(), options.output);
   console.log(`Published ${files.length} schemas`);
 }
