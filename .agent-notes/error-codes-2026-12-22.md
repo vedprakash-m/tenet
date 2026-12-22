@@ -4,12 +4,11 @@ Scope: `tenet/specs/tech-spec/contracts.md` and `messages.md`, every `.ts/.js/.m
 
 ## Categories
 
-### Documented but never emitted (4)
+### Documented but never emitted (3)
 
 - `TN-ACC-UNPASSED` — registry or specification only
 - `TN-MIG-LEGACY` — registry or specification only
 - `TN-PROTECTED` — registry or specification only
-- `TN-USAGE-INIT` — registry or specification only
 
 ### Emitted but not documented (20)
 
@@ -65,7 +64,7 @@ Scope: `tenet/specs/tech-spec/contracts.md` and `messages.md`, every `.ts/.js/.m
 
 ## Message text differences
 
-Canonical `src/core/messages.ts` and `messages.md` §2 are checked by `test/core/messages.test.ts` (`every canonical diagnostic template exactly matches messages.md`). This audit found no new literal differences; `TN-USAGE-*` is a wildcard and its concrete commands use the generic template. The `TN-MIG-LEGACY` entry is in `messages.md` §3 but absent from the canonical source registry and from source emissions. `TN-ACC-UNPASSED` and `TN-PROTECTED` have canonical registry text but no concrete source emissions found.
+Canonical `src/core/messages.ts` and `messages.md` §2 are checked by `test/core/messages.test.ts` (`every canonical diagnostic template exactly matches messages.md`). This audit found no new literal differences; `TN-USAGE-*` is a wildcard and its concrete commands use the generic template. The `TN-MIG-LEGACY` entry is in `messages.md` §3 but absent from the canonical source registry and from source emissions. `TN-ACC-UNPASSED` and `TN-PROTECTED` have canonical registry text but no concrete source emissions found. `TN-USAGE-INIT` is emitted dynamically in `src/commands/init.ts:28`, despite not appearing as a literal in source. Concrete `TN-USAGE-*` emissions below are covered by the wildcard; only their explicit rows are absent.
 
 ## Concrete code inventory
 
@@ -174,7 +173,7 @@ Canonical `src/core/messages.ts` and `messages.md` §2 are checked by `test/core
 | `TN-USAGE-CWD` | no | no | `src/cli.ts:323`, `src/cli.ts:328` | `test/core/codes/usage.test.ts:9` |
 | `TN-USAGE-DOCTOR` | no | no | `src/commands/doctor.ts:15`, `src/commands/doctor.ts:19` | `test/core/codes/usage.test.ts:12` |
 | `TN-USAGE-FIX` | no | no | `src/commands/fix.ts:11`, `src/commands/fix.ts:15` | `test/core/codes/usage.test.ts:13` |
-| `TN-USAGE-INIT` | yes | no | — | `test/install/commands.test.ts:365` |
+| `TN-USAGE-INIT` | yes | no | `src/commands/init.ts:28` | `test/install/commands.test.ts:365` |
 | `TN-USAGE-LEVEL` | no | no | `src/commands/level.ts:76`, `src/commands/level.ts:90` | `test/core/codes/usage.test.ts:14` |
 | `TN-USAGE-MCP` | no | no | `src/cli.ts:159`, `src/cli.ts:160`, `src/mcp/index.ts:494`, `src/mcp/index.ts:498`, `src/mcp/index.ts:503` | `test/mcp/mcp.test.ts:478`, `test/mcp/mcp.test.ts:490` |
 | `TN-USAGE-ONBOARD` | no | no | `src/commands/onboard.ts:92`, `src/commands/onboard.ts:97`, `src/commands/onboard.ts:102`, `src/onboard/card.ts:224`, `src/onboard/card.ts:241` | `test/core/codes/usage.test.ts:15` |
