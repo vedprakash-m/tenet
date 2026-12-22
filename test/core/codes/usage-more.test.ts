@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -18,8 +20,14 @@ const cases = [
 ] as const;
 
 for (const [tag, code, args] of cases) {
-	test(`[${tag}] ${code} is emitted by CLI usage`, () => {
-		const child = spawnSync(process.execPath, [cli, "--json", ...args], { cwd: process.cwd(), encoding: "utf8", windowsHide: true });
+	test(`[${tag}] ${code} is emitted by CLI usage`, async (t) => {
+		const cwd = await mkdtemp(path.join(os.tmpdir(), "tenet-usage-"));
+		t.after(() => rm(cwd, { recursive: true, force: true }));
+		const git = spawnSync("git", ["init", "--quiet"], { cwd, encoding: "utf8", windowsHide: true });
+		assert.equal(git.status, 0, git.stderr);
+		const commit = spawnSync("git", ["-c", "user.name=Tenet Test", "-c", "user.email=tenet-test@example.invalid", "commit", "--allow-empty", "--quiet", "-m", "base"], { cwd, encoding: "utf8", windowsHide: true });
+		assert.equal(commit.status, 0, commit.stderr);
+		const child = spawnSync(process.execPath, [cli, "--json", ...args], { cwd, encoding: "utf8", windowsHide: true });
 		assert.equal(child.status, 2, child.stderr);
 		const result = JSON.parse(child.stdout);
 		assert.equal(result.errors[0]?.code, code);
