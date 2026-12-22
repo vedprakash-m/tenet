@@ -17,11 +17,12 @@ This page names shipped behavior, advisory behavior and work that is not built y
 | Pull-request decisions | Built for recorded and replayed decisions. Live forge replay remains later-boundary work. | 0.2.0 |
 | Signed evidence | Built for the private-key Ed25519 recorder path. Public Sigstore/OIDC fallbacks are not automatic. | 0.3.0 |
 | Two-job sealed verification | Built. The test job and attest job keep test execution and signing separate. | 0.3.0 |
-| Work commands | Built on main. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. 0.4.0 is not published to npm yet. | 0.4.0, pending publication |
-| Quick-pull-request work refusal | Built on main. Commands for `pr-<n>` work refuse local mutation except the allowed read and replay operations. 0.4.0 is not published to npm yet. | 0.4.0, pending publication |
-| Reference runner | The runner package and local adapter flow are built, but live real-sandbox careful-lane proof remains pending and 0.4.0 is not published. | 0.4.0, pending publication |
-| Core and runner release pair | The matching-pair groundwork is built. Live publication and proof remain pending. | 0.4.0, pending publication |
-| Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository after the merge. | 0.4.0, pending package publication |
+| Work commands | Built on the 0.4.0 branch and tag. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. | 0.4.0 |
+| Quick-pull-request work refusal | Built. Commands for `pr-<n>` work refuse local mutation except the allowed read and replay operations. | 0.4.0 |
+| Reference runner | Built. The runner package and local adapter flow exist, but the live real-sandbox careful-lane proof remains pending. | 0.4.0 |
+| Core and runner release pair | The matching-pair and 0.4.0 release tag exist. Package publication is not confirmed for every registry view. | 0.4.0 |
+| Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository. | 0.4.0 |
+| Base recovery fixes | PR [#266](https://github.com/vedprakash-m/tenet/pull/266) added `--base`/origin-head recovery for `tenet new`; PR [#267](https://github.com/vedprakash-m/tenet/pull/267) carried the same recovery through the runner; PR [#268](https://github.com/vedprakash-m/tenet/pull/268) told first-run init users to commit before onboarding. | Merged fixes |
 | Records-only reconstruction | Built and merged. `tenet_reconstruct` reads only the local `refs/tenet/records` ref and never fetches. | Main |
 | Repository health | Built in advisory mode. Coverage, cognitive complexity and architecture cycles report findings; none block today. | Main |
 | Health diagnostic wording | Built. Proof-card and health reasons lead with plain words and put error codes in parentheses. | Main |
@@ -29,7 +30,7 @@ This page names shipped behavior, advisory behavior and work that is not built y
 
 ## Records
 
-The publication workflow from PR [#224](https://github.com/vedprakash-m/tenet/pull/224) is merged. No records are published yet: `refs/tenet/records` appears after the first successful CI run on `main`.
+The publication workflow from PR [#224](https://github.com/vedprakash-m/tenet/pull/224) is merged. The remote records ref exists; it does not prove that every merged change has a verified outcome.
 
 After publication, `tenet board --fetch` will read the records ref. MCP can also read the local ref. `tenet_reconstruct` is already merged and reads a pull-request work result from the local records ref only.
 
