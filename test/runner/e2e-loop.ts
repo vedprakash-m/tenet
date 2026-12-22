@@ -1262,6 +1262,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 		let releaseCount = 0;
 		const releaseWorks: string[] = [];
 		let releaseBarrier!: () => void;
+		let launchFailure: Error | undefined;
 		const bothLaunching = new Promise<void>((resolve) => {
 			releaseBarrier = resolve;
 		});
@@ -1367,9 +1368,14 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 			until: "pull-request",
 			core,
 			forge,
-			onError: (error) => errors.push(`${error.code}: ${error.message}`),
+			onError: (error) => {
+				errors.push(`${error.code}: ${error.message}`);
+				launchFailure = error;
+				releaseBarrier();
+			},
 			beforeHostStart: async () => {
 				launchCount += 1;
+				if (launchFailure) throw launchFailure;
 				if (launchCount === 2) {
 					releaseBarrier();
 					return;
@@ -1393,6 +1399,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 				} finally {
 					if (timeout) clearTimeout(timeout);
 				}
+				if (launchFailure) throw launchFailure;
 			},
 			beforeHostPoll: async () => {
 				const states = await Promise.all(
