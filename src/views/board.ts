@@ -715,10 +715,17 @@ function modes(snapshot: BoardSnapshot): NonNullable<Board["modes"]> {
 	return { ...result, ...(snapshot.modes ?? {}) };
 }
 
+function outcomeClaimsSatisfied(outcome: BoardOutcomeSnapshot): boolean {
+	if (record(outcome.claims)) return outcome.claims.all_satisfied === true;
+	if (outcome.claims !== undefined || outcome.signed !== undefined || outcome.tested_commit !== undefined) return false;
+	// Older board rows can omit claims and still carry their recorded historical endpoint.
+	return outcome.all_claims_satisfied !== false && outcome.claims_satisfied !== false;
+}
+
 function outcomeEnd(outcome: BoardOutcomeSnapshot, verified = true): Date | null {
 	if (
 		verified &&
-		(outcome.endpoint !== "checked" && outcome.endpoint !== "integrated")
+		((outcome.endpoint !== "checked" && outcome.endpoint !== "integrated") || !outcomeClaimsSatisfied(outcome))
 	)
 		return null;
 	const raw = outcome.verified_at;

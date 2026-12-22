@@ -31,6 +31,7 @@ export type OutcomeInput = {
   touchesPacket: boolean;
   unavailable: boolean;
   checkFailedAfterPass: boolean;
+  ruleModes: Readonly<Record<string, OutcomeCard["rules"][number]["mode"]>>;
   level: "observe" | "protect" | "verify" | "assure";
   existingEvents: readonly unknown[];
   now: Date;
@@ -59,7 +60,7 @@ function outcomeEvent(event: Omit<Event, "id"> & { time: string }): Event {
   return result;
 }
 
-function reasonsFor({ card, pull, acceptance, checkFailedAfterPass }: OutcomeInput, merged: number): string[] {
+function reasonsFor({ card, pull, acceptance, checkFailedAfterPass, ruleModes }: OutcomeInput, merged: number): string[] {
   const reasons: string[] = [];
   if (!acceptance.items.length) reasons.push("no-acceptance");
   if (acceptance.problems.length) reasons.push("acceptance-malformed");
@@ -81,7 +82,7 @@ function reasonsFor({ card, pull, acceptance, checkFailedAfterPass }: OutcomeInp
   if (card.protected.length) reasons.push("protected-changed");
   if (card.workflow_changed) reasons.push("workflow-changed");
   for (const rule of card.rules) {
-    if (rule.mode === "enforce" && rule.would_block) reasons.push(`rule-refused:${rule.rule}`);
+    if (ruleModes[rule.rule] === "enforce" && rule.would_block) reasons.push(`rule-refused:${rule.rule}`);
   }
   return [...new Set(reasons)];
 }

@@ -9,6 +9,8 @@ import { recordAll } from "../../dist/verify/record.js";
 import { fakeTty } from "../helpers/fakeTty.ts";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { emptyDeps } from "./build.ts";
+import { projectBoard } from "../../dist/views/board.js";
+import { selectedOutcomes } from "../../scripts/pilot-metrics.mjs";
 import { test } from "node:test";
 import { validate } from "../../dist/core/schema.js";
 import { parseAcceptance } from "../../dist/reports/index.js";
@@ -75,7 +77,7 @@ const passing = {
 const greenRun = { head, branch: "main", default_branch: "main", conclusion: "success" };
 const proofInput: OutcomeInput = {
   card: passing, run: greenRun, pull, acceptance, touchesPacket: false, unavailable: false,
-  checkFailedAfterPass: false, level: "protect", existingEvents: [], now: evaluatedAt,
+  checkFailedAfterPass: false, ruleModes: { budget: "advise" }, level: "protect", existingEvents: [], now: evaluatedAt,
 };
 
 test("[AB-2] a green unchanged merge gets one integrated close, including an edit at the merge time", () => {
@@ -115,7 +117,7 @@ test("[AB-3] each failed quick condition is recorded with its own reason", () =>
     [["weakening-not-checked"], { card: { ...passing, weakening: { ...passing.weakening, not_checked: ["unknown"] } } }],
     [["protected-changed"], { card: { ...passing, protected: ["tenet.yaml"] } }],
     [["workflow-changed"], { card: { ...passing, workflow_changed: true } }],
-    [["rule-refused:budget"], { card: { ...passing, rules: [{ rule: "budget", mode: "enforce", would_block: true }] } }],
+    [["rule-refused:budget"], { ruleModes: { budget: "enforce" }, card: { ...passing, rules: [{ rule: "budget", mode: "advise", would_block: true }] } }],
   ];
   for (const [unsatisfied, override] of cases) {
     const close = deriveOutcome({ ...proofInput, ...override })?.events.at(-1);
@@ -383,5 +385,49 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
     "--cwd", repo.path, "--as-of", asOf,
   ], { encoding: "utf8" }));
   assert.equal(pilot.records.tip, multiPush.tip);
+  assert.equal(pilot.v_h1.verified_changes.value, 0);
   assert.equal(pilot.v_m3.lead_time_hours.by_lane.quick.median.sample_size, 3);
+});
+
+test("[AB-9] an invalid board keeps proof and events and rebuilds after repair", async () => {
+  const boardPath = "board/board.json";
+  for (const payload of ["{", JSON.stringify({ schema_version: 1, as_of: 42 })]) {
+    let snapshot = { tip: null as string | null, files: { [boardPath]: payload } as Record<string, string> };
+    const store: RecordsStore = {
+      async read() { return snapshot; },
+      async write(_previous, files) {
+        snapshot = { tip: "saved", files: { ...snapshot.files, ...files } };
+        return true;
+      },
+    };
+    const { card: _card, existingEvents: _events, ...outcome } = proofInput;
+    const input = {
+      work: "pr-1", run: { id: "7", attempt: 1 }, at: evaluatedAt.toISOString(), startedAt: mergedAt,
+      card: passing as ProofCard, outcome: { ...outcome, signed: false },
+    };
+    assert.equal(await keepRecord(store, input), true);
+    assert.equal(snapshot.files[boardPath], payload);
+    assert.ok(snapshot.files["proof/pr-1/example/7-1.json"]);
+    assert.equal(Object.keys(snapshot.files).filter((name) => name.startsWith("works/")).length, 2);
+    snapshot.files[boardPath] = JSON.stringify({
+      schema_version: 1, as_of: mergedAt, read: { main: head, records: null, branches: [] },
+      specs: [], pending_blessings: [], spec_debt: [],
+    });
+    assert.equal(await keepRecord(store, input), true);
+    assert.equal(JSON.parse(snapshot.files[boardPath] ?? "null").work_outcomes[0].work, "pr-1");
+    assert.equal(Object.keys(snapshot.files).filter((name) => name.startsWith("works/")).length, 2);
+  }
+});
+
+test("[AB-10] historical rows with contradictory or missing claims are excluded from reader counts", () => {
+  const checked = { lane: "quick", endpoint: "integrated", created_at: createdAt, verified_at: mergedAt } as const;
+  const work_outcomes = [
+    { ...checked, work: "pr-1", signed: true, claims: { all_satisfied: true, unsatisfied: [] } },
+    { ...checked, work: "pr-2", signed: false, claims: { all_satisfied: true, unsatisfied: [] } },
+    { ...checked, work: "pr-3", signed: true, claims: { all_satisfied: false, unsatisfied: ["tests-failed"] } },
+    { ...checked, work: "pr-4", signed: true },
+  ];
+  const board = projectBoard({ work_outcomes }, evaluatedAt);
+  assert.equal(board.flow?.verified_per_week_by_lane?.sample_size, 2);
+  assert.deepEqual(selectedOutcomes({ work_outcomes }, -Infinity, evaluatedAt.getTime()).map(({ work }) => work), ["pr-1", "pr-2"]);
 });

@@ -1182,9 +1182,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           mergeCommit: pr.mergeCommit, lastEditedAt: pr.lastEditedAt === undefined ? "unknown" : pr.lastEditedAt,
         },
         run, acceptance, touchesPacket: false, unavailable: false, checkFailedAfterPass: evidence.checkFailedAfterPass, level, now,
-        rules: ruleOutcomes.map((outcome) => rules.some((rule) => rule === outcome.rule)
-          ? { ...outcome, mode: ruleMode(loaded.policy, outcome.rule) }
-          : outcome),
+        ruleModes: Object.fromEntries(ruleOutcomes.map(({ rule }) => [rule, ruleMode(loaded.policy, rule)])),
       } }
       : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),

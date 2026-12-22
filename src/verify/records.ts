@@ -43,7 +43,7 @@ export type RecordEntry = {
   fullCard?: string;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
-  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean; rules?: OutcomeInput["card"]["rules"] };
+  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean };
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -75,11 +75,8 @@ export function recordsFiles(
   const month = `rules/${entry.at.slice(0, 7)}.jsonl`;
   const content = `${jcs(entry.card)}\n`;
   const existing = snapshot.files[key];
-  if (existing !== undefined) {
-    if (existing !== content) throw new Error("record key already holds different content");
-    return {};
-  }
-  const files: Lines = { [key]: content };
+  if (existing !== undefined && existing !== content) throw new Error("record key already holds different content");
+  const files: Lines = {};
   if (entry.outcome) {
     try { Object.assign(files, outcomeFiles(entry.card, entry.outcome, snapshot, report)); }
     catch (error) {
@@ -88,6 +85,8 @@ export function recordsFiles(
       else throw error;
     }
   }
+  if (existing !== undefined) return files;
+  files[key] = content;
   if (entry.fullCard && entry.card.overflow_ref === `${prefix}${id}/${safeKey(entry.run.id)}-${entry.run.attempt}-card.md`) {
     files[entry.card.overflow_ref] = entry.fullCard;
   }
@@ -131,10 +130,11 @@ function outcomeFiles(
 ): Lines {
   const work = `pr-${outcome.pull.number}`;
   const prefix = `works/${work}/events/`;
-  const change = deriveOutcome({
-    ...outcome, card: { ...card, signed: outcome.signed, rules: outcome.rules ?? card.rules }, existingEvents: streamEvents(snapshot, prefix),
-  });
-  if (!change) return {};
+  const existingEvents = streamEvents(snapshot, prefix);
+  const change = deriveOutcome({ ...outcome, card: { ...card, signed: outcome.signed }, existingEvents });
+  if (!change && !existingEvents.some(({ type }) => type === "work.closed")) return {};
+  const events = change?.events ?? [];
+  const files: Lines = Object.fromEntries(events.map((event) => [`${prefix}${event.id}.json`, jcs(event) + "\n"]));
   const streams = new Map<string, Event[]>();
   const others = new Set(Object.keys(snapshot.files).flatMap((name) => {
     const match = /^works\/(pr-[1-9][0-9]*)\/events\/[^/]+\.json$/.exec(name);
@@ -144,7 +144,7 @@ function outcomeFiles(
     try { streams.set(id, streamEvents(snapshot, `works/${id}/events/`)); }
     catch (error) { report(error); }
   }
-  streams.set(work, [...streamEvents(snapshot, prefix), ...change.events]);
+  streams.set(work, [...existingEvents, ...events]);
 
   const boardPath = "board/board.json";
   const previous = snapshot.files[boardPath];
@@ -158,14 +158,17 @@ function outcomeFiles(
   } else {
     try { board = JSON.parse(previous); } catch { /* rejected below */ }
   }
-  if (!board || typeof board !== "object" || Array.isArray(board) || object(board).schema_version !== 1) {
-    throw Object.assign(new Error(`TN-SCHEMA: ${boardPath}`), { code: "TN-SCHEMA" });
+  if (!validate("board", board).ok) {
+    report(Object.assign(new Error(`TN-SCHEMA: ${boardPath}`), { code: "TN-SCHEMA" }));
+    return files;
   }
-  const work_outcomes = projectOutcomes(streams);
-  return {
-    ...Object.fromEntries(change.events.map((event) => [`${prefix}${event.id}.json`, jcs(event) + "\n"])),
-    [boardPath]: jcs({ ...board, work_outcomes }) + "\n",
-  };
+  const updated: Board = { ...board as Board, work_outcomes: projectOutcomes(streams) };
+  if (!validate("board", updated).ok) {
+    report(Object.assign(new Error(`TN-SCHEMA: ${boardPath}`), { code: "TN-SCHEMA" }));
+    return files;
+  }
+  if (jcs(updated) !== jcs(board) || previous === undefined) files[boardPath] = jcs(updated) + "\n";
+  return files;
 }
 
 export async function keepRecord(
