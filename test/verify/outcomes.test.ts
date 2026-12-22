@@ -1,11 +1,21 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { run as runCli } from "../../dist/cli.js";
+import { sha256 } from "../../dist/core/hash.js";
+import { decodeBundle } from "../../dist/verify/bundle.js";
+import { recordAll } from "../../dist/verify/record.js";
+import { fakeTty } from "../helpers/fakeTty.ts";
+import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { emptyDeps } from "./build.ts";
 import { test } from "node:test";
 import { validate } from "../../dist/core/schema.js";
 import { parseAcceptance } from "../../dist/reports/index.js";
 import type { Event, ProofCard } from "../../dist/types/generated.js";
-import { GitHubForge } from "../../dist/verify/forge.js";
+import { GitHubForge, type PullRequest } from "../../dist/verify/forge.js";
 import { deriveOutcome, projectOutcomes, type OutcomeCard, type OutcomeInput, type OutcomePull } from "../../dist/verify/outcomes.js";
-import { keepRecord, type RecordsStore } from "../../dist/verify/records.js";
+import { GitRecords, keepRecord, type RecordsStore } from "../../dist/verify/records.js";
 
 const createdAt = "2026-12-22T01:00:00Z";
 const mergedAt = "2026-12-22T02:00:00Z";
@@ -206,4 +216,150 @@ test("[AB-7] proof shares an atomic write with outcomes, and invalid events leav
   assert.equal(snapshot.files[malformed], "{");
   assert.equal(snapshot.files["board/board.json"], previousBoard);
   assert.equal(Object.keys(snapshot.files).filter((name) => name.startsWith("works/pr-3/")).length, 1);
+});
+
+test("[AB-8] recorder retries a rejected records push and later completes unavailable outcomes", async (t) => {
+  const repo = await tmpRepo("outcomes-publication");
+  const storage = await tmpRepo("outcomes-remote");
+  t.after(repo.cleanup);
+  t.after(storage.cleanup);
+  const remote = path.join(storage.path, "origin.git");
+  await repo.write("tenet.yaml", [
+    "standard: 0.1.0-alpha.0", "checks: {unit: {run: npm test, report: junit}}", "",
+  ].join("\n"));
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "Fixture policy"]);
+  repo.git(["branch", "-M", "main"]);
+  repo.git(["clone", "--bare", repo.path, remote]);
+  repo.git(["remote", "add", "origin", remote]);
+
+  const gitRecords = new GitRecords(repo.path);
+  let rejectNext = false;
+  let rejections = 0;
+  const records: RecordsStore = {
+    read: (paths) => gitRecords.read(paths),
+    async write(snapshot, files, message) {
+      if (rejectNext) {
+        rejectNext = false;
+        assert.equal(await gitRecords.write(snapshot, { "concurrent.json": "{}\n" }, "concurrent writer"), true);
+        const stale = await gitRecords.write(snapshot, files, message);
+        assert.equal(stale, false);
+        rejections++;
+        return stale;
+      }
+      return gitRecords.write(snapshot, files, message);
+    },
+  };
+  async function merge(number: number, packet = false) {
+    const previous = repo.git(["rev-parse", "HEAD"]).trim();
+    const branch = `feature-${number}`;
+    repo.git(["checkout", "-qb", branch]);
+    await repo.write(`test/quick-${number}.test.ts`, 'test("[AB-2] The fixture passes", () => {});\n');
+    if (packet) await repo.write("tenet/packets/CP-0004/definition.md", "# Native packet\n");
+    repo.git(["add", "."]);
+    repo.git(["commit", "-qm", "Add acceptance test"]);
+    const feature = repo.git(["rev-parse", "HEAD"]).trim();
+    repo.git(["checkout", "-q", "main"]);
+    repo.git(["merge", "--no-ff", "-m", `Merge pull request #${number} from fixture/${branch}`, branch]);
+    repo.git(["push", "origin", "main"]);
+    const tested = repo.git(["rev-parse", "HEAD"]).trim();
+    return { ...pull, body, number, head: feature, base: previous, mergeCommit: tested };
+  }
+
+  const repository = "fixture/project";
+  async function deliver(pulls: PullRequest[], id: string, attempt = 1, bundleAvailable = true) {
+    const candidate = pulls[0];
+    assert.ok(candidate?.mergeCommit);
+    const tested = candidate.mergeCommit;
+    const run = {
+      id, attempt, workflow: "Tenet tests", repository, head: tested, branch: "main",
+      default_branch: "main", event: "push", conclusion: "success", startedAt: mergedAt,
+    };
+    const report = Buffer.from('<testsuite><testcase name="[AB-2] The fixture passes"/></testsuite>');
+    const model = {
+      schema_version: 1, "x-repository": repository,
+      run: { id, attempt, job: "verify", index: 0, workflow: run.workflow },
+      tested: { commit: tested, head: tested, base: candidate.base, kind: "head" },
+      checks: [{
+        name: "unit", exit_code: 0, outcome: "success", duration_ms: 1, report: "report.xml",
+        report_sha256: sha256(report), inputs: [],
+      }],
+    };
+    const bundle = decodeBundle(new Map([["bundle.json", Buffer.from(JSON.stringify(model))], ["report.xml", report]]));
+    return recordAll({ kind: "workflow_run", repository, run, base: candidate.base, policyBase: candidate.base }, {
+      ...emptyDeps, verifyLock: async () => {},
+      specification: async () => ({ blessed: true, requirements: [], blessings_changed: [] }),
+    }, {
+      cwd: repo.path, now: () => evaluatedAt, version: "0.4.0", records, render: () => "",
+      publishCheck: false, waitForRetry: async () => {},
+      checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
+      forge: {
+        async findPullRequests() { return pulls; },
+        async getPullRequest(number) {
+          const found = pulls.find((item) => item.number === number);
+          assert.ok(found);
+          return found;
+        },
+        async latestRun() { return run; },
+        async downloadBundles() {
+          return { total: 1, missing: bundleAvailable ? 0 : 1, bundles: bundleAvailable ? [bundle] : [] };
+        },
+        async upsertCheckRun() { assert.fail("default branch run attempted to publish a check"); },
+      },
+    });
+  }
+  const first = await merge(1);
+  const other = { ...first, number: 2, body: "" };
+  const firstDeliveries = await deliver([first, other], "101");
+  assert.ok(firstDeliveries.every(({ wrote }) => wrote));
+  const before = await gitRecords.read(["board/board.json"]);
+  assert.deepEqual(JSON.parse(before.files["board/board.json"] ?? "null").work_outcomes.map(({ work, endpoint }) => [work, endpoint]), [
+    ["pr-1", "integrated"], ["pr-2", "implemented-unverified"],
+  ]);
+  assert.ok((await deliver([first, other], "101")).every(({ wrote }) => wrote));
+  assert.equal((await gitRecords.read([])).tip, before.tip);
+
+  const later = await merge(3);
+  assert.equal((await deliver([later], "102", 1, false))[0]?.wrote, true);
+  const unavailable = await gitRecords.read(["board/board.json", "works/"]);
+  assert.equal(unavailable.files["board/board.json"], before.files["board/board.json"]);
+  assert.ok(!Object.keys(unavailable.files).some((name) => name.startsWith("works/pr-3/")));
+
+  rejectNext = true;
+  assert.equal((await deliver([later], "102", 2))[0]?.wrote, true);
+  assert.equal(rejections, 1);
+  const kept = await gitRecords.read(["board/board.json", "works/", "concurrent.json"]);
+  assert.equal(kept.files["concurrent.json"], "{}\n");
+  const packet = await merge(4, true);
+  assert.equal((await deliver([packet], "103"))[0]?.wrote, true);
+  const packetSnapshot = await gitRecords.read(["board/board.json", "works/", "proof/pr-4/latest"]);
+  assert.equal(packetSnapshot.files["board/board.json"], kept.files["board/board.json"]);
+  assert.ok(packetSnapshot.files["proof/pr-4/latest"]);
+  assert.ok(!Object.keys(packetSnapshot.files).some((name) => name.startsWith("works/pr-4/")));
+  const board = JSON.parse(kept.files["board/board.json"] ?? "null");
+  assert.equal(validate("board", board).ok, true);
+  assert.deepEqual(board.work_outcomes.map(({ work }) => work), ["pr-1", "pr-2", "pr-3"]);
+  assert.ok(board.work_outcomes.every(({ signed }) => signed === false));
+  assert.equal(Object.keys(kept.files).filter((name) => name.startsWith("works/")).length, 6);
+  assert.equal(repo.git(["for-each-ref", "refs/tenet/staging"]), "");
+
+  const asOf = "2026-12-22T05:00:00Z";
+  const io = fakeTty();
+  assert.equal(await runCli(["board", "--fetch", "--json"], {
+    cwd: repo.path, ...io, now: () => new Date(asOf), checkEnvironment: false,
+  }), 0, io.stdout.text);
+  const view = JSON.parse(io.stdout.text).result;
+  assert.equal(view.read.records, packetSnapshot.tip);
+  assert.ok(view.flow.verified_per_week_by_lane.value.quick > 0);
+  const announcement = JSON.parse(execFileSync(process.execPath, [
+    fileURLToPath(new URL("../../scripts/announcement-gate.mjs", import.meta.url)),
+    "--cwd", repo.path, "--ref", "main", "--as-of", asOf, "--json",
+  ], { encoding: "utf8" }));
+  assert.equal(announcement.counts.verified, 2);
+  const pilot = JSON.parse(execFileSync(process.execPath, [
+    fileURLToPath(new URL("../../scripts/pilot-metrics.mjs", import.meta.url)),
+    "--cwd", repo.path, "--as-of", asOf,
+  ], { encoding: "utf8" }));
+  assert.equal(pilot.records.tip, packetSnapshot.tip);
+  assert.equal(pilot.v_m3.lead_time_hours.by_lane.quick.median.sample_size, 2);
 });
