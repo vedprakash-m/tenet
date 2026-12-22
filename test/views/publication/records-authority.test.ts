@@ -75,7 +75,7 @@ test("a fork signer cannot establish publisher authority", () => {
   assert.equal(storedProofAuthority(expected, current.card, current.signed, { public_key: unrelated.publicKey }), "unknown");
 });
 
-test("records fetch installs a first tip and advances an ordinary append", async (t) => {
+test("[AB-2] records fetch isolates staging and advances an ordinary append", async (t) => {
   const repo = await tmpRepo("records-fetch-append");
   const publisher = await tmpRepo("records-append-publisher");
   const remote = `${repo.path}-records.git`;
@@ -87,6 +87,7 @@ test("records fetch installs a first tip and advances an ordinary append", async
   publisher.git(["clone", "--bare", publisher.path, remote]);
   publisher.git(["remote", "add", "origin", remote]);
   repo.git(["remote", "add", "origin", remote]);
+  repo.git(["config", "--add", "remote.origin.fetch", "+refs/tenet/records:refs/tenet/fixture-tracking"]);
   publisher.git(["push", "origin", "HEAD:refs/tenet/records"]);
   await fetchRecordsWithContinuity(repo.path);
   assert.equal(repo.git(["rev-parse", "refs/tenet/records"]).trim(), first);
@@ -96,4 +97,5 @@ test("records fetch installs a first tip and advances an ordinary append", async
   await fetchRecordsWithContinuity(repo.path);
   assert.equal(repo.git(["rev-parse", "refs/tenet/records"]).trim(), next);
   assert.equal(repo.git(["for-each-ref", "refs/tenet/staging"]), "");
+  assert.equal(repo.git(["for-each-ref", "refs/tenet/fixture-tracking"]), "");
 });

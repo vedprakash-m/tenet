@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { catFileBatch, git } from "../core/git.js";
+import { git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
-import { receiptStorePath, verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
-import { readProofRecord, recordsRef, type RunLocator } from "./records.js";
+import { verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
+import { recordsRef } from "./records.js";
 import type { ProofCard } from "../types/generated.js";
 
 const local = { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
@@ -32,7 +32,7 @@ export async function fetchRecordsWithContinuity(cwd: string): Promise<void> {
   const incoming = `refs/tenet/staging/read-${randomUUID()}`;
   const options = { cwd, env: local };
   try {
-    await git(["fetch", "--no-tags", "--no-write-fetch-head", "origin", `${recordsRef}:${incoming}`], { cwd });
+    await git(["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", `${recordsRef}:${incoming}`], options);
     const candidate = await localRecordsTip(cwd, incoming);
     if (!candidate || !await recordsDescendFrom(cwd, previous, candidate)) {
       throw new Error("Incoming records do not descend from the kept revision");
@@ -60,38 +60,4 @@ export function storedProofAuthority(
       jcs(receipt.subject ?? null) !== jcs(subject) || jcs(receipt.card ?? null) !== jcs(card) ||
       !verifyReceipt({ receipt, envelope, key }).valid) return "unknown";
   return head === expected.head ? "current" : "history";
-}
-
-export async function readCurrentEvaluation(
-  cwd: string,
-  tip: string | null,
-  latest: Uint8Array,
-  expected: ExpectedProof,
-  key: ReceiptKey | null,
-): Promise<string | null> {
-  if (!tip || !key) return null;
-  try {
-    if (!await recordsDescendFrom(cwd, await localRecordsTip(cwd), tip)) return null;
-    const root = `proof/pr-${expected.pr}`;
-    const locator = readProofRecord(`${root}/latest`, latest).data as RunLocator;
-    if (!/^[a-zA-Z0-9-]+$/.test(locator.id) || !/^[a-zA-Z0-9-]+$/.test(locator.evaluation_id)) return null;
-    const proofPath = `${root}/${locator.evaluation_id}/${locator.id}-${locator.attempt}.json`;
-    const options = { cwd, env: local, allowMissing: true };
-    const raw = (await catFileBatch(tip, [proofPath], options)).get(proofPath);
-    if (!raw) return null;
-    const card = readProofRecord(proofPath, raw).data as ProofCard;
-    if (card.evaluation_id !== locator.evaluation_id) return null;
-    const subject = { repository: expected.repository, commit: card.tested.commit, target: card.tested.base };
-    const id = `${locator.evaluation_id}-${locator.id}-${locator.attempt}`;
-    const path = receiptStorePath({ subject_digest: `sha256:${sha256(jcs(subject))}`, id }).slice("refs/tenet/evidence/".length);
-    const evidence = await localRecordsTip(cwd, "refs/tenet/evidence");
-    if (!evidence) return null;
-    const bytes = (await catFileBatch(evidence, [path], options)).get(path);
-    if (!bytes) return null;
-    const signed = JSON.parse(bytes.toString("utf8")) as SignedReceipt;
-    return signed.receipt.id === id && storedProofAuthority(expected, card, signed, key) === "current"
-      ? card.evaluation_id : null;
-  } catch {
-    return null;
-  }
 }

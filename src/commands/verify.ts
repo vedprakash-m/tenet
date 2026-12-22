@@ -25,10 +25,9 @@ import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, 
 import { requiredHealthChecks } from "../verify/health.js";
 import { laneHealthChecks } from "../verify/health-record.js";
 import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/record.js";
-import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
+import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 import { GitEvidence } from "../verify/evidence.js";
-import { readCurrentEvaluation } from "../verify/records-reader.js";
 import { subject } from "../kernel/subjects.js";
 import { latestAcceptedResult } from "../work/assignments.js";
 import { refuseQuickPullRequestMutation, selectedWork } from "../work/records.js";
@@ -506,12 +505,12 @@ async function decisionRecorder(
   if (!captured) return { value: { decision: null, degraded: ["decision needed"] } };
   const pr = await forge.getPullRequest(captured.number);
   const latestPath = "proof/pr-" + pr.number + "/latest";
-  const { tip, files } = await records.read([latestPath]);
-  const latest = files[latestPath];
-  const evaluation_id = latest ? await readCurrentEvaluation(context.cwd, tip, Buffer.from(latest), {
-    repository: parsed.repository, pr: pr.number, head: pr.head,
-  }, signingKeyFromEnvironment(process.env)) : null;
-  if (!evaluation_id) return { value: { decision: null, degraded: ["current proof unknown", "decision needed"] } };
+  const { files } = await records.read([latestPath]);
+  let evaluation_id = "";
+  if (files[latestPath]) {
+    const latest = readProofRecord(latestPath, Buffer.from(files[latestPath]));
+    evaluation_id = required(object(latest.data).evaluation_id);
+  }
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
   });

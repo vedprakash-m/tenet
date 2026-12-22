@@ -290,6 +290,9 @@ async function readRecordsSnapshot(
 	// A prior card may identify historical work, but cannot establish current credit.
 	snapshot.works = [...works.values()].map((work) => {
 		if (!pullRequest(work.id)) return work;
+		if (work.station === "close" && work.status === "done") {
+			return { ...work, guarantee: "unavailable", next_actions: [] };
+		}
 		const { claims, ...history } = work;
 		return {
 			...history,
@@ -299,10 +302,6 @@ async function readRecordsSnapshot(
 			} } : {}),
 		};
 	});
-	const recordedNonPr = (outcome: { work?: string }) =>
-		typeof outcome?.work === "string" && !pullRequest(outcome.work);
-	if (Array.isArray(snapshot.verified_outcomes)) snapshot.verified_outcomes = snapshot.verified_outcomes.filter(recordedNonPr);
-	if (Array.isArray(snapshot.work_outcomes)) snapshot.work_outcomes = snapshot.work_outcomes.filter(recordedNonPr);
 	snapshot.events = events;
 	if (decisionQueue.length > 0 || snapshot.decision_queue === undefined)
 		snapshot.decision_queue = decisionQueue;
