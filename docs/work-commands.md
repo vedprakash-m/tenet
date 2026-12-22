@@ -2,7 +2,7 @@
 
 > **0.4.0.** This page describes the shipped CP-0020 work commands. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
 
-Tenet work commands manage a work item and append structured effects to its event history. Mutation commands return the work ID and the next action or conflict. Before changing a work item, Tenet validates the work and authority.
+Tenet work commands manage a work item and add structured effects to its event history. Mutation commands return the work ID and the next action or conflict. Before changing a work item, Tenet checks the work and authority.
 
 For quick pull-request work named `pr-<n>`, every work command refuses locally with `TN-USAGE-WORK` before a local write except `record --run`, `status`, `next` and `inspect`. Use the pull request itself for work mutations. `decide` prints the forge reply to post on the pull request.
 
@@ -20,7 +20,7 @@ Shows the next actions for a work item. With no `--work` value, Tenet resolves t
 tenet assign --step <step> [--work <work>] [--attempt <n>]
 ~~~
 
-Creates or reads the assignment for one step of a work item. Use the step name from `tenet next`; `--attempt` selects a specific attempt when a work has recovered or been retried.
+Creates or reads the assignment for one step of a work item. Use the step name from `tenet next`. `--attempt` selects a specific attempt after recovery or retry.
 
 ## `tenet status`
 
