@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { assertInstalledVersion, assertOutput, documentedCommands, installPublished, validateVersion } from "../../scripts/quick-start/prove-published.mjs";
+import { assertInstalledVersion, assertOutput, documentedCommands, installPublished, runAll, validateVersion } from "../../scripts/quick-start/prove-published.mjs";
 
 const npm = "fake-npm";
 const packageDirs = (prefix: string, name: string) => path.join(prefix, ...(process.platform === "win32" ? [] : ["lib"]), "node_modules", "@vedprakash-m", name);
@@ -54,4 +54,13 @@ test("[AB-4] published proof fails on registry install failure without a fallbac
 	assert.equal(calls[0]?.filter((arg) => arg.startsWith("@vedprakash-m/")).length, 2);
 	assert.throws(() => validateVersion("latest"), /exact npm version/);
 	assert.throws(() => validateVersion("0.4.0;echo bad"), /exact npm version/);
+});
+
+test("[AB-5] published proof reports both journeys when either documented step fails", async () => {
+	const visited: string[] = [];
+	await assert.rejects(runAll(["new-project", "existing-repository"], async (journey) => {
+		visited.push(journey);
+		throw new Error(`${journey} failure`);
+	}), /new-project: new-project failure[\s\S]*existing-repository: existing-repository failure/);
+	assert.deepEqual(visited, ["new-project", "existing-repository"]);
 });

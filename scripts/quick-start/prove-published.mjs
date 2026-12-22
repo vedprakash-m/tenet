@@ -156,22 +156,34 @@ async function existingFixture(destination) {
 	invoke("git", ["-c", "user.name=Tenet Published Proof", "-c", "user.email=published-proof@example.invalid", "commit", "-qm", "Create published proof fixture"], destination);
 }
 
+export async function runAll(journeys, run) {
+	const failures = [];
+	for (const journey of journeys) {
+		try { await run(journey); }
+		catch (error) { failures.push(`${journey}: ${error.message}`); }
+	}
+	if (failures.length) throw new Error(failures.join("\n\n"));
+}
+
 export async function prove(version, options = {}) {
 	validateVersion(version);
 	const rootDirectory = options.root ?? await mkdtemp(path.join(os.tmpdir(), "tenet-published-"));
 	await mkdir(rootDirectory, { recursive: true });
 	const prefix = path.join(rootDirectory, "prefix");
-	await installPublished(version, prefix, options.npm, options.invoke);
-	const names = ["new-project", "existing-repository"];
-	for (const name of names) {
-		const repository = path.join(rootDirectory, name);
-		await mkdir(repository, { recursive: true });
-		if (name === "existing-repository") await existingFixture(repository);
-		const document = await readFile(path.join(docs, `${name}.md`), "utf8");
-		const commands = documentedCommands(document, name);
-		await runJourney(name, commands, prefix, repository, options.invoke);
+	try {
+		await installPublished(version, prefix, options.npm, options.invoke);
+		const names = ["new-project", "existing-repository"];
+		await runAll(names, async (name) => {
+			const repository = path.join(rootDirectory, name);
+			await mkdir(repository, { recursive: true });
+			if (name === "existing-repository") await existingFixture(repository);
+			const document = await readFile(path.join(docs, `${name}.md`), "utf8");
+			const commands = documentedCommands(document, name);
+			await runJourney(name, commands, prefix, repository, options.invoke);
+		});
+	} finally {
+		if (!options.keep && !options.root) await rm(rootDirectory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
-	if (!options.keep && !options.root) await rm(rootDirectory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
