@@ -228,7 +228,7 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
   t.after(storage.cleanup);
   const remote = path.join(storage.path, "origin.git");
   await repo.write("tenet.yaml", [
-    "standard: 0.1.0-alpha.0", "checks: {unit: {run: npm test, report: junit}}", "",
+    "standard: 0.1.0-alpha.0", "paths: {records: ./tenet/}", "checks: {unit: {run: npm test, report: junit}}", "",
   ].join("\n"));
   repo.git(["add", "."]);
   repo.git(["commit", "-qm", "Fixture policy"]);
@@ -244,7 +244,11 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
     async write(snapshot, files, message) {
       if (rejectNext) {
         rejectNext = false;
-        assert.equal(await gitRecords.write(snapshot, { "concurrent.json": "{}\n" }, "concurrent writer"), true);
+        const board = JSON.parse(snapshot.files["board/board.json"] ?? "null");
+        assert.equal(await gitRecords.write(snapshot, {
+          "concurrent.json": "{}\n",
+          "board/board.json": JSON.stringify({ ...board, "x-concurrent": true }),
+        }, "concurrent writer"), true);
         const stale = await gitRecords.write(snapshot, files, message);
         assert.equal(stale, false);
         rejections++;
@@ -351,6 +355,7 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
   assert.ok(!Object.keys(packetSnapshot.files).some((name) => name.startsWith("works/pr-4/")));
   const board = JSON.parse(kept.files["board/board.json"] ?? "null");
   assert.equal(validate("board", board).ok, true);
+  assert.equal(board["x-concurrent"], true);
   assert.deepEqual(board.work_outcomes.map(({ work }) => work), ["pr-1", "pr-2", "pr-3"]);
   assert.ok(board.work_outcomes.every(({ signed }) => signed === false));
   assert.equal(Object.keys(kept.files).filter((name) => name.startsWith("works/")).length, 6);
@@ -414,7 +419,7 @@ test("[AB-9] an invalid board keeps proof and events and rebuilds after repair",
       specs: [], pending_blessings: [], spec_debt: [],
     });
     assert.equal(await keepRecord(store, input), true);
-    assert.equal(JSON.parse(snapshot.files[boardPath] ?? "null").work_outcomes[0].work, "pr-1");
+    assert.equal(JSON.parse(snapshot.files[boardPath] ?? "null").work_outcomes?.[0]?.work, "pr-1");
     assert.equal(Object.keys(snapshot.files).filter((name) => name.startsWith("works/")).length, 2);
   }
 });
@@ -426,6 +431,7 @@ test("[AB-10] historical rows with contradictory or missing claims are excluded 
     { ...checked, work: "pr-2", signed: false, claims: { all_satisfied: true, unsatisfied: [] } },
     { ...checked, work: "pr-3", signed: true, claims: { all_satisfied: false, unsatisfied: ["tests-failed"] } },
     { ...checked, work: "pr-4", signed: true },
+    { ...checked, work: "pr-5" },
   ];
   const board = projectBoard({ work_outcomes }, evaluatedAt);
   assert.equal(board.flow?.verified_per_week_by_lane?.sample_size, 2);

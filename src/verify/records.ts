@@ -191,7 +191,7 @@ export async function keepRecord(
       const detail = String(error);
       if (reported.has(detail)) return;
       reported.add(detail);
-      reportRecorderStorageError(recordsRef, "outcome skipped", error);
+      reportRecorderStorageError(recordsRef, "outcome diagnostic", error);
     });
     if (!Object.keys(files).length) return true;
     if (await store.write(snapshot, files, `tenet: proof ${entry.card.evaluation_id}`)) return true;

@@ -94,7 +94,7 @@ function measure(snapshot, asOfRaw, asOf, recordsRef, recordsTip) {
 
 	for (const outcome of outcomes) {
 		// Legacy rows predate signing. Keep the existing metric for those records.
-		if (outcome.signed === true || (outcome.signed === undefined && outcome.claims === undefined)) {
+		if (outcome.signed === true || (outcome.signed === undefined && outcome.claims === undefined && !/^pr-[1-9]\d*$/.test(String(outcome.work ?? "")))) {
 			laneCounts[outcome.lane] += 1;
 		}
 		const lead = leadTime(outcome);
@@ -200,7 +200,9 @@ export function selectedOutcomes(snapshot, start, asOf) {
 function outcomeClaimsSatisfied(outcome) {
 	if (record(outcome.claims)) return outcome.claims.all_satisfied === true;
 	if (outcome.claims !== undefined || outcome.signed !== undefined || outcome.tested_commit !== undefined) return false;
-	return outcome.all_claims_satisfied !== false && outcome.claims_satisfied !== false;
+	if (outcome.all_claims_satisfied === false || outcome.claims_satisfied === false) return false;
+	if (outcome.all_claims_satisfied === true || outcome.claims_satisfied === true) return true;
+	return outcome.lane !== "quick" || !/^pr-[1-9]\d*$/.test(String(outcome.work ?? ""));
 }
 
 function normalizeOutcome(value, legacy) {

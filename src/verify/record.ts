@@ -987,7 +987,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       const { firstSetup, ...surfaces } = await changedSurfaces(tested, policy, snapshot.cwd);
       if (mergedPush && pr && run?.conclusion === "success" && run.branch && run.branch === run.default_branch &&
           tested.commit === run.head && !snapshot.stale) {
-        const packetRoot = policy.paths.records.replace(/\/+$/, "") + "/packets/";
+        const recordsDir = path.posix.normalize(policy.paths.records.replaceAll("\\", "/")).replace(/\/$/, "");
+        const packetRoot = recordsDir === "." ? "packets/" : `${recordsDir}/packets/`;
         const local = { cwd: snapshot.cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } };
         const ranges = [[`${pr.base}...${pr.head}`], [`${tested.commit}^1`, tested.commit]];
         const changes = await Promise.all(ranges.map((range) => git([
