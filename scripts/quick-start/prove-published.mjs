@@ -88,7 +88,7 @@ export function assertOutput(command, output, journey = "new-project") {
 	if (command === "tenet onboard --inventory-only" && !/Drafting assignment: \.tenet\/onboard\/assignment\.json/m.test(output)) {
 		throw new Error(`${command}: documented inventory assignment output changed:\n${output}`);
 	}
-	if (command === "tenet board" && !/main|branch|revision|work/i.test(output)) {
+	if (command === "tenet board" && !/No specifications found · run tenet onboard|main|branch|revision|work/i.test(output)) {
 		throw new Error(`${command}: documented board output changed:\n${output}`);
 	}
 }
@@ -170,7 +170,8 @@ export async function runJourney(journey, commands, prefix, repository, invoke =
 			}
 			if (command === "tenet board" && !output.trim()) throw new Error("board output is empty");
 		} catch (error) {
-			throw new Error(`${journey}: ${command}: ${error.message}`);
+			const detail = error.message.startsWith(`${command}: `) ? error.message.slice(command.length + 2) : error.message;
+			throw new Error(`${journey}: ${command}: ${detail}`);
 		}
 	}
 }

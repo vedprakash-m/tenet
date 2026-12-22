@@ -44,6 +44,7 @@ test("[AB-3] published proof fails when documented output changes", () => {
 	assert.throws(() => assertOutput("tenet check", existing + "why: TN-OTHER\n", "existing-repository"), /exactly one TN-ONBOARD-REQUIRED/);
 	assert.throws(() => assertOutput("tenet check", existing.replace("TN-ONBOARD-REQUIRED", "TN-OTHER"), "existing-repository"), /exactly one TN-ONBOARD-REQUIRED/);
 	assert.throws(() => assertOutput("tenet onboard --inventory-only", "Working tree has uncommitted changes."), /documented inventory assignment output changed/);
+	assert.doesNotThrow(() => assertOutput("tenet board", "No specifications found · run tenet onboard\n"));
 	assert.throws(() => assertOutput("tenet board", ""), /documented board output changed/);
 });
 
