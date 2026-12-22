@@ -8,7 +8,7 @@ tenet:
 sections:
   verified-outcomes:
     state: draft
-    digest: sha256:c51b6f4992fe1147aef94c951e95f624093d3daa6f6e7a9e4f9cd07f92c36016
+    digest: sha256:55bd89901dffc6a99b2669623de591f0da24f7673f729bf50043fdebc1bc916c
     flags: []
 ---
 ## Verified outcomes
@@ -38,6 +38,8 @@ sections:
 | `workflow_changed` is false | `workflow-changed` |
 | No rule in `enforce` mode would block | `rule-refused:<rule>` |
 
+For the last condition, take each rule's mode from the policy of the change's base at its level (tech-spec §6.1), not from the card, which prints `advise` for the five core rules. The refusal itself is the card's `would_block`.
+
 The edit time must be the description's own. A general "updated" time is not a substitute, because comments, labels and the merge change it. On GitHub this is GraphQL `lastEditedAt` (non-normative).
 
 **Events.** Append to `works/pr-<n>/events/`, in the same records commit as that pull request's proof. Both events have a new ULID, `work: "pr-<n>"` and `by: "tenet-recorder"`:
@@ -49,8 +51,8 @@ The edit time must be the description's own. A general "updated" time is not a s
 
 `endpoint` is `integrated` when the claims are satisfied, else `implemented-unverified`. `signed` is false below `verify`. Once a stream has a `work.closed` event, never append another: a rerun or a backfill leaves the first outcome in place. If any event file in the stream is invalid, report `TN-SCHEMA`, keep the proof and write no outcome.
 
-**`board/board.json`.** In the same commit, replace `work_outcomes` with one row for each closed `works/` stream: `{work, pr, lane, title, created_at, verified_at, endpoint, claims, evaluation_id, tested_commit, signed}`, sorted by `work`. `created_at` and `verified_at` are the times of the two events. Keep every other field already in the file unchanged. When there is no file, write the [board](../contracts.md#5-proof-card-and-board-models) required fields with empty lists, `read.main` as the tested commit and `read.records` as null. A retry after a rejected push rebuilds the rows from the new tip.
+**`board/board.json`.** In the same commit, replace `work_outcomes` with one row for each closed `works/` stream: `{work, pr, lane, title, created_at, verified_at, endpoint, claims, evaluation_id, tested_commit, signed}`, sorted by `work`. `created_at` and `verified_at` are the times of the two events. Keep every other field already in the file unchanged. When there is no file, write the [board](../contracts.md#5-proof-card-and-board-models) required fields with empty lists, `read.main` as the tested commit and `read.records` as null. When the file exists but is not valid JSON or fails its schema, report `TN-SCHEMA`, keep the proof and the events, and leave the file as it is. The next run after a repair rebuilds every row from the events. A retry after a rejected push rebuilds the rows from the new tip.
 
-**Reading.** An outcome is history: it says what the recorder found for one merged commit. Readers count a row only when its endpoint is `checked` or `integrated`. They label a row with `signed: false` as unsigned. No outcome gives authority for a later change, and an unsigned outcome does not count for V-H1.
+**Reading.** An outcome is history: it says what the recorder found for one merged commit. Readers count a row only when its endpoint is `checked` or `integrated` and `claims.all_satisfied` is true. They label a row with `signed: false` as unsigned. No outcome gives authority for a later change, and an unsigned outcome does not count for V-H1.
 
 **Careful and deep changes.** They get no outcome yet, and no reader may infer one. Packet events do not record which pinned tests the closing evaluation used, or that a judge other than the builder accepted the tested revision. A separate contract must add those records first.
