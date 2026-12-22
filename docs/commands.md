@@ -10,11 +10,11 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet onboard` | Reads committed files and writes an inventory and drafting assignment under `.tenet/onboard/`. `--inventory-only` is the local inspection step. `--layout one-file` and `--layout separate` override layout selection. `--refresh` requests an updated assignment. |
 | `tenet onboard --card` | Checks that citations resolve, records the draft revision and lists changed files. Pass `--pr <number>` when a pull request is open. |
 | `tenet bless` | Reviews and approves sections in a terminal. Use `--doc <path>` or `--section <slug>` to narrow the session. |
-| `tenet check` | Reports structural, citation and integrity findings. Pass paths for a focused check or `--pack` to validate a pack. |
+| `tenet check` | Reports structural, citation and integrity findings. Pass paths for a focused check or `--pack` to validate a pack. `tenet check` exits 1 with `TN-ONBOARD-REQUIRED` until a specification draft is committed in an existing project. |
 | `tenet fix` | Repairs mechanical specification metadata and IDs. Use `--dry-run` for a summary or `--diff` for a unified diff. Both leave files unchanged. |
 | `tenet split <document> <section>` | Moves a section to a separate document, leaves a pointer and updates links. |
 | `tenet board` | Groups specification sections by file and shows open conflicts, open questions and spec debt. `--all` includes clean blessed sections. In alpha.1, `--since <rev>` filters changed board data, `--fetch` reads allowed external refs, and `--open` opens the generated view. |
-| `tenet level` | Changes the adoption level after policy authorization. The result names the previous and current level and any rule mode changes. |
+| `tenet level` | Changes the adoption level after policy authorization. The result names the previous and current level and any rule mode changes. `tenet level` without a target exits 2; pass `observe`, `protect`, `verify` or `assure`. |
 | `tenet rules` | Lists rule modes or changes one rule mode after the required policy decision. |
 | `tenet context` | Selects relevant specification context. Use `--paths app.py,src/lib.py`, repeat `--paths` (for example `--paths app.py --paths src/lib.py`), or use separate values after one flag (`--paths app.py src/lib.py`). Use `--ids`, `--query` or `--budget-tokens` to narrow or budget the result. Add `--include-drafts` to select labeled draft text with the same rules. |
 | `tenet mcp` | Starts a local MCP server on standard input and output. It exposes context, check and status tools to a compatible host. |
