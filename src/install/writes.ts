@@ -102,9 +102,12 @@ type PlannedFile = {
   content: string;
 };
 
-function installError(code: "TN-INIT-EXISTS" | "TN-PATH-ESCAPE", itemPath: string): Error & { code: string; finding: unknown } {
+function installError(code: "TN-INIT-EXISTS" | "TN-PATH-ESCAPE", itemPath: string, upgrade = false): Error & { code: string; finding: unknown } {
   const words = message(code, { path: itemPath });
-  const finding = { ...fail(code, words.message, words.fix), file: itemPath };
+  const fix = upgrade
+    ? `${words.fix} Or run \`tenet upgrade\` to refresh the existing installation.`
+    : words.fix;
+  const finding = { ...fail(code, words.message, fix), file: itemPath };
   return Object.assign(new Error(words.message), { code, finding });
 }
 
@@ -658,6 +661,8 @@ export async function planWriteSet(
     compareUtf16(left.path, right.path) || compareUtf16(left.pointer, right.pointer) || compareUtf16(left.host, right.host));
   const priorManifest = await managedManifest(cwd);
   const priorLocalManifest = await managedLocalManifest(cwd);
+  const olderInstall = options.command === "init" && priorManifest !== null &&
+    priorManifest.version !== releaseInfo.version;
   const files = new Map<string, PlannedFile>();
   files.set("tenet.lock", {
     path: "tenet.lock",
@@ -878,7 +883,7 @@ export async function planWriteSet(
       unownedKitPaths.add(itemPath);
     }
     const after = sha256Bytes(Buffer.from(planned.content, "utf8"));
-    if (state.exists && state.sha256 !== after && !options.force) throw installError("TN-INIT-EXISTS", itemPath);
+    if (state.exists && state.sha256 !== after && !options.force) throw installError("TN-INIT-EXISTS", itemPath, olderInstall);
     writes.push({
       id: `file:${String(++writeIndex).padStart(3, "0")}:${itemPath}`,
       kind: "file",
@@ -1101,7 +1106,7 @@ export async function planWriteSet(
     if (!existing ||
       existing.version !== manifest.version ||
       manifestState.text !== manifestJson(existing)) {
-      throw installError("TN-INIT-EXISTS", ".tenet/manifest.json");
+      throw installError("TN-INIT-EXISTS", ".tenet/manifest.json", olderInstall);
     }
   }
   return {
