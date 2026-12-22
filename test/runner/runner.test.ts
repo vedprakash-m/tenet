@@ -2621,7 +2621,7 @@ test("runner reuses the original worktree after interrupted new-work creation", 
 		});
 		assert.deepEqual(interrupted.works, [
 			{
-				work: "--new",
+				work: "Recovery proof",
 				state: "refused",
 				attempt: 0,
 				code: "TN-INTERNAL",
@@ -2658,7 +2658,7 @@ test("runner reuses the original worktree after interrupted new-work creation", 
 		});
 		assert.deepEqual(blocked.works, [
 			{
-				work: "--new",
+				work: "Recovery proof",
 				state: "refused",
 				attempt: 0,
 				code: "TN-RUNNER-BUSY",

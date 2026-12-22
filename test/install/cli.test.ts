@@ -84,6 +84,22 @@ function runWithIntegrity(repo: string, integrity: string, ...args: string[]) {
   } };
 }
 
+function humanInit(repo: string, offline = false): string {
+  const env = { ...process.env };
+  if (offline) {
+    delete env.TENET_INSTALL_INTEGRITY;
+    env.TENET_TEST_REGISTRY_INTEGRITY = "not-found";
+  } else {
+    env.TENET_INSTALL_INTEGRITY = `sha512-${"A".repeat(86)}==`;
+  }
+  const child = spawnSync(process.execPath, [cli, "--cwd", repo, "init", "--yes", ...(offline ? ["--offline"] : [])], {
+    cwd: process.cwd(), encoding: "utf8", shell: false, windowsHide: true,
+    env,
+  });
+  assert.equal(child.status, 0, child.stderr);
+  return child.stdout;
+}
+
 function runWithRegistryError(repo: string, error: string, ...args: string[]) {
   const env = {
     ...process.env,
@@ -159,6 +175,9 @@ test("dist CLI runs init, repeat init, doctor, upgrade and remove", async (t) =>
   const first = run(repo.path, "init", "--yes");
   assert.equal(first.child.status, 0, first.child.stdout);
   assert.match(first.child.stderr, /Will create:/);
+  const human = humanInit(repo.path);
+  assert.match(human, /Next: tenet onboard drafts your specifications/);
+  assert.doesNotMatch(human, /Next: commit your setup files/);
   assert.match(first.child.stderr, /tenet\.yaml/);
   assert.equal(first.envelope.command, "init");
   assert.equal(first.envelope.ok, true);
@@ -346,6 +365,9 @@ test("[AB-D3] [F-10] offline empty-repo init keeps local integrity and other fin
 
   const installed = runWithoutIntegrity(repo.path, "init", "--yes", "--offline");
   assert.equal(installed.child.status, 0, installed.child.stderr);
+  const human = humanInit(repo.path, true);
+  assert.match(human, /Next: commit your setup files, then run tenet onboard/);
+  assert.doesNotMatch(human, /Next: tenet onboard drafts/);
   const findings = (installed.envelope.result as { findings: Array<{ kind: string }> }).findings;
   assert.ok(findings.some(({ kind }) => kind === "local-integrity"));
   assert.ok(findings.some(({ kind }) => kind === "no-test-report"));
