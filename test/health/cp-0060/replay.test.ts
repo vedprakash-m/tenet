@@ -15,6 +15,20 @@ const file = "src/a.ts";
 const known = () => advanceDurability(null, [{ commit, parent: null, integrated_at: origin, work_id: "CP-0001",
 	agent_definition: "builder", work_type: "fix", paths: { [file]: { current: "one\n" } } }]);
 
+type Evidence = { kind: "integration"; value: DurabilityIntegration } | { kind: "attribution"; value: DurabilityAttribution };
+
+function permutations<T>(items: T[]): T[][] {
+	if (items.length === 0) return [[]];
+	return items.flatMap((item, index) => permutations(items.filter((_, position) => position !== index)).map((tail) => [item, ...tail]));
+}
+
+function split(evidence: Evidence[]) {
+	return {
+		integrations: evidence.filter((item) => item.kind === "integration").map((item) => item.value),
+		attribution: evidence.filter((item) => item.kind === "attribution").map((item) => item.value),
+	};
+}
+
 test("CP0060-4: Git-read origins accept matching integration and attribution for the same work", async (t) => {
 	const repo = await tmpRepo("durability-git-work");
 	t.after(repo.cleanup);
@@ -85,6 +99,11 @@ test("CP0060-4: all existing durability fixture cases have identical warm and co
 				work_id: cohort.work_id ?? null, agent_definition: cohort.agent_definition ?? null, work_type: cohort.work_type ?? null,
 				attribution_revision: cohort.attribution_revision ?? null, added_lines: cohort.open_lines?.length ?? 0 };
 			if (cohort.open_lines?.length) state.open_lines[cohort.path ?? `fixture/${sha}`] = cohort.open_lines.map((line) => ({ ...line, origin_commit: sha }));
+			if (cohort.integrated_at && cohort.work_id) integrations.push({ commit: sha, work_id: cohort.work_id, integrated_at: cohort.integrated_at, revision: `git-${sha}`, accepted: true });
+			if (cohort.agent_definition !== null && cohort.agent_definition !== undefined && cohort.work_type && cohort.work_id) {
+				attribution.push({ commit: sha, work_id: cohort.work_id, agent_definition: cohort.agent_definition, work_type: cohort.work_type,
+					revision: cohort.attribution_revision ?? `fixture-${sha}`, accepted: true });
+			}
 			if (cohort.late_receipt_at) integrations.push({ commit: sha, work_id: cohort.work_id ?? null, integrated_at: cohort.late_receipt_at, revision: `receipt-${sha}`, accepted: true });
 			if (cohort.late_attribution) attribution.push({ commit: sha, work_id: cohort.work_id ?? null, agent_definition: cohort.late_attribution.agent_definition,
 				work_type: cohort.work_type ?? null, revision: cohort.late_attribution.attribution_revision, supersedes: cohort.late_attribution.supersedes ?? null, accepted: true });
@@ -120,5 +139,17 @@ test("CP0060-4: all existing durability fixture cases have identical warm and co
 		const cold = reduceDurability(state, integrations, attribution, input.as_of);
 		assert.equal(canonicalDurability(finalWarm), canonicalDurability(cold), folder);
 		assert.equal(canonicalDurability(reduceDurability(finalWarm.state, integrations, attribution, input.as_of)), canonicalDurability(cold), folder);
+		const evidence: Evidence[] = [...integrations.map((value): Evidence => ({ kind: "integration", value })),
+			...attribution.map((value): Evidence => ({ kind: "attribution", value }))];
+		for (const order of permutations(evidence)) {
+			for (let index = 0; index <= order.length; index++) {
+				const first = split(order.slice(0, index));
+				const second = split(order);
+				const rawCache = structuredClone(state);
+				reduceDurability(rawCache, first.integrations, first.attribution, input.as_of);
+				const replay = reduceDurability(JSON.parse(JSON.stringify(rawCache)), second.integrations, second.attribution, input.as_of);
+				assert.equal(canonicalDurability(replay), canonicalDurability(cold), `${folder}: ${order.map((item) => item.value.revision).join(",")} @ ${index}`);
+			}
+		}
 	}
 });

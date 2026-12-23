@@ -98,7 +98,7 @@ test("CP-0060: board durability returns JSON and writes rebuildable cache", asyn
   assert.equal(value.status, "holding");
   assert.equal(value.complete, true);
   const cache = JSON.parse(await (await import("node:fs/promises")).readFile(`${repo.path}/.tenet/durability-state.json`, "utf8"));
-  assert.equal(cache.schema_version, 1);
+  assert.equal(cache.schema_version, 2);
   assert.equal(cache.processed_head, repo.git(["rev-parse", "HEAD"]).trim());
 });
 
@@ -255,11 +255,15 @@ test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reach
   const root = tree([["040000", "tree", works, "works"]]);
   const tip = repo.git(["commit-tree", root, "-m", "records"]).trim();
   repo.git(["update-ref", "refs/tenet/records", tip]);
-  await boardCommand.run(context);
+  const late = await boardCommand.run(context);
   const cached = JSON.parse(await fs.readFile(cachePath, "utf8"));
-  assert.equal(cached.open_lines[file]?.length, 1);
-  assert.equal(cached.open_lines[file]?.[0]?.integrated_at, "2026-11-10T12:00:00Z");
+  assert.ok(late && typeof late === "object" && "result" in late);
+  assert.equal(cached.open_lines[file], undefined);
+  assert.equal(cached.commits[originCommit]?.integrated_at, new Date(old).toISOString());
+  assert.equal(cached.commits[originCommit]?.time_source, "git");
   assert.equal(cached.as_of, new Date(at).toISOString());
+  const again = await boardCommand.run(context);
+  assert.deepEqual(again, late);
 });
 
 test("CP0060-3: randomized full and incremental replay have identical canonical bytes", () => {
