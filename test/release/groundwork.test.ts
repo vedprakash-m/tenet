@@ -210,7 +210,7 @@ test("publication verification stops at eight minutes when packages remain unpub
 	assert.deepEqual(tries, Array.from({ length: 25 }, (_, index) => index + 1));
 });
 
-test("publication verification waits for a partial listing but refuses conflicts or provenance at once", async () => {
+test("publication verification waits for a partial listing but refuses conflicts at once", async () => {
 	const { pair, registry } = await waitPair();
 	const clock = fakeClock();
 	let calls = 0;
@@ -239,7 +239,10 @@ test("publication verification waits for a partial listing but refuses conflicts
 	assert.equal(publicationPlan(pair, blocked).status, "blocked");
 	assert.deepEqual(bad.waits, []);
 	assert.equal(badCalls, 2);
+});
 
+test("publication verification refuses present but invalid provenance at once", async () => {
+	const { pair, registry } = await waitPair();
 	const unverified = fakeClock();
 	let provenanceCalls = 0;
 	const invalid = await registryState(pair, async (url: string) => {
@@ -247,10 +250,53 @@ test("publication verification waits for a partial listing but refuses conflicts
 		const record = registryRecord(pair, url);
 		assert.ok(record);
 		return Response.json(structuredClone(registry[record.name]));
-	}, { intervalMs: 20_000, maxWaitMs: 480_000, clock: unverified }, async () => ({ invalid: [], missing: [], verified: [] }));
+	}, { intervalMs: 20_000, maxWaitMs: 480_000, clock: unverified }, async () => ({ invalid: [{ name: "wrong" }], missing: [], verified: [] }));
 	assert.equal(publicationPlan(pair, invalid).status, "blocked");
 	assert.deepEqual(unverified.waits, []);
 	assert.equal(provenanceCalls, 2);
+});
+
+test("publication verification retries missing attestations and empty or unavailable verifier results", async (t) => {
+	const { pair, registry } = await waitPair();
+	for (const mode of ["metadata", "empty", "404"]) {
+		await t.test(mode, async () => {
+			const clock = fakeClock();
+			const calls = new Map<string, number>();
+			const state = await registryState(pair, async (url: string) => {
+				const record = registryRecord(pair, url);
+				assert.ok(record);
+				const published = structuredClone(registry[record.name]);
+				if (mode === "metadata" && clock.now() === 0) delete published.dist.attestations;
+				return Response.json(published);
+			}, { intervalMs: 20_000, maxWaitMs: 480_000, clock }, async (record) => {
+				const count = (calls.get(record.name) ?? 0) + 1;
+				calls.set(record.name, count);
+				if (mode === "empty" && count === 1) return { invalid: [], missing: [], verified: [] };
+				if (mode === "404" && count === 1) throw new Error("npm audit signatures returned HTTP 404");
+				return auditFor(record);
+			});
+			assert.equal(publicationPlan(pair, state).status, "ready");
+			assert.deepEqual(clock.waits, [20_000]);
+			assert.ok([...calls.values()].every((count) => count >= (mode === "metadata" ? 1 : 2)));
+		});
+	}
+});
+
+test("publication verification fails after eight minutes if provenance never arrives", async () => {
+	const { pair, registry } = await waitPair();
+	const clock = fakeClock();
+	let calls = 0;
+	const state = await registryState(pair, async (url: string) => {
+		calls += 1;
+		const record = registryRecord(pair, url);
+		assert.ok(record);
+		const published = structuredClone(registry[record.name]);
+		delete published.dist.attestations;
+		return Response.json(published);
+	}, { intervalMs: 20_000, maxWaitMs: 480_000, clock });
+	assert.equal(publicationPlan(pair, state).status, "blocked");
+	assert.equal(clock.now(), 480_000);
+	assert.equal(calls, 50);
 });
 
 test("release verification opts into the eight-minute wait within the ten-minute publish job", async () => {
