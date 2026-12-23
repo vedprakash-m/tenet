@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { commandHelp } from "../core/cli-help.js";
 import type { CommandContext } from "../core/commands.js";
@@ -8,6 +9,8 @@ import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import { loadPolicy } from "../policy/index.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
+import { durabilityView, emptyDurabilityState, reduceDurability } from "../verify/durability.js";
+import { durabilityInputs, readDurabilityHistory } from "../verify/durability-history.js";
 import type { Board } from "../types/generated.js";
 import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
 import type {
@@ -493,7 +496,7 @@ export async function publishBoard(
 
 export const boardCommand = {
 	...commandHelp.board,
-	usage: "tenet board [--all] [--since <ref>] [--fetch] [--open]",
+	usage: "tenet board [--all] [--since <ref>] [--fetch] [--open] [--durability]",
 	options: [
 		...(commandHelp.board.options ?? []),
 		{ flags: "--since <ref>", description: "Show records changed since a ref" },
@@ -502,6 +505,7 @@ export const boardCommand = {
 			flags: "--open",
 			description: "Publish now.md and now.html, then open it",
 		},
+		{ flags: "--durability", description: "Show 30-day durability cohorts and gaps" },
 	],
 	network: (options: CommandContext["options"]) => options["--fetch"] === true,
 	async run(context: CommandContext) {
@@ -513,6 +517,21 @@ export const boardCommand = {
 			throw fail("TN-USAGE-BOARD", words.message, words.fix);
 		}
 		const since = text(context.options["--since"]);
+		if (context.options["--durability"] === true) {
+			const filename = path.join(context.cwd, ".tenet", "durability-state.json");
+			const cache = await readFile(filename, "utf8").then((raw) => JSON.parse(raw) as import("../verify/durability.js").DurabilityState, (error: NodeJS.ErrnoException) => {
+				if (error.code === "ENOENT") return emptyDurabilityState();
+				throw error;
+			});
+			const now = context.now().toISOString();
+			const state = await readDurabilityHistory({ cwd: context.cwd, state: cache });
+			const inputs = await durabilityInputs(context.cwd);
+			const value = durabilityView(reduceDurability(state, inputs.integrations, inputs.attribution, now), now);
+			await writeAtomic(filename, `${JSON.stringify(state, null, 2)}\n`);
+			if (context.json) return { result: value };
+			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n`);
+			return { value: null };
+		}
 		const resolvedSince = since
 			? await sinceCommit(since, context.cwd)
 			: undefined;
