@@ -12,6 +12,14 @@ export type HolderState =
 	| "inaccessible"
 	| "ambiguous";
 
+type ProcessQueries = {
+	platform?: NodeJS.Platform;
+	boot?: (cwd: string) => Promise<string>;
+	started?: (pid: number, cwd: string) => Promise<string>;
+	command?: (pid: number, cwd: string, allowAbsent?: boolean) => Promise<string | null>;
+	group?: (pgid: number, cwd: string) => Promise<number[]>;
+};
+
 type WindowsQuery = {
 	resolve: (value: unknown) => void;
 	reject: (error: Error) => void;
@@ -138,29 +146,31 @@ export async function captureProcessIdentity(
 export async function probeProcessIdentity(
 	expected: ProcessIdentity,
 	cwd: string,
+	queries: ProcessQueries = {},
 ): Promise<HolderState> {
 	if (expected.host !== os.hostname()) return "ambiguous";
+	const platform = queries.platform ?? process.platform;
 	try {
-		const boot_id = await readBootId(cwd);
-		const started_at = await readStartedAt(expected.pid, cwd);
+		const boot_id = await (queries.boot ?? readBootId)(cwd);
+		const started_at = await (queries.started ?? readStartedAt)(expected.pid, cwd);
 		if (boot_id !== expected.boot_id) {
 			return "reused";
 		}
 		if (started_at !== expected.started_at) {
-			const descendants = await missingLeaderState(expected, cwd);
+			const descendants = await missingLeaderState(expected, cwd, queries);
 			return descendants === "absent" ? "reused" : descendants;
 		}
-		if (process.platform === "darwin") {
-			const command = await readCommand(expected.pid, cwd, true);
+		if (platform === "darwin") {
+			const command = await (queries.command ?? readCommand)(expected.pid, cwd, true);
 			if (command === null || command !== expected.command) {
-				const descendants = await missingLeaderState(expected, cwd);
+				const descendants = await missingLeaderState(expected, cwd, queries);
 				return descendants === "absent" ? "reused" : descendants;
 			}
 		}
 		return "live";
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT")
-			return await missingLeaderState(expected, cwd);
+		if (processAbsent(error))
+			return await missingLeaderState(expected, cwd, queries);
 		const result = (
 			error as Error & {
 				result?: { code: number; stderr: string };
@@ -170,39 +180,62 @@ export async function probeProcessIdentity(
 			result?.code === 1 ||
 			/no such process|not found/i.test(result?.stderr ?? "")
 		) {
-			return await missingLeaderState(expected, cwd);
+			return await missingLeaderState(expected, cwd, queries);
 		}
-		if (/access.*denied|permission denied/i.test(String(error)))
+		if (processDenied(error))
 			return "inaccessible";
 		return "ambiguous";
 	}
 }
 
+function processAbsent(error: unknown): boolean {
+	const failure = error as (NodeJS.ErrnoException & { syscall?: string }) | null;
+	if (failure?.syscall?.startsWith("spawn")) return false;
+	return failure?.code === "ENOENT" || failure?.code === "ESRCH" ||
+		/cannot find a process|no such process|process (?:with|identifier|id|number)[^\n]*(?:not found|does not exist)/i.test(String(error));
+}
+
+function processDenied(error: unknown): boolean {
+	return (error as NodeJS.ErrnoException | null)?.code === "EACCES" ||
+		(error as NodeJS.ErrnoException | null)?.code === "EPERM" ||
+		/access.*denied|permission denied/i.test(String(error));
+}
+
 async function missingLeaderState(
 	expected: ProcessIdentity,
 	cwd: string,
+	queries: ProcessQueries = {},
 ): Promise<HolderState> {
-	if ((await readBootId(cwd)) !== expected.boot_id) return "reused";
+	if ((await (queries.boot ?? readBootId)(cwd)) !== expected.boot_id) return "reused";
+	const platform = queries.platform ?? process.platform;
+	if (platform === "win32" && expected.owned_processes === undefined) return "ambiguous";
+	if (platform === "win32" && expected.started_at.startsWith("absent:") && expected.owned_processes?.length === 0) return "ambiguous";
 	let recordedLive = false;
-	let recordedReused = false;
+	let failed = false;
+	let denied = false;
 	await Promise.all(
 		(expected.owned_processes ?? []).map(async (owned) => {
 			try {
-				const startedAt = await readStartedAt(owned.pid, cwd);
+				const startedAt = await (queries.started ?? readStartedAt)(owned.pid, cwd);
 				if (startedAt === owned.started_at) recordedLive = true;
-				else recordedReused = true;
-			} catch {
-				// An absent recorded process does not keep the identity live.
+			} catch (error) {
+				if (processAbsent(error)) return;
+				if (processDenied(error)) denied = true;
+				else failed = true;
 			}
 		}),
 	);
 	if (recordedLive) return "live";
-	if (process.platform === "win32")
-		return recordedReused ? "ambiguous" : "absent";
+	if (denied) return "inaccessible";
+	if (failed) return "ambiguous";
+	if (platform === "win32") return "absent";
 	if (expected.pgid === undefined) return "absent";
-	const members = await processGroupMembers(expected.pgid, cwd);
-	if (members.length > 0) return "ambiguous";
-	return "absent";
+	try {
+		const members = await (queries.group ?? processGroupMembers)(expected.pgid, cwd);
+		return members.length > 0 ? "ambiguous" : "absent";
+	} catch (error) {
+		return processDenied(error) ? "inaccessible" : "ambiguous";
+	}
 }
 
 export async function stopProcessIdentity(
@@ -366,7 +399,7 @@ async function posixProcessTree(pid: number, cwd: string): Promise<number[]> {
 		cwd,
 		allowFailure: true,
 	});
-	if (result.code !== 0) return [];
+	if (result.code !== 0) throw new Error(`ps process tree query failed: ${result.stderr.trim() || result.code}`);
 	const children = new Map<number, number[]>();
 	for (const line of result.stdout.split(/\r?\n/)) {
 		const [child, parent] = line.trim().split(/\s+/).map(Number);
@@ -406,7 +439,7 @@ async function processGroupMembers(
 		cwd,
 		allowFailure: true,
 	});
-	if (result.code !== 0) return [];
+	if (result.code !== 0) throw new Error(`ps process group query failed: ${result.stderr.trim() || result.code}`);
 	return result.stdout
 		.split(/\r?\n/)
 		.map((line) => line.trim().split(/\s+/).map(Number))
