@@ -9,6 +9,7 @@ import {
 	stat,
 } from "node:fs/promises";
 import path from "node:path";
+import { jcs, sha256 } from "@vedprakash-m/tenet";
 import { selectAdapter } from "./adapters/index.js";
 import { loadConfig } from "./config.js";
 import { type CoreApi, type CoreStreams, loadCoreApi } from "./core-api.js";
@@ -209,7 +210,26 @@ async function startExisting(
 	const branch = await resolveBranch(context.checkout, work, context.forge);
 	await assertReservationReplaceable(context.checkout, work);
 	const worktree = await ensureWorktree(context.checkout, work, branch);
-	if (worktree.waiting) return worktree.waiting;
+	if (worktree.waiting) {
+		if (worktree.waiting.code === "TN-RUNNER-BUSY") {
+			const owned = path.join(context.checkout, ".tenet", "runs", safeSegment(work), "worktree");
+			const wrongOwned = path.resolve(worktree.path) === path.resolve(owned);
+			context.onError?.(new RunnerError("TN-RUNNER-BUSY", wrongOwned
+				? `The runner worktree for ${work} holds another branch.`
+				: `${branch} is already checked out at ${worktree.path}.`, {
+				exitCode: 4,
+				fix: wrongOwned
+					? "Inspect the runner worktree and restore its expected branch before retrying."
+					: "Commit the packet and switch the other checkout away from the work branch, then retry.",
+			}));
+		} else if (worktree.waiting.code === "TN-USAGE-WORK") {
+			context.onError?.(new RunnerError("TN-USAGE-WORK", `The packet for ${work} is not committed on ${branch}.`, {
+				exitCode: 2,
+				fix: `Commit the packet on ${branch}, push it, and retry.`,
+			}));
+		}
+		return worktree.waiting;
+	}
 	const leaseExpiry = new Date(
 		(context.now?.() ?? new Date()).getTime() + 30 * 60_000,
 	);
@@ -222,8 +242,9 @@ async function startExisting(
 	);
 	const streams = coreStreams(context, worktree.path);
 	let leased = false;
-	const takeLease = async () => {
-		if (quick) return;
+	let recoveredAcceptance = false;
+	const takeLease = async (): Promise<string[]> => {
+		if (quick) return [];
 		const lease = await context.core.workLease({
 			...streams,
 			work,
@@ -231,6 +252,7 @@ async function startExisting(
 		});
 		applyReservationLease(reservation, lease.lease);
 		leased = true;
+		return lease.events;
 	};
 	try {
 		return await driveWithLease(work, reservation, context, async () => {
@@ -246,7 +268,9 @@ async function startExisting(
 			reservation.fence = previous.fence;
 		}
 		if (previous && recoverablePending) {
-			await takeLease();
+			recoveredAcceptance = true;
+			const recoveryEvents = await takeLease();
+			recoverablePending.recovery_events = [...new Set([...(recoverablePending.recovery_events ?? []), ...recoveryEvents])];
 			reservation.adapter = previous.adapter;
 			reservation.run_id = previous.run_id;
 			reservation.step = previous.step;
@@ -292,7 +316,7 @@ async function startExisting(
 		if (!leased) await takeLease();
 		if (quick) {
 			reservation.phase = "local-quick";
-		} else {
+		} else if (!recoveredAcceptance) {
 			reservation.phase = "leased";
 		}
 		await saveReservation(context.checkout, reservation);
@@ -376,6 +400,10 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 			lane: "quick",
 			base,
 		});
+		context.onError?.(new RunnerError("TN-USAGE-WORK", "Quick work has no packet; open a pull request for the change.", {
+			exitCode: 2,
+			fix: "Open a pull request, then run tenet-runner start pr-<number>.",
+		}));
 		return {
 			work: result.work?.alias ?? result.work?.id ?? "quick",
 			state: "waiting-human",
@@ -384,6 +412,30 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		};
 	}
 	await requirePublishRemote(context.worktreeRoot);
+	let baseHead: string;
+	try {
+		baseHead = (await git(context.worktreeRoot, ["rev-parse", base])).stdout.trim();
+	} catch (error) {
+		if (error instanceof RunnerError && error.code.startsWith("TN-ENV-")) throw error;
+		throw new RunnerError(
+			"TN-USAGE-WORK",
+			`The base branch ${base} could not be resolved: ${commandErrorDetail(error)}`,
+			{ exitCode: 2, fix: "Pass --base with an existing local branch or commit, then retry." },
+		);
+	}
+	if (context.forge.preflight) {
+		try {
+			await context.forge.preflight({ cwd: context.worktreeRoot });
+		} catch (error) {
+			const environment = githubCliEnvironmentError(error);
+			if (environment) throw environment;
+			if (error instanceof RunnerError) throw error;
+			throw new RunnerError("TN-ENV-GIT-FAILED", `GitHub pull request access could not be verified: ${commandErrorDetail(error)}`, {
+				exitCode: 3,
+				fix: "Confirm the origin repository and gh authentication, then retry.",
+			});
+		}
+	}
 	const creationFingerprint = createHash("sha256")
 		.update(
 			JSON.stringify({
@@ -417,24 +469,6 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		detached = reservation.creation.target_worktree;
 	}
 	if (!reservation) {
-		let baseHead: string;
-		try {
-			baseHead = (
-				await git(context.worktreeRoot, ["rev-parse", base])
-			).stdout.trim();
-		} catch (error) {
-			if (error instanceof RunnerError && error.code.startsWith("TN-ENV-")) {
-				throw error;
-			}
-			throw new RunnerError(
-				"TN-USAGE-WORK",
-				`The base branch ${base} could not be resolved: ${commandErrorDetail(error)}`,
-				{
-					exitCode: 2,
-					fix: "Pass --base with an existing local branch or commit, then retry.",
-				},
-			);
-		}
 		reservation = (
 			await reserve(
 				context.worktreeRoot,
@@ -446,12 +480,16 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 				{
 					fingerprint: creationFingerprint,
 					base_head: baseHead,
+					base,
 				},
 			)
 		).reservation;
 		detached = creationWorktree;
 	}
 	if (!detached) throw configError("new.reservation", "missing worktree path");
+	if (reservation.creation && !reservation.creation.base) {
+		reservation.creation.base = base;
+	}
 	const usingTargetWorktree =
 		reservation.creation?.target_worktree !== undefined &&
 		path.resolve(detached) ===
@@ -545,6 +583,10 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		reservation.recovery_action =
 			"Quick work has no packet; the first accepted commit opens its pull request.";
 		await saveReservation(context.worktreeRoot, reservation);
+		context.onError?.(new RunnerError("TN-USAGE-WORK", "Quick work has no packet; open a pull request for the change.", {
+			exitCode: 2,
+			fix: "Open a pull request, then run tenet-runner start pr-<number>.",
+		}));
 		return {
 			work: reservation.work,
 			state: "waiting-human",
@@ -714,6 +756,8 @@ async function drive(
 	const limit = Date.now() + (context.waitMinutes ?? 0) * 60_000;
 	const ciDeadline =
 		Date.now() + context.config.limits.ci_wait_minutes * 60_000;
+	const moves = new Set<string>();
+	let acceptedStep = reservation.phase === "accepted" ? reservation.step : null;
 	while (true) {
 		await renewReservationLeaseIfNeeded(work, reservation, context);
 		const next = await pinnedNext(work, reservation, context);
@@ -722,7 +766,7 @@ async function drive(
 		if (isClosed(next.work))
 			return await reachedAndReleased(work, reservation, context);
 		const human = next.next_actions.find(
-			(action) => action.who === "person" || action.request !== undefined,
+			(action) => isHumanAction(action),
 		);
 		if (human) {
 			if (context.until === "approval") {
@@ -732,6 +776,10 @@ async function drive(
 				reservation.phase = "waiting-human";
 				reservation.recovery_action = human.command ?? human.action;
 				await saveReservation(context.checkout, reservation);
+				context.onError?.(new RunnerError("TN-RUNNER-BUSY", `The runner is waiting for a person's decision on ${work}.`, {
+					exitCode: 4,
+					fix: human.command ?? `Run tenet next --work ${work} to see the decision.`,
+				}));
 				return {
 					work,
 					state: "waiting-human",
@@ -758,6 +806,36 @@ async function drive(
 		}
 		const action = next.next_actions[0];
 		if (!action) return await reachedAndReleased(work, reservation, context);
+		const assignmentStep = action.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
+		if (acceptedStep && actionRunsHost(action) &&
+			assignmentStep === acceptedStep && context.until === "approval") {
+			return await waitingForApproval(work, reservation, context);
+		}
+		if (action.action === "move" && action.command) {
+			const target = action.command.match(/(?:^|\s)--to\s+(\S+)/)?.[1];
+			if (!target) throw configError(action.command, "move action has no --to target");
+			if (action.who.toLowerCase() !== "agent" || action.request !== undefined) {
+				throw new RunnerError("TN-WORK-STALE", `The move to ${target} needs a person's decision.`, {
+					exitCode: 4,
+					fix: `Run tenet next --work ${work} and follow the decision before retrying.`,
+				});
+			}
+			if (moves.has(target.toLowerCase())) {
+				throw new RunnerError("TN-WORK-STALE", `The same move to ${target} did not advance ${work}.`, {
+					exitCode: 4,
+					fix: `Run tenet next --work ${work} and reconcile the station before retrying.`,
+				});
+			}
+			moves.add(target.toLowerCase());
+			if (context.core.workMove) {
+				await context.core.workMove({ ...coreStreams(context, reservation.worktree), work, target });
+			} else if (action.command.startsWith("tenet ")) {
+				await runTenetScript(reservation.worktree, action.command);
+			} else {
+				throw configError(action.command, "expected a tenet move command");
+			}
+			continue;
+		}
 		if (actionRunsHost(action)) {
 			const terminal = await executeAgentStep(
 				work,
@@ -772,6 +850,15 @@ async function drive(
 			) {
 				await readyPullRequest(reservation, context.forge);
 				return await reachedAndReleased(work, reservation, context);
+			}
+			if (context.until === "approval" && reservation.phase === "accepted") {
+				acceptedStep = reservation.step;
+				const afterAcceptance = await pinnedNext(work, reservation, context);
+				if (afterAcceptance.next_actions.some(isHumanAction)) {
+					return await reachedAndReleased(work, reservation, context);
+				}
+				const nextStep = afterAcceptance.next_actions[0]?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
+				if (nextStep === reservation.step) return await waitingForApproval(work, reservation, context);
 			}
 			return await waitingForCi(work, reservation, context);
 		}
@@ -798,8 +885,30 @@ async function drive(
 		reservation.phase = "waiting-human";
 		reservation.recovery_action = action.command ?? action.action;
 		await saveReservation(context.checkout, reservation);
+		if (!action.command) {
+			context.onError?.(new RunnerError("TN-USAGE-WORK", `No runnable action is available for ${work} at ${next.work.station ?? "its current station"}.`, {
+				exitCode: 2,
+				fix: `Run tenet next --work ${work} and follow its command, or move to a station with an agent step.`,
+			}));
+		}
 		return { work, state: "waiting-human", attempt: reservation.attempt };
 	}
+}
+
+function isHumanAction(action: { who: string; request?: unknown }): boolean {
+	return ["person", "owner"].includes(action.who.toLowerCase()) || action.request !== undefined;
+}
+
+async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {
+	const message = `The accepted ${reservation.step ?? "step"} is waiting for the recorder to post the Owner's approval request.`;
+	reservation.phase = "accepted";
+	reservation.recovery_action = `${message} Run tenet next --work ${work} to check.`;
+	await saveReservation(context.checkout, reservation);
+	context.onError?.(new RunnerError("TN-RUNNER-BUSY", message, {
+		exitCode: 4,
+		fix: `Wait for the recorder, then run tenet next --work ${work} to check the approval request.`,
+	}));
+	return { work, state: "waiting-human", attempt: reservation.attempt };
 }
 
 export function actionRunsHost(action: {
@@ -973,11 +1082,16 @@ async function executeAgentStep(
 		throw configError(command ?? "next action", "agent action has no --step");
 	const streams = coreStreams(context, reservation.worktree);
 	await renewReservationLeaseIfNeeded(work, reservation, context);
-	const beforeCore = await workingSnapshot(reservation.worktree);
+	const beforeAssignment = await workingSnapshot(reservation.worktree);
 	const quick = /^pr-[1-9]\d*$/.test(work);
 	const assignment = quick
 		? await quickAssignment(work, reservation, step, context)
 		: await context.core.workAssign({ ...streams, work, step });
+	const beforeCore = await workingSnapshot(reservation.worktree);
+	const assignmentChanges = await workingDelta(reservation.worktree, beforeAssignment, beforeCore);
+	const assignmentArtifacts = await assignmentLocalPaths(reservation.worktree, work, assignment);
+	assertCorePaths(assignmentChanges, assignmentArtifacts);
+	const assignmentCorePaths = assignmentChanges.filter((filename) => !assignmentArtifacts.has(filename));
 	const actor = assignment.assignment.card;
 	const runId = randomUUID();
 	const subruns = [
@@ -1046,11 +1160,11 @@ async function executeAgentStep(
 	};
 	try {
 		const beforeHost = await workingSnapshot(reservation.worktree);
-		const corePaths = await workingDelta(
+		const corePaths = [...new Set([...assignmentCorePaths, ...await workingDelta(
 			reservation.worktree,
 			beforeCore,
 			beforeHost,
-		);
+		)])].sort();
 		assertCorePaths(corePaths);
 		const keep =
 			context.keepTranscripts ?? context.config.transcripts === "keep";
@@ -1229,6 +1343,11 @@ async function executeAgentStep(
 			output_paths: validatedOutputs.paths,
 			allowed_paths: assignment.assignment.allowed_paths,
 			core_paths: corePaths,
+			assignment_path: assignment.path,
+			station: assignment.assignment.station,
+			step: assignment.assignment.step,
+			attempt: assignment.assignment.attempt,
+			assignment_digest: assignment.digest,
 			result_sha256: resultSha256,
 			before_core: storeWorkingSnapshot(beforeCore),
 			before_result: storeWorkingSnapshot(afterHost),
@@ -1303,8 +1422,7 @@ export async function completeAcceptedResult(
 	}
 	const persistedResult: unknown = JSON.parse(persistedBytes.toString("utf8"));
 	if (
-		typeof persistedResult !== "object" ||
-		persistedResult === null ||
+		!plainObject(persistedResult) ||
 		!("outputs" in persistedResult) ||
 		!Array.isArray(persistedResult.outputs) ||
 		!persistedResult.outputs.every(
@@ -1334,6 +1452,10 @@ export async function completeAcceptedResult(
 	const beforeResult = restoreWorkingSnapshot(pending.before_result);
 	const beforeAcceptance = await workingSnapshot(reservation.worktree);
 	const recoveredCommit = beforeAcceptance.head !== beforeResult.head;
+	const beforeAcceptanceChanges = await workingDelta(reservation.worktree, beforeResult, beforeAcceptance);
+	const priorAcceptanceArtifacts = await acceptanceLocalPaths(
+		reservation.worktree, work, reservation, pending, persistedResult, beforeAcceptanceChanges, false,
+	);
 	if (!recoveredCommit) {
 		const expectedBeforeCore = pending.commit_intent
 			? restoreWorkingSnapshot(pending.commit_intent.snapshot)
@@ -1345,9 +1467,12 @@ export async function completeAcceptedResult(
 			expectedBeforeCore,
 			beforeAcceptance,
 		);
-		if (changed.length > 0) {
+		const recoveryEvents = await recoveryEventPaths(reservation.worktree, work, pending.recovery_events ?? [], changed);
+		const unexpected = changed.filter((filename) => !priorAcceptanceArtifacts.has(filename) &&
+			!recoveryEvents.has(filename));
+		if (unexpected.length > 0) {
 			throw configError(
-				changed[0] ?? reservation.worktree,
+				unexpected[0] ?? reservation.worktree,
 				"acceptance recovery found worktree changes outside the durable result snapshot",
 			);
 		}
@@ -1393,6 +1518,10 @@ export async function completeAcceptedResult(
 		);
 	}
 	const afterCore = await workingSnapshot(reservation.worktree);
+	const acceptedCorePaths = await workingDelta(reservation.worktree, beforeResult, afterCore);
+	const acceptanceArtifacts = await acceptanceLocalPaths(
+		reservation.worktree, work, reservation, pending, persistedResult, acceptedCorePaths, true,
+	);
 	const acceptedHead = afterCore.head;
 	const alreadyCommitted = acceptedHead !== beforeResult.head;
 	if (alreadyCommitted) {
@@ -1449,7 +1578,7 @@ export async function completeAcceptedResult(
 				"acceptance recovery found a commit without its durable tree intent",
 			);
 		}
-		const dirty = await outstandingPaths(reservation.worktree);
+		const dirty = (await outstandingPaths(reservation.worktree)).filter((filename) => !acceptanceArtifacts.has(filename));
 		if (dirty.length > 0) {
 			throw configError(
 				dirty[0] ?? reservation.worktree,
@@ -1457,18 +1586,14 @@ export async function completeAcceptedResult(
 			);
 		}
 	} else {
-		const acceptedCorePaths = await workingDelta(
-			reservation.worktree,
-			beforeResult,
-			afterCore,
-		);
-		assertCorePaths(acceptedCorePaths);
+		assertCorePaths(acceptedCorePaths, acceptanceArtifacts);
+		const commitCorePaths = acceptedCorePaths.filter((filename) => !acceptanceArtifacts.has(filename));
 		await commitAcceptedOutput(
 			reservation.worktree,
 			work,
 			pending.actor,
 			pending.output_paths,
-			[...new Set([...pending.core_paths, ...acceptedCorePaths])],
+			[...new Set([...pending.core_paths, ...commitCorePaths])],
 			async (intent) => {
 				pending.commit_intent = intent;
 				await saveReservation(context.checkout, reservation);
@@ -1486,7 +1611,7 @@ export async function completeAcceptedResult(
 			...acceptedCorePaths,
 		]);
 		for (const filename of acceptedPaths) {
-			if (!acceptedPathsSet.has(filename)) {
+			if (!acceptedPathsSet.has(filename) && !acceptanceArtifacts.has(filename)) {
 				throw configError(
 					filename,
 					"accepted commit state contained a path outside its validated receipts",
@@ -1745,6 +1870,20 @@ async function pushAndDraft(
 			"accepted reservation no longer matches its committed candidate",
 		);
 	}
+	const base = reservation.creation?.base ?? await defaultBranch(checkout);
+	let rows: PullRequestReceipt[];
+	try {
+		rows = await forge.findPullRequests({
+			cwd: reservation.worktree,
+			head: reservation.branch,
+			base,
+		});
+	} catch (error) {
+		throw publicationFailure(reservation.branch, error);
+	}
+	if (rows.length > 1) {
+		throw configError("pull request", "more than one open pull request matches the branch");
+	}
 	let push: Awaited<ReturnType<typeof git>>;
 	let confirmed: Awaited<ReturnType<typeof git>>;
 	try {
@@ -1769,26 +1908,10 @@ async function pushAndDraft(
 		ref: `refs/heads/${reservation.branch}`,
 		sha,
 	};
-	const base = await defaultBranch(checkout);
-	let rows: PullRequestReceipt[];
-	try {
-		rows = await forge.findPullRequests({
-			cwd: reservation.worktree,
-			head: reservation.branch,
-			base,
-		});
-	} catch (error) {
-		throw publicationFailure(reservation.branch, error);
-	}
 	if (rows.length === 1) {
 		const receipt = rows[0];
 		if (!receipt) throw configError("pull request", "missing matching receipt");
 		reservation.receipts.pull_request = receipt;
-	} else if (rows.length > 1) {
-		throw configError(
-			"pull request",
-			"more than one open pull request matches the branch",
-		);
 	} else if (forceDraft || reservation.receipts.pull_request === undefined) {
 		try {
 			reservation.receipts.pull_request = await forge.createDraft({
@@ -2015,9 +2138,180 @@ async function workingDelta(
 	return [...changed].sort();
 }
 
-function assertCorePaths(paths: string[]): void {
+async function assignmentLocalPaths(
+	worktree: string,
+	work: string,
+	assignment: Awaited<ReturnType<CoreApi["workAssign"]>>,
+): Promise<Set<string>> {
+	const allowed = new Set<string>();
+	const { station, step, attempt } = assignment.assignment;
+	if (assignment.assignment.work !== work || !Number.isInteger(attempt) || attempt < 1) return allowed;
+	const expected = `.tenet/runs/${safeSegment(work)}/assignments/${safeSegment(station)}-${safeSegment(step)}-${attempt}.json`;
+	if (assignment.path.replaceAll("\\", "/") !== expected) return allowed;
+	const receipt = expected.replace(/\.json$/, ".receipt.json");
+	const rawAssignment = await readLocalArtifact(worktree, expected, true);
+	const value = parseLocalArtifact(expected, rawAssignment);
+	if (jcs(value) !== jcs(assignment.assignment) || `sha256:${sha256(jcs(value))}` !== assignment.digest) {
+		throw configError(expected, "the assignment file does not match the returned assignment digest");
+	}
+	const receiptValue = parseLocalArtifact(receipt, await readLocalArtifact(worktree, receipt, true));
+	if (!plainObject(receiptValue) || !exactKeys(receiptValue, ["assignment_digest", "fence", "actor", "card", "inputs", "checked_at"]) ||
+		receiptValue.assignment_digest !== assignment.digest || !(receiptValue.fence === null || typeof receiptValue.fence === "string") ||
+		typeof receiptValue.actor !== "string" || !receiptValue.actor || !plainObject(receiptValue.card) ||
+		!exactKeys(receiptValue.card, ["name", "digest"]) || receiptValue.card.name !== assignment.assignment.card ||
+		typeof receiptValue.card.digest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(receiptValue.card.digest) ||
+		!Array.isArray(receiptValue.inputs) || !receiptValue.inputs.every((input) =>
+			plainObject(input) && exactKeys(input, ["name", "hash"]) && typeof input.name === "string" &&
+			typeof input.hash === "string" && /^sha256:[a-f0-9]{64}$/.test(input.hash)) ||
+		typeof receiptValue.checked_at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(receiptValue.checked_at) ||
+		!Number.isFinite(Date.parse(receiptValue.checked_at))) {
+		throw configError(receipt, "the assignment receipt does not match the returned assignment digest");
+	}
+	if (assignment.assignment.inputs && jcs(receiptValue.inputs) !== jcs(assignment.assignment.inputs.map(({ name, hash }) => ({ name, hash })))) {
+		throw configError(receipt, "the assignment receipt inputs do not match the returned assignment");
+	}
+	allowed.add(expected);
+	allowed.add(receipt);
+	return allowed;
+}
+
+type AcceptancePaths = { journal: string; result: string };
+
+function acceptancePaths(work: string, station: string, step: string, attempt: number, result: Record<string, unknown>): AcceptancePaths {
+	const digest = `sha256:${sha256(jcs(result))}`;
+	const root = `.tenet/runs/${safeSegment(work)}`;
+	return {
+		journal: `${root}/journal/${sha256(digest)}.json`,
+		result: `${root}/results/${safeSegment(station)}-${safeSegment(step)}-${attempt}.json`,
+	};
+}
+
+async function acceptanceLocalPaths(
+	worktree: string,
+	work: string,
+	reservation: Reservation,
+	pending: NonNullable<Reservation["pending_acceptance"]>,
+	result: Record<string, unknown>,
+	changed: string[],
+	requireAll = false,
+): Promise<Set<string>> {
+	const allowed = new Set<string>();
+	const station = pending.station ?? reservation.launch_intent?.station;
+	const step = pending.step ?? reservation.step ?? (typeof result.step === "string" ? result.step : undefined);
+	const attempt = pending.attempt ?? (typeof result.attempt === "number" ? result.attempt : undefined);
+	const assignmentDigest = pending.assignment_digest ?? reservation.launch_intent?.assignment_digest;
+	const assignmentPath = pending.assignment_path?.replaceAll("\\", "/");
+	if (!station || !step || !Number.isInteger(attempt) || (attempt ?? 0) < 1) return allowed;
+	const canonicalAssignment = `.tenet/runs/${safeSegment(work)}/assignments/${safeSegment(station)}-${safeSegment(step)}-${attempt}.json`;
+	const expected = acceptancePaths(work, station, step, attempt ?? 0, result);
+	const canonical = assignmentPath === canonicalAssignment;
+	if (!canonical && !changed.includes(expected.journal) && !changed.includes(expected.result)) return allowed;
+	if (result.work !== work || result.step !== step || result.attempt !== attempt ||
+		(assignmentDigest !== undefined && result.assignment_digest !== assignmentDigest)) {
+		throw configError(expected.result, "the accepted result does not match this work's assignment");
+	}
+	const journalBytes = await readLocalArtifact(worktree, expected.journal, requireAll && canonical);
+	const resultBytes = await readLocalArtifact(worktree, expected.result, requireAll && canonical);
+	if (resultBytes && !journalBytes) throw configError(expected.journal, "the accepted result has no matching journal");
+	if (journalBytes) {
+		const journal = parseLocalArtifact(expected.journal, journalBytes);
+		if (!plainObject(journal) || !exactKeys(journal, ["result", "result_path", "events"]) ||
+			!plainObject(journal.result) || journal.result_path !== expected.result || !Array.isArray(journal.events)) {
+			throw configError(expected.journal, "the acceptance journal is malformed");
+		}
+		const { accepted_at, digest, ...canonicalResult } = journal.result;
+		if (typeof accepted_at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(accepted_at) ||
+			!Number.isFinite(Date.parse(accepted_at)) || digest !== `sha256:${sha256(jcs(result))}` ||
+			jcs(canonicalResult) !== jcs(result)) {
+			throw configError(expected.journal, "the acceptance journal does not match the returned result");
+		}
+		if (journal.events.some((event) => !plainObject(event) || typeof event.id !== "string" || typeof event.type !== "string" ||
+			event.work !== work || !Array.isArray(event.prev))) {
+			throw configError(expected.journal, "the acceptance journal contains an invalid event");
+		}
+		allowed.add(expected.journal);
+	}
+	if (resultBytes) {
+		const accepted = parseLocalArtifact(expected.result, resultBytes);
+		if (!plainObject(accepted) || !("digest" in accepted) || accepted.digest !== `sha256:${sha256(jcs(result))}`) {
+			throw configError(expected.result, "the accepted result does not match the returned result digest");
+		}
+		if (journalBytes) {
+			const journal = parseLocalArtifact(expected.journal, journalBytes);
+			if (!plainObject(journal) || jcs(journal.result) !== jcs(accepted)) {
+				throw configError(expected.result, "the accepted result does not match its journal");
+			}
+		}
+		allowed.add(expected.result);
+	}
+	return allowed;
+}
+
+function plainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value) &&
+		(Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+}
+
+function exactKeys(value: Record<string, unknown>, keys: string[]): boolean {
+	return Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+}
+
+async function recoveryEventPaths(worktree: string, work: string, ids: string[], changed: string[]): Promise<Set<string>> {
+	const allowed = new Set<string>();
+	const expected = new Set(ids);
+	for (const filename of changed) {
+		const match = /^tenet\/packets\/([^/]+)\/events\/([^/]+)\.json$/.exec(filename);
+		if (!match?.[1] || !match[2] || !match[1].toLowerCase().startsWith(`${work.toLowerCase()}-`) ||
+			!expected.has(match[2])) continue;
+		const event = parseLocalArtifact(filename, await readLocalArtifact(worktree, filename, true));
+		if (!plainObject(event) || event.id !== match[2] || event.work !== work ||
+			(event.type !== "lease.taken" && event.type !== "lease.released") || !plainObject(event.data)) {
+			throw configError(filename, "the recovery event does not match the returned lease event");
+		}
+		allowed.add(filename);
+	}
+	return allowed;
+}
+
+async function readLocalArtifact(worktree: string, filename: string, required: boolean): Promise<string | undefined> {
+	const parts = filename.split("/");
+	let parent = worktree;
+	for (const segment of parts.slice(0, -1)) {
+		parent = path.join(parent, segment);
+		const metadata = await lstat(parent).catch((error) => {
+			if (isMissingPath(error)) return undefined;
+			throw error;
+		});
+		if (metadata?.isSymbolicLink()) throw configError(filename, "the core artifact is reached through a linked parent folder");
+		if (!metadata && required) throw configError(filename, "the core artifact parent is missing");
+	}
+	const target = path.resolve(worktree, ...parts);
+	const metadata = await lstat(target).catch((error) => {
+		if (isMissingPath(error)) return undefined;
+		throw error;
+	});
+	if (!metadata) {
+		if (required) throw configError(filename, "the core artifact is missing");
+		return undefined;
+	}
+	if (!metadata.isFile() || metadata.isSymbolicLink()) throw configError(filename, "the core artifact is not a regular file");
+	const raw = await readFile(target, "utf8");
+	if (!raw.trim()) throw configError(filename, "the core artifact is empty");
+	return raw;
+}
+
+function parseLocalArtifact(filename: string, raw: string | undefined): unknown {
+	if (raw === undefined) throw configError(filename, "the core artifact is missing");
+	try {
+		return JSON.parse(raw);
+	} catch (error) {
+		throw configError(filename, `the core artifact is malformed: ${commandErrorDetail(error)}`);
+	}
+}
+
+function assertCorePaths(paths: string[], allowed = new Set<string>()): void {
 	for (const filename of paths) {
-		if (!filename.startsWith("tenet/")) {
+		if (!allowed.has(filename) && !filename.startsWith("tenet/")) {
 			throw configError(
 				filename,
 				"the core changed a non-packet path without a validated output receipt",

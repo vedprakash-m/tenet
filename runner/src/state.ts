@@ -53,6 +53,12 @@ export type Reservation = {
 		output_paths: string[];
 		allowed_paths: string[];
 		core_paths: string[];
+		assignment_path?: string;
+		station?: string;
+		step?: string;
+		attempt?: number;
+		assignment_digest?: string;
+		recovery_events?: string[];
 		result_sha256: string;
 		before_core: StoredWorkingSnapshot;
 		before_result: StoredWorkingSnapshot;
@@ -69,6 +75,7 @@ export type Reservation = {
 	creation?: {
 		fingerprint: string;
 		base_head?: string;
+		base?: string;
 		target_work?: string;
 		target_branch?: string;
 		target_worktree?: string;
