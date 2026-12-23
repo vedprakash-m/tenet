@@ -30,7 +30,7 @@ test("runner records an ended event when the result is refused", async () => {
 test("runner launches two works concurrently with parallel 2", async () => {
 	const { runParallelLoop } = await import("./e2e-loop.ts");
 	const proof = await runParallelLoop();
-	assert.equal(proof.concurrentLaunches, 2);
+	assert.equal(proof.concurrentLaunches, 2, JSON.stringify(proof.errors));
 	assert.deepEqual(
 		proof.works,
 		[
