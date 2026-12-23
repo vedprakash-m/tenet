@@ -212,6 +212,8 @@ test("an approval with no attested credential separation is shown as detected, n
     const card = await work.recordHead().then(() => work.card());
     assert.ok(card.why.some(({ text }) => /approve-definition.*owner.*detected, not independently verified.*agent-bot/.test(text)),
       JSON.stringify(card.why));
+    // The same CI run, delivered again after the answer, is still kept.
+    assert.ok(!card.why.some(({ text }) => text === "results not kept"), JSON.stringify(card.why));
   } finally { await work.cleanup(); }
 });
 

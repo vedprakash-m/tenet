@@ -1096,7 +1096,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       tested, evaluation, records: options.records, publish: forge.postDecisionRequest.bind(forge, pr.number),
     });
     if (asked.handoff) healthRequests.push(asked.handoff);
-    if (asked.note) notes.push(asked.note);
+    if (asked.note) {
+      notes.push(asked.note);
+      // A redelivery of the same run now renders a different card, so it is kept under its own key.
+      healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, definition: asked.note }));
+    }
   }
   const reports = evidence.report;
   const requirements = touched.flatMap(({ id, why }) => {
