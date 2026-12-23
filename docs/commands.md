@@ -24,7 +24,7 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet upgrade` | Refreshes the lock and managed files for the installed package version. At the same version, it refreshes the kit digest in a pristine lock and adds new files to a vendored kit; it leaves user-edited lock values alone. |
 | `tenet remove` | Shows what will be removed or kept before asking for confirmation. Pass `--yes` when running without a terminal. It then lists every removed file and kept item. `.tenet/onboard/interview.json` is kept because it contains the Owner's answers. |
 | `tenet doctor` | Reports tool availability, lock verification and workflow status. |
-## Work commands (0.4.0)
+## Work commands
 
 These commands manage a work item and append structured effects to its history. They are described in [work commands](work-commands.md).
 

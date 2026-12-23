@@ -3,8 +3,8 @@
 The candidate first screen below uses the same quick-start copy as the
 `README.md` quick-start section. The careful-change and qualifying-host
 portions of the complete journey need a person and a qualified host. The
-automated proof reports them as pending; the reference runner itself ships in
-0.4.0.
+automated proof reports them as pending; the reference runner itself is
+available.
 
 ## Quick start
 

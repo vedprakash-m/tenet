@@ -81,7 +81,7 @@ Use the blessed requirements for the first change and keep its acceptance
 block in the pull request. The change should add the test command that belongs
 in `tenet.yaml`; the proof card makes any proposed policy change visible.
 
-The work commands and the reference runner ship in 0.4.0. The careful lane's
+The work commands and the reference runner are available. The careful lane's
 runner step needs a qualified agent host and a person at the approval gates, so
 the automated prover records it as pending instead of claiming a host run. The
 live real-sandbox careful-lane proof is still pending. See

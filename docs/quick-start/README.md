@@ -7,8 +7,8 @@ These pages describe the two ways to try the same packed Tenet candidate:
 
 Before choosing a journey, read the [prerequisites and prompt](agent-prompt.md).
 The published README quick start is mirrored in
-[readme-first-screen.md](readme-first-screen.md). The reference runner ships in
-0.4.0. The automated proof does not run it; careful-lane and qualifying-host
+[readme-first-screen.md](readme-first-screen.md). The reference runner is
+available. The automated proof does not run it; careful-lane and qualifying-host
 stages need a qualified host and a person.
 
 ## What you need

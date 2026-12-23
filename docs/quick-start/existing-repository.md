@@ -70,7 +70,7 @@ candidate and merge with the forge's normal approval controls.
 
 ## 5. Exercise a careful change
 
-The work commands and the reference runner both ship in 0.4.0:
+The work commands and the reference runner are available:
 
 ```text
 tenet new --title "<title>" --type <type> --work-type <type>

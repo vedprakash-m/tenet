@@ -122,7 +122,7 @@ Added in 0.4.0, the careful lane:
 - **The reference runner.** `@vedprakash-m/tenet-runner` runs work items in their own worktrees. See the [reference runner](docs/reference-runner.md). The live real-sandbox careful-lane proof is still pending.
 - **Quick start** for new projects and existing repositories.
 - **One matched pair.** Core and runner ship together at the same version.
-- **Advisory health** for this repository, and a records publishing workflow on `refs/tenet/records`. No records are published yet.
+- **Advisory health** for this repository, and a records publishing workflow on `refs/tenet/records`.
 - `tenet check` before onboarding reports `TN-ONBOARD-REQUIRED` and exits 1.
 
 See the [changelog](kit/CHANGELOG.md) for details.

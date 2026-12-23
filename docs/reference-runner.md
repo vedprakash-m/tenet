@@ -1,6 +1,6 @@
 # Reference runner
 
-> **0.4.0.** The reference runner ships in 0.4.0. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4 and is not claimed as observed.
+> The reference runner is available. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4 and is not claimed as observed.
 
 The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
@@ -46,7 +46,7 @@ tenet-runner --version
 Without `--json`, commands write human-readable facts to stderr. With `--json`, stdout emits:
 
 ```json
-{"ok":false,"command":"tenet-runner start","version":"0.4.0","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
+{"ok":false,"command":"tenet-runner start","version":"0.4.1","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
 ```
 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
@@ -93,7 +93,7 @@ The command adapter substitutes `{card}`, `{skill}` and `{assignment}` literally
 
 An adapter reports whether it is headless, returns structured output and usage, restricts paths or network access, isolates tools and supports cancellation.
 
-The settled 0.1.0 choices are:
+The available adapters are:
 
 - `command`: runs a configured executable and argument array; it is development-only and cannot be promoted as a named host;
 - `claude-code`: uses Claude Code;

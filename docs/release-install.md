@@ -1,10 +1,10 @@
 # Release and install
 
-> **0.4.0.** This page describes CP-0024 release and install behavior. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
+> This page describes CP-0024 release and install behavior. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
 
 ## Release package pair
 
-The v0.4.0 tag and release metadata exist. The release process packs matching core and reference-runner packages from the same tested source, pins the runner to the exact core version and verifies that both artifacts contain the applicable licence materials. Package availability on every npm registry view is not confirmed here.
+Core and runner 0.4.1 are published on npm; 0.4.0 remains available. The release process packs matching packages from the same tested source, pins the runner to the exact core version and verifies that both artifacts contain the applicable licence materials.
 
 The matching pair is validated together in an empty temporary project. The checks include:
 

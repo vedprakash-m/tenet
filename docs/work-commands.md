@@ -1,6 +1,6 @@
 # Work commands
 
-> **0.4.0.** This page describes the shipped CP-0020 work commands. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
+> This page describes the shipped CP-0020 work commands. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
 
 Tenet work commands manage a work item and add structured effects to its event history. Mutation commands return the work ID and the next action or conflict. Before changing a work item, Tenet checks the work and authority.
 
