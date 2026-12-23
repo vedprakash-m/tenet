@@ -11,7 +11,7 @@ const build = spawnSync(npm, ["run", "build", "--workspace", "runner"], { cwd: p
 assert.equal(build.status, 0, build.stdout + build.stderr);
 const { start } = await import("../../runner/dist/index.js");
 const { readyEligible } = await import("../../runner/dist/runner.js");
-const { reserve } = await import("../../runner/dist/state.js");
+const { recoverCreationReservation, reserve } = await import("../../runner/dist/state.js");
 const { loadCoreApi } = await import("../../runner/dist/core-api.js");
 
 type Cleanup = { after: (cleanup: () => Promise<void>) => void };
@@ -135,6 +135,39 @@ test("a result left half-saved by an older runner is refused before anything cha
 	assert.equal(calls.leases, leases);
 	assert.equal(calls.results, 0);
 	assert.equal(await readFile(filename, "utf8"), before);
+});
+
+test("retrying start --new refuses the same half-saved result before anything changes", async (t) => {
+	const repo = await repository(t, "older-creation");
+	await reserve(repo.path, "CP-A", repo.path, null, new Date("2020-01-01T00:00:00Z"), 1, { fingerprint: "same", base_head: "a", base: "main" });
+	const filename = path.join(repo.path, ".tenet", "runner", "works", "CP-A.json");
+	const state = JSON.parse(await readFile(filename, "utf8"));
+	state.identity.boot_id = "an-earlier-boot";
+	state.phase = "accepting";
+	state.pending_acceptance = { quick: false, result_file: ".tenet/result.json" };
+	const before = JSON.stringify(state);
+	await writeFile(filename, before);
+	await assert.rejects(recoverCreationReservation(repo.path, "same"), (error: Reported) => {
+		assert.match(`${error.message} ${error.fix}`, /older tenet-runner.*0\.4\.1/);
+		return true;
+	});
+	assert.equal(await readFile(filename, "utf8"), before);
+});
+
+test("a local replacement object cannot make rewritten records look continuous", async (t) => {
+	const repo = await repository(t, "replaced-records");
+	const commit = (text: string) => repo.git(["commit-tree", "HEAD^{tree}", "-m", text]).trim();
+	const push = (revision: string) => repo.git(["push", "--force", "origin", `${revision}:refs/tenet/records`]);
+	const { core } = fakeCore(repo.git, () => [ownerAction]);
+	const kept = commit("kept");
+	push(kept);
+	assert.equal((await run(repo.path, core)).state, "reached");
+	const rewritten = commit("rewritten");
+	push(rewritten);
+	repo.git(["replace", "--graft", rewritten, kept]);
+	const refused = await run(repo.path, core);
+	assert.equal(repo.git(["rev-parse", "refs/tenet/records"]).trim(), kept);
+	assert.match(JSON.stringify(refused.errors.map(({ message }) => message)), /do not continue/);
 });
 
 for (const place of ["main checkout", "linked worktree"] as const) {
