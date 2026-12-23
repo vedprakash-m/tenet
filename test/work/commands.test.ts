@@ -6,7 +6,7 @@ import { parse } from "yaml";
 import { run } from "../../dist/cli.js";
 import { jcs, sha256, ulid } from "../../dist/core/hash.js";
 import { subject } from "../../dist/kernel/subjects.js";
-import { recordRun as sdkRecordRun, workNext as sdkWorkNext } from "../../dist/sdk.js";
+import { recordRun as sdkRecordRun, workCriteriaBinding as sdkWorkCriteriaBinding, workNext as sdkWorkNext } from "../../dist/sdk.js";
 import { latestAcceptedResult, recordPinTests, workAssign, workResult } from "../../dist/work/assignments.js";
 import {
   recordRun,
@@ -103,6 +103,27 @@ async function repository(lane = "quick", station = "build", vendoredKit = true)
   repo.git(["commit", "--quiet", "-m", "fixture"]);
   return repo;
 }
+
+test("work criteria binding exposes current raw digests and refuses drift", async () => {
+  const repo = await repository("careful", "define");
+  try {
+    const definition = path.join(repo.path, "tenet/packets/CP-1234-test/definition.md");
+    const criteria = path.join(repo.path, "tenet/packets/CP-1234-test/criteria.json");
+    assert.deepEqual(await sdkWorkCriteriaBinding("CP-1234", { cwd: repo.path }), {
+      definition_digest: "sha256:" + sha256(await readFile(definition)),
+      criteria_digest: "sha256:" + sha256(await readFile(criteria)),
+    });
+    const changed = JSON.parse(await readFile(criteria, "utf8")) as { implements: string[] };
+    changed.implements = ["R-2"];
+    await repo.write("tenet/packets/CP-1234-test/criteria.json", JSON.stringify(changed));
+    await assert.rejects(
+      sdkWorkCriteriaBinding("CP-1234", { cwd: repo.path }),
+      (error: unknown) => (error as { code?: string }).code === "TN-WORK-STALE",
+    );
+  } finally {
+    await repo.cleanup();
+  }
+});
 
 async function approveDefinition(repo: Awaited<ReturnType<typeof tmpRepo>>) {
   const requestId = "01JDF000000000000000000071";

@@ -852,6 +852,16 @@ async function drive(
 				context,
 			);
 			if (terminal) return terminal;
+			if (reservation.phase === "accepted" && isCarefulShape(next.work.lane, reservation)) {
+				acceptedStep = reservation.step;
+				const afterAcceptance = await pinnedNext(work, reservation, context);
+				if (afterAcceptance.next_actions.some(isEscalation)) continue;
+				if (context.until === "approval" && afterAcceptance.next_actions.some(isHumanAction)) {
+					return await reachedAndReleased(work, reservation, context);
+				}
+				const nextStep = afterAcceptance.next_actions[0]?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
+				if (nextStep === reservation.step || context.until !== "approval") return await waitingForApproval(work, reservation, context);
+			}
 			if (
 				context.until === "pull-request" &&
 				reservation.receipts.pull_request
@@ -862,16 +872,20 @@ async function drive(
 				}
 				return await waitingForApproval(work, reservation, context);
 			}
-			if (reservation.phase === "accepted" && isCarefulShape(next.work.lane, reservation)) {
-				acceptedStep = reservation.step;
-				const afterAcceptance = await pinnedNext(work, reservation, context);
-				if (context.until === "approval" && afterAcceptance.next_actions.some(isHumanAction)) {
-					return await reachedAndReleased(work, reservation, context);
-				}
-				const nextStep = afterAcceptance.next_actions[0]?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
-				if (nextStep === reservation.step || context.until !== "approval") return await waitingForApproval(work, reservation, context);
-			}
 			return await waitingForCi(work, reservation, context);
+		}
+		if (isEscalation(action)) {
+			const reason = action.command?.match(/(?:^|\s)--reason\s+(?:"([^"]*)"|'([^']*)'|(\S+))/);
+			const trigger = action.command?.match(/(?:^|\s)--trigger\s+(\S+)/)?.[1];
+			await context.core.workEscalate({
+				...coreStreams(context, reservation.worktree),
+				work,
+				reason: reason?.[1] ?? reason?.[2] ?? reason?.[3] ?? "Runner stop threshold reached.",
+				...(trigger ? { trigger } : {}),
+			});
+			reservation.phase = "escalated";
+			await saveReservation(context.checkout, reservation);
+			return { work, state: "escalated", attempt: reservation.attempt };
 		}
 		if (action.command?.startsWith("tenet ")) {
 			await runTenetScript(reservation.worktree, action.command);
@@ -885,16 +899,6 @@ async function drive(
 				return await reachedAndReleased(work, reservation, context);
 			}
 			return await waitingForApproval(work, reservation, context);
-		}
-		if (action.action === "stop/escalate" || action.action === "escalate") {
-			await context.core.workEscalate({
-				...coreStreams(context, reservation.worktree),
-				work,
-				reason: "Runner stop threshold reached.",
-			});
-			reservation.phase = "escalated";
-			await saveReservation(context.checkout, reservation);
-			return { work, state: "escalated", attempt: reservation.attempt };
 		}
 		reservation.phase = "waiting-human";
 		reservation.recovery_action = action.command ?? action.action;
@@ -913,19 +917,30 @@ function isHumanAction(action: { who: string; request?: unknown }): boolean {
 	return ["person", "owner"].includes(action.who.toLowerCase()) || action.request !== undefined;
 }
 
+function isEscalation(action: { action: string }): boolean {
+	return action.action === "stop/escalate" || action.action === "escalate";
+}
+
 function isCarefulShape(lane: string | null, reservation: Reservation): boolean {
 	return (lane === "careful" || lane === "deep") &&
 		(reservation.launch_intent?.station === "define" || reservation.step === "shape");
 }
 
-async function readyEligible(work: string, lane: string | null, reservation: Reservation, context: StartContext): Promise<boolean> {
+export async function readyEligible(
+	work: string,
+	lane: string | null,
+	reservation: Reservation,
+	context: Pick<StartContext, "core" | "stdin" | "stdout" | "now">,
+): Promise<boolean> {
 	if (lane === "quick" || /^pr-[1-9]\d*$/.test(work)) return true;
 	if ((lane !== "careful" && lane !== "deep") || reservation.launch_intent?.station !== "build" ||
 		!reservation.receipts.push || !reservation.receipts.commit ||
-		reservation.receipts.push.sha !== reservation.receipts.commit.commit || !context.core.workInspect) return false;
+		reservation.receipts.push.sha !== reservation.receipts.commit.commit || !context.core.workInspect || !context.core.workCriteriaBinding) return false;
 	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
+	const binding = await context.core.workCriteriaBinding({ ...coreStreams(context, reservation.worktree), work });
 	return (inspected.events ?? []).some((event) =>
-		event.type === "decision.made" && event.data?.name === "approve-definition" && event.data.option === "approve");
+		event.type === "decision.made" && event.data?.name === "approve-definition" && event.data.option === "approve" &&
+		event.data.definition_digest === binding.definition_digest && event.data.criteria_digest === binding.criteria_digest);
 }
 
 async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {

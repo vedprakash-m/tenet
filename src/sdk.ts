@@ -49,6 +49,7 @@ export {
   recordRun,
   taskDone,
   workClose,
+  workCriteriaBinding,
   workDecide,
   workEscalate,
   workInspect,
