@@ -49,3 +49,38 @@ test("announcement gate never falls back to an outcome after as-of", async (t) =
 	assert.equal(before.rows[0]?.status, "missing");
 	assert.equal(after.rows[0]?.status, "verified");
 });
+
+test("announcement gate finds squash and rebase outcomes at their recorded one-parent commits", async (t) => {
+	const repo = await tmpRepo("announcement-one-parent");
+	t.after(() => repo.cleanup());
+	await repo.write("README.md", "base\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "base"]);
+	repo.git(["branch", "-M", "main"]);
+	const commits = [];
+	for (const [name, subject] of [["squash", "Squashed work (#10)"], ["rebase", "Rebased work"]]) {
+		await repo.write(`${name}.md`, `${name}\n`);
+		repo.git(["add", "."]);
+		repo.git(["commit", "-m", subject]);
+		commits.push(repo.git(["rev-parse", "HEAD"]).trim());
+	}
+	await repo.write("unrelated.md", "unrelated\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "Unassociated revision (#12)"]);
+	repo.git(["checkout", "--orphan", "records"]);
+	repo.git(["rm", "-rf", "."]);
+	const work_outcomes = [10, 11, 12].map((pr, index) => ({
+		work: `pr-${pr}`, pr, lane: "quick", endpoint: "integrated", signed: index === 0,
+		claims: { all_satisfied: true, unsatisfied: [] }, verified_at: "2026-12-20T00:00:00Z",
+		tested_commit: commits[index] ?? "a".repeat(40),
+	}));
+	await repo.write("board/board.json", JSON.stringify({ schema_version: 1, work_outcomes }));
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "records"]);
+	repo.git(["update-ref", "refs/tenet/records", "HEAD"]);
+	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-21T00:00:00Z", null);
+	assert.deepEqual(result.rows.map(({ pr, status, signature }) => [pr, status, signature]), [
+		[12, "missing", null], [11, "verified", "unsigned"], [10, "verified", "signed"],
+	]);
+	assert.equal(result.counts.unsigned, 1);
+});

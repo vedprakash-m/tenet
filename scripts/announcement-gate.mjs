@@ -91,36 +91,50 @@ function markdown(report) {
 		"",
 		`History: \`${report.history.ref}\` at \`${report.history.tip}\`. Records: ${report.records.tip ? `\`${report.records.tip}\`` : "unavailable"}. As of: ${report.as_of}.`,
 		"",
-		`Verified careful/quick: **${report.counts.verified}**; missing: **${report.counts.missing}**; out of scope: **${report.counts.out_of_scope}**.`,
+		`Verified careful/quick: **${report.counts.verified}** (${report.counts.unsigned} unsigned); missing: **${report.counts.missing}**; out of scope: **${report.counts.out_of_scope}**.`,
 		"",
 		"The kernel counts only `checked`/`integrated` with satisfied claims. A merge, CI pass or packet `closed` alone is not a verified change. This report does not infer evidence from a merge.",
 		"",
-		"| PR | Merged | Lane | Status | Missing | Title |",
-		"|---|---|---|---|---|---|",
+		"| PR | Merged | Lane | Status | Signature | Missing | Title |",
+		"|---|---|---|---|---|---|---|",
 	];
 	for (const row of report.rows) {
-		lines.push(`| [#${row.pr}](https://github.com/vedprakash-m/tenet/pull/${row.pr}) | ${row.merged.slice(0, 10)} | ${row.lane ?? "unknown"} | ${row.status} | ${row.missing.join("; ") || "none"} | ${row.title.replaceAll("|", "&#124;").slice(0, 95)} |`);
+		lines.push(`| [#${row.pr}](https://github.com/vedprakash-m/tenet/pull/${row.pr}) | ${row.merged.slice(0, 10)} | ${row.lane ?? "unknown"} | ${row.status} | ${row.signature ?? "unknown"} | ${row.missing.join("; ") || "none"} | ${row.title.replaceAll("|", "&#124;").slice(0, 95)} |`);
 	}
 	return `${lines.join("\n")}\n`;
 }
 
 export function report(cwd, ref, recordsRef, asOf, limit) {
 	const tip = git(cwd, ["rev-parse", "--verify", `${ref}^{commit}`]).trim();
-	const raw = git(cwd, ["log", "--first-parent", "--merges", "--format=%H%x09%cI%x09%s%x09%b%x00", tip]);
+	const raw = git(cwd, ["log", "--first-parent", "--format=%H%x09%P%x09%cI%x09%s%x09%b%x00", tip]);
 	const records = readBoard(cwd, recordsRef);
 	const selected = records.board
 		? selectedOutcomes(records.board, -Infinity, validTime(asOf))
 		: [];
+	// A rebase can leave no pull request number in the commit message.
+	const byCommit = new Map((records.board?.work_outcomes ?? [])
+		.filter(({ tested_commit, pr, endpoint }) => tested_commit && Number.isInteger(pr) && endpoint === "integrated")
+		.map((outcome) => [outcome.tested_commit, outcome]));
 	const rows = [];
+	const seen = new Set();
 	for (const item of raw.split("\0")) {
-		const [commit, merged, subject, title] = item.trim().split("\t");
-		const match = /^Merge pull request #(\d+)/.exec(subject ?? "");
-		if (!match || !commit) continue;
-		const pr = Number(match[1]);
-		const packets = identify(cwd, commit, title ?? "");
-		const selectedOutcome = outcomeFor(selected, pr, packets);
+		const [commit, parents, merged, subject, ...body] = item.trim().split("\t");
+		if (!commit || !parents) continue;
+		const oneParent = !parents.includes(" ");
+		const linked = oneParent ? byCommit.get(commit) : null;
+		const match = oneParent ? / \(#(\d+)\)$/.exec(subject) : /^Merge pull request #(\d+)/.exec(subject);
+		const pr = linked?.pr ?? Number(match?.[1]);
+		if (!Number.isSafeInteger(pr) || pr < 1 || seen.has(pr)) continue;
+		seen.add(pr);
+
+		const title = oneParent ? subject : body.join("\t").split("\n")[0] || subject;
+		const packets = identify(cwd, commit, title);
+		const selectedOutcome = oneParent
+			? selected.find((outcome) => outcome.pr === pr && outcome.tested_commit === commit && outcome.endpoint === "integrated")
+			: outcomeFor(selected, pr, packets);
 		const classification = classify(pr, packets, selectedOutcome);
-		rows.push({ pr, merged, commit, title: title?.split("\n")[0] ?? subject, packets: packets.map((item) => item.id), ...classification });
+		const signature = selectedOutcome?.signed === false ? "unsigned" : selectedOutcome?.signed === true ? "signed" : null;
+		rows.push({ pr, merged, commit, title, packets: packets.map((item) => item.id), signature, ...classification });
 		if (limit && rows.length >= limit) break;
 	}
 	return {
@@ -128,7 +142,7 @@ export function report(cwd, ref, recordsRef, asOf, limit) {
 		as_of: asOf,
 		history: { ref, tip },
 		records: { ref: recordsRef, tip: records.tip, ...(records.error ? { unavailable: records.error } : {}) },
-		counts: { verified: rows.filter((row) => row.status === "verified").length, missing: rows.filter((row) => row.status === "missing").length, out_of_scope: rows.filter((row) => row.status === "out-of-scope").length },
+		counts: { verified: rows.filter((row) => row.status === "verified").length, unsigned: rows.filter((row) => row.status === "verified" && row.signature === "unsigned").length, missing: rows.filter((row) => row.status === "missing").length, out_of_scope: rows.filter((row) => row.status === "out-of-scope").length },
 		rows,
 	};
 }
