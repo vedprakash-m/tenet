@@ -530,9 +530,10 @@ function reservationIsReplaceable(
 export async function assertReservationReplaceable(
 	checkout: string,
 	work: string,
+	probe: typeof probeProcessIdentity = probeProcessIdentity,
 ): Promise<void> {
 	const existing = await readReservation(checkout, work);
-	if (existing) await assertReplaceable(existing, checkout);
+	if (existing) await assertReplaceable(existing, checkout, probe);
 }
 
 export async function stopReservation(
@@ -679,7 +680,10 @@ function busy(
 ): RunnerError {
 	return new RunnerError(
 		"TN-RUNNER-BUSY",
-		`${work} is held by attempt ${reservation.attempt} on ${reservation.host} (${holder}) until ${reservation.expires_at}.`,
+		`${work} is held by attempt ${reservation.attempt} on ${reservation.host} (${holder}) until ${reservation.expires_at}.` +
+			(typeof holder === "string" && holder.includes("host-ambiguous")
+				? " A process query failed or a child could have been missed."
+				: ""),
 		{
 			exitCode: 4,
 			fix: `Wait, run tenet-runner stop ${work}, or confirm the old process is gone with stop --release-uncertain.`,
@@ -690,15 +694,16 @@ function busy(
 async function assertReplaceable(
 	existing: Reservation,
 	checkout: string,
+	probe: typeof probeProcessIdentity = probeProcessIdentity,
 ): Promise<void> {
 	if (existing.stop_state === "uncertain") {
 		throw busy(existing.work, existing, "stop-uncertain");
 	}
 	const hostIdentity = existing.host_identity ?? null;
 	let host = hostIdentity
-		? await probeProcessIdentity(hostIdentity, checkout)
+		? await probe(hostIdentity, checkout)
 		: "absent";
-	const coordinator = await probeProcessIdentity(existing.identity, checkout);
+	const coordinator = await probe(existing.identity, checkout);
 	const currentProcess = coordinator === "live" && existing.identity.pid === process.pid;
 	const coordinatorConfirmed = coordinator === "absent" || coordinator === "reused" || currentProcess;
 	const finished = ["accepted", "waiting-ci", "waiting-human", "reached", "failed", "stopped"].includes(existing.phase);
@@ -707,7 +712,7 @@ async function assertReplaceable(
 		const deadline = Date.now() + 10_000;
 		while (host === "live" && Date.now() < deadline) {
 			await new Promise<void>((resolve) => setTimeout(resolve, 250));
-			host = await probeProcessIdentity(hostIdentity, checkout);
+			host = await probe(hostIdentity, checkout);
 		}
 	}
 	const confirmed =
