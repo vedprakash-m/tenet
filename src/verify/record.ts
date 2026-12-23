@@ -15,6 +15,7 @@ import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { renderCard, SummaryOverflow } from "./card.js";
+import { APPROVE_DEFINITION, definitionAwaitingApproval, type DefinitionAwaitingApproval } from "./approval.js";
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
 import { keepHealthBaseline, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
@@ -891,6 +892,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const healthPolicyProblems: string[] = [];
   let approvedHealthPolicy = false;
   let healthDecisionKey: string | undefined;
+  let definition: DefinitionAwaitingApproval | null = null;
   const notes: string[] = [];
   if (loaded?.warning) host.push(loaded.warning);
   if (!loaded) { unavailable = true; host.push("not checked: target policy or kit unavailable"); }
@@ -996,6 +998,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         ], local))).catch(() => null);
         if (changes) outcomeTouchesPacket = changes.some((paths) => paths.length > 0);
       }
+      if (pr && !pr.mergedAt && forge.postDecisionRequest) {
+        definition = await definitionAwaitingApproval(tested.base, tested.commit, policy.paths?.records ?? "tenet", snapshot.cwd)
+          .catch(() => null);
+      }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {
         ...emptySubject,
@@ -1083,6 +1089,13 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           finding_ids: result.findingKeys?.map((key) => result.indicator + "/" + key) ?? [] },
       });
     }
+  }
+  if (definition && loaded && pr?.author && forge.postDecisionRequest) {
+    const handoff = await definitionRequest(definition, {
+      policy: loaded.policy, pr: { number: pr.number, head: pr.head, author: pr.author }, repository: event.repository,
+      tested, evaluation, now, records: options.records, publish: forge.postDecisionRequest.bind(forge, pr.number),
+    });
+    if (handoff) healthRequests.push(handoff);
   }
   const reports = evidence.report;
   const requirements = touched.flatMap(({ id, why }) => {
@@ -1187,8 +1200,48 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       } }
       : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
-    ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
+    ...(healthRequests.length ? { healthRequests } : {}),
+    ...(health ? { healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
     ...(healthTightening ? { healthTightening } : {}) };
+}
+
+const definitionRequestDays = 30;
+
+/** The recorder's `approve-definition` request: once for these bytes under this evaluation. */
+async function definitionRequest(definition: DefinitionAwaitingApproval, input: {
+  policy: Policy; pr: { number: number; head: string; author: string }; repository: string;
+  tested: { commit: string; base: string }; evaluation: string; now: Date; records: RecordsStore;
+  publish: GateDecisionHandoff["publish"];
+}): Promise<GateDecisionHandoff | null> {
+  const owner = input.policy.owners?.[0];
+  if (!owner || !input.records.readDecisions) return null;
+  const stored = await input.records.readDecisions(input.pr.number).catch(() => undefined);
+  if (!stored) return null;
+  const work = `pr-${input.pr.number}`;
+  const parsed = (prefix: string) => Object.entries(stored.files).filter(([filename]) => filename.startsWith(prefix))
+    .map(([, bytes]) => JSON.parse(bytes) as Record<string, string>);
+  const shown = new Set(parsed("decisions/presentations/").map(({ request_id }) => request_id));
+  const open = parsed("decisions/requests/").some((request) => request.decision_name === APPROVE_DEFINITION &&
+    request.repository === input.repository && request.work === work && request.target === definition.work &&
+    request.definition_digest === definition.definition_digest && request.criteria_digest === definition.criteria_digest &&
+    request.evaluation_id === input.evaluation && Date.parse(request.expires_at ?? "") > input.now.getTime() &&
+    shown.has(request.request_id));
+  if (open) return null;
+  const expires = new Date(input.now.getTime() + definitionRequestDays * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  return {
+    gate: { next: { action: "request-decision" } }, commit: input.pr.head, publish: input.publish,
+    request: {
+      repository: input.repository, work, target: definition.work,
+      subject: { kind: "definition", digest: definition.definition_digest, base: input.tested.base },
+      decision_kind: "approve", decision_name: APPROVE_DEFINITION,
+      definition_digest: definition.definition_digest, criteria_digest: definition.criteria_digest,
+      question: `Approve the definition of ${definition.work} (${definition.title.replace(/[\r\n`<>@]+/g, " ")})?`,
+      choices: [], evaluation_id: input.evaluation, policy_revision: input.tested.base,
+      allowed_actors: [owner.id], expires_at: expires,
+    },
+    proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [] }], level: input.policy.level,
+      pr_author: input.pr.author, minimum_strength: "forge-verified" },
+  };
 }
 
 export type GateDecisionHandoff = {

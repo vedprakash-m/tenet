@@ -8,7 +8,10 @@ export interface DecisionRequestInput {
   target: string;
   subject: Subject;
   decision_kind: Decision["kind"];
-  decision_name?: "accept-health-regression";
+  decision_name?: "accept-health-regression" | "approve-definition";
+  /** `approve-definition` only: the bytes the answer approves. */
+  definition_digest?: string;
+  criteria_digest?: string;
   question: string;
   choices: readonly { id: string; label: string }[];
   evaluation_id: string;
@@ -30,6 +33,8 @@ export function makeRequest(input: DecisionRequestInput): DecisionRequest {
     subject: { kind, digest, ...(base === undefined ? {} : { base }) },
     decision_kind: input.decision_kind,
     ...(input.decision_name ? { decision_name: input.decision_name } : {}),
+    ...(input.definition_digest ? { definition_digest: input.definition_digest } : {}),
+    ...(input.criteria_digest ? { criteria_digest: input.criteria_digest } : {}),
     question: input.question,
     choices: input.choices.map(({ id, label }) => ({ id, label })),
     evaluation_id: input.evaluation_id,
@@ -49,7 +54,10 @@ export function renderRequest(request: DecisionRequest): string {
     request.question,
     ...request.choices.map(({ id, label }) => `- ${id}. ${label}`),
     "",
-    request.decision_name === "accept-health-regression"
+    request.decision_name === "approve-definition"
+      ? [`Definition \`${request.definition_digest}\``, `Criteria \`${request.criteria_digest}\``, "",
+        `Approve this pull request, or reply \`/tenet approve @${evaluation}\` (expires ${request.expires_at}).`].join("\n")
+      : request.decision_name === "accept-health-regression"
       ? `Reply \`/tenet waive ${request.target} @${evaluation} <reason>\` (expires ${request.expires_at}).`
       : `Reply \`/tenet approve @${evaluation}\` or \`/tenet pick <n> @${evaluation}\` (expires ${request.expires_at}).`,
     "",
