@@ -330,3 +330,18 @@ test("CP73-VOID: agents cannot propose a careful-result-void", async (t) => {
     outputs: [], proposed_events: [{ type: "evidence.recorded", data: { kind: "careful-result-void" } }] };
   await assert.rejects(send(repo, "writer", value), (error: { code?: string }) => error.code === "TN-WORK-AUTHORITY");
 });
+
+test("CP73-VOID: writer and builder voids cannot bind later roles", async (t) => {
+  for (const role of ["builder", "judge"] as const) {
+    const { repo, event, result, commit, tree } = await roleFixture(t, role);
+    const priorRole = role === "builder" ? "test-writer" : "builder";
+    await event(eventId("20"), "evidence.recorded", { kind: "careful-result-void", role: priorRole, station: "define",
+      step: priorRole === "builder" ? "work" : "tests", attempt: 2, assignment_digest: hash("old"),
+      result_digest: hash("old"), replaces: eventId(role === "builder" ? "50" : "30"), reason: "unrecorded" });
+    const value = result(role === "judge" ? { "x-judge": { judged_commit: commit, judged_tree: tree, verdict: "accept", findings: [] } } : {});
+    const accepted = await send(repo, role, value);
+    assert.equal(accepted.result.accepted, true);
+    assert.deepEqual(accepted.result.events, []);
+    assert.match(accepted.findings[0]?.message ?? "", role === "builder" ? /writer receipt/ : /builder receipt/);
+  }
+});
