@@ -81,10 +81,8 @@ Use the blessed requirements for the first change and keep its acceptance
 block in the pull request. The change should add the test command that belongs
 in `tenet.yaml`; the proof card makes any proposed policy change visible.
 
-The work commands and the reference runner are available. The runner can start
-`shape`, but the careful lane stops after shaping: nothing creates the
-definition approval request yet. The automated prover records it as pending
-instead of claiming a host run. The live real-sandbox proof is still pending. See
+The work commands and the reference runner are available. [Careful changes are an early preview: they stop after shaping.](../status.md#shipped-by-release)
+The automated prover records it as pending instead of claiming a host run. See
 [work commands](../work-commands.md) and the
 [reference runner](../reference-runner.md).
 

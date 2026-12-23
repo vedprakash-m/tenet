@@ -2,7 +2,7 @@
 
 > This page describes the shipped CP-0020 work commands and the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
 
-> **Early preview:** careful work creation, the move to `define`, and the `shape` assignment work. The flow stops after shaping: nothing creates the definition approval request yet. No approval is claimed.
+> [Careful changes are an early preview: they stop after shaping.](reference-runner.md#careful-work-and-the-pull-request-target)
 
 Tenet work commands manage a work item and add structured effects to its event history. Mutation commands return the work ID and the next action or conflict. Before changing a work item, Tenet checks the work and authority.
 
@@ -40,7 +40,7 @@ git push origin tenet/CP-0001-add-greeting-helper
 git switch main
 ```
 
-The local bare origin accepted that push. For the packed-runner result, see [Careful work and the pull-request target](reference-runner.md#careful-work-and-the-pull-request-target). The fixture host ran, but the runner stopped while accepting its result; it did not open a pull request.
+The local bare origin accepted that push. For the packed-runner result, see [Careful work and the pull-request target](reference-runner.md#careful-work-and-the-pull-request-target).
 
 Run the core work commands above from the work branch. The runner can select the alias from `main`.
 

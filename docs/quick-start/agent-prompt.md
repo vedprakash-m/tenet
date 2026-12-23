@@ -11,10 +11,10 @@ request to merge. After it merges, run `tenet onboard --inventory-only`, follow
 the installed `tenet-draft-specs` skill, and ask me only the questions only I
 can answer. Open a separate governed-specification pull request containing
 the drafted specifications. Do not bless a specification on my behalf. Stop
-if the reference runner required for a careful change is not available. The
-careful lane stops after shaping because nothing creates the definition
-approval request yet.
+if the reference runner required for a careful change is not available.
 ```
+
+[Careful changes are an early preview: they stop after shaping.](../status.md#shipped-by-release)
 
 The agent needs:
 

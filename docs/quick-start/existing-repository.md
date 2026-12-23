@@ -78,10 +78,9 @@ tenet-runner start <work>
 ```
 
 See [work commands](../work-commands.md) and the
-[reference runner](../reference-runner.md). The runner can start `shape`, but
-the careful lane stops after shaping: nothing creates the definition approval
-request yet. The automated quick-start verifier does not run this stage, so it
-reports it as `PENDING`. The live real-sandbox proof is still pending.
+[reference runner](../reference-runner.md). [Careful changes are an early preview: they stop after shaping.](../status.md#shipped-by-release)
+The automated quick-start verifier does not run this stage, so it reports it
+as `PENDING`.
 
 ## 6. Inspect work and specification debt
 
@@ -105,6 +104,4 @@ The journey succeeds through the available groundwork when the packed candidate
 has the expected version, `init` completes, `doctor` reports the installation,
 onboarding writes an inventory, and `board` reads the temporary repository.
 The remaining card, governed-blessing, careful-lane, and host outcomes need a
-person or a qualified host. The careful lane also stops after shaping until
-the definition approval request exists; the automated proof reports these as
-pending.
+person or a qualified host; the automated proof reports them as pending.

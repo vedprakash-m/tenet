@@ -2,7 +2,7 @@
 
 > The reference runner is available. This page also describes the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
 
-> **Early preview:** the runner moves careful work to `define` and starts `shape`. The flow stops after shaping: nothing creates the definition approval request yet. The fixture proof also stops while accepting the host result; no approval is claimed.
+> **Early preview:** the runner moves careful work to `define`, starts `shape`, and accepts its result. The flow then waits for the recorder to post the definition approval request; nothing creates that request yet. No approval is claimed.
 
 The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
@@ -57,7 +57,7 @@ Without `--json`, commands write human-readable facts to stderr. With `--json`, 
 
 For careful work at `intake`, the runner moves to `define` and starts the `shape` step. With `--new`, it checks GitHub pull-request access before creating runner state or pushing the branch.
 
-Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree. The proof used a local bare origin and a fixture `gh`, not a live GitHub remote.
+Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree. If `origin/HEAD` is unset, run `git remote set-head origin main`. The proof used a local bare origin and a fixture `gh`, not a live GitHub remote.
 
 The proof uses these runner commands:
 
@@ -67,7 +67,9 @@ tenet-runner --json status CP-0001
 tenet-runner --json start CP-0001 --adapter command --until pull-request
 ```
 
-The fixture host ran and changed the allowed definition file. The approval-target command then exited `4` with `TN-RUNNER-CONFIG`: the core changed `.tenet/runs/CP-0001/journal/<hash>.json` without a validated output receipt. `status` returned phase `accepting`, attempt `1`, step `shape`, and `Adapter result is durable; reconciling core acceptance before publication.` The pull-request target retried that durable acceptance but exited `4`: `acceptance recovery found worktree changes outside the durable result snapshot.` It did not open a pull request. The manual `gh pr create` command in the work guide returned a fixture URL only; no live PR or model-host approval is claimed.
+The fixture host changed the allowed definition and criteria files. The approval-target command accepted `shape` and published a fixture draft, then returned `waiting-human` with `TN-RUNNER-BUSY` and exit `1`: `The accepted shape is waiting for the recorder to post the Owner's approval request.` `status` returned phase `accepted`, step `shape`, and `The accepted shape is waiting for the recorder to post the Owner's approval request. Run tenet next --work CP-0001 to check.`
+
+In a fresh proof checkout, the pull-request target returned `reached` and exit `0`; the fixture forge created draft `#1` and marked it ready. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
 
 ## Configuration
 
