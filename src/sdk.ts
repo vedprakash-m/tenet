@@ -61,4 +61,5 @@ export {
   workStatus,
 } from "./work/operations.js";
 export { recordPinTests, workAssign, workResult } from "./work/assignments.js";
+export { definitionAnswer, type DefinitionAnswer } from "./work/approvals.js";
 export { buildAgentsMd, skillList } from "./bindings/agents-md.js";
