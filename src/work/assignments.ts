@@ -12,6 +12,7 @@ import { subject } from "../kernel/subjects.js";
 import { loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
 import { recordedDefinitionApprovals } from "./approvals.js";
+import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
 
@@ -669,6 +670,11 @@ export async function workResult(
       );
       acceptedEvents.push(event);
       prev = [event.id];
+    }
+    if (bound.assignment.station === "define" && result.step === "review") {
+      const gate = await reviewGate(identity, await loadPolicy({ cwd: identity.cwd }), allEvents, acceptedEvents,
+        resultDigest, now);
+      if (gate) acceptedEvents.push(gate);
     }
     const accepted = { ...result, accepted_at: now.toISOString().replace(/\.\d{3}Z$/, "Z"), digest: resultDigest };
     await writeAtomic(journalPath, JSON.stringify({

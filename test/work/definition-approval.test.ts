@@ -6,9 +6,10 @@ import { packageVersion } from "../helpers/packageVersion.ts";
 
 buildVerify();
 const { record } = await import("../../dist/verify/record.js");
+const { definitionSubject } = await import("../../dist/verify/approval.js");
+const { sha256 } = await import("../../dist/core/hash.js");
 const { GitRecords, persistDecisionAnswer } = await import("../../dist/verify/records.js");
 const { recordPinTests, workAssign, workResult } = await import("../../dist/work/assignments.js");
-const { sha256 } = await import("../../dist/core/hash.js");
 const { workNext } = await import("../../dist/work/operations.js");
 
 const repository = "fixture/checkout";
@@ -21,7 +22,8 @@ const policy = { level: "observe", specs: { id_prefix: "R" }, paths: { records: 
   owners: [{ id: "owner", name: "Owner", forge_accounts: ["ved"] }] };
 const folder = "tenet/packets/CP-0001-greeting";
 const gate = JSON.stringify({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA0", prev: [], type: "gate", work: "CP-0001", time: at,
-  by: "runner", data: { station: "define", verdict: "advance", disposition: "blocks" } }) + "\n";
+  by: "runner", data: { station: "define", verdict: "advance", disposition: "blocks",
+    subject: definitionSubject("sha256:" + sha256(Buffer.from(definition)), "sha256:" + sha256(Buffer.from(criteria))) } }) + "\n";
 
 function commit(repo: TemporaryRepository) {
   repo.git(["add", "-A"]); repo.git(["commit", "-qm", "work"]);

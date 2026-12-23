@@ -1,5 +1,5 @@
 import { git } from "../core/git.js";
-import { sha256 } from "../core/hash.js";
+import { jcs, sha256 } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import { parseDocument } from "yaml";
 
@@ -15,17 +15,23 @@ export type DefinitionAwaitingApproval = {
   criteria_digest: string;
 };
 
-type GateData = { station?: unknown; verdict?: unknown; disposition?: unknown };
+type GateData = { station?: unknown; verdict?: unknown; disposition?: unknown; subject?: unknown; stop?: unknown };
+
+/** What one review of the define station is about: these definition and criteria bytes. */
+export function definitionSubject(definitionDigest: string, criteriaDigest: string): { kind: "definition"; digest: string } {
+  return { kind: "definition", digest: "sha256:" + sha256(jcs({ definition: definitionDigest, criteria: criteriaDigest })) };
+}
 
 /**
  * The define loop's `next` route, read from the recorded gate events: a review that advances or needs a person
- * goes to `approve`, and so does a refusal once the rounds are used up. With no recorded review, nothing is asked.
+ * goes to `approve`, and so does a refusal once the rounds are used up. The newest review must be of these bytes.
+ * With no recorded review, or after the stop threshold, nothing is asked.
  */
-export function routedToApprove(events: ReadonlyArray<{ id: string; data: GateData }>): boolean {
+export function routedToApprove(events: ReadonlyArray<{ id: string; data: GateData }>, subject: string): boolean {
   const gates = events.filter((event) => event.data.station === "define")
     .sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
   const latest = gates.at(-1)?.data;
-  if (!latest) return false;
+  if (!latest || latest.stop || (latest.subject as { digest?: unknown } | undefined)?.digest !== subject) return false;
   const refused = (data: GateData) => data.verdict === "refuse" && data.disposition === "blocks";
   return !refused(latest) || gates.filter(({ data }) => refused(data)).length >= reviewRounds;
 }
@@ -65,13 +71,15 @@ export async function definitionAwaitingApproval(
           events.push({ id: event.id, data: event.data });
         }
       }
-      if (!routedToApprove(events)) continue;
-      waiting.push({
-        work: packet.id,
-        title: typeof packet.title === "string" ? packet.title : packet.id,
-        definition_digest: "sha256:" + sha256(Buffer.from(await read(`${folder}/definition.md`))),
-        criteria_digest: "sha256:" + sha256(Buffer.from(criteria)),
-      });
+      const definition = "sha256:" + sha256(Buffer.from(await read(`${folder}/definition.md`)));
+    const digest = "sha256:" + sha256(Buffer.from(criteria));
+    if (!routedToApprove(events, definitionSubject(definition, digest).digest)) continue;
+    waiting.push({
+      work: packet.id,
+      title: typeof packet.title === "string" ? packet.title : packet.id,
+      definition_digest: definition,
+      criteria_digest: digest,
+    });
     } catch { continue; }
   }
   return waiting.length === 1 ? waiting[0]! : null;

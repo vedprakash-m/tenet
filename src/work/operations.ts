@@ -13,6 +13,7 @@ import { subject } from "../kernel/subjects.js";
 import { firstLoopStep, loadKit, loadPolicy } from "../policy/index.js";
 import type { Event, Loop, Packet } from "../types/generated.js";
 import { withDefinitionRequest } from "./approvals.js";
+import { defineNext } from "./define-loop.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
   actorFor,
@@ -467,7 +468,7 @@ export async function workNext(
     limit,
     step?.id,
   );
-  return withDefinitionRequest(identity, projected);
+  return withDefinitionRequest(identity, await defineNext(identity, events, projected));
 }
 
 export async function taskDone(

@@ -6,6 +6,7 @@ import { packageVersion } from "../helpers/packageVersion.ts";
 
 buildVerify();
 const { record } = await import("../../dist/verify/record.js");
+const { definitionSubject } = await import("../../dist/verify/approval.js");
 const { sha256 } = await import("../../dist/core/hash.js");
 
 const repository = "fixture/checkout";
@@ -35,9 +36,10 @@ function memoryStore() {
 
 const eventId = (index: number) => "01ARZ3NDEKTSV4RRFFQ69G5FA" + index;
 
-function gate(index: number, verdict: string, disposition = "blocks") {
+function gate(index: number, verdict: string, text = definition, disposition = "blocks") {
   return JSON.stringify({ id: eventId(index), prev: [], type: "gate", work: "CP-0001", time: at, by: "runner",
-    data: { station: "define", verdict, disposition } }) + "\n";
+    data: { station: "define", verdict, disposition,
+      subject: definitionSubject("sha256:" + sha256(Buffer.from(text)), "sha256:" + sha256(Buffer.from(criteria))) } }) + "\n";
 }
 
 async function fixture(lane = "careful", stage = "define") {
@@ -112,7 +114,11 @@ test("a changed definition gets a new request", async () => {
     await repo.write(`${folder}/events/${eventId(0)}.json`, gate(0, "advance"));
     const recorded = recorder(repo, base);
     await recorded.run(commit(repo));
-    await repo.write(`${folder}/definition.md`, definition + "- [AB-2] rejects an empty name\n");
+    const changed = definition + "- [AB-2] rejects an empty name\n";
+    await repo.write(`${folder}/definition.md`, changed);
+    await recorded.run(commit(repo));
+    assert.equal(recorded.posted.length, 1, "the changed definition has not been reviewed");
+    await repo.write(`${folder}/events/${eventId(1)}.json`, gate(1, "advance", changed));
     await recorded.run(commit(repo));
     assert.equal(recorded.posted.length, 2);
     assert.equal(new Set(recorded.requests().map((item) => item.definition_digest)).size, 2);
