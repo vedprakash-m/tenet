@@ -127,6 +127,13 @@ export function projectNextActions(
       command: `tenet decide --work ${work.alias}`,
     }];
   }
+  if (work.station === "intake") {
+    return [{
+      who: "agent",
+      action: "move",
+      command: `tenet move --work ${work.alias} --to define`,
+    }];
+  }
   const action = work.station ?? "intake";
   const hasAccepted = events.some((event) => event.type === "evidence.recorded" &&
     event.data?.kind === "step-result" && event.data?.station === action);
