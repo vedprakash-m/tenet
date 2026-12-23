@@ -98,10 +98,51 @@ test("ignores acceptance comments without moving diagnostic line numbers", () =>
   ]);
 });
 
-test("an unclosed acceptance comment cannot leave a usable partial block", () => {
+test("an unclosed acceptance comment preserves earlier items and implementation IDs", () => {
   const parsed = reports.parseAcceptance("## Acceptance\nImplements: R-1\n- [AB-1] visible\n<!--\n- incomplete");
+  assert.deepEqual(parsed.items, [{ id: "AB-1", text: "visible" }]);
+  assert.deepEqual(parsed.implements, ["R-1"]);
+  assert.deepEqual(parsed.problems, []);
+});
+
+test("an unclosed acceptance comment before any items hides the rest", () => {
+  const parsed = reports.parseAcceptance("## Acceptance\n<!--\nImplements: R-1\n- [AB-1] hidden");
   assert.deepEqual(parsed.items, []);
   assert.deepEqual(parsed.implements, []);
+  assert.deepEqual(parsed.problems, []);
+});
+
+test("comment markers inside inline code are literal acceptance text", () => {
+  const parsed = reports.parseAcceptance([
+    "## Acceptance",
+    "- [AB-1] use `<!--` literally",
+    "- [AB-2] use ``a ` <!-- b`` literally",
+    "- [AB-3] visible <!-- hidden --> after",
+    "- [AB-4] escaped \\`<!-- hidden --> after",
+  ].join("\n"));
+  assert.deepEqual(parsed.items, [
+    { id: "AB-1", text: "use `<!--` literally" },
+    { id: "AB-2", text: "use ``a ` <!-- b`` literally" },
+    { id: "AB-3", text: "visible after" },
+    { id: "AB-4", text: "escaped \\` after" },
+  ]);
+  assert.deepEqual(parsed.problems, []);
+});
+
+test("removing acceptance comments leaves no extra spaces or joins adjacent words", () => {
+  const parsed = reports.parseAcceptance([
+    "## Acceptance",
+    "- [AB-1] alpha<!-- one -->beta",
+    "- [AB-2] alpha <!-- one --> <!-- two --> beta",
+    "- [AB-3] alpha  <!-- one -->   beta",
+    "- [AB-4] keep   existing spaces",
+  ].join("\n"));
+  assert.deepEqual(parsed.items, [
+    { id: "AB-1", text: "alphabeta" },
+    { id: "AB-2", text: "alpha beta" },
+    { id: "AB-3", text: "alpha beta" },
+    { id: "AB-4", text: "keep   existing spaces" },
+  ]);
 });
 
 test("acceptance comment and fence markers are ignored inside each other", () => {
