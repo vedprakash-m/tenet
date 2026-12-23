@@ -1,4 +1,4 @@
-import { lstat, readFile, readdir } from "node:fs/promises";
+import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import { confine, writeAtomic } from "../core/fs.js";
@@ -209,6 +209,7 @@ export async function split(
   if (path.isAbsolute(rawPath)) throw new RangeError("Split document path must be relative to the repository.");
   const absolute = await confine(rawPath, cwd);
   const source = portable(path.relative(cwd, absolute));
+  if ((await stat(absolute)).isDirectory()) throw new RangeError(`document ${source} is a directory.`);
   const text = await readFile(absolute, "utf8");
   const parsed = parseDoc(source, text);
   const selected = parsed.sections.find((candidate) => candidate.slug === sectionSlug);
