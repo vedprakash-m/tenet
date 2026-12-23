@@ -157,11 +157,11 @@ See the [changelog](kit/CHANGELOG.md) for details.
 
 ## Install from a release tarball
 
-If your npm registry or corporate mirror has not synced Tenet, npm install and npx may return 404. Download or build the release tarball, then verify it:
+If your npm registry or corporate mirror has not synced Tenet, npm install and npx may return 404. Download or build the release tarball, then verify it. GitHub tags start with `v`; package and tarball versions do not. The repository flag targets Tenet when you run this from your own project:
 
 ~~~sh
-gh release download <version> --pattern "vedprakash-m-tenet-<version>.tgz"
-gh release download <version> --pattern "SHA256SUMS"
+gh release download v<version> --repo vedprakash-m/tenet --pattern "vedprakash-m-tenet-<version>.tgz"
+gh release download v<version> --repo vedprakash-m/tenet --pattern "SHA256SUMS"
 sha256sum -c SHA256SUMS
 npm install --global ./vedprakash-m-tenet-<version>.tgz
 ~~~
