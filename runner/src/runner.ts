@@ -46,6 +46,7 @@ import {
 	assertReservationReplaceable,
 	type Reservation,
 	readReservation,
+	refuseOlderPending,
 	recoverCreationReservation,
 	reserve,
 	reservationPath,
@@ -233,13 +234,7 @@ async function startExisting(
 		return worktree.waiting;
 	}
 	const prior = quick ? null : await readReservation(context.checkout, work);
-	if (prior?.phase === "accepting" && prior.pending_acceptance && !prior.pending_acceptance.quick &&
-		prior.pending_acceptance.assignment_path === undefined) {
-		throw new RunnerError("TN-RUNNER-CONFIG", `${work} was interrupted while an older tenet-runner was saving its result.`, {
-			exitCode: 2,
-			fix: "Nothing was changed. Finish it with the runner version that started it, for example @vedprakash-m/tenet-runner@0.4.1, then use this version again.",
-		});
-	}
+	if (prior) refuseOlderPending(prior);
 	const baseChoice = context.base ?? prior?.publication_base ?? prior?.creation?.base;
 	// Recovery publishes at once and an explicit base must exist; otherwise only agent work needs a base (see drive).
 	const needsBase = context.base !== undefined || prior?.phase === "accepting" || prior?.phase === "accepted";
@@ -1801,27 +1796,28 @@ function terminalEndRecord(
 async function fetchRecords(worktree: string): Promise<void> {
 	const records = "refs/tenet/records";
 	const incoming = `refs/tenet/staging/runner-${randomUUID()}`;
+	// The same object view as the board: no replacement objects and no lazy fetch.
+	const plain = (args: string[]) => runTool({
+		command: "git", args, cwd: worktree, allowFailure: true,
+		env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" },
+	});
 	const tip = async (ref: string) =>
-		(await git(worktree, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], true)).stdout.trim();
+		(await plain(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).stdout.trim();
 	try {
-		const fetched = await git(
-			worktree,
-			["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", `${records}:${incoming}`],
-			true,
-		);
+		const fetched = await plain(["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", `${records}:${incoming}`]);
 		// Offline, or no records published yet: keep reading what is here.
 		if (fetched.code !== 0) return;
 		const candidate = await tip(incoming);
 		for (let attempt = 0; attempt < 3; attempt += 1) {
 			const kept = await tip(records);
 			if (candidate && kept === candidate) return;
-			if (!candidate || (kept && (await git(worktree, ["merge-base", "--is-ancestor", kept, candidate], true)).code !== 0)) {
+			if (!candidate || (kept && (await plain(["merge-base", "--is-ancestor", kept, candidate])).code !== 0)) {
 				throw new RunnerError("TN-ENV-GIT-FAILED", "The Tenet records on origin do not continue the records kept here.", {
 					exitCode: 3,
 					fix: "Nothing was replaced. Find out who rewrote refs/tenet/records on origin before you continue.",
 				});
 			}
-			const updated = await git(worktree, ["update-ref", records, candidate, kept || "0".repeat(candidate.length)], true);
+			const updated = await plain(["update-ref", records, candidate, kept || "0".repeat(candidate.length)]);
 			if (updated.code === 0) return;
 		}
 		throw new RunnerError("TN-ENV-GIT-FAILED", "Another program kept changing the Tenet records while they were read.", {
@@ -1829,7 +1825,7 @@ async function fetchRecords(worktree: string): Promise<void> {
 			fix: "Retry when no other Tenet command is running.",
 		});
 	} finally {
-		await git(worktree, ["update-ref", "-d", incoming], true);
+		await plain(["update-ref", "-d", incoming]);
 	}
 }
 
