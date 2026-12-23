@@ -86,7 +86,7 @@ test("parses acceptance blocks deterministically", () => {
   assert.match(parsed.digest, /^[0-9a-f]{64}$/);
 });
 
-test("ignores acceptance comments without moving diagnostic line numbers", () => {
+test("[AB-1] ignores acceptance comments without moving diagnostic line numbers", () => {
   const parsed = reports.parseAcceptance([
     "<!-- ## Acceptance -->", "## Acceptance", "<!-- - [AB-9] hidden -->",
     "<!--", "## Hidden heading", "- placeholder", "-->", "- missing ID",
@@ -98,7 +98,7 @@ test("ignores acceptance comments without moving diagnostic line numbers", () =>
   ]);
 });
 
-test("an unclosed acceptance comment preserves earlier items and implementation IDs", () => {
+test("[AB-3] an unclosed acceptance comment preserves earlier items and implementation IDs", () => {
   const parsed = reports.parseAcceptance("## Acceptance\nImplements: R-1\n- [AB-1] visible\n<!--\n- incomplete");
   assert.deepEqual(parsed.items, [{ id: "AB-1", text: "visible" }]);
   assert.deepEqual(parsed.implements, ["R-1"]);
@@ -112,7 +112,7 @@ test("an unclosed acceptance comment before any items hides the rest", () => {
   assert.deepEqual(parsed.problems, []);
 });
 
-test("comment markers inside inline code are literal acceptance text", () => {
+test("[AB-2] comment markers inside inline code are literal acceptance text", () => {
   const parsed = reports.parseAcceptance([
     "## Acceptance",
     "- [AB-1] use `<!--` literally",
@@ -129,7 +129,7 @@ test("comment markers inside inline code are literal acceptance text", () => {
   assert.deepEqual(parsed.problems, []);
 });
 
-test("removing acceptance comments leaves no extra spaces or joins adjacent words", () => {
+test("[AB-4] removing acceptance comments leaves no extra spaces or joins adjacent words", () => {
   const parsed = reports.parseAcceptance([
     "## Acceptance",
     "- [AB-1] alpha<!-- one -->beta",
