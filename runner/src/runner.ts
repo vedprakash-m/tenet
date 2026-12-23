@@ -2788,7 +2788,7 @@ async function runTenetScript(cwd: string, command: string): Promise<void> {
 	}
 }
 
-async function pollAdapter(
+export async function pollAdapter(
 	adapter: Adapter,
 	runId: string,
 	timeoutMinutes: number,
