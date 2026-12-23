@@ -18,6 +18,66 @@ const { loadCoreApi } = await import("../../runner/dist/core-api.js");
 const work = { alias: "CP-A", id: "CP-A", station: "define", status: "active", lane: "careful", endpoint: null };
 const lease = { id: "lease", expires: "2099-01-01T00:00:00Z" };
 const binding = { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
+const policyRevision = "sha256:" + "b".repeat(64);
+
+async function requestRecord(repo: Awaited<ReturnType<typeof tmpRepo>>, overrides: Record<string, unknown> = {}) {
+	const input = {
+		repository: "owner/repo", work: "pr-1", target: "CP-A",
+		subject: { kind: "definition", digest: binding.definition_digest }, decision_kind: "approve",
+		decision_name: "approve-definition", definition_digest: binding.definition_digest, criteria_digest: binding.criteria_digest,
+		question: "Approve the definition?", choices: [{ id: "1", label: "stop" }, { id: "2", label: "revise" }, { id: "3", label: "approve" }],
+		evaluation_id: "eval-1", policy_revision: policyRevision, allowed_actors: ["owner"], ...overrides,
+	};
+	const request = { ...input, request_id: "sha256:" + sha256(jcs({ domain: "tenet.decision.request.v1", ...input })) };
+	await repo.write("decisions/requests/request.json", JSON.stringify(request) + "\n");
+	await repo.write("decisions/presentations/request.json", JSON.stringify({
+		request_id: request.request_id, repository: "owner/repo", work: "pr-1", evaluation_id: "eval-1",
+		commit: "a".repeat(40), presented_at: "2026-01-01T00:00:00Z", visible_source_id: "1",
+		proof: { owners: [{ id: "owner", forge_accounts: ["ved"] }], level: "verify", pr_author: "agent", minimum_strength: "forge-verified" },
+	}) + "\n");
+	repo.git(["add", "decisions"]); repo.git(["commit", "-qm", "request"]);
+	return request;
+}
+
+async function decisionRecord(repo: Awaited<ReturnType<typeof tmpRepo>>, request: Record<string, unknown>, key: string, overrides: Record<string, unknown> = {}) {
+	const decision = {
+		request_id: request.request_id, name: "approve-definition", target: "CP-A", kind: "approve",
+		subject: { kind: "definition", digest: binding.definition_digest }, "x-criteria-digest": binding.criteria_digest,
+		evaluation_id: "eval-1", actor: "owner", proof: { strength: "forge-verified", via: "review", policy_revision: policyRevision },
+		...overrides,
+	};
+	await repo.write(`decisions/${key.repeat(64)}.json`, JSON.stringify(decision) + "\n");
+	repo.git(["add", "decisions"]); repo.git(["commit", "-qm", `decision-${key}`]);
+	const tip = repo.git(["rev-parse", "HEAD"]).trim();
+	repo.git(["update-ref", "refs/tenet/records", tip]);
+	return tip;
+}
+
+async function rewriteRequest(repo: Awaited<ReturnType<typeof tmpRepo>>, mutate: (request: Record<string, unknown>) => void) {
+	const filename = path.join(repo.path, "decisions/requests/request.json");
+	const request = JSON.parse(await readFile(filename, "utf8")) as Record<string, unknown>;
+	delete request.request_id;
+	mutate(request);
+	request.request_id = "sha256:" + sha256(jcs({ domain: "tenet.decision.request.v1", ...request }));
+	await writeFile(filename, JSON.stringify(request) + "\n");
+	for (const relative of ["decisions/presentations/request.json", `decisions/${"2".repeat(64)}.json`]) {
+		const pathToRecord = path.join(repo.path, relative);
+		const value = JSON.parse(await readFile(pathToRecord, "utf8")) as Record<string, unknown>;
+		value.request_id = request.request_id;
+		await writeFile(pathToRecord, JSON.stringify(value) + "\n");
+	}
+}
+
+async function readiness(repo: Awaited<ReturnType<typeof tmpRepo>>, events: Array<{ type: string; time?: string; data?: Record<string, unknown> }> = []) {
+	const { reservation } = await reserve(repo.path, "CP-A", repo.path, null, new Date(Date.now() + 60_000));
+	reservation.launch_intent = { adapter: "command", station: "build", step: "build", attempt: 1, assignment_digest: "sha256:" + "a".repeat(64) };
+	reservation.receipts = { commit: { commit: "same", tree: "tree", paths: [] }, push: { remote: "origin", ref: "refs/heads/work", sha: "same" },
+		build_candidate: { commit: "same", ...binding } };
+	const core = await loadCoreApi();
+	const context = { core: { ...core, workInspect: async () => ({ events }), workCriteriaBinding: async () => binding },
+		stdin: process.stdin, stdout: process.stdout, now: () => new Date() };
+	return { reservation, context };
+}
 
 async function repository(t: { after: (cleanup: () => Promise<void>) => void }, label: string) {
 	const repo = await tmpRepo(label);
@@ -151,23 +211,71 @@ test("runner starts tests after approval without redispatching shape or review",
 test("runner accepts a verified approval from the fetched records ref", async (t) => {
 	const repo = await repository(t, "define-recorded");
 	repo.git(["remote", "set-url", "origin", "https://github.com/owner/repo.git"]);
-	const request = "sha256:" + "1".repeat(64);
-	await repo.write("decisions/requests/request.json", JSON.stringify({ request_id: request, repository: "owner/repo", target: "CP-A",
-		decision_name: "approve-definition", definition_digest: binding.definition_digest, criteria_digest: binding.criteria_digest }) + "\n");
-	await repo.write(`decisions/${"2".repeat(64)}.json`, JSON.stringify({ request_id: request, name: "approve-definition", target: "CP-A",
-		kind: "approve", subject: { digest: binding.definition_digest }, "x-criteria-digest": binding.criteria_digest,
-		proof: { strength: "forge-verified" } }) + "\n");
-	repo.git(["add", "decisions"]); repo.git(["commit", "-qm", "records"]);
-	const tip = repo.git(["rev-parse", "HEAD"]).trim();
-	repo.git(["update-ref", "refs/tenet/records", tip]);
-	const { reservation } = await reserve(repo.path, "CP-A", repo.path, null, new Date(Date.now() + 60_000));
-	reservation.launch_intent = { adapter: "command", station: "build", step: "build", attempt: 1, assignment_digest: "sha256:" + "a".repeat(64) };
-	reservation.receipts = { commit: { commit: "same", tree: "tree", paths: [] }, push: { remote: "origin", ref: "refs/heads/work", sha: "same" },
-		build_candidate: { commit: "same", ...binding } };
-	const core = await loadCoreApi();
-	const context = { core: { ...core, workInspect: async () => ({ events: [] }), workCriteriaBinding: async () => binding },
-		stdin: process.stdin, stdout: process.stdout, now: () => new Date() };
+	const request = await requestRecord(repo);
+	const tip = await decisionRecord(repo, request, "2");
+	const { reservation, context } = await readiness(repo);
 	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), false);
 	reservation.records_revision = tip;
 	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), true);
+});
+
+for (const choice of ["1", "2"]) test(`runner refuses a later recorded choice ${choice} after approval`, async (t) => {
+	const repo = await repository(t, `define-withdrawn-${choice}`);
+	repo.git(["remote", "set-url", "origin", "https://github.com/owner/repo.git"]);
+	const request = await requestRecord(repo);
+	await decisionRecord(repo, request, "f");
+	const tip = await decisionRecord(repo, request, "1", { kind: "choose", choice_id: choice });
+	const { reservation, context } = await readiness(repo);
+	reservation.records_revision = tip;
+	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), false);
+});
+
+test("a later recorded revise withdraws a matching local approval", async (t) => {
+	const repo = await repository(t, "define-local-withdrawn");
+	repo.git(["remote", "set-url", "origin", "https://github.com/owner/repo.git"]);
+	const request = await requestRecord(repo);
+	const tip = await decisionRecord(repo, request, "3", { kind: "choose", choice_id: "2" });
+	const { reservation, context } = await readiness(repo, [{ type: "decision.made", time: "2026-01-01T00:00:00Z", data: {
+		name: "approve-definition", option: "approve", ...binding,
+	} }]);
+	reservation.records_revision = tip;
+	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), false);
+});
+
+for (const [label, mutation] of [
+	["missing presentation", async (repo: Awaited<ReturnType<typeof tmpRepo>>) => { await rm(path.join(repo.path, "decisions/presentations/request.json")); }],
+	["wrong request hash", async (repo: Awaited<ReturnType<typeof tmpRepo>>) => {
+		const filename = path.join(repo.path, "decisions/requests/request.json");
+		const request = JSON.parse(await readFile(filename, "utf8")) as Record<string, unknown>;
+		request.question = "Changed without a new request ID";
+		await writeFile(filename, JSON.stringify(request) + "\n");
+	}],
+	["wrong decision kind", async (repo: Awaited<ReturnType<typeof tmpRepo>>) => {
+		await rewriteRequest(repo, (request) => { request.decision_kind = "choose"; });
+	}],
+	["wrong request work", async (repo: Awaited<ReturnType<typeof tmpRepo>>) => {
+		await rewriteRequest(repo, (request) => { request.work = "CP-A"; });
+	}],
+	["wrong actor", async (repo: Awaited<ReturnType<typeof tmpRepo>>) => {
+		const filename = path.join(repo.path, `decisions/${"2".repeat(64)}.json`);
+		const decision = JSON.parse(await readFile(filename, "utf8")) as Record<string, unknown>;
+		decision.actor = "mallory"; await writeFile(filename, JSON.stringify(decision) + "\n");
+	}],
+	["wrong evaluation", async (repo: Awaited<ReturnType<typeof tmpRepo>>) => {
+		const filename = path.join(repo.path, `decisions/${"2".repeat(64)}.json`);
+		const decision = JSON.parse(await readFile(filename, "utf8")) as Record<string, unknown>;
+		decision.evaluation_id = "eval-wrong"; await writeFile(filename, JSON.stringify(decision) + "\n");
+	}],
+] as const) test(`runner refuses recorded approval with ${label}`, async (t) => {
+	const repo = await repository(t, `define-invalid-${label.replaceAll(" ", "-")}`);
+	repo.git(["remote", "set-url", "origin", "https://github.com/owner/repo.git"]);
+	const request = await requestRecord(repo);
+	await decisionRecord(repo, request, "2");
+	await mutation(repo);
+	repo.git(["add", "-A"]); repo.git(["commit", "-qm", "mutate"]);
+	const tip = repo.git(["rev-parse", "HEAD"]).trim();
+	repo.git(["update-ref", "refs/tenet/records", tip]);
+	const { reservation, context } = await readiness(repo);
+	reservation.records_revision = tip;
+	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), false);
 });
