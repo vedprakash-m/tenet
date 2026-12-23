@@ -4,7 +4,7 @@ version: 1
 ---
 # CP-0073 · Unsigned outcomes for careful changes
 
-> Proposed, needs Owner approval. The rules are in [CI: verified outcomes](../../specs/tech-spec/ci/verified-outcomes.md#verified-outcomes). This file is the build contract.
+> The Owner approved the rules on 2026-12-23. The rules are in [CI: verified outcomes](../../specs/tech-spec/ci/verified-outcomes.md#verified-outcomes). This file is the build contract.
 
 ## Why
 
