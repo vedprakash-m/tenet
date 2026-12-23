@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { test } from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { buildVerify } from "../verify/build.ts";
@@ -151,4 +152,19 @@ test("the suggested records fetch follows new records and refuses a rewritten hi
     assert.throws(fetch, /non-fast-forward/);
     assert.equal(clone.git(["rev-parse", ref]).trim(), kept);
   } finally { await origin.cleanup(); await clone.cleanup(); }
+});
+
+test("the MCP server names the same define step as the command line", async () => {
+  const { serveMcp } = await import("../../dist/cli.js");
+  const { repo, work } = await fixture();
+  try {
+    let output = "";
+    await serveMcp({ cwd: repo.path, stdin: Readable.from([JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "tenet_next", arguments: { work } } }) + "\n"]),
+      stdout: { write: (text: string | Uint8Array) => { output += text; } } });
+    const served = JSON.parse(output).result.structuredContent.next_actions;
+    const shown = (await workNext(work, { cwd: repo.path })).next_actions;
+    assert.deepEqual(served, JSON.parse(JSON.stringify(shown)));
+    assert.match(served[0].command, /tenet assign --step shape/);
+  } finally { await repo.cleanup(); }
 });

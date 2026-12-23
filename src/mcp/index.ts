@@ -19,10 +19,14 @@ import { check } from "../specs/check.js";
 import { validate } from "../core/schema.js";
 import { firstLoopStep, loadPolicy } from "../policy/index.js";
 import type { Event, Packet } from "../types/generated.js";
-import { projectWorkNext } from "../views/next.js";
-import { withDefinitionRequest } from "../work/approvals.js";
-import { defineNext } from "../work/define-loop.js";
+import { projectWorkNext, type NextAction } from "../views/next.js";
 import { reconstructWork } from "../views/reconstruction.js";
+
+type Projected = { next_actions: NextAction[] };
+/** What the define loop adds to the next actions. The CLI supplies it: this module does not import `work`. */
+export type RefineNext = <T extends Projected>(
+  identity: { cwd: string; directory: string; packet: Packet }, events: readonly Event[], projected: T,
+) => Promise<T>;
 
 export type McpIo = {
   cwd?: string;
@@ -31,6 +35,7 @@ export type McpIo = {
   stdout?: { write(value: string | Uint8Array): unknown };
   stderr?: { write(value: string | Uint8Array): unknown };
   now?: () => Date;
+  refineNext?: RefineNext;
 };
 
 type JsonRpcId = string | number | null;
@@ -269,7 +274,7 @@ async function statusTool(cwd: string, args: JsonObject): Promise<JsonObject> {
   return result;
 }
 
-async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
+async function nextTool(cwd: string, args: JsonObject, refineNext?: RefineNext): Promise<JsonObject> {
   if (args.work !== undefined) {
     if (typeof args.work !== "string" || args.work.length === 0) throw new Error("work must be a string");
     const found = await packet(cwd, args.work);
@@ -296,7 +301,7 @@ async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
     const policy = await loadPolicy({ cwd });
     const step = await firstLoopStep(policy, found.definition.stage, found.definition.lane);
     const identity = { cwd, directory: found.directory, packet: found.definition };
-    return withDefinitionRequest(identity, events, await defineNext(identity, events, projectWorkNext(
+    const projected = projectWorkNext(
       found.definition,
       events,
       recordsRevision,
@@ -304,7 +309,8 @@ async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
       testedRevision,
       policy.stop?.failing_evaluations ?? 3,
       step?.id,
-    )));
+    );
+    return refineNext ? refineNext(identity, events, projected) : projected;
   }
   for (const key of Object.keys(args)) {
     if (key !== "work") throw new Error(`unknown next argument: ${key}`);
@@ -397,6 +403,7 @@ async function callTool(
   name: string,
   rawArguments: unknown,
   now: () => Date,
+  refineNext?: RefineNext,
 ): Promise<{ text: string; result: JsonObject }> {
   const args = rawArguments === undefined ? {} : object(rawArguments);
   if (args === null) throw new Error("arguments must be an object");
@@ -418,7 +425,7 @@ async function callTool(
     return { text: textForResult(name, result), result };
   }
   if (name === "tenet_next") {
-    const result = await nextTool(cwd, args);
+    const result = await nextTool(cwd, args, refineNext);
     return { text: textForResult(name, result), result };
   }
   if (name === "tenet_reconstruct") {
@@ -473,6 +480,7 @@ async function request(
         params.name,
         params.arguments,
         io.now ?? (() => new Date()),
+        io.refineNext,
       );
       return resultResponse(id, {
         content: [{ type: "text", text }],

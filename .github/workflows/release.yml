@@ -31,10 +31,8 @@ jobs:
           starter=()
           case "${GITHUB_REF}" in refs/tags/v*) starter=(--starter examples/starter/tenet.lock) ;; esac
           npm run pack:release -- --destination "$RUNNER_TEMP/tenet-package" "${starter[@]}"
-      - run: npm test
-        env:
-          TENET_RELEASE_TARBALL_DIR: ${{ runner.temp }}/tenet-package
-          TENET_RELEASE_PACKED_DIR: ${{ runner.temp }}/tenet-package
+      # Handed over before the tests, so a manual run can pin the starter without waiting for them. Nothing is
+      # published unless this whole job, tests included, and the packed journeys pass.
       - name: Record the tarball digest
         working-directory: ${{ runner.temp }}/tenet-package
         run: sha256sum ./*.tgz > SHA256SUMS
@@ -43,6 +41,10 @@ jobs:
           name: tenet-release-package
           path: ${{ runner.temp }}/tenet-package/
           if-no-files-found: error
+      - run: npm test
+        env:
+          TENET_RELEASE_TARBALL_DIR: ${{ runner.temp }}/tenet-package
+          TENET_RELEASE_PACKED_DIR: ${{ runner.temp }}/tenet-package
 
   packed-journey:
     needs: package
