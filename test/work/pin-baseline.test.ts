@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { sharedApproval } from "../helpers/sharedApproval.ts";
 import { buildVerify } from "../verify/build.ts";
 
 // Other test files make baseline checkouts at the same time. A temporary folder of its own means every
@@ -36,7 +37,7 @@ const failsOnBase = header +
 /** Pins `source` as the test writer's file, over a base without greet.js. */
 async function pinned(source: string, options: { evidence?: string; command?: string; base?: Record<string, string>;
   installed?: Record<string, string>; linked?: Record<string, string>; minutes?: number; checks?: string; changed?: Record<string, string>;
-  outside?: (external: string, root: string) => Promise<void> } = {}) {
+  outside?: (external: string, root: string) => Promise<void>; shared?: boolean } = {}) {
   const repo = await tmpRepo("pin-baseline");
   await repo.write("tenet.yaml", policy(options.command ?? run) + (options.checks ?? "") +
     (options.minutes === undefined ? "" : `    timeout_minutes: ${options.minutes}\n`));
@@ -57,6 +58,7 @@ async function pinned(source: string, options: { evidence?: string; command?: st
     "id: CP-0001\ntitle: Greeting\ntype: feature\nlane: careful\nstage: define\nstatus: active\nhistory: []\n");
   await repo.write(`${folder}/definition.md`, definition);
   await repo.write(`${folder}/criteria.json`, criteria);
+  if (options.shared) await sharedApproval(repo, folder);
   await repo.write(`${folder}/events/01ARZ3NDEKTSV4RRFFQ69G5FA9.json`, JSON.stringify({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA9",
     prev: [], type: "decision.made", work: "CP-0001", time: "2026-12-23T00:00:00Z", by: "owner",
     data: { kind: "approve", name: "approve-definition", request: "local", option: "approve",
@@ -98,6 +100,11 @@ test("a case that fails on the merge-base code is a failing baseline", async () 
   assert.equal(baseline.result, "fail");
   assert.equal(baseline.failure_id, "AB-1");
   assert.deepEqual(cases, ["AB-1"]);
+});
+
+test("a shared approval also permits the existing local pin baseline path", async () => {
+  const { baseline } = await pinned(failsOnBase, { shared: true });
+  assert.equal(baseline.result, "fail");
 });
 
 test("a case name reported twice counts only if every report of it failed", async () => {

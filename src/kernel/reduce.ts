@@ -184,6 +184,10 @@ function graphFor(input: readonly Event[], work: string): EventGraph {
   return { ordered: orderGraph(local, parents, children, held), nodes: local, held, findings };
 }
 
+export function orderedEvents(input: readonly Event[], work: string): Event[] {
+  return graphFor(input, work).ordered;
+}
+
 export type ReplayPack = { replay?: { pending_hours?: number }; pending_hours?: number };
 export type TentativeMove = { event_id: string; station: string; time: string; deadline: string; status: "tentative" | "unjustified" };
 export type ReducedWork = {

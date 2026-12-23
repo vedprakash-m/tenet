@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import picomatch from "picomatch";
@@ -7,7 +7,7 @@ import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { signReceipt, type ReceiptKey } from "../core/sign.js";
-import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
+import { loadKit, loadPolicy, loopStep, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
 import { isHealthFormat, readHealthReport } from "../reports/health.js";
 import type { Finding, ProofCard } from "../types/generated.js";
@@ -24,6 +24,7 @@ import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
+import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 
@@ -821,7 +822,16 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         base ??= downloaded.bundles[0]?.bundle.tested.base;
         if (!base) throw new Error("bundle has no target revision");
         if (mergedPush) {
-          const ancestors = (await git(["rev-list", "--first-parent", run.head], { cwd })).trim().split("\n");
+          const firstParents = async () =>
+            (await git(["rev-list", "--first-parent", run.head], { cwd })).trim().split("\n");
+          let ancestors = await firstParents();
+          // The record job checks out one commit deep, so the base may only be missing from local history.
+          if (!ancestors.includes(base) &&
+              (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true") {
+            await git(["fetch", "--unshallow", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin",
+              commit(run.head)], { cwd });
+            ancestors = await firstParents();
+          }
           if (!ancestors.includes(base)) throw new Error("bundle base is not a first-parent ancestor of the merged head");
         }
         if (!policyBase && !loaded) loaded = await policyFor(commit(base), deps, options).catch((error) => {
@@ -895,7 +905,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     body = bodies.join("\n");
     memberBodies = bodies;
   }
-  const acceptance = memberBodies ? parseCandidateAcceptance(memberBodies) : parseAcceptance(body);
+  let acceptance = memberBodies ? parseCandidateAcceptance(memberBodies) : parseAcceptance(body);
   const problems = acceptance.problems.map((finding) => `${finding.code}: ${finding.message}`);
   let evidence = noEvidence();
   let subject = emptySubject;
@@ -906,6 +916,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let weakened: Awaited<ReturnType<typeof weakening>> = { found: false, by: [], notes: [], not_checked: [] };
   let candidateStale = false;
   let outcomeTouchesPacket: boolean | undefined;
+  let careful: Careful | undefined;
   let health: Awaited<ReturnType<typeof collectHealth>> | undefined;
   const healthPolicyProblems: string[] = [];
   let approvedHealthPolicy = false;
@@ -1015,6 +1026,24 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           "--literal-pathspecs", "diff", "--name-only", "--no-renames", "-z", ...range, "--", packetRoot,
         ], local))).catch(() => null);
         if (changes) outcomeTouchesPacket = changes.some((paths) => paths.length > 0);
+        if (outcomeTouchesPacket && pr.mergedAt) {
+          const read = await readCareful({
+            cwd: snapshot.cwd, merge: tested.commit, mergedAt: pr.mergedAt, head: pr.head, base: pr.base, pr: pr.number,
+            repository: event.repository, records: policy.paths.records, prefix: policy.specs.id_prefix, owners: policy.owners ?? [],
+            shared: { ...(await options.records.readDecisions?.(pr.number))?.files,
+              ...(await options.records.readFiledDecisions?.())?.files },
+            judgeCards: await judgeCardDigests(policy),
+          }).catch(() => ({ ineligible: "evaluation-unavailable" }));
+          if (read && "ineligible" in read) notes.push(`careful outcome: ${read.ineligible}`);
+          else if (read && policy.level !== "observe" && policy.level !== "protect") {
+            notes.push("careful outcome: careful-policy-ineligible");
+          } else if (read) {
+            careful = read;
+            // A careful change is accepted against its approved criteria, never the pull request description.
+            acceptance = { ...acceptance, items: read.items, digest: (read.data.criteria_digest ?? "").slice("sha256:".length), problems: [] } as
+              typeof acceptance;
+          }
+        }
       }
       if (pr && !pr.mergedAt && forge.postDecisionRequest) {
         definition = await definitionAwaitingApproval(tested.base, tested.commit, policy.paths?.records ?? "tenet", snapshot.cwd)
@@ -1135,6 +1164,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     coverage: item.coverage, tests: item.tests, names: item.names, authorship: item.authorship,
     ...(first_failure ? { first_failure: first_failure.full_name } : {}),
   }));
+  if (careful) {
+    const { passed, failed: missed } = pinnedPasses(careful, reports, declared);
+    careful.data.passed_cases = passed;
+    careful.reasons.push(...missed.map((id) => `pinned-case-not-passed:${id}`));
+  }
   const failed = reports.cases.filter((item) => item.status === "fail" || item.status === "error");
   const card: ProofCard = {
     schema_version: 1,
@@ -1213,13 +1247,13 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     : null;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
     ...(!unavailable && loaded && !loaded.warning && !evidence.missing && !evidence.malformed && !evidence.report.inconclusive &&
-      outcomeTouchesPacket === false && run && pr?.title && pr.createdAt && pr.mergedAt && pr.mergeCommit
+      (outcomeTouchesPacket === false || careful) && run && pr?.title && pr.createdAt && pr.mergedAt && pr.mergeCommit
       ? { outcome: {
         pull: {
           number: pr.number, title: pr.title, createdAt: pr.createdAt, mergedAt: pr.mergedAt,
           mergeCommit: pr.mergeCommit, lastEditedAt: pr.lastEditedAt === undefined ? "unknown" : pr.lastEditedAt,
         },
-        run, acceptance, touchesPacket: false, unavailable: false, checkFailedAfterPass: evidence.checkFailedAfterPass, level, now,
+        run, acceptance, touchesPacket: !!careful, ...(careful ? { careful } : {}), unavailable: false, checkFailedAfterPass: evidence.checkFailedAfterPass, level, now,
         ruleModes: Object.fromEntries(ruleOutcomes.map(({ rule }) => [rule, ruleMode(loaded.policy, rule)])),
       } }
       : {}),
@@ -1227,6 +1261,14 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     ...(healthRequests.length ? { healthRequests } : {}),
     ...(health ? { healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
     ...(healthTightening ? { healthTightening } : {}) };
+}
+
+/** The judge card, when the locked kit gives it a read-only step. */
+async function judgeCardDigests(policy: Policy): Promise<string[]> {
+  const step = await loopStep(policy, "build", "inspect");
+  if (step.card !== "judge" || step.tools !== "read-only") return [];
+  const kit = await loadKit(policy);
+  return ["sha256:" + sha256(await readFile(path.join(kit.path, "agents", "judge.md"), "utf8"))];
 }
 
 /** The recorder's `approve-definition` request: once for these bytes under this evaluation. */
