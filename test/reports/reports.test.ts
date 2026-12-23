@@ -86,6 +86,40 @@ test("parses acceptance blocks deterministically", () => {
   assert.match(parsed.digest, /^[0-9a-f]{64}$/);
 });
 
+test("ignores acceptance comments without moving diagnostic line numbers", () => {
+  const parsed = reports.parseAcceptance([
+    "<!-- ## Acceptance -->", "## Acceptance", "<!-- - [AB-9] hidden -->",
+    "<!--", "## Hidden heading", "- placeholder", "-->", "- missing ID",
+    "- [AB-1] first <!-- note -->", "- [AB-1] duplicate",
+  ].join("\r\n"));
+  assert.deepEqual(parsed.items, [{ id: "AB-1", text: "first" }]);
+  assert.deepEqual(parsed.problems.map(({ line, code }) => [line, code]), [
+    [8, "TN-ACC-MISSING-ID"], [10, "TN-ACC-DUP-ID"],
+  ]);
+});
+
+test("an unclosed acceptance comment cannot leave a usable partial block", () => {
+  const parsed = reports.parseAcceptance("## Acceptance\nImplements: R-1\n- [AB-1] visible\n<!--\n- incomplete");
+  assert.deepEqual(parsed.items, []);
+  assert.deepEqual(parsed.implements, []);
+});
+
+test("acceptance comment and fence markers are ignored inside each other", () => {
+  const parsed = reports.parseAcceptance([
+    "~~~md", "<!--", "~~~", "## Acceptance", "<!--", "~~~md",
+    "- [AB-9] hidden", "-->", "- [AB-1] first", "~~~md", "<!--", "~~~",
+    "- [AB-2] second",
+  ].join("\n"));
+  assert.deepEqual(parsed.items.map(({ id }) => id), ["AB-1", "AB-2"]);
+  assert.deepEqual(parsed.problems, []);
+});
+
+test("the unfilled pull request template has no acceptance items or problems", () => {
+  const parsed = reports.parseAcceptance(readFileSync("kit/templates/pull-request.md", "utf8"));
+  assert.deepEqual(parsed.items, []);
+  assert.deepEqual(parsed.problems, []);
+});
+
 test("matches declaration titles and computes item evidence", () => {
   const declaration = {
     tag: "AB-1",
