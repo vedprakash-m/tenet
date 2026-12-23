@@ -61,7 +61,8 @@ test("concurrent new commands in linked worktrees reserve distinct aliases", asy
   for (const result of results) assert.equal(result.code, 0, result.stderr || result.stdout);
   const values = results.map(({ stdout }) => JSON.parse(stdout).result);
   assert.deepEqual(values.map((value) => value.work.alias).sort(), ["CP-0001", "CP-0002"]);
-  assert.deepEqual(values.map((value) => value.branch).sort(), ["tenet/CP-0001-one", "tenet/CP-0002-two"]);
+  assert.equal(values[0].branch, `tenet/${values[0].work.alias}-one`);
+  assert.equal(values[1].branch, `tenet/${values[1].work.alias}-two`);
 });
 
 test("linked worktrees share the Git common-directory new lock", async (t) => {
@@ -138,7 +139,11 @@ test("new refuses a stray branch for the lowest free alias and matching slug wit
     return true;
   });
   assert.equal(repo.git(["branch", "--show-current"]).trim(), "main");
-  const intents = await (await import("node:fs/promises")).readdir(path.join(repo.path, ".tenet", "runs", "new"));
+  const intents = await (await import("node:fs/promises")).readdir(path.join(repo.path, ".tenet", "runs", "new"))
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
   assert.deepEqual(intents.filter((name) => name.endsWith(".json")), []);
 });
 
@@ -160,9 +165,9 @@ test("new skips a matching branch that already holds a packet for its alias", as
 test("new recovers empty and garbage lock files without waiting", async (t) => {
   const repo = await seed("new-lock-recovery");
   t.after(repo.cleanup);
-  const lockDirectory = path.join(repo.path, ".tenet", "runs", "new");
-  await mkdir(lockDirectory, { recursive: true });
-  const lock = path.join(lockDirectory, ".lock");
+  const directory = lockDirectory(repo.path);
+  await mkdir(directory, { recursive: true });
+  const lock = path.join(directory, ".lock");
 
   await writeFile(lock, "", "utf8");
   const empty = await workNew({
@@ -182,9 +187,9 @@ test("new recovers empty and garbage lock files without waiting", async (t) => {
 test("new does not steal an empty lock while its owner publishes the PID", async (t) => {
   const repo = await seed("new-lock-publication");
   t.after(repo.cleanup);
-  const lockDirectory = path.join(repo.path, ".tenet", "runs", "new");
-  await mkdir(lockDirectory, { recursive: true });
-  const lock = path.join(lockDirectory, ".lock");
+  const directory = lockDirectory(repo.path);
+  await mkdir(directory, { recursive: true });
+  const lock = path.join(directory, ".lock");
   const owner = await open(lock, "wx");
   const waiter = workNew({
     title: "Waiting change", type: "feature", workType: "feature", lane: "careful", base: "main",
@@ -213,7 +218,7 @@ test("new recovers abandoned invalid and dead-owner stale claims", async (t) => 
   ].entries()) {
     const repo = await seed(`new-stale-claim-${index}`);
     try {
-      const directory = path.join(repo.path, ".tenet", "runs", "new");
+      const directory = lockDirectory(repo.path);
       await mkdir(directory, { recursive: true });
       const lock = path.join(directory, ".lock");
       const claim = path.join(directory, index === 1 ? `.lock.stale-${owner}` : ".lock.stale-invalid");
@@ -241,7 +246,7 @@ test("new recovers abandoned invalid and dead-owner stale claims", async (t) => 
 test("new waits for a stale claim owned by a live process", async (t) => {
   const repo = await seed("new-live-stale-claim");
   t.after(repo.cleanup);
-  const directory = path.join(repo.path, ".tenet", "runs", "new");
+  const directory = lockDirectory(repo.path);
   await mkdir(directory, { recursive: true });
   const lock = path.join(directory, ".lock");
   const claim = path.join(directory, ".lock.stale-invalid");

@@ -264,7 +264,8 @@ async function claimStale(pathname: string, ownerFile: string): Promise<boolean>
 }
 
 async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
-  const directory = path.join(cwd, ".tenet", "runs", "new");
+  const common = (await git(["rev-parse", "--git-common-dir"], { cwd })).trim();
+  const directory = path.join(path.resolve(cwd, common), "tenet", "runs", "new");
   await mkdir(directory, { recursive: true });
   const filename = path.join(directory, ".lock");
   const ownerFile = path.join(directory, `.lock.owner-${process.pid}-${randomUUID()}`);
