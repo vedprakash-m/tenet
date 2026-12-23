@@ -351,7 +351,7 @@ test("recorder accepts bundles when the policy names the test workflow by file",
         records: memoryStore(),
       };
       const [row] = await recordAll({ kind: "workflow_run", repository, run, base }, deps, options);
-      assert.equal(row.card.items[0].result, expected, path);
+      assert.equal(row.card.items[0].result, expected, `${path}: ${row.card.degraded.join("; ")}`);
       assert.equal(row.card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"), expected === "not-run", path);
     }
     const run = {
@@ -380,7 +380,7 @@ test("recorder accepts bundles when the policy names the test workflow by file",
         records: memoryStore(),
       },
     );
-    assert.equal(row.card.items[0].result, "passed");
+    assert.equal(row.card.items[0].result, "passed", row.card.degraded.join("; "));
     assert.equal(row.card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"), false);
   } finally { await repo.cleanup(); }
 });
