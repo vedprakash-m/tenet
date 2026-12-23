@@ -45,7 +45,7 @@ You see at a glance what the change promised, what was proven on the exact commi
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.3
+npm install --global @vedprakash-m/tenet@0.4.4
 tenet --version
 ~~~
 

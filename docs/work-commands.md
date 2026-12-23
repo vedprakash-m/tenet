@@ -1,6 +1,6 @@
 # Work commands
 
-> **0.4.3.** This page describes the work commands and how a careful change was tried with them. The packed core and runner report `0.4.3`; no live real-sandbox careful-lane proof is claimed.
+> **0.4.4.** This page describes the work commands and how a careful change was tried with them. The packed core and runner report `0.4.4`; no live real-sandbox careful-lane proof is claimed.
 
 > [Careful changes are an early preview: they have not run on a live project yet.](reference-runner.md#careful-work-and-the-pull-request-target)
 
