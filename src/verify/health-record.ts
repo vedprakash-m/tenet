@@ -6,7 +6,7 @@ import { healthAreaDefinitions } from "../policy/load.js";
 import { jcs, sha256 } from "../core/hash.js";
 import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
 import { decisionRevision } from "./decisions.js";
-import { evaluateHealth, healthCheckScope, reportSlots, type HealthResult, type Indicator } from "./health.js";
+import { evaluateHealth, healthCheckScope, protectedHealthCheck, reportSlots, type HealthResult, type Indicator } from "./health.js";
 import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
 import type { Observation } from "./health-tighten.js";
 import type { BundleData, VerificationBundle } from "./bundle.js";
@@ -111,8 +111,7 @@ export async function collectHealth(
   };
   for (const slot of reports) {
     const check = policy.checks?.[slot.check];
-    const protectedCheck = check?.tool?.name.toLowerCase() === "tenet" || slot.runnerReceipt !== undefined ||
-      slot.missingMetadata?.includes("runner_receipt") === true;
+    const protectedCheck = protectedHealthCheck(check, [slot]);
     if (!protectedCheck || !check?.tool) continue;
     if (slot.runnerReceipt !== undefined && check.tool.name.toLowerCase() !== "tenet") {
       slot.supervisionRejected = true;

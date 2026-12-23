@@ -128,6 +128,12 @@ export function healthCheckScope(check: string, indicators: readonly Indicator[]
   return scope ? { scope } : {};
 }
 
+export function protectedHealthCheck(check: Check | undefined,
+  slots: readonly Pick<ReportSlot, "runnerReceipt" | "missingMetadata">[]): boolean {
+  return check?.tool?.name.toLowerCase() === "tenet" || slots.some((slot) =>
+    slot.runnerReceipt !== undefined || slot.missingMetadata?.includes("runner_receipt") === true);
+}
+
 export function enforceHealthScope(parent: Indicator, child: Pick<Indicator, "scope_globs" | "exclude_globs">): void {
   if (child.scope_globs?.length && !parent.scope_globs.every((glob) => child.scope_globs.includes(glob)) ||
       child.exclude_globs?.some((glob) => !parent.exclude_globs.includes(glob)) ||
@@ -775,7 +781,11 @@ export function evaluateHealth(facts: HealthFacts): HealthResult[] {
     group.push(indicator);
     byCheck.set(indicator.check, group);
   }
-  const conflicts = new Map([...byCheck].map(([check, group]) => [check, healthCheckScope(check, group, facts.areas).conflict]));
+  const conflicts = new Map<string, string | undefined>();
+  for (const [check, group] of byCheck) {
+    const slots = facts.reports.filter((slot) => slot.check === check);
+    if (protectedHealthCheck(facts.policy.checks?.[check], slots)) conflicts.set(check, healthCheckScope(check, group, facts.areas).conflict);
+  }
   const results = indicators.sort(([a], [b]) => ascii(a, b))
     .map(([name, indicator]) => evaluateOne(name, indicator, facts, conflicts.get(indicator.check)));
   const used = new Set(indicators.map(([, indicator]) => indicator.check));

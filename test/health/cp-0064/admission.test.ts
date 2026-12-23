@@ -150,7 +150,7 @@ async function twoIndicators(t: import("node:test").TestContext, different: bool
       ...(protectedCheck ? { "x-executable-sha256": digest("executable"), "x-health-scope-sha256": requiredScope } : {}) } },
     health: { indicators } };
   const floor = { schema_version: 1, entries: Object.fromEntries(Object.entries(indicators).map(([name, value]) => [
-    `code::${name}`, { area: "code", indicator: name, kind: "finding_set", tool: "tenet", tool_version: "1",
+    `code::${name}`, { area: "code", indicator: name, kind: "finding_set", tool: protectedCheck ? "tenet" : "third-party", tool_version: "1",
       config_digest: digest("config"), scope_digest: healthScopeDigest(value, area), allowed_counts: {} },
   ])) };
   await repo.write("tenet.yaml", JSON.stringify(fullPolicy));
