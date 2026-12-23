@@ -10,6 +10,7 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 
 - A merged careful change can be counted as an unsigned verified outcome. The board and the announcement gate show it as unsigned, with self-acceptance and shared roles. It never counts as signed.
 - Tenet records the accepted results of the test writer, builder and judge as `careful-result` evidence. Agents cannot propose it.
+- For a code health check that uses Tenet's own checker, Tenet can confirm that every expected file was really analyzed. Without that proof the result is `coverage_unverified`. Advisory health never blocks.
 
 ### Changed
 
