@@ -235,7 +235,11 @@ test("full careful reaches a builder when the writer was accepted before careful
 	assert.match(packetText, /^stage: define$/m);
 	await writeFile(packetPath, packetText.replace(/^stage:.*$/m, "stage: build"));
 	const pin = "01JDF000000000000000000888";
-	await writeFile(path.join(cwd, directory, "events", `${pin}.json`), JSON.stringify({ id: pin, prev: ["01JDF000000000000000000999"],
+	const names = await readdir(path.join(cwd, directory, "events"));
+	const events = await Promise.all(names.filter((name) => name.endsWith(".json")).map(async (name) =>
+		JSON.parse(await readFile(path.join(cwd, directory, "events", name), "utf8")) as { id: string; prev: string[] }));
+	const heads = events.filter((event) => !events.some((other) => other.prev.includes(event.id))).map((event) => event.id);
+	await writeFile(path.join(cwd, directory, "events", `${pin}.json`), JSON.stringify({ id: pin, prev: heads,
 		type: "evidence.recorded", work, time: "2026-12-23T10:00:00Z", by: "fixture", data: { kind: "pin", pin: "pin", digest: digest("pin") } }));
 	const assignment = { work, station: "build", step: "work", attempt: 1, card: "builder", inputs: [],
 		allowed_paths: [`${directory}/**`], budget_tokens: 1000, deadline: "2026-12-23T12:00:00Z" };

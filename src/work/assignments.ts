@@ -575,13 +575,17 @@ async function finalEvent(
   return event;
 }
 
+type CarefulOutcome = { event?: Event; finding?: Finding };
+
+function unverified(reason: string, code = "TN-WORK-STALE"): CarefulOutcome {
+  return { finding: { ...problem(code, `This change will not count as a verified outcome: ${reason}.`,
+    "Continue the work; no careful-result event was written."), severity: "warning" } };
+}
+
 async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssignment, receipt: Receipt, result: StepResult,
-  digest: string, now: Date, previous: string[]): Promise<Event | null> {
-  if (identity.packet.lane !== "careful" || !["test-writer", "builder", "judge"].includes(assignment.card)) return null;
-  const binding = await criteriaBinding(identity);
+  digest: string, now: Date, previous: string[]): Promise<CarefulOutcome> {
+  if (identity.packet.lane !== "careful" || !["test-writer", "builder", "judge"].includes(assignment.card)) return {};
   const role = assignment.card === "test-writer" ? "test-writer" : assignment.card;
-  const approvalRef = await sharedApprovalRef(identity);
-  if (!approvalRef) throw problem("TN-WORK-STALE", "The careful result has no shared approval reference.", "Record the shared approval request and decision key.");
   const events = await packetEvents(identity);
   const ordered = orderedEvents(events, identity.packet.id);
   if (ordered.length !== events.length) throw problem("TN-WORK-STALE", "The careful result history has held events.", "Resolve invalid packet events.");
@@ -591,7 +595,6 @@ async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssign
   const data: JsonObject = {
     kind: "careful-result", role, station: assignment.station, step: assignment.step, attempt: assignment.attempt,
     assignment_digest: result.assignment_digest, card_digest: receipt.card.digest, actor: receipt.actor, result_digest: digest,
-    approval_ref: approvalRef, definition_digest: binding.definition_digest, criteria_digest: binding.criteria_digest,
   };
   if (role === "test-writer") {
     const cases = new Set<string>();
@@ -609,7 +612,10 @@ async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssign
     });
   } else if (role === "judge") {
     const judge = result["x-judge"] as { judged_commit?: string; judged_tree?: string; verdict?: string; findings?: Array<{ code: string; message: string; blocking: boolean }> } | undefined;
-    if (!judge) throw problem("TN-SCHEMA", "The judge result needs x-judge.", "Return judged_commit, judged_tree, verdict and ordered findings in x-judge.");
+    if (!judge) {
+      if (assignment["x-judge"]?.required === true) throw problem("TN-SCHEMA", "The judge result needs x-judge.", "Return judged_commit, judged_tree, verdict and ordered findings in x-judge.");
+      return unverified("the judge assignment did not ask for x-judge");
+    }
     const revision = typeof judge.judged_commit === "string" ? judge.judged_commit : "";
     const commit = await git(["rev-parse", "--verify", `${revision}^{commit}`], { cwd: identity.cwd })
       .then((value) => value.trim(), () => "");
@@ -641,7 +647,12 @@ async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssign
   if (role === "builder" || role === "judge") {
     const pin = newest((event) => event.type === "evidence.recorded" && event.data?.kind === "pin");
     const writer = newest((event) => event.type === "evidence.recorded" && event.data?.kind === "careful-result" && event.data.role === "test-writer");
-    if (pin) {     data.pin_event = pin.id; data.pin_id = pin.data?.pin; data.pin_digest = pin.data?.digest; }
+    if (pin) {
+      if (typeof pin.data?.pin !== "string" || !pin.data.pin || typeof pin.data.digest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(pin.data.digest)) {
+        throw problem("TN-WORK-PIN", "The current pin event has invalid pin or digest fields.", "Restore the current pin event.");
+      }
+      data.pin_event = pin.id; data.pin_id = pin.data.pin; data.pin_digest = pin.data.digest;
+    }
     if (writer) data.writer_result_event = writer.id;
     if (role === "builder") data.outputs = result.outputs.map((item) => {
       const parsed = parseOutput(item);
@@ -653,16 +664,19 @@ async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssign
       if (builder) data.builder_result_event = builder.id;
     }
   }
+  const approvalRef = await sharedApprovalRef(identity);
+  if (!approvalRef) return unverified("no shared approval reference is recorded");
+  const binding = await criteriaBinding(identity);
+  data.definition_digest = binding.definition_digest;
+  data.criteria_digest = binding.criteria_digest;
   if (role === "builder" || role === "judge") {
-    if (!data.pin_event || !data.pin_id || !data.pin_digest || !data.writer_result_event) {
-      throw problem("TN-WORK-PIN", "The careful result has no current pin and writer receipt.", "Record the current pin before accepting this role.");
-    }
-    if (role === "judge" && !data.builder_result_event) {
-      throw problem("TN-WORK-STALE", "The judge result has no accepted builder receipt.", "Accept the builder result before judging.");
-    }
+    if (!data.pin_event) return unverified("no current pin is recorded", "TN-WORK-PIN");
+    if (!data.writer_result_event) return unverified("no accepted writer receipt is recorded");
+    if (role === "judge" && !data.builder_result_event) return unverified("no accepted builder receipt is recorded");
   }
-  return { id: ulid(now), prev: previous, type: "evidence.recorded", work: identity.packet.id,
-    time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: receipt.actor, data };
+  data.approval_ref = approvalRef;
+  return { event: { id: ulid(now), prev: previous, type: "evidence.recorded", work: identity.packet.id,
+    time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: receipt.actor, data } };
 }
 
 export async function workResult(
@@ -726,11 +740,14 @@ export async function workResult(
     const journal = await readJson(journalPath).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
       throw error;
-    }) as { result?: unknown; events?: unknown } | undefined;
+    }) as { result?: unknown; events?: unknown; findings?: unknown } | undefined;
     if (journal !== undefined) {
       if (!isObject(journal.result) || journal.result.digest !== resultDigest ||
           !Array.isArray(journal.events) ||
-          journal.events.some((event) => !validate("event", event).ok)) {
+          journal.events.some((event) => !validate("event", event).ok) ||
+          journal.findings !== undefined && (!Array.isArray(journal.findings) || journal.findings.some((finding) =>
+            !isObject(finding) || typeof finding.code !== "string" || finding.severity !== "warning" ||
+            typeof finding.message !== "string" || typeof finding.fix !== "string"))) {
         throw problem("TN-EV-DUP", "The accepted-result journal has conflicting bytes.", "Restore the canonical journal.");
       }
       for (const event of [...journal.events as Event[]].sort((left, right) => left.id.localeCompare(right.id))) {
@@ -758,7 +775,7 @@ export async function workResult(
           next: null,
           accepted: true,
         },
-        findings: [duplicate("TN-WORK-DUPLICATE", resultDigest)],
+        findings: [duplicate("TN-WORK-DUPLICATE", resultDigest), ...(journal.findings as Finding[] | undefined ?? [])],
       };
     }
     const role = bound.assignment.card;
@@ -766,7 +783,7 @@ export async function workResult(
         isObject(proposed.data) && proposed.data.kind === "careful-result")) {
       throw problem("TN-WORK-AUTHORITY", "Agents may not propose careful-result evidence.", "Let result acceptance record this event.");
     }
-    if (identity.packet.lane === "careful" && role === "judge" && !result["x-judge"]) {
+    if (identity.packet.lane === "careful" && role === "judge" && bound.assignment["x-judge"]?.required === true && !result["x-judge"]) {
       throw problem("TN-SCHEMA", "The judge result needs x-judge.", "Return judged_commit, judged_tree, verdict and ordered findings in x-judge.");
     }
     const allEvents = await packetEvents(identity);
@@ -777,7 +794,7 @@ export async function workResult(
     const acceptedEvents: Event[] = [];
     let prev = heads.sort();
     const careful = await carefulResultEvent(identity, bound.assignment, bound.receipt, result, resultDigest, now, prev);
-    if (careful) { acceptedEvents.push(careful); prev = [careful.id]; }
+    if (careful.event) { acceptedEvents.push(careful.event); prev = [careful.event.id]; }
     for (const proposed of result.proposed_events) {
       const event = await finalEvent(
         proposed,
@@ -800,6 +817,7 @@ export async function workResult(
       result: accepted,
       result_path: portable(identity.cwd, acceptedResultPath),
       events: acceptedEvents,
+      ...(careful.finding ? { findings: [careful.finding] } : {}),
     }, null, 2) + "\n");
     for (const event of [...acceptedEvents].sort((left, right) => left.id.localeCompare(right.id))) {
       const target = path.join(identity.directory, "events", event.id + ".json");
@@ -824,7 +842,7 @@ export async function workResult(
     await writeAtomic(resultPath, JSON.stringify(accepted, null, 2) + "\n");
     return {
       result: { work: projectWork(identity.packet), events: acceptedEvents.map((event) => event.id), next: null, accepted: true },
-      findings: [],
+      findings: careful.finding ? [careful.finding] : [],
     };
   });
 }

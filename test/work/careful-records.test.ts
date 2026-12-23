@@ -196,8 +196,9 @@ test("CP73-A3: missing pin, writer and builder receipts warn without blocking", 
     ["builder", { writer: false }, /writer/i],
     ["judge", { builder: false }, /builder/i],
   ] as const) {
-    const { repo, result } = await roleFixture(t, role, options);
-    const accepted = await send(repo, role, result());
+    const { repo, result, commit, tree } = await roleFixture(t, role, options);
+    const accepted = await send(repo, role, result(role === "judge" ? { "x-judge": {
+      judged_commit: commit, judged_tree: tree, verdict: "accept", findings: [] } } : {}));
     assert.equal(accepted.result.accepted, true);
     assert.deepEqual(accepted.result.events, []);
     assert.match(accepted.findings[0]?.message ?? "", /not count as a verified outcome/i);
