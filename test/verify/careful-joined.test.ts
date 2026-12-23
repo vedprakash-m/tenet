@@ -73,8 +73,8 @@ async function carefulChange(t: TestContext, variant: Variant = {}) {
   await workMove(work, "define", "start defining", options);
   commit(repo, "packet");
 
-  const step = async (name: string, files: Record<string, string>, extra: Record<string, unknown> = {}, attempt?: number) => {
-    const { assignment, digest } = (await workAssign(work, { step: name, ...(attempt ? { attempt } : {}) }, options)).result;
+  const step = async (name: string, files: Record<string, string>, extra: Record<string, unknown> = {}) => {
+    const { assignment, digest } = (await workAssign(work, { step: name }, options)).result;
     const outputs: string[] = [];
     for (const [filename, text] of Object.entries(files)) {
       await repo.write(filename, text);
@@ -153,8 +153,12 @@ async function carefulChange(t: TestContext, variant: Variant = {}) {
   await workMove(work, "build", "definition approved and tests pinned", options);
   await step("work", { "src/greet.js": "module.exports = () => 'hi';\n" });
   if (variant.voidBuilder) {
+    const next = (await workAssign(work, { step: "work", attempt: 2 }, options)).result;
     repo.git(["update-ref", "-d", "refs/tenet/records"]);
-    const rebuilt = await step("work", { "src/greet.js": "module.exports = () => 'hi';\n" }, {}, 2);
+    await repo.write(".tenet/result.json", JSON.stringify({ work, step: "work", attempt: next.assignment.attempt,
+      assignment_digest: next.digest, outputs: [`src/greet.js@sha256:${sha256(Buffer.from("module.exports = () => 'hi';\n"))}`],
+      proposed_events: [] }));
+    const rebuilt = await workResult(work, ".tenet/result.json", options);
     assert.equal(rebuilt.result.accepted, true);
     assert.equal(rebuilt.result.events.length, 1);
     const event = JSON.parse(await readFile(path.join(repo.path, folder, "events", `${rebuilt.result.events[0]}.json`), "utf8"));
