@@ -700,6 +700,15 @@ export async function workNext(
   return projected;
 }
 
+export async function workCriteriaBinding(
+  selector: string | undefined,
+  options: WorkContext = {},
+): Promise<{ definition_digest: string; criteria_digest: string }> {
+  const { identity } = await readWork(selector, options);
+  const binding = await criteriaBinding(identity);
+  return { definition_digest: binding.definition_digest, criteria_digest: binding.criteria_digest };
+}
+
 export async function taskDone(
   selector: string | undefined,
   taskId: string,

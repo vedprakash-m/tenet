@@ -42,7 +42,7 @@ async function approval(worktree: string, work: string): Promise<void> {
 	}, null, 2) + "\n");
 }
 
-async function runFullCareful(t: { after: (cleanup: () => Promise<void>) => void }, simulateApproval: boolean, until: "approval" | "pull-request" = "approval") {
+async function runFullCareful(t: { after: (cleanup: () => Promise<void>) => void }, simulateApproval: boolean, until: "approval" | "pull-request" | "done" = "approval") {
 	const require = createRequire(path.join(process.cwd(), "runner", "dist", "core-api.js"));
 	assert.equal(await realpath(require.resolve("@vedprakash-m/tenet")), await realpath(path.join(process.cwd(), "dist", "sdk.js")));
 	const repo = await tmpRepo("full-careful");
@@ -141,6 +141,11 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 		assert.equal(errors.length, 1);
 		assert.match(errors[0]?.message ?? "", /shaped change is saved.*cannot create.*approval request.*careful changes stop here/i);
 		assert.doesNotMatch(errors[0]?.message ?? "", /wait|retry/i);
+		const restartErrors: Array<{ code: string; message: string }> = [];
+		const restart = await start({ cwd: repo.path, adapter: "command", works: [work], until, core, forge, onError: (error) => restartErrors.push(error) });
+		assert.equal(restart.works[0]?.state, "waiting-human", JSON.stringify({ restart, restartErrors }));
+		assert.match(restartErrors[0]?.message ?? "", /shaped change is saved.*cannot create.*approval request.*careful changes stop here/i);
+		assert.equal((await readFile(marker + ".count", "utf8")).trim().split("\n").length, 1);
 	}
 }
 
@@ -154,4 +159,8 @@ test("a real careful start waits for the recorder approval request without redis
 
 test("a careful pull-request start keeps shape accepted as a draft", async (t) => {
 	await runFullCareful(t, false, "pull-request");
+});
+
+test("a default careful start stops at shape without waiting for CI", async (t) => {
+	await runFullCareful(t, false, "done");
 });

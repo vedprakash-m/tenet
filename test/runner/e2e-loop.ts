@@ -572,7 +572,13 @@ export async function runLocalLoop(
 				};
 			},
 			async workInspect() {
-				return { events: approved ? [{ type: "decision.made", data: { name: "approve-definition", option: "approve" } }] : [] };
+				return { events: approved ? [{ type: "decision.made", data: {
+					name: "approve-definition", option: "approve",
+					definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64),
+				} }] : [] };
+			},
+			async workCriteriaBinding() {
+				return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
 			},
 			async recordRun(input: { cwd: string; file: string }) {
 				assert.equal(
