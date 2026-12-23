@@ -573,8 +573,47 @@ test("A16: GitHub identifies a matrix bundle by its artifact upload, not another
     ] } };
     return assert.fail(resource);
   });
-  assert.equal(await adapter.jobReran(run, { job: "verify", index: 0, attempt: 1 }, upload), false);
+  assert.equal(await adapter.jobReran(run, { job: "verify", index: 0, attempt: 1 }, upload), null);
   assert.equal(await adapter.jobReran(run, { job: "verify", index: 0, attempt: 1 }), null);
+});
+
+test("A16: ambiguous matrix timing never attributes a rerun to a copied sibling", async () => {
+  const run = { id: "42", attempt: 2, workflow: "CI", head: "a".repeat(40), repository, startedAt: at };
+  const old = "2026-11-23T10:00:00Z", next = "2026-11-23T11:00:00Z";
+  const row = (name: string, created: string, started: string, completed: string, steps: unknown[] = []) =>
+    ({ name, created_at: created, started_at: started, completed_at: completed, steps, head_sha: run.head });
+  for (const scenario of ["lag", "upload"] as const) {
+    const ubuntuEnd = scenario === "lag" ? "2026-11-23T10:05:00Z" : "2026-11-23T10:15:00Z";
+    const windowsEnd = "2026-11-23T10:15:00Z";
+    const artifact = scenario === "lag" ? "2026-11-23T10:05:01Z" : "2026-11-23T10:09:50Z";
+    const ubuntuSteps = scenario === "upload" ? [{ name: "Save proof", completed_at: "2026-11-23T10:09:49Z" }] : [];
+    const windowsSteps = scenario === "upload" ? [{ name: "Upload artifact", completed_at: "2026-11-23T10:09:52Z" }] : [];
+    const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
+      if (resource.includes("/attempts/1/jobs?")) return { status: 200, data: { jobs: [
+        row("test (ubuntu)", old, old, ubuntuEnd, ubuntuSteps),
+        row("test (windows)", old, old, windowsEnd, windowsSteps),
+      ] } };
+      if (resource.includes("/attempts/2/jobs?")) return { status: 200, data: { jobs: [
+        row("test (ubuntu)", next, next, next),
+        row("test (windows)", next, old, windowsEnd),
+      ] } };
+      return assert.fail(resource);
+    });
+    assert.equal(await adapter.jobReran(run, { job: "test", index: 0, attempt: 1 }, artifact), null, scenario);
+  }
+});
+
+test("A16: matrix copies may be reused only when every matching job was copied", async () => {
+  const run = { id: "42", attempt: 2, workflow: "CI", head: "a".repeat(40), repository, startedAt: at };
+  const old = "2026-11-23T10:00:00Z", next = "2026-11-23T11:00:00Z";
+  const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
+    if (resource.includes("/attempts/2/jobs?")) return { status: 200, data: { jobs: [
+      { name: "test (ubuntu)", created_at: next, started_at: old },
+      { name: "test (windows)", created_at: next, started_at: old },
+    ] } };
+    return assert.fail(resource);
+  });
+  assert.equal(await adapter.jobReran(run, { job: "test", index: 0, attempt: 1 }), false);
 });
 
 test("merged default-branch runs bind to the associated pull request without publishing a check", async (t) => {
