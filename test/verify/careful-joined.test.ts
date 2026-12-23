@@ -37,7 +37,7 @@ sections:
 
 function commit(repo: TemporaryRepository, message: string) {
   repo.git(["add", "-A"]);
-  repo.git(["commit", "-qm", message]);
+  repo.git(["commit", "-qm", message, "--allow-empty"]);
   return repo.git(["rev-parse", "HEAD"]).trim();
 }
 
@@ -144,24 +144,21 @@ async function carefulChange(t: TestContext, variant: Variant = {}) {
   const context = process.env.NODE_TEST_CONTEXT;
   delete process.env.NODE_TEST_CONTEXT;
   t.after(() => { if (context !== undefined) process.env.NODE_TEST_CONTEXT = context; });
-  if (variant.localOnly) {
-    // Without the shared approval the role result is refused, so the change carries no role records.
-    await assert.rejects(tests(), (error: { code?: string; message?: string }) => /shared approval/.test(error.message ?? ""));
-    await repo.write("src/greet.js", "module.exports = () => 'hi';\n");
-  } else {
-    await tests();
-    const pinned = await recordPinTests(work, options);
-    assert.deepEqual(pinned.findings.map((finding) => finding.message), []);
-    await workMove(work, "build", "definition approved and tests pinned", options);
-    await step("work", { "src/greet.js": "module.exports = () => 'hi';\n" });
-    const judged = commit(repo, "build");
-    const io = fakeTty();
-    await runCli(["verify", "--run-checks", "--local", "--work", work], { cwd: repo.path, ...io, checkEnvironment: false });
-    const tree = repo.git(["rev-parse", `${judged}^{tree}`]).trim();
-    await step("inspect", {}, { "x-judge": { judged_commit: judged, judged_tree: tree,
-      verdict: variant.reject ? "reject" : "accept",
-      findings: variant.reject ? [{ code: "x", message: "wrong greeting", blocking: true }] : [] } });
-  }
+  const written = await tests();
+  // Without the shared approval the result is accepted, warns, and leaves no role record.
+  assert.equal(written.findings.some((finding) => /verified outcome/.test(finding.message)), !!variant.localOnly,
+    JSON.stringify(written.findings));
+  const pinned = await recordPinTests(work, options);
+  assert.deepEqual(pinned.findings.map((finding) => finding.message), []);
+  await workMove(work, "build", "definition approved and tests pinned", options);
+  await step("work", { "src/greet.js": "module.exports = () => 'hi';\n" });
+  const judged = commit(repo, "build");
+  const io = fakeTty();
+  await runCli(["verify", "--run-checks", "--local", "--work", work], { cwd: repo.path, ...io, checkEnvironment: false });
+  const tree = repo.git(["rev-parse", `${judged}^{tree}`]).trim();
+  await step("inspect", {}, { "x-judge": { judged_commit: judged, judged_tree: tree,
+    verdict: variant.reject ? "reject" : "accept",
+    findings: variant.reject ? [{ code: "x", message: "wrong greeting", blocking: true }] : [] } });
   commit(repo, "judge receipt");
   if (variant.changedAfter) {
     await repo.write("src/greet.js", "module.exports = () => 'changed';\n");
@@ -227,12 +224,12 @@ test("a careful change through the real commands is recorded as one unsigned int
   assert.equal(gate.counts.unsigned, 1);
 });
 
-test("a squash merge with the branch deleted is still recorded from a fresh full clone", async (t) => {
+test("a squash merge with the branch deleted is still recorded from a fresh shallow clone", async (t) => {
   const change = await carefulChange(t, { squash: true });
   const clone = await tmpRepo("joined-recorder");
   t.after(clone.cleanup);
   const at = path.join(clone.path, "checkout");
-  clone.git(["clone", "-q", "--no-local", "--branch", "main", change.origin.path, at]);
+  clone.git(["clone", "-q", "--no-local", "--depth", "1", "--branch", "main", change.origin.path, at]);
   const git = (args: string[]) => clone.git(["-C", at, ...args]);
   for (const commitId of [change.head, change.shown]) {
     assert.throws(() => git(["cat-file", "-e", `${commitId}^{commit}`]), "the clone starts without the branch's commits");
