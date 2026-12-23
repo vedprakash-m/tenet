@@ -37,3 +37,24 @@ test("[AB-2] split reports a missing document as usage rather than internal fail
   assert.match(result.envelope.errors[0].message, /document tenet\/missing\.md was not found/);
   assert.match(result.envelope.errors[0].fix, /tenet split --help/);
 });
+
+test("[AB-3] split reports a path outside the repository as usage rather than internal failure", async (t) => {
+  const repo = await tmpRepo("split-outside-document");
+  t.after(repo.cleanup);
+  const result = run(repo.path, ["../outside.md", "Alpha"]);
+  assert.equal(result.code, 2);
+  assert.equal(result.envelope.errors[0].code, "TN-USAGE-SPLIT");
+  assert.match(result.envelope.errors[0].message, /document \.\.\/outside\.md is outside the repository/);
+  assert.match(result.envelope.errors[0].fix, /tenet split --help/);
+});
+
+test("[AB-4] split reports a directory as usage rather than internal failure", async (t) => {
+  const repo = await tmpRepo("split-directory-document");
+  t.after(repo.cleanup);
+  await repo.write("tenet/specs/subdir/placeholder.md", "# Fixture\n");
+  const result = run(repo.path, ["tenet/specs/subdir", "Alpha"]);
+  assert.equal(result.code, 2);
+  assert.equal(result.envelope.errors[0].code, "TN-USAGE-SPLIT");
+  assert.match(result.envelope.errors[0].message, /document tenet\/specs\/subdir is a directory/);
+  assert.match(result.envelope.errors[0].fix, /tenet split --help/);
+});
