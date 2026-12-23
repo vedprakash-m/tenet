@@ -115,18 +115,23 @@ export function report(cwd, ref, recordsRef, asOf, limit) {
 	const byCommit = new Map((records.board?.work_outcomes ?? [])
 		.filter(({ tested_commit, pr, endpoint }) => tested_commit && Number.isInteger(pr) && endpoint === "integrated")
 		.map((outcome) => [outcome.tested_commit, outcome]));
-	const rows = [];
-	const seen = new Set();
-	for (const item of raw.split("\0")) {
+	const candidates = new Map();
+	for (const [order, item] of raw.split("\0").entries()) {
 		const [commit, parents, merged, subject, ...body] = item.trim().split("\t");
 		if (!commit || !parents) continue;
 		const oneParent = !parents.includes(" ");
-		const linked = oneParent ? byCommit.get(commit) : null;
+		const linked = byCommit.get(commit);
 		const match = oneParent ? / \(#(\d+)\)$/.exec(subject) : /^Merge pull request #(\d+)/.exec(subject);
 		const pr = linked?.pr ?? Number(match?.[1]);
-		if (!Number.isSafeInteger(pr) || pr < 1 || seen.has(pr)) continue;
-		seen.add(pr);
-
+		if (!Number.isSafeInteger(pr) || pr < 1) continue;
+		const priority = !oneParent ? 3 : linked ? 2 : 1;
+		const previous = candidates.get(pr);
+		if (previous && previous.priority >= priority) continue;
+		candidates.set(pr, { pr, commit, oneParent, linked, merged, subject, body, order, priority });
+	}
+	const rows = [];
+	const ordered = [...candidates.values()].sort((left, right) => left.order - right.order);
+	for (const { pr, commit, oneParent, merged, subject, body } of limit ? ordered.slice(0, limit) : ordered) {
 		const title = oneParent ? subject : body.join("\t").split("\n")[0] || subject;
 		const packets = identify(cwd, commit, title);
 		const selectedOutcome = oneParent
@@ -135,7 +140,6 @@ export function report(cwd, ref, recordsRef, asOf, limit) {
 		const classification = classify(pr, packets, selectedOutcome);
 		const signature = selectedOutcome?.signed === false ? "unsigned" : selectedOutcome?.signed === true ? "signed" : null;
 		rows.push({ pr, merged, commit, title, packets: packets.map((item) => item.id), signature, ...classification });
-		if (limit && rows.length >= limit) break;
 	}
 	return {
 		schema_version: 1,
