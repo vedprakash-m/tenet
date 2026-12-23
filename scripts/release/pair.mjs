@@ -447,37 +447,27 @@ export async function verifyPublishedSchemas(
 async function fetchRegistryVersion(
 	record,
 	fetcher,
-	attempts,
 	verifier = npmProvenanceVerifier,
 ) {
 	const encoded = encodeURIComponent(record.name);
 	const url = `https://registry.npmjs.org/${encoded}/${record.version}`;
-	for (let attempt = 1; attempt <= attempts; attempt += 1) {
-		const response = await fetcher(url, {
-			headers: { accept: "application/json" },
-			redirect: "error",
-			signal: AbortSignal.timeout(30_000),
-		});
-		if (response.status === 404) {
-			if (attempt < attempts) {
-				await new Promise((resolve) => setTimeout(resolve, 2_000));
-				continue;
-			}
-			return null;
-		}
-		if (!response.ok)
-			fail(`${record.name}: registry returned HTTP ${response.status}`);
-		const published = await response.json();
-		if (published) {
-			published.tenet_provenance = await fetchProvenance(
-				record,
-				published,
-				verifier,
-			);
-		}
-		return published;
+	const response = await fetcher(url, {
+		headers: { accept: "application/json" },
+		redirect: "error",
+		signal: AbortSignal.timeout(30_000),
+	});
+	if (response.status === 404) return null;
+	if (!response.ok)
+		fail(`${record.name}: registry returned HTTP ${response.status}`);
+	const published = await response.json();
+	if (published) {
+		published.tenet_provenance = await fetchProvenance(
+			record,
+			published,
+			verifier,
+		);
 	}
-	return null;
+	return published;
 }
 
 function provenanceMetadataProblems(record, published) {
@@ -889,22 +879,43 @@ export async function fetchProvenance(
 	}
 }
 
+export const publicationWait = { intervalMs: 20_000, maxWaitMs: 480_000 };
+
 export async function registryState(
 	pair,
 	fetcher = fetch,
-	attempts = 1,
+	options = 1,
 	verifier = npmProvenanceVerifier,
 ) {
+	const settings = typeof options === "number"
+		? { intervalMs: 2_000, maxWaitMs: (options - 1) * 2_000 }
+		: options;
+	const interval = settings.intervalMs ?? 2_000;
+	const maximum = settings.maxWaitMs ?? 0;
+	const clock = settings.clock ?? {
+		now: () => Date.now(),
+		sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+	};
+	const started = clock.now();
 	const state = {};
-	for (const record of [pair.core, pair.runner]) {
-		state[record.name] = await fetchRegistryVersion(
-			record,
-			fetcher,
-			attempts,
-			verifier,
-		);
+	let attempt = 0;
+	while (true) {
+		attempt += 1;
+		try {
+			for (const record of [pair.core, pair.runner]) {
+				if (state[record.name]) continue;
+				state[record.name] = await fetchRegistryVersion(record, fetcher, verifier);
+			}
+		} catch (error) {
+			settings.log?.({ attempt, elapsed: clock.now() - started, status: "error" });
+			throw error;
+		}
+		const plan = publicationPlan(pair, state);
+		const elapsed = clock.now() - started;
+		settings.log?.({ attempt, elapsed, status: plan.status });
+		if (plan.status === "ready" || plan.status === "blocked" || elapsed >= maximum) return state;
+		await clock.sleep(Math.min(interval, maximum - elapsed));
 	}
-	return state;
 }
 
 export function publicationPlan(pair, state) {
