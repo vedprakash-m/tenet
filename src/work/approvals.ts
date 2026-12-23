@@ -149,6 +149,7 @@ function latest(answers: readonly Answer[]): Omit<Answer, "time"> | null {
 /**
  * Whether a local approval may count. At `verify` and `assure`, `tenet decide` takes one only for a request that
  * allows local proof, so an approval found without such a request is not one: the Owner answers on the forge.
+ * The request must be about the same thing: the same name and the same definition and criteria bytes.
  */
 export async function localApprovalCounts(identity: Work, events: readonly Event[], approval: Event): Promise<boolean> {
   // Without a policy file no level has been chosen, so the default one, observe, applies.
@@ -157,7 +158,10 @@ export async function localApprovalCounts(identity: Work, events: readonly Event
     return "observe";
   });
   return !["verify", "assure"].includes(level ?? "") || events.some((event) =>
-    event.type === "decision.requested" && event.id === approval.data?.request && event.data?.proof === "local");
+    event.type === "decision.requested" && event.id === approval.data?.request && event.data?.proof === "local" &&
+    event.data.name === approval.data?.name &&
+    (["definition_digest", "criteria_digest"] as const).every((key) =>
+      typeof approval.data?.[key] === "string" && event.data?.[key] === approval.data[key]));
 }
 
 export type DefinitionAnswer = { verdict: Verdict | null; approval?: Event };

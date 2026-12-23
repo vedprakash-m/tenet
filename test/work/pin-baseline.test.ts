@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -183,6 +183,56 @@ test("dependencies the change asks for differently prove nothing about the code 
   assert.match(version.messages, /package\.json asks for other dependencies/);
   assert.match(locked.messages, /package-lock\.json asks for other dependencies/);
   assert.equal(script.baseline.result, "fail", script.messages);
+});
+
+test("subpath imports and bundled dependencies the change asks for differently prove nothing", async () => {
+  for (const [field, value] of [["imports", { "#greet": "./greet.js" }], ["bundledDependencies", ["dep"]],
+    ["bundleDependencies", ["dep"]]] as const) {
+    const changed = JSON.stringify({ name: "app", devDependencies: { dep: "1.0.0" }, [field]: value }) + "\n";
+    const { baseline, messages } = await pinned(usesDependency,
+      { base: manifest, installed: dependency, changed: { "package.json": changed } });
+    assert.equal(baseline.result, "inconclusive", field);
+    assert.match(messages, /package\.json asks for other dependencies/, field);
+  }
+});
+
+test("an external worktree takes nothing from a main checkout that leads back into it", async () => {
+  const context = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  try {
+    for (const linked of ["node_modules", "checkout", "checkout without packages"] as const) {
+      const repo = await tmpRepo("pin-backlink");
+      const external = await mkdtemp(path.join(tmpdir(), "pin-external-"));
+      try {
+        const packages = linked !== "checkout without packages";
+        if (packages) await repo.write("package.json", manifest["package.json"]);
+        await repo.write(".gitignore", ".tenet/\nnode_modules/\n");
+        repo.git(["add", "-A"]); repo.git(["commit", "-qm", "base"]);
+        const commit = repo.git(["rev-parse", "HEAD"]).trim();
+        const worktree = path.join(external, "worktree");
+        repo.git(["worktree", "add", "--quiet", "--detach", worktree]);
+        await mkdir(path.join(worktree, "tests"));
+        await writeFile(path.join(worktree, "tests", "greeting.test.js"),
+          header + 'test("[AB-1] returns a greeting", () => { require("../greet.js"); });\n');
+        if (packages) await repo.write("node_modules/dep/index.js", "module.exports = 1;\n");
+        const [from, to] = linked === "node_modules"
+          ? [path.join(repo.path, "node_modules"), path.join(worktree, "vendor", "node_modules")]
+          : [repo.path, path.join(worktree, "moved")];
+        await mkdir(path.dirname(to), { recursive: true });
+        await rename(from, to);
+        await symlink(to, from, "junction");
+        const outcome = await runBaseline({ cwd: worktree, commit, tests: ["tests/greeting.test.js"], cases: ["AB-1"],
+          policy: { specs: { id_prefix: "R" }, checks: { test: { run, report: "junit", report_from: "file" } } } as never });
+        assert.equal(outcome.failed, false, linked);
+        assert.match(JSON.stringify(outcome), /leads back into this worktree/, linked);
+      } finally {
+        await repo.cleanup();
+        await rm(external, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    if (context !== undefined) process.env.NODE_TEST_CONTEXT = context;
+  }
 });
 
 test("a linked worktree uses the main checkout's packages, unless they lead back or belong to other code", async () => {
