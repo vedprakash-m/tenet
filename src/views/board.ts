@@ -715,10 +715,19 @@ function modes(snapshot: BoardSnapshot): NonNullable<Board["modes"]> {
 	return { ...result, ...(snapshot.modes ?? {}) };
 }
 
+function outcomeClaimsSatisfied(outcome: BoardOutcomeSnapshot): boolean {
+	if (record(outcome.claims)) return outcome.claims.all_satisfied === true;
+	if (outcome.claims !== undefined || outcome.signed !== undefined || outcome.tested_commit !== undefined) return false;
+	// Older board rows can omit claims and still carry their recorded historical endpoint.
+	if (outcome.all_claims_satisfied === false || outcome.claims_satisfied === false) return false;
+	if (outcome.all_claims_satisfied === true || outcome.claims_satisfied === true) return true;
+	return outcome.lane !== "quick" || !/^pr-[1-9]\d*$/.test(String(outcome.work ?? ""));
+}
+
 function outcomeEnd(outcome: BoardOutcomeSnapshot, verified = true): Date | null {
 	if (
 		verified &&
-		(outcome.endpoint !== "checked" && outcome.endpoint !== "integrated")
+		((outcome.endpoint !== "checked" && outcome.endpoint !== "integrated") || !outcomeClaimsSatisfied(outcome))
 	)
 		return null;
 	const raw = outcome.verified_at;
@@ -1004,6 +1013,7 @@ function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 			},
 			unit: "changes/week",
 			sample_size: selected.length,
+			unsigned_count: selected.filter((outcome) => outcome.signed === false).length,
 		},
 		lead_time_hours: meanMetric(leads, "hours"),
 		lane_mix_quick_express_pct: {
@@ -1432,7 +1442,7 @@ function renderMarkdown(board: Board): string {
 		if (boardFlow.verified_per_week_by_lane) {
 			const lanes = boardFlow.verified_per_week_by_lane;
 			lines.push(
-				`  Verified per week by lane · quick ${lanes.value.quick} · careful ${lanes.value.careful} · deep ${lanes.value.deep} · express ${lanes.value.express} · n=${lanes.sample_size}`,
+				`  Verified per week by lane · quick ${lanes.value.quick} · careful ${lanes.value.careful} · deep ${lanes.value.deep} · express ${lanes.value.express} · n=${lanes.sample_size}${lanes.unsigned_count === undefined ? "" : ` · unsigned ${lanes.unsigned_count}`}`,
 			);
 		}
 		if (boardFlow.lead_time_hours) {

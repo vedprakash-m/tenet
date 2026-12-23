@@ -93,7 +93,10 @@ function measure(snapshot, asOfRaw, asOf, recordsRef, recordsTip) {
 	let autonomySample = 0;
 
 	for (const outcome of outcomes) {
-		laneCounts[outcome.lane] += 1;
+		// Legacy rows predate signing. Keep the existing metric for those records.
+		if (outcome.signed === true || (outcome.signed === undefined && outcome.claims === undefined && !/^pr-[1-9]\d*$/.test(String(outcome.work ?? "")))) {
+			laneCounts[outcome.lane] += 1;
+		}
 		const lead = leadTime(outcome);
 		if (lead !== null) leadSamples[outcome.lane].push(lead);
 		const autonomy = autonomousOutcome(outcome);
@@ -112,6 +115,7 @@ function measure(snapshot, asOfRaw, asOf, recordsRef, recordsTip) {
 	);
 	const waits = decisionWaitSamples(snapshot, start, asOf);
 	const leadTimeSamples = Object.values(leadSamples).flat();
+	const verifiedCount = Object.values(laneCounts).reduce((total, count) => total + count, 0);
 	const humanDecisionCount = decisions.available
 		? linkedDecisions.length
 		: null;
@@ -123,9 +127,9 @@ function measure(snapshot, asOfRaw, asOf, recordsRef, recordsTip) {
 		window_days: windowDays,
 		v_h1: {
 			verified_changes: {
-				value: outcomes.length,
+				value: verifiedCount,
 				unit: "changes",
-				sample_size: outcomes.length,
+				sample_size: verifiedCount,
 				by_lane: laneCounts,
 			},
 		},
@@ -178,7 +182,7 @@ export function selectedOutcomes(snapshot, start, asOf) {
 		if (
 			!outcome ||
 			!lanes.includes(outcome.lane) ||
-			!["checked", "integrated"].includes(outcome.endpoint)
+			!["checked", "integrated"].includes(outcome.endpoint) || !outcomeClaimsSatisfied(outcome)
 		) {
 			continue;
 		}
@@ -191,6 +195,14 @@ export function selectedOutcomes(snapshot, start, asOf) {
 		}
 	}
 	return [...byWork.values()].map(({ outcome }) => outcome);
+}
+
+function outcomeClaimsSatisfied(outcome) {
+	if (record(outcome.claims)) return outcome.claims.all_satisfied === true;
+	if (outcome.claims !== undefined || outcome.signed !== undefined || outcome.tested_commit !== undefined) return false;
+	if (outcome.all_claims_satisfied === false || outcome.claims_satisfied === false) return false;
+	if (outcome.all_claims_satisfied === true || outcome.claims_satisfied === true) return true;
+	return outcome.lane !== "quick" || !/^pr-[1-9]\d*$/.test(String(outcome.work ?? ""));
 }
 
 function normalizeOutcome(value, legacy) {
