@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -27,12 +27,22 @@ const failsOnBase = header +
   'test("[AB-1] returns a greeting", () => { require("../../../greet.js"); });\n';
 
 /** Pins `source` as the test writer's file, over a base without greet.js. */
-async function pinned(source: string, options: { evidence?: string; command?: string; base?: Record<string, string> } = {}) {
+async function pinned(source: string, options: { evidence?: string; command?: string; base?: Record<string, string>;
+  installed?: Record<string, string>; linked?: Record<string, string>; minutes?: number } = {}) {
   const repo = await tmpRepo("pin-baseline");
-  await repo.write("tenet.yaml", policy(options.command ?? run));
-  await repo.write(".gitignore", ".tenet/\n");
+  await repo.write("tenet.yaml", policy(options.command ?? run) +
+    (options.minutes === undefined ? "" : `    timeout_minutes: ${options.minutes}\n`));
+  await repo.write(".gitignore", ".tenet/\nnode_modules/\n");
   for (const [name, text] of Object.entries(options.base ?? {})) await repo.write(name, text);
   repo.git(["add", "-A"]); repo.git(["commit", "-qm", "base"]);
+  for (const [name, text] of Object.entries(options.installed ?? {})) await repo.write(`node_modules/${name}`, text);
+  for (const [name, target] of Object.entries(options.linked ?? {})) {
+    await mkdir(path.join(repo.path, "node_modules"), { recursive: true });
+    await symlink(path.join(repo.path, target), path.join(repo.path, "node_modules", name), "junction");
+  }
+  const installed = async () => (await readdir(path.join(repo.path, "node_modules"), { recursive: true })
+    .catch(() => [] as string[])).sort();
+  const dependencies = await installed();
   await repo.write(`${folder}/packet.yaml`,
     "id: CP-0001\ntitle: Greeting\ntype: feature\nlane: careful\nstage: define\nstatus: active\nhistory: []\n");
   await repo.write(`${folder}/definition.md`, definition);
@@ -62,6 +72,10 @@ async function pinned(source: string, options: { evidence?: string; command?: st
     { baseline: { result: string; failure_id?: string }; cases: string[] };
   assert.deepEqual(before().slice(1), state.slice(1), "no branch or worktree is added");
   assert.deepEqual(await leftovers(), temporary, "the temporary checkout is removed");
+  assert.deepEqual(await installed(), dependencies, "the installed dependencies are untouched");
+  for (const [name, text] of Object.entries(options.installed ?? {})) {
+    assert.equal(await readFile(path.join(repo.path, "node_modules", name), "utf8"), text);
+  }
   const messages = outcome.findings.map((finding) => finding.message).join("\n");
   await repo.cleanup();
   return { baseline: pin.baseline, cases: pin.cases, messages };
@@ -105,4 +119,37 @@ test("an earlier change's test with the same tag does not decide this one", asyn
   const { baseline } = await pinned(failsOnBase, {
     base: { "old.test.js": 'const test = require("node:test");\ntest("[AB-1] an earlier change", () => {});\n' } });
   assert.equal(baseline.result, "fail");
+});
+
+const dependency = { "dep/index.js": "module.exports = 1;\n" };
+const usesDependency = 'require("dep");\n' + failsOnBase;
+const manifest = { "package.json": '{"name":"app","devDependencies":{"dep":"1.0.0"}}\n' };
+
+test("the installed dependencies are used and left as they were, whether the baseline holds or not", async () => {
+  const held = await pinned(usesDependency, { base: manifest, installed: dependency });
+  assert.equal(held.baseline.result, "fail", held.messages);
+  const passed = await pinned('require("dep");\n' + header + 'test("[AB-1] returns a greeting", () => {});\n',
+    { base: manifest, installed: dependency });
+  assert.equal(passed.baseline.result, "inconclusive");
+  const late = await pinned(usesDependency,
+    { base: manifest, installed: dependency, command: "node -e \"setTimeout(() => {}, 90000)\"", minutes: 1 });
+  assert.match(late.messages, /timed out/);
+});
+
+test("a dependency that resolves back into the checkout is named and proves nothing", async () => {
+  const { baseline, messages } = await pinned(failsOnBase, {
+    base: { ...manifest, "packages/local/index.js": "module.exports = 1;\n" }, linked: { local: "packages/local" } });
+  assert.equal(baseline.result, "inconclusive");
+  assert.match(messages, /dependency local /);
+});
+
+test("dependencies that are not installed, or are not Node's, are inconclusive", async () => {
+  for (const [base, expected] of [
+    [manifest, /dependencies are not installed/],
+    [{ "requirements.txt": "pytest\n" }, /requirements\.txt.*only Node/],
+  ] as const) {
+    const { baseline, messages } = await pinned(failsOnBase, { base });
+    assert.equal(baseline.result, "inconclusive");
+    assert.match(messages, expected);
+  }
 });

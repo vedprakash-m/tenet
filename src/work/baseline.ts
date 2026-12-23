@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { confine } from "../core/fs.js";
@@ -14,10 +14,81 @@ export type BaselineRun = { failed: true; failure_id: string } | { failed: false
 const testReports: Partial<Record<string, "xml" | "json">> =
   { junit: "xml", ctrf: "json", "go-test-json": "json", "jest-json": "json" };
 
+/** Manifests of ecosystems whose installed packages this cannot yet judge. */
+const otherManifests = /^(requirements.*\.txt|pyproject\.toml|setup\.py|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(\.kts)?|.*\.(csproj|sln))$/;
+
+function inside(directory: string, target: string): boolean {
+  const relative = path.relative(directory, target);
+  return !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+/** The first installed package under `modules` that leads back into the user's `root`, outside `dependencies`. */
+async function leadsBack(modules: string, root: string, dependencies: string, scope = ""): Promise<string | null> {
+  for (const entry of await readdir(modules, { withFileTypes: true }).catch(() => [])) {
+    const at = path.join(modules, entry.name);
+    const name = scope + entry.name;
+    if (entry.isSymbolicLink()) {
+      const target = await realpath(at).catch(() => null);
+      if (target === null || inside(root, target) && !inside(dependencies, target)) return name;
+    } else if (!entry.isDirectory() || entry.name === ".bin") continue;
+    else {
+      const found = entry.name.startsWith("@") ? await leadsBack(at, root, dependencies, name + "/")
+        : entry.name === ".pnpm" ? await inStore(at, root, dependencies)
+        : await leadsBack(path.join(at, "node_modules"), root, dependencies);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+async function inStore(store: string, root: string, dependencies: string): Promise<string | null> {
+  for (const entry of await readdir(store)) {
+    const found = entry === "node_modules" ? await leadsBack(path.join(store, entry), root, dependencies)
+      : await leadsBack(path.join(store, entry, "node_modules"), root, dependencies);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Lets the clone use the project's installed Node packages, through one link and installing nothing. Returns the
+ * link to remove, or why the baseline cannot be trusted with these dependencies. Other ecosystems are not guessed.
+ */
+async function linkDependencies(cwd: string, checkout: string): Promise<{ link?: string; reason?: string }> {
+  const names = await readdir(checkout);
+  const other = names.find((name) => otherManifests.test(name) || name === ".pnp.cjs");
+  if (other) return { reason: `${other} is present, and only Node's node_modules are supported for a baseline` };
+  if (names.includes("node_modules")) return {};
+  const modules = path.join(cwd, "node_modules");
+  if (!await lstat(modules).catch(() => null)) {
+    const manifest = await readFile(path.join(checkout, "package.json"), "utf8").catch(() => "{}");
+    let declared = false;
+    try {
+      const parsed = JSON.parse(manifest) as Record<string, object | undefined>;
+      declared = ["dependencies", "devDependencies", "optionalDependencies"]
+        .some((key) => Object.keys(parsed[key] ?? {}).length > 0);
+    } catch { return { reason: "package.json is not readable" }; }
+    return declared ? { reason: "the project's dependencies are not installed" } : {};
+  }
+  const root = await realpath(cwd);
+  const real = await realpath(modules).catch(() => null);
+  if (real === null || inside(root, real) && real !== path.join(root, "node_modules")) {
+    return { reason: "dependency folder node_modules cannot be shown to be separate from the checkout" };
+  }
+  const back = await leadsBack(real, root, real);
+  if (back) {
+    return { reason: `dependency ${back} resolves back into the checkout, so it could carry the change into the baseline` };
+  }
+  const link = path.join(checkout, "node_modules");
+  await symlink(real, link, "junction");
+  return { link };
+}
+
 /**
  * Runs the policy's test checks on a temporary clone of `commit` with only the pinned test files added, and
  * says whether every mapped case was reported failed there. Setup commands are not run, so nothing is
  * installed. The user's checkout, index and branches are not touched, and the clone is always removed.
+ * The installed dependencies are shared, not copied: they are meant to be read, but a check could write there.
  */
 export async function runBaseline(input: {
   cwd: string; commit: string; policy: Policy; tests: readonly string[]; cases: readonly string[];
@@ -26,6 +97,7 @@ export async function runBaseline(input: {
   if (!input.cases.length) return { failed: false, reason: "no acceptance case is proven by a test" };
   if (!checks.length) return { failed: false, reason: "the policy has no check with a test report" };
   const temporary = await mkdtemp(path.join(tmpdir(), "tenet-baseline-"));
+  let link: string | undefined;
   try {
     const checkout = path.join(temporary, "checkout");
     // A clone of its own: nothing is written into the user's repository, not even a worktree entry.
@@ -44,6 +116,9 @@ export async function runBaseline(input: {
     await git([...quiet, "add", "--force", "--", ...input.tests], { cwd: checkout });
     await git([...quiet, "-c", "user.name=Tenet", "-c", "user.email=tenet@localhost", "-c", "commit.gpgsign=false",
       "commit", "--quiet", "--no-verify", "--allow-empty", "-m", "pinned tests"], { cwd: checkout });
+    const dependencies = await linkDependencies(input.cwd, checkout);
+    if (dependencies.reason) return { failed: false, reason: dependencies.reason };
+    link = dependencies.link;
     const reports: TestReport[] = [];
     for (const [name, check] of checks) {
       const reportPath = await confine(check.report_path ?? `.tenet/reports/${name}.${testReports[check.report]}`, checkout);
@@ -67,7 +142,10 @@ export async function runBaseline(input: {
     const declared = await declaredTags(input.commit, "HEAD", input.policy.specs.id_prefix, { cwd: checkout });
     return unprovenCase(input.cases, reports, declared) ?? { failed: true, failure_id: input.cases.join(",") };
   } finally {
-    await rm(temporary, { recursive: true, force: true, maxRetries: 5 });
+    // The link goes first and by itself, so that removing the clone can never reach what it points at.
+    const unlinked = link === undefined ||
+      await unlink(link).catch(() => rmdir(link!)).then(() => true, () => false);
+    if (unlinked) await rm(temporary, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 
