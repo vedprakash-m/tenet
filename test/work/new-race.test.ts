@@ -81,6 +81,21 @@ test("new refuses a stray branch for the lowest free alias and matching slug wit
   assert.deepEqual(intents.filter((name) => name.endsWith(".json")), []);
 });
 
+test("new skips a matching branch that already holds a packet for its alias", async (t) => {
+  const repo = await seed("new-packet-branch");
+  t.after(repo.cleanup);
+  repo.git(["switch", "-c", "tenet/CP-0001-existing-packet"]);
+  await repo.write("tenet/packets/CP-0001-existing-packet/packet.yaml", "id: CP-0001\ntitle: Existing packet\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "existing packet"]);
+  repo.git(["switch", "main"]);
+  const result = await workNew({
+    title: "Existing packet", type: "feature", workType: "feature", lane: "careful", base: "main",
+  }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
+  assert.equal(result.result.work?.alias, "CP-0002");
+  assert.equal(result.result.branch, "tenet/CP-0002-existing-packet");
+});
+
 test("new recovers empty and garbage lock files without waiting", async (t) => {
   const repo = await seed("new-lock-recovery");
   t.after(repo.cleanup);
@@ -132,15 +147,17 @@ test("new does not steal an empty lock while its owner publishes the PID", async
 });
 
 test("new recovers abandoned invalid and dead-owner stale claims", async (t) => {
-  for (const [index, owner] of ["garbage-owner", "2147483647"].entries()) {
+  for (const [index, [owner, claimOwner]] of [
+    ["garbage-owner", ""], ["2147483647", ""], ["garbage-owner", "2147483647"],
+  ].entries()) {
     const repo = await seed(`new-stale-claim-${index}`);
     try {
       const directory = path.join(repo.path, ".tenet", "runs", "new");
       await mkdir(directory, { recursive: true });
       const lock = path.join(directory, ".lock");
-      const claim = path.join(directory, index === 0 ? ".lock.stale-invalid" : `.lock.stale-${owner}`);
-      await writeFile(lock, owner);
-      await writeFile(claim, "");
+      const claim = path.join(directory, index === 1 ? `.lock.stale-${owner}` : ".lock.stale-invalid");
+      await writeFile(lock, owner ?? "");
+      await writeFile(claim, claimOwner ?? "");
       const waiter = workNew({
         title: `Claim recovery ${index}`, type: "feature", workType: "feature", lane: "careful", base: "main",
       }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
@@ -157,5 +174,29 @@ test("new recovers abandoned invalid and dead-owner stale claims", async (t) => 
     } finally {
       await repo.cleanup();
     }
+  }
+});
+
+test("new waits for a stale claim owned by a live process", async (t) => {
+  const repo = await seed("new-live-stale-claim");
+  t.after(repo.cleanup);
+  const directory = path.join(repo.path, ".tenet", "runs", "new");
+  await mkdir(directory, { recursive: true });
+  const lock = path.join(directory, ".lock");
+  const claim = path.join(directory, ".lock.stale-invalid");
+  await writeFile(lock, "garbage-owner");
+  await writeFile(claim, String(process.pid));
+  const waiter = workNew({
+    title: "Live stale claim", type: "feature", workType: "feature", lane: "careful", base: "main",
+  }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
+  let settled = false;
+  void waiter.then(() => { settled = true; }, () => { settled = true; });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(settled, false);
+    assert.equal(await readFile(claim, "utf8"), String(process.pid));
+  } finally {
+    await rm(claim, { force: true });
+    await waiter;
   }
 });

@@ -170,9 +170,31 @@ async function matchingCreationIntent(
   return undefined;
 }
 
-async function nextAlias(cwd: string, records: string): Promise<string> {
-  const prefix = "CP";
+async function branchHasPacket(cwd: string, branch: string, alias: string, records: string): Promise<boolean> {
+  const prefix = `${records}/packets/`;
+  const listed = await git(["ls-tree", "-r", "--name-only", "-z", `refs/heads/${branch}`, "--", prefix], { cwd });
+  for (const filename of listed.split("\0")) {
+    if (!filename.startsWith(prefix)) continue;
+    const folder = filename.slice(prefix.length).split("/")[0] ?? "";
+    if (!new RegExp(`^${alias}(?:-|$)`).test(folder) || filename !== `${prefix}${folder}/packet.yaml`) continue;
+    const text = await git(["show", `refs/heads/${branch}:${filename}`], { cwd });
+    const document = parseDocument(text, { uniqueKeys: true });
+    if (document.errors.length) continue;
+    const packet = document.toJS({ maxAliasCount: 100 }) as { id?: unknown; alias?: unknown } | null;
+    if ((packet?.id ?? packet?.alias) === alias) return true;
+  }
+  return false;
+}
+
+function strayBranch(branch: string, alias: string): Finding {
+  const words = message("TN-WORK-EXISTS", { branch, alias });
+  return issue("TN-WORK-EXISTS", words.message, words.fix);
+}
+
+async function nextAlias(cwd: string, records: string, slug: string): Promise<string> {
   const occupied = new Set<string>();
+  const branches = new Set<string>();
+  const localBranches = new Set<string>();
   const packets = path.join(cwd, ...records.split("/"), "packets");
   try {
     for (const entry of await readdir(packets, { withFileTypes: true })) {
@@ -195,14 +217,50 @@ async function nextAlias(cwd: string, records: string): Promise<string> {
   if (refs) {
     for (const ref of refs.split(/\r?\n/)) {
       const match = /^(?:refs\/heads\/tenet\/|refs\/remotes\/[^/]+\/tenet\/)(CP-\d{4})(?:-|$)/.exec(ref);
-      if (match?.[1]) occupied.add(match[1]);
+      if (match?.[1]) branches.add(match[1]);
+      if (ref.startsWith("refs/heads/")) localBranches.add(ref.slice("refs/heads/".length));
     }
   }
   for (let index = 1; index <= 9999; index += 1) {
     const alias = `CP-${String(index).padStart(4, "0")}`;
-    if (!occupied.has(alias)) return alias;
+    if (occupied.has(alias)) continue;
+    const branch = `tenet/${alias}-${slug}`;
+    if (localBranches.has(branch) && !await branchHasPacket(cwd, branch, alias, records)) throw strayBranch(branch, alias);
+    if (!branches.has(alias)) return alias;
   }
   throw issue("TN-WORK-EXISTS", "No CP-xxxx work alias is available.", "Compact or retire completed packets.");
+}
+
+function processLive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; }
+  catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") return false;
+    if (code === "EPERM") return true;
+    throw error;
+  }
+}
+
+async function claimStale(pathname: string, ownerFile: string): Promise<boolean> {
+  const acquired = await link(ownerFile, pathname).then(() => true, (error: NodeJS.ErrnoException) => {
+    if (error.code === "EEXIST") return false;
+    throw error;
+  });
+  if (acquired) return true;
+  const owner = await readFile(pathname, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (owner === undefined) return false;
+  const raw = owner.trim();
+  const pid = Number(raw);
+  if (raw !== "" && Number.isSafeInteger(pid) && pid > 0 && processLive(pid)) return false;
+  const current = await readFile(pathname, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (current === owner) await rm(pathname, { force: true });
+  return false;
 }
 
 async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
@@ -251,11 +309,7 @@ async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
           }
         }
         const claimPath = `${filename}.stale-invalid`;
-        const claim = await open(claimPath, "wx").catch((error: NodeJS.ErrnoException) => {
-          if (error.code === "EEXIST") return null;
-          throw error;
-        });
-        if (claim) {
+        if (await claimStale(claimPath, ownerFile)) {
           try {
             const current = await readFile(filename, "utf8").catch((error: NodeJS.ErrnoException) => {
               if (error.code === "ENOENT") return undefined;
@@ -263,27 +317,15 @@ async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
             });
             if (current === owner) await rm(filename, { force: true });
           } finally {
-            await claim.close();
             await rm(claimPath, { force: true });
           }
         }
         continue;
       }
       if (Number.isSafeInteger(pid) && pid > 0) {
-        let live = true;
-        try { process.kill(pid, 0); }
-        catch (error) {
-          const code = (error as NodeJS.ErrnoException).code;
-          if (code === "ESRCH") live = false;
-          else if (code !== "EPERM") throw error;
-        }
-        if (!live) {
+        if (!processLive(pid)) {
           const claimPath = `${filename}.stale-${pid}`;
-          const claim = await open(claimPath, "wx").catch((error: NodeJS.ErrnoException) => {
-            if (error.code === "EEXIST") return null;
-            throw error;
-          });
-          if (claim) {
+          if (await claimStale(claimPath, ownerFile)) {
             try {
               const current = await readFile(filename, "utf8").catch((error: NodeJS.ErrnoException) => {
                 if (error.code === "ENOENT") return undefined;
@@ -291,7 +333,6 @@ async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
               });
               if (current === owner) await rm(filename, { force: true });
             } finally {
-              await claim.close();
               await rm(claimPath, { force: true });
             }
           }
@@ -455,9 +496,16 @@ async function createWork(
       "Commit or stash the changes, then run tenet new.",
     );
   }
-  const alias = recovery?.value.alias ?? await nextAlias(cwd, records);
   const slug = recovery?.value.slug ?? slugFor(input.title);
-  const branch = recovery?.value.branch ?? `tenet/${alias}-${slug}`;
+  let alias = recovery?.value.alias ?? await nextAlias(cwd, records, slug);
+  let branch = recovery?.value.branch ?? `tenet/${alias}-${slug}`;
+  let branchExists = await optionalGit(["show-ref", "--verify", `refs/heads/${branch}`], cwd);
+  while (branchExists && !recovery) {
+    if (!await branchHasPacket(cwd, branch, alias, records)) throw strayBranch(branch, alias);
+    alias = await nextAlias(cwd, records, slug);
+    branch = `tenet/${alias}-${slug}`;
+    branchExists = await optionalGit(["show-ref", "--verify", `refs/heads/${branch}`], cwd);
+  }
   const baseRef = recovery?.value.base ??
     input.base ??
     await optionalGit(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd);
@@ -476,10 +524,6 @@ async function createWork(
     lane, base: baseRef, base_commit: baseCommit, branch,
   };
   if (!recovery) await writeAtomic(intentPath, JSON.stringify(intent, null, 2) + "\n");
-  const branchExists = await optionalGit(["show-ref", "--verify", `refs/heads/${branch}`], cwd);
-  if (branchExists && !recovery) {
-    throw issue("TN-WORK-EXISTS", `Branch ${branch} exists.`, "Choose another title.");
-  }
   const switchArgs: string[] = branchExists
     ? ["switch", branch]
     : ["switch", "-c", branch, baseCommit];
