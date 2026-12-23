@@ -1020,7 +1020,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           const read = await readCareful({
             cwd: snapshot.cwd, merge: tested.commit, mergedAt: pr.mergedAt, head: pr.head, base: pr.base, pr: pr.number,
             repository: event.repository, records: policy.paths.records, prefix: policy.specs.id_prefix, owners: policy.owners ?? [],
-            shared: (await options.records.readDecisions?.(pr.number))?.files ?? {},
+            shared: { ...(await options.records.readDecisions?.(pr.number))?.files,
+              ...(await options.records.readFiledDecisions?.())?.files },
             judgeCards: await judgeCardDigests(policy),
           }).catch(() => ({ ineligible: "evaluation-unavailable" }));
           if (read && "ineligible" in read) notes.push(`careful outcome: ${read.ineligible}`);

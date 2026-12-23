@@ -261,10 +261,14 @@ async function recorded(t: TestContext, change: Change) {
   const { merge, base, shared, repo, criteriaDigest } = await careful({ ...change, keep: true });
   t.after(repo.cleanup);
   let files: Record<string, string> = {};
+  const split = (filed: boolean) => Object.fromEntries(Object.entries(shared)
+    .filter(([name]) => /^decisions\/[a-f0-9]{64}\.json$/.test(name) === filed));
   const records: RecordsStore = {
     async read() { return { tip: "tip", files }; },
     async write(_previous, written) { files = { ...files, ...written }; return true; },
-    async readDecisions() { return { tip: "tip", files: shared }; },
+    // As the real reader does: the filed answers come only from their own call.
+    async readDecisions() { return { tip: "tip", files: split(false) }; },
+    async readFiledDecisions() { return { tip: "tip", files: split(true) }; },
   };
   const repository = "fixture/project";
   const run = { id: "1", attempt: 1, workflow: "Tenet tests", repository, head: merge, branch: "main",
