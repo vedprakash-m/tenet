@@ -386,6 +386,34 @@ for (const [command, ...flags] of [["upgrade", "--offline"], ["remove", "--yes"]
   }
 }
 
+test("[AB-4] init refuses every damaged active manifest without writes, even with force", async (t) => {
+  for (const [kind, damaged] of [
+    ["truncated", '{"schema_version":1,'],
+    ["empty", ""],
+    ["wrong-shape", '{"schema_version":1,"version":"0.4.1","created":[],"blocks":[],"keys":null}'],
+  ] as const) {
+    for (const force of [false, true]) {
+      const repo = await tmpRepo(`install-init-damaged-active-${kind}-${force}`);
+      t.after(repo.cleanup);
+      await repo.write("README.md", "# User file\n");
+      repo.git(["add", "README.md"]);
+      repo.git(["commit", "-qm", "fixture"]);
+      assert.equal(run(repo.path, "init", "--yes", "--offline").child.status, 0);
+      await repo.write(".tenet/manifest.json", damaged);
+      const before = await snapshotInstallTree(repo.path);
+      const flags = ["--yes", "--offline", ...(force ? ["--force"] : [])];
+      const refused = run(repo.path, "init", ...flags);
+      assert.deepEqual(await snapshotInstallTree(repo.path), before, `${kind} force=${force}`);
+      const [finding] = refused.envelope.errors;
+      assert.equal(finding?.code, "TN-INIT-EXISTS", `${kind} force=${force}: ${refused.child.stdout}`);
+      assert.equal(refused.child.status, 4, refused.child.stdout);
+      assert.equal(finding.file, ".tenet/manifest.json");
+      assert.match(finding.message, /install manifest.*damaged/i);
+      assert.match(finding.fix, /back up.*restore.*retry/i);
+    }
+  }
+});
+
 test("dist CLI reports canonical command usage failures", async (t) => {
   const repo = await tmpRepo("install-cli-usage");
   t.after(repo.cleanup);
