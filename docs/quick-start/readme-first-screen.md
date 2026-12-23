@@ -1,7 +1,7 @@
 # README first-screen draft
 
 The candidate first screen below uses the same quick-start copy as the
-`README.md` quick-start section. [Careful changes are an early preview: they stop after shaping.](../status.md#shipped-by-release)
+`README.md` quick-start section. [Careful changes are an early preview: they have not run on a live project yet.](../status.md#shipped-by-release)
 The qualifying-host stage also needs a person and a qualified host. The
 automated proof reports these as pending; the reference runner is available.
 
@@ -10,7 +10,7 @@ automated proof reports these as pending; the reference runner is available.
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.2
+npm install --global @vedprakash-m/tenet@0.4.3
 tenet --version
 ~~~
 

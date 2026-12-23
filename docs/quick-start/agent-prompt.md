@@ -14,7 +14,7 @@ the drafted specifications. Do not bless a specification on my behalf. Stop
 if the reference runner required for a careful change is not available.
 ```
 
-[Careful changes are an early preview: they stop after shaping.](../status.md#shipped-by-release)
+[Careful changes are an early preview: they have not run on a live project yet.](../status.md#shipped-by-release)
 
 The agent needs:
 

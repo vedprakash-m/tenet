@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 import { parse } from "yaml";
 import { makeInitCommand } from "../../dist/commands/init.js";
+import { packageVersion } from "../helpers/packageVersion.ts";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const question = /Which GitHub account may answer approval requests\?/g;
@@ -30,7 +31,7 @@ async function init(t: { after: (cleanup: () => Promise<void>) => void }, answer
     terminal: true,
     integrity: async () => ({
       customRegistry: false,
-      release: { package: "@vedprakash-m/tenet", version: "0.4.2", integrity: `sha512-${"A".repeat(86)}==` },
+      release: { package: "@vedprakash-m/tenet", version: packageVersion, integrity: `sha512-${"A".repeat(86)}==` },
     }) as never,
   });
   const result = await command.run?.({

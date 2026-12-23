@@ -19,12 +19,12 @@ test("[AB-1] careful docs keep the observed core and runner commands aligned", a
   ]) assert.ok(runner.includes(command), command);
   assert.ok(work.includes("## Careful work: from intake to a draft pull request"));
   assert.ok(runner.includes("## Careful work and the pull-request target"));
-  assert.ok(work.includes("**0.4.2.**"));
-  assert.ok(runner.includes("**0.4.2.**"));
-  assert.ok(runner.includes("In 0.4.2, the base and publication target for new or existing work."));
-  assert.ok(runner.includes("In 0.4.2, the runner checks the publication base for existing careful work"));
-  assert.ok(work.includes("[Careful changes are an early preview: they stop after shaping.](reference-runner.md#careful-work-and-the-pull-request-target)"));
-  assert.ok(runner.includes("This version cannot create the Owner's approval request yet"));
+  assert.ok(work.includes("**0.4.3.**"));
+  assert.ok(runner.includes("**0.4.3.**"));
+  assert.ok(runner.includes("In 0.4.3, the base and publication target for new or existing work."));
+  assert.ok(runner.includes("In 0.4.3, the runner checks the publication base for existing careful work"));
+  assert.ok(work.includes("[Careful changes are an early preview: they have not run on a live project yet.](reference-runner.md#careful-work-and-the-pull-request-target)"));
+  assert.ok(runner.includes("stops until the Owner answers the approval request on the pull request"));
   assert.ok(work.includes("(reference-runner.md#careful-work-and-the-pull-request-target)"));
   assert.ok(runner.includes("(work-commands.md#careful-work-from-intake-to-a-draft-pull-request)"));
   assert.ok(work.includes("Station intake has no loop to assign."));
@@ -32,7 +32,7 @@ test("[AB-1] careful docs keep the observed core and runner commands aligned", a
   assert.ok(work.includes("https://github.com/fixture/careful/pull/1"));
   assert.ok(runner.includes("waiting-human"));
   assert.ok(runner.includes("TN-RUNNER-BUSY"));
-  assert.ok(runner.includes("The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here."));
+  assert.ok(runner.includes("until the recorder posted the approval request and the Owner answered it"));
   assert.ok(runner.includes("left it in draft"));
   assert.ok(!runner.includes("marked it ready"));
   assert.ok(!runner.includes("journal/<hash>.json"));

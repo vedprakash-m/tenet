@@ -45,7 +45,7 @@ You see at a glance what the change promised, what was proven on the exact commi
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.2
+npm install --global @vedprakash-m/tenet@0.4.3
 tenet --version
 ~~~
 
@@ -84,7 +84,7 @@ projects, existing CI, local settings, agent prompts, and packed candidates.
 The candidate proof runs the shipped starter and all four temporary-repository
 fixtures on Linux, macOS, and Windows. The automated proof does not run the
 agent or the runner; those stages need a qualified host and a person.
-[Careful changes are an early preview: they stop after shaping.](docs/status.md#shipped-by-release)
+[Careful changes are an early preview: they have not run on a live project yet.](docs/status.md#shipped-by-release)
 
 ## How it works
 
@@ -102,7 +102,7 @@ flowchart LR
 - **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.4.2
+## What you get in 0.4.3
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
@@ -111,7 +111,13 @@ flowchart LR
 - **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
-New in 0.4.2:
+New in 0.4.3:
+
+- **Careful changes, start to finish.** The runner goes from a shaped change to your approval, the tests, the build and a pull request that is ready for review. This is an early preview: it has not run on a live project yet.
+- **Proof that tests failed first.** For careful changes, Tenet runs the new tests on the code without the change. For now this works for Node projects with their packages installed.
+- **Setup asks who approves.** `tenet init` asks which GitHub account may answer approval requests.
+
+Added in 0.4.2:
 
 - **Clearer errors and setup.** `tenet split`, `tenet init`, `tenet upgrade` and `tenet remove` say what is wrong and what to do next.
 - **Safer work numbers.** `tenet new` never gives two changes the same number, even when two commands run at the same moment.
