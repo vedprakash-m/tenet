@@ -34,6 +34,10 @@ export async function writeJsonAtomic(
 	filename: string,
 	value: unknown,
 	mode: "replace" | "exclusive" = "replace",
+	options: {
+		renameFile?: typeof rename;
+		retryDelay?: (milliseconds: number) => Promise<void>;
+	} = {},
 ): Promise<void> {
 	await mkdir(path.dirname(filename), { recursive: true });
 	const temporary = `${filename}.${process.pid}.${randomUUID()}.tmp`;
@@ -43,7 +47,7 @@ export async function writeJsonAtomic(
 		await file.writeFile(`${JSON.stringify(value, null, 2)}\n`, "utf8");
 		await file.sync();
 		await file.close();
-		await renameExclusive(temporary, filename, mode);
+		await renameExclusive(temporary, filename, mode, options);
 	} catch (error) {
 		await file.close().catch(() => undefined);
 		await rm(temporary, { force: true });
@@ -55,9 +59,13 @@ async function renameExclusive(
 	source: string,
 	destination: string,
 	mode: "replace" | "exclusive",
+	options: {
+		renameFile?: typeof rename;
+		retryDelay?: (milliseconds: number) => Promise<void>;
+	},
 ): Promise<void> {
 	if (mode === "replace") {
-		await rename(source, destination);
+		await replaceFile(source, destination, options);
 		return;
 	}
 	try {
@@ -69,6 +77,29 @@ async function renameExclusive(
 		throw exists;
 	}
 	await rm(source, { force: true });
+}
+
+async function replaceFile(
+	source: string,
+	destination: string,
+	options: {
+		renameFile?: typeof rename;
+		retryDelay?: (milliseconds: number) => Promise<void>;
+	},
+): Promise<void> {
+	const renameFile = options.renameFile ?? rename;
+	const retryDelay = options.retryDelay ?? ((milliseconds) =>
+		new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
+	for (let attempt = 0; ; attempt += 1) {
+		try {
+			await renameFile(source, destination);
+			return;
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if ((code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") || attempt === 5) throw error;
+			await retryDelay(10 * (attempt + 1));
+		}
+	}
 }
 
 export function safeSegment(value: string): string {
