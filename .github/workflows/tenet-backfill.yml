@@ -1,0 +1,56 @@
+name: Tenet historical records backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_requests:
+        description: "Comma- or space-separated merged pull request numbers"
+        required: true
+        type: string
+      dry_run:
+        description: "Validate and print cards without writing refs/tenet/records"
+        required: true
+        default: true
+        type: boolean
+      test_workflow:
+        description: "Historical test workflow name or .github/workflows file"
+        required: true
+        default: CI
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: tenet-records
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build protected backfill script
+        run: |
+          npm ci
+          npm run build
+      - name: Validate or write historical proof
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TENET_GITHUB_TOKEN: ${{ github.token }}
+          TENET_BACKFILL_PULL_REQUESTS: ${{ inputs.pull_requests }}
+          TENET_BACKFILL_DRY_RUN: ${{ inputs.dry_run }}
+          TENET_BACKFILL_WORKFLOW: ${{ inputs.test_workflow }}
+          TENET_TRUSTED_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: node scripts/backfill-records.mjs

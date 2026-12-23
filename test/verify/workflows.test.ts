@@ -95,6 +95,35 @@ test("this repository publishes successful main CI to the records ref with an ap
   assert.equal(policy.ci.test_workflow, ".github/workflows/ci.yml");
 });
 
+test("historical backfill is dispatch-only, trusted-main, and dry-run by default", () => {
+  const workflow = parse(readFileSync(".github/workflows/tenet-backfill.yml", "utf8"));
+  assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
+  assert.equal(workflow.on.workflow_dispatch.inputs.dry_run.default, true);
+  assert.equal(workflow.on.workflow_dispatch.inputs.dry_run.type, "boolean");
+  assert.equal(workflow.on.workflow_dispatch.inputs.test_workflow.default, "CI");
+  assert.deepEqual(workflow.permissions, {
+    contents: "write",
+    actions: "read",
+    "pull-requests": "read",
+  });
+  assert.match(workflow.jobs.backfill.if, /github\.ref == format\('refs\/heads\/\{0\}'/);
+  assert.equal(workflow.concurrency.group, "tenet-records");
+  assert.equal(workflow.concurrency["cancel-in-progress"], false);
+  const checkout = workflow.jobs.backfill.steps.find((step: { uses?: string }) =>
+    step.uses?.startsWith("actions/checkout@"));
+  assert.equal(checkout.with.ref, `\${{ github.event.repository.default_branch }}`);
+  const run = workflow.jobs.backfill.steps.find((step: { name?: string }) =>
+    step.name === "Validate or write historical proof");
+  assert.equal(run.run, "node scripts/backfill-records.mjs");
+  assert.equal(run.env.TENET_GITHUB_TOKEN, `\${{ github.token }}`);
+  assert.equal(run.env.TENET_BACKFILL_DRY_RUN, `\${{ inputs.dry_run }}`);
+  assert.equal(run.env.TENET_BACKFILL_WORKFLOW, `\${{ inputs.test_workflow }}`);
+  assert.equal(run.env.TENET_TRUSTED_REF, "refs/heads/${{ github.event.repository.default_branch }}");
+  for (const step of workflow.jobs.backfill.steps) {
+    if (step.uses) assert.match(step.uses, /^actions\/[a-z-]+@[0-9a-f]{40}$/);
+  }
+});
+
 test("verify is registered with mutually exclusive flags and reads only the CI event for recorder input", async () => {
   const { run } = await import("../../dist/cli.js");
   const { recorderEvent } = await import("../../dist/commands/verify.js");
