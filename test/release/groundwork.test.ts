@@ -254,6 +254,20 @@ test("publication verification refuses present but invalid provenance at once", 
 	assert.equal(publicationPlan(pair, invalid).status, "blocked");
 	assert.deepEqual(unverified.waits, []);
 	assert.equal(provenanceCalls, 2);
+
+	for (const field of ["predicate", "url"]) {
+		const clock = fakeClock();
+		const state = await registryState(pair, async (url: string) => {
+			const record = registryRecord(pair, url);
+			assert.ok(record);
+			const published = structuredClone(registry[record.name]);
+			if (field === "predicate") published.dist.attestations.provenance.predicateType = "wrong";
+			else published.dist.attestations.url = "https://wrong.example.invalid";
+			return Response.json(published);
+		}, { intervalMs: 20_000, maxWaitMs: 480_000, clock }, async (record) => auditFor(record));
+		assert.equal(publicationPlan(pair, state).status, "blocked");
+		assert.deepEqual(clock.waits, []);
+	}
 });
 
 test("publication verification retries missing attestations and empty or unavailable verifier results", async (t) => {
