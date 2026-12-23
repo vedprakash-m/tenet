@@ -16,6 +16,7 @@ import {
   localManifestJson,
   manifestJson,
   parseInstallManifest,
+  parseLocalManifest,
   parsePendingManifest,
   pendingJson,
   pointerValue,
@@ -578,7 +579,7 @@ async function managedManifest(cwd: string): Promise<InstallManifest | null> {
 export async function managedLocalManifest(cwd: string): Promise<LocalManifest | null> {
   const filename = await confine(".tenet/manifest.local.json", cwd);
   try {
-    return JSON.parse(await readFile(filename, "utf8")) as LocalManifest;
+    return parseLocalManifest(await readFile(filename, "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
@@ -1317,6 +1318,7 @@ export async function resumePendingPlan(
   options: ApplyPlanOptions = {},
 ): Promise<InitResult | null> {
   await managedManifest(cwd);
+  await managedLocalManifest(cwd);
   const pendingPath = await confine(".tenet/manifest.pending.json", cwd);
   const pending = await readPendingPlan(cwd, options.localProfileRoot);
   if (!pending) return null;
