@@ -27,6 +27,7 @@ async function repository(t: { after: (cleanup: () => Promise<void>) => void }, 
 	assert.equal(spawnSync("git", [`--git-dir=${remote}`, "symbolic-ref", "HEAD", "refs/heads/main"], { encoding: "utf8" }).status, 0);
 	repo.git(["remote", "add", "origin", remote]);
 	repo.git(["push", "origin", "main"]);
+	repo.git(["remote", "set-head", "origin", "main"]);
 	await repo.write(".tenet/runner.yaml", JSON.stringify({
 		schema_version: 1, default_adapter: "command",
 		adapters: { command: { argv: [process.execPath, "-e", "0"] } },
@@ -82,6 +83,7 @@ test("runner advances intake to define and assigns shape", async (t) => {
 
 test("runner honors an explicit new-work base without origin HEAD", async (t) => {
 	const repo = await repository(t, "careful-base");
+	repo.git(["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"]);
 	const branch = "tenet/cp-new-test";
 	const calls: string[] = [];
 	const core = {

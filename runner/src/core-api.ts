@@ -33,6 +33,7 @@ export type CoreApi = {
 	): Promise<WorkNewResult>;
 	workNext(input: CoreStreams & { work: string }): Promise<WorkNextResult>;
 	workMove?(input: CoreStreams & { work: string; target: string }): Promise<MutationResult>;
+	workInspect?(input: CoreStreams & { work: string }): Promise<{ events?: Array<{ type: string; data?: Record<string, unknown> }> }>;
 	recordRun(
 		input: CoreStreams & { work: string; file: string },
 	): Promise<MutationResult>;
@@ -91,6 +92,8 @@ export async function loadCoreApi(): Promise<CoreApi> {
 			(await call("workNext", module, [input])) as WorkNextResult,
 		workMove: async (input) =>
 			(await call("workMove", module, [input.work, input.target, undefined, streams(input)], true)) as MutationResult,
+		workInspect: async (input) =>
+			(await call("workInspect", module, [input.work, streams(input)])) as { events?: Array<{ type: string; data?: Record<string, unknown> }> },
 		recordRun: async (input) =>
 			(await call(
 				"recordRun",
