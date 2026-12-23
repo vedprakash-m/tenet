@@ -88,6 +88,13 @@ test("a case that fails on the merge-base code is a failing baseline", async () 
   assert.deepEqual(cases, ["AB-1"]);
 });
 
+test("a case name reported twice counts only if every report of it failed", async () => {
+  const twice = header + 'test("[AB-1] returns a greeting", () => {});\n' +
+    'test("[AB-1] returns a greeting", () => { throw new Error("second"); });\n';
+  const { baseline } = await pinned(twice);
+  assert.equal(baseline.result, "inconclusive");
+});
+
 for (const evidence of ["passed - never ran baseline", "trust-me"]) {
   test(`the writer's words are not a baseline: ${evidence}`, async () => {
     const { baseline, messages } = await pinned(header + 'test("[AB-1] returns a greeting", () => {});\n', { evidence });

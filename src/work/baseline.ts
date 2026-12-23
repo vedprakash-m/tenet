@@ -156,10 +156,12 @@ export async function runBaseline(input: {
 function unprovenCase(
   cases: readonly string[], reports: TestReport[], declared: Awaited<ReturnType<typeof declaredTags>>,
 ): BaselineRun | null {
-  const status = new Map(reports.flatMap((report) => report.cases.map((entry) => [entry.full_name, entry.status])));
+  // A name can be reported more than once; one report of it that did not fail is enough to prove nothing.
+  const notFailed = new Set(reports.flatMap((report) => report.cases)
+    .filter((entry) => entry.status !== "fail").map((entry) => entry.full_name));
   for (const item of itemResults(cases.map((id) => ({ id })), reports, declared)) {
     const allFailed = item.result === "failed" && item.coverage === "confirmed" &&
-      item.names.every((name) => status.get(name) === "fail");
+      !item.names.some((name) => notFailed.has(name));
     if (allFailed) continue;
     const found = item.result === "passed" ? "passed" : item.result === "skipped" ? "was skipped" :
       item.result === "no-test" ? "has no tagged test" : "was not reported failed";
