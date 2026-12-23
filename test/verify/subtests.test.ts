@@ -29,7 +29,7 @@ async function report(xml: string): Promise<TestReport> {
   }
 }
 
-function item(report: TestReport) {
+function item(report: TestReport | TestReport[]) {
   return itemResults([{ id: "AB-2" }], report, { acceptance: { "AB-2": [declaration] } })[0];
 }
 
@@ -95,14 +95,43 @@ test("A15: nested children are counted under their tagged parent", async () => {
 test("A15: matrix shards complete a suite without double-counting children", async () => {
   const repo = await tmpRepo("subtest-matrix");
   try {
-    await repo.write("a.xml", junit([child("one")], 2));
-    await repo.write("b.xml", junit([child("two")], 2));
+    await repo.write("a.xml", junit([child("one")], 1));
+    await repo.write("b.xml", junit([child("two")], 1));
     const actual = item(readReport("junit", ["a.xml", "b.xml"], { cwd: repo.path }));
     assert.equal(actual?.result, "passed");
     assert.deepEqual(actual?.tests, { expected: 1, passed: 2, failed: 0, skipped: 0, not_run: 0 });
   } finally {
     await repo.cleanup();
   }
+});
+
+test("A15: a missing child in a second merged report cannot be hidden by the first", async () => {
+  const repo = await tmpRepo("subtest-missing-merged");
+  try {
+    await repo.write("a.xml", junit([child("one"), child("two")], 2));
+    await repo.write("b.xml", junit([child("one")], 2));
+    const actual = item(readReport("junit", ["a.xml", "b.xml"], { cwd: repo.path }));
+    assert.equal(actual?.result, "not-run");
+    assert.equal(actual?.coverage, "not-confirmed");
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("A15: separate report occurrences must each contain their declared children", async () => {
+  const first = await report(junit([child("one"), child("two")], 2));
+  const second = await report(junit([child("one")], 2));
+  const actual = item([first, second]);
+  assert.equal(actual?.result, "not-run");
+  assert.equal(actual?.coverage, "not-confirmed");
+});
+
+test("A15: an empty second matching suite cannot borrow children from another report", async () => {
+  const first = await report(junit([child("one"), child("two")], 2));
+  const second = await report(junit([], 0));
+  const actual = item([first, second]);
+  assert.equal(actual?.result, "not-run");
+  assert.equal(actual?.coverage, "not-confirmed");
 });
 
 test("A15: real node:test JUnit reports only children under the tagged parent suite", async () => {
