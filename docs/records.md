@@ -30,6 +30,8 @@ Fetch only when you want network data:
 git fetch --no-tags origin +refs/tenet/records:refs/tenet/records
 ~~~
 
+`tenet next` and `tenet record --pin-tests` read the Owner's approval of a definition from this local copy, so fetch it again after they answer. The copy is not signed: a process that can write this ref on your machine can fake an approval, as it can a local event.
+
 Read the fetched tip:
 
 ~~~sh

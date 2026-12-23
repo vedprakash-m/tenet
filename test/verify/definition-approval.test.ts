@@ -101,6 +101,8 @@ test("a reviewed definition gets one approve-definition request bound to both di
     assert.equal(request.definition_digest, "sha256:" + sha256(Buffer.from(definition)));
     assert.equal(request.criteria_digest, "sha256:" + sha256(Buffer.from(criteria)));
     assert.deepEqual(request.allowed_actors, ["owner"]);
+    assert.equal(request.expires_at, undefined);
+    assert.doesNotMatch(recorded.posted[0]!, /expires/);
     assert.match(recorded.posted[0]!, /\/tenet approve @/);
     assert.match(recorded.posted[0]!, new RegExp(request.definition_digest));
     assert.doesNotMatch(recorded.posted[0]!, /tenet pick/);

@@ -60,7 +60,7 @@ export async function recordedDefinitionApprovals(identity: Work): Promise<Event
  * The recorder's newest `approve-definition` request still open for this work's current definition and criteria,
  * as the Owner was shown it. They answer it on the pull request, so it has no local command.
  */
-async function openDefinitionRequest(identity: Work, now = new Date()): Promise<NextAction | null> {
+async function openDefinitionRequest(identity: Work): Promise<NextAction | null> {
   const { packet } = identity;
   if (packet.stage !== "define" || packet.lane !== "careful" && packet.lane !== "deep") return null;
   const files = await decisionFiles(identity.cwd);
@@ -69,8 +69,7 @@ async function openDefinitionRequest(identity: Work, now = new Date()): Promise<
   if (!definition || !criteria) return null;
   const requests = new Map(files.filter(([name, value]) => name.startsWith("decisions/requests/") &&
     value.decision_name === APPROVE_DEFINITION && value.target === packet.id &&
-    value.definition_digest === definition && value.criteria_digest === criteria &&
-    Date.parse(String(value.expires_at)) > now.getTime()).map(([, value]) => [value.request_id, value]));
+    value.definition_digest === definition && value.criteria_digest === criteria).map(([, value]) => [value.request_id, value]));
   const shown = files.filter(([name, value]) => name.startsWith("decisions/presentations/") && requests.has(value.request_id))
     .map(([, value]) => value).sort((left, right) => Date.parse(String(left.presented_at)) - Date.parse(String(right.presented_at)));
   const request = requests.get(shown.at(-1)?.request_id);
@@ -81,17 +80,17 @@ async function openDefinitionRequest(identity: Work, now = new Date()): Promise<
     command: null,
     request: {
       id: String(request.request_id), name: APPROVE_DEFINITION, options: ["approve"],
-      evaluation: String(request.evaluation_id), expires: String(request.expires_at),
+      evaluation: String(request.evaluation_id),
     },
   };
 }
 
 /** Puts the recorder's open request where the Owner's other open requests are, or in place of the agent's next step. */
 export async function withDefinitionRequest<T extends { next_actions: NextAction[] }>(
-  identity: Work, projected: T, now = new Date(),
+  identity: Work, projected: T,
 ): Promise<T> {
   if (!projected.next_actions.length) return projected;
-  const request = await openDefinitionRequest(identity, now);
+  const request = await openDefinitionRequest(identity);
   if (!request) return projected;
   const others = projected.next_actions.filter((action) => action.request);
   return { ...projected, next_actions: [...others, request] };

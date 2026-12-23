@@ -1093,7 +1093,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (definition && loaded && pr?.author && forge.postDecisionRequest) {
     const handoff = await definitionRequest(definition, {
       policy: loaded.policy, pr: { number: pr.number, head: pr.head, author: pr.author }, repository: event.repository,
-      tested, evaluation, now, records: options.records, publish: forge.postDecisionRequest.bind(forge, pr.number),
+      tested, evaluation, records: options.records, publish: forge.postDecisionRequest.bind(forge, pr.number),
     });
     if (handoff) healthRequests.push(handoff);
   }
@@ -1205,12 +1205,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     ...(healthTightening ? { healthTightening } : {}) };
 }
 
-const definitionRequestDays = 30;
-
 /** The recorder's `approve-definition` request: once for these bytes under this evaluation. */
 async function definitionRequest(definition: DefinitionAwaitingApproval, input: {
   policy: Policy; pr: { number: number; head: string; author: string }; repository: string;
-  tested: { commit: string; base: string }; evaluation: string; now: Date; records: RecordsStore;
+  tested: { commit: string; base: string }; evaluation: string; records: RecordsStore;
   publish: GateDecisionHandoff["publish"];
 }): Promise<GateDecisionHandoff | null> {
   const owner = input.policy.owners?.[0];
@@ -1224,7 +1222,7 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
   const open = parsed("decisions/requests/").some((request) => request.decision_name === APPROVE_DEFINITION &&
     request.repository === input.repository && request.work === work && request.target === definition.work &&
     request.definition_digest === definition.definition_digest && request.criteria_digest === definition.criteria_digest &&
-    request.evaluation_id === input.evaluation && Date.parse(request.expires_at ?? "") > input.now.getTime() &&
+    request.evaluation_id === input.evaluation &&
     shown.has(request.request_id));
   const approved = parsed(`observations/${work}/`).some((entry) => {
     const answer = (entry as { data?: { repository?: unknown; decision?: Record<string, unknown> | null } }).data;
@@ -1235,7 +1233,6 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
   if (open || approved) return null;
   // The decision schema takes a commit only with its algorithm named.
   const revision = `${input.tested.base.length === 64 ? "sha256" : "sha1"}:${input.tested.base}`;
-  const expires = new Date(input.now.getTime() + definitionRequestDays * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z");
   return {
     gate: { next: { action: "request-decision" } }, commit: input.pr.head, publish: input.publish,
     request: {
@@ -1245,7 +1242,7 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
       definition_digest: definition.definition_digest, criteria_digest: definition.criteria_digest,
       question: `Approve the definition of ${definition.work} (${definition.title.replace(/[\r\n`<>@]+/g, " ")})?`,
       choices: [], evaluation_id: input.evaluation, policy_revision: revision,
-      allowed_actors: [owner.id], expires_at: expires,
+      allowed_actors: [owner.id],
     },
     proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [] }], level: input.policy.level,
       pr_author: input.pr.author, minimum_strength: "forge-verified" },
