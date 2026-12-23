@@ -209,7 +209,26 @@ async function startExisting(
 	const branch = await resolveBranch(context.checkout, work, context.forge);
 	await assertReservationReplaceable(context.checkout, work);
 	const worktree = await ensureWorktree(context.checkout, work, branch);
-	if (worktree.waiting) return worktree.waiting;
+	if (worktree.waiting) {
+		if (worktree.waiting.code === "TN-RUNNER-BUSY") {
+			const owned = path.join(context.checkout, ".tenet", "runs", safeSegment(work), "worktree");
+			const wrongOwned = path.resolve(worktree.path) === path.resolve(owned);
+			context.onError?.(new RunnerError("TN-RUNNER-BUSY", wrongOwned
+				? `The runner worktree for ${work} holds another branch.`
+				: `${branch} is already checked out at ${worktree.path}.`, {
+				exitCode: 4,
+				fix: wrongOwned
+					? "Inspect the runner worktree and restore its expected branch before retrying."
+					: "Commit the packet and switch the other checkout away from the work branch, then retry.",
+			}));
+		} else if (worktree.waiting.code === "TN-USAGE-WORK") {
+			context.onError?.(new RunnerError("TN-USAGE-WORK", `The packet for ${work} is not committed on ${branch}.`, {
+				exitCode: 2,
+				fix: `Commit the packet on ${branch}, push it, and retry.`,
+			}));
+		}
+		return worktree.waiting;
+	}
 	const leaseExpiry = new Date(
 		(context.now?.() ?? new Date()).getTime() + 30 * 60_000,
 	);
@@ -376,6 +395,10 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 			lane: "quick",
 			base,
 		});
+		context.onError?.(new RunnerError("TN-USAGE-WORK", "Quick work has no packet; open a pull request for the change.", {
+			exitCode: 2,
+			fix: "Open a pull request, then run tenet-runner start pr-<number>.",
+		}));
 		return {
 			work: result.work?.alias ?? result.work?.id ?? "quick",
 			state: "waiting-human",
@@ -384,6 +407,30 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		};
 	}
 	await requirePublishRemote(context.worktreeRoot);
+	let baseHead: string;
+	try {
+		baseHead = (await git(context.worktreeRoot, ["rev-parse", base])).stdout.trim();
+	} catch (error) {
+		if (error instanceof RunnerError && error.code.startsWith("TN-ENV-")) throw error;
+		throw new RunnerError(
+			"TN-USAGE-WORK",
+			`The base branch ${base} could not be resolved: ${commandErrorDetail(error)}`,
+			{ exitCode: 2, fix: "Pass --base with an existing local branch or commit, then retry." },
+		);
+	}
+	if (context.forge.preflight) {
+		try {
+			await context.forge.preflight({ cwd: context.worktreeRoot });
+		} catch (error) {
+			const environment = githubCliEnvironmentError(error);
+			if (environment) throw environment;
+			if (error instanceof RunnerError) throw error;
+			throw new RunnerError("TN-ENV-GIT-FAILED", `GitHub pull request access could not be verified: ${commandErrorDetail(error)}`, {
+				exitCode: 3,
+				fix: "Confirm the origin repository and gh authentication, then retry.",
+			});
+		}
+	}
 	const creationFingerprint = createHash("sha256")
 		.update(
 			JSON.stringify({
@@ -417,24 +464,6 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		detached = reservation.creation.target_worktree;
 	}
 	if (!reservation) {
-		let baseHead: string;
-		try {
-			baseHead = (
-				await git(context.worktreeRoot, ["rev-parse", base])
-			).stdout.trim();
-		} catch (error) {
-			if (error instanceof RunnerError && error.code.startsWith("TN-ENV-")) {
-				throw error;
-			}
-			throw new RunnerError(
-				"TN-USAGE-WORK",
-				`The base branch ${base} could not be resolved: ${commandErrorDetail(error)}`,
-				{
-					exitCode: 2,
-					fix: "Pass --base with an existing local branch or commit, then retry.",
-				},
-			);
-		}
 		reservation = (
 			await reserve(
 				context.worktreeRoot,
@@ -446,12 +475,16 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 				{
 					fingerprint: creationFingerprint,
 					base_head: baseHead,
+					base,
 				},
 			)
 		).reservation;
 		detached = creationWorktree;
 	}
 	if (!detached) throw configError("new.reservation", "missing worktree path");
+	if (reservation.creation && !reservation.creation.base) {
+		reservation.creation.base = base;
+	}
 	const usingTargetWorktree =
 		reservation.creation?.target_worktree !== undefined &&
 		path.resolve(detached) ===
@@ -545,6 +578,10 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 		reservation.recovery_action =
 			"Quick work has no packet; the first accepted commit opens its pull request.";
 		await saveReservation(context.worktreeRoot, reservation);
+		context.onError?.(new RunnerError("TN-USAGE-WORK", "Quick work has no packet; open a pull request for the change.", {
+			exitCode: 2,
+			fix: "Open a pull request, then run tenet-runner start pr-<number>.",
+		}));
 		return {
 			work: reservation.work,
 			state: "waiting-human",
@@ -722,7 +759,7 @@ async function drive(
 		if (isClosed(next.work))
 			return await reachedAndReleased(work, reservation, context);
 		const human = next.next_actions.find(
-			(action) => action.who === "person" || action.request !== undefined,
+			(action) => ["person", "owner"].includes(action.who.toLowerCase()) || action.request !== undefined,
 		);
 		if (human) {
 			if (context.until === "approval") {
@@ -732,6 +769,10 @@ async function drive(
 				reservation.phase = "waiting-human";
 				reservation.recovery_action = human.command ?? human.action;
 				await saveReservation(context.checkout, reservation);
+				context.onError?.(new RunnerError("TN-RUNNER-BUSY", `The runner is waiting for a person's decision on ${work}.`, {
+					exitCode: 4,
+					fix: human.command ?? `Run tenet next --work ${work} to see the decision.`,
+				}));
 				return {
 					work,
 					state: "waiting-human",
@@ -758,6 +799,13 @@ async function drive(
 		}
 		const action = next.next_actions[0];
 		if (!action) return await reachedAndReleased(work, reservation, context);
+		if (action.action === "move" && context.core.workMove && action.command) {
+			const target = action.command.match(/(?:^|\s)--to\s+(\S+)/)?.[1];
+			if (target) {
+				await context.core.workMove({ ...coreStreams(context, reservation.worktree), work, target });
+				continue;
+			}
+		}
 		if (actionRunsHost(action)) {
 			const terminal = await executeAgentStep(
 				work,
@@ -798,6 +846,12 @@ async function drive(
 		reservation.phase = "waiting-human";
 		reservation.recovery_action = action.command ?? action.action;
 		await saveReservation(context.checkout, reservation);
+		if (!action.command) {
+			context.onError?.(new RunnerError("TN-USAGE-WORK", `No runnable action is available for ${work} at ${next.work.station ?? "its current station"}.`, {
+				exitCode: 2,
+				fix: `Run tenet next --work ${work} and follow its command, or move to a station with an agent step.`,
+			}));
+		}
 		return { work, state: "waiting-human", attempt: reservation.attempt };
 	}
 }
@@ -1745,6 +1799,20 @@ async function pushAndDraft(
 			"accepted reservation no longer matches its committed candidate",
 		);
 	}
+	const base = reservation.creation?.base ?? await defaultBranch(checkout);
+	let rows: PullRequestReceipt[];
+	try {
+		rows = await forge.findPullRequests({
+			cwd: reservation.worktree,
+			head: reservation.branch,
+			base,
+		});
+	} catch (error) {
+		throw publicationFailure(reservation.branch, error);
+	}
+	if (rows.length > 1) {
+		throw configError("pull request", "more than one open pull request matches the branch");
+	}
 	let push: Awaited<ReturnType<typeof git>>;
 	let confirmed: Awaited<ReturnType<typeof git>>;
 	try {
@@ -1769,26 +1837,10 @@ async function pushAndDraft(
 		ref: `refs/heads/${reservation.branch}`,
 		sha,
 	};
-	const base = await defaultBranch(checkout);
-	let rows: PullRequestReceipt[];
-	try {
-		rows = await forge.findPullRequests({
-			cwd: reservation.worktree,
-			head: reservation.branch,
-			base,
-		});
-	} catch (error) {
-		throw publicationFailure(reservation.branch, error);
-	}
 	if (rows.length === 1) {
 		const receipt = rows[0];
 		if (!receipt) throw configError("pull request", "missing matching receipt");
 		reservation.receipts.pull_request = receipt;
-	} else if (rows.length > 1) {
-		throw configError(
-			"pull request",
-			"more than one open pull request matches the branch",
-		);
 	} else if (forceDraft || reservation.receipts.pull_request === undefined) {
 		try {
 			reservation.receipts.pull_request = await forge.createDraft({

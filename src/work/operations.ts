@@ -456,7 +456,7 @@ async function createWork(
         await rm(intentPath, { force: true });
         const identity = await selectedWork(cwd, id);
         return {
-          result: { ...shared(identity), branch },
+          result: { ...shared(identity), next: await nextSummary(identity, []), branch },
           findings: [{
             ...issue("TN-WORK-DUPLICATE", `Branch ${branch} already contains ${id}.`, "None needed."),
             severity: "warning",
@@ -467,6 +467,15 @@ async function createWork(
   }
   const now = options.now?.() ?? new Date();
   const actor = options.actor ?? await actorFor(cwd);
+  const event: Event = {
+    id,
+    prev: [],
+    type: "work.created",
+    work: alias,
+    time: utcSeconds(now),
+    by: actor,
+    data: { station: "intake", lane, type: input.type, work_type: input.workType },
+  };
   try {
     await mkdir(path.join(staging, "events"), { recursive: true });
     const packet: Packet & {
@@ -497,15 +506,6 @@ async function createWork(
     await writeAtomic(path.join(staging, "definition.md"), `# ${alias} definition · ${input.title}\n\n## Intent\n\nDefine the approved work here.\n`);
     await writeAtomic(path.join(staging, "tasks.yaml"), "tasks: []\n");
     await writeAtomic(path.join(staging, "log.md"), `# ${alias} log\n\n- Created ${utcSeconds(now)}.\n`);
-    const event: Event = {
-      id,
-      prev: [],
-      type: "work.created",
-      work: alias,
-      time: utcSeconds(now),
-      by: actor,
-      data: { station: "intake", lane, type: input.type, work_type: input.workType },
-    };
     await writeAtomic(path.join(staging, "events", id + ".json"), JSON.stringify(event, null, 2) + "\n");
     await rename(staging, target);
     await rm(intentPath, { force: true });
@@ -517,6 +517,7 @@ async function createWork(
   return {
     result: {
       ...shared(identity, [id]),
+      next: await nextSummary(identity, [event]),
       branch,
     },
     findings: [],

@@ -25,6 +25,7 @@ tenet assign --step <step> [--work <work>] [--attempt <n>]
 Creates or reads the assignment for one step of a work item. Use the step name from `tenet next`; `--attempt` selects a specific attempt when a work has recovered or been retried.
 
 At `intake`, there is no assignment step. Move to `define`; its careful and deep agent steps are `shape`, `review`, and `tests`.
+At `intake`, `tenet next` names `tenet move --work <work> --to define`. The first careful-lane agent step is `shape` at `define`; the reference runner makes that station move itself. There is no assignment step at `intake`.
 
 ## `tenet status`
 

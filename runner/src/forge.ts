@@ -7,6 +7,7 @@ export type PullRequestReceipt = {
 };
 
 export type Forge = {
+	preflight?(input: { cwd: string }): Promise<void>;
 	findPullRequests(input: {
 		cwd: string;
 		head: string;
@@ -26,6 +27,15 @@ export type Forge = {
 };
 
 export const commandForge: Forge = {
+	async preflight(input) {
+		await gh(input.cwd, ["auth", "status"]);
+		const repository = await gh(input.cwd, ["repo", "view", "--json", "viewerPermission"]);
+		const permission = (JSON.parse(repository.stdout) as { viewerPermission?: string }).viewerPermission;
+		if (!permission || !["ADMIN", "MAINTAIN", "WRITE"].includes(permission)) {
+			throw new Error(`GitHub repository permission is ${permission ?? "unknown"}; pull request creation requires write access`);
+		}
+		await gh(input.cwd, ["pr", "list", "--state", "open", "--limit", "1", "--json", "number"]);
+	},
 	async findPullRequests(input) {
 		const result = await gh(input.cwd, [
 			"pr",

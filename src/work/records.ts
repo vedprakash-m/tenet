@@ -324,7 +324,9 @@ export async function workMove(
       throw fail(
         "TN-WORK-EDGE",
         `${packet.stage} → ${target} is not a legal local move for ${packet.id}: the pack does not list this edge.`,
-        `Choose a legal target: ${legalMoveTargets(packet.stage, packet.status).join(", ")}.`,
+        packet.stage === "intake"
+          ? `Run tenet move --work ${packet.id} --to define; shape is the first agent step there. Legal targets: ${legalMoveTargets(packet.stage, packet.status).join(", ")}.`
+          : `Choose a legal target: ${legalMoveTargets(packet.stage, packet.status).join(", ")}.`,
       );
     }
     if (forgeOwnedEdges.has(`${packet.stage}>${target}`) && await hasPullRequest(identity)) {

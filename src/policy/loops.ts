@@ -27,6 +27,9 @@ function isObject(value: unknown): value is JsonObject {
 }
 
 async function stationLoop(policy: Policy, station: string): Promise<JsonObject> {
+  if (station === "intake") {
+    throw problem("TN-USAGE-WORK", "Station intake has no loop to assign.", "Run tenet move --to define, then tenet assign --step shape.");
+  }
   const kit = await loadKit(policy);
   const filename = path.join(kit.path, "loops", `${station}.yaml`);
   const text = await readFile(filename, "utf8").catch((error) => {
@@ -65,6 +68,7 @@ export async function firstLoopStep(
   station: string,
   lane: string | null | undefined,
 ): Promise<LoopStep | undefined> {
+  if (station === "intake") return undefined;
   let loop: JsonObject;
   try {
     loop = await stationLoop(policy, station);
