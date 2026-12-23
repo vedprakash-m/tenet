@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { buildVerify } from "../verify/build.ts";
+
+buildVerify();
+const { sha256 } = await import("../../dist/core/hash.js");
+const { recordPinTests, workAssign, workResult } = await import("../../dist/work/assignments.js");
+
+const folder = "tenet/packets/CP-0001-greeting";
+const testFile = `${folder}/greeting.test.js`;
+const definition = "## Acceptance\nImplements: R-1\n- [AB-1] returns a greeting\n";
+const criteria = JSON.stringify({ schema_version: 1, work: "CP-0001", implements: ["R-1"],
+  acceptance: [{ id: "AB-1", text: "returns a greeting", class: "behavior", methods: ["test"],
+    pass_rule: "binary", test_ids: ["AB-1"] }] }) + "\n";
+const run = `node --test --test-reporter=junit --test-reporter-destination=.tenet/reports/test.xml`;
+const policy = (command: string) => "standard: 0.1.0-alpha.0\nlevel: observe\nchecks:\n  test:\n" +
+  `    setup: []\n    run: ${JSON.stringify(command)}\n    report: junit\n    report_from: file\n`;
+
+const header = 'const test = require("node:test");\n';
+
+/** Runs in the test itself, so a missing module fails the case and not the file. */
+const failsOnBase = header +
+  'test("[AB-1] returns a greeting", () => { require("../../../greet.js"); });\n';
+
+/** Pins `source` as the test writer's file, over a base without greet.js. */
+async function pinned(source: string, options: { evidence?: string; command?: string; base?: Record<string, string> } = {}) {
+  const repo = await tmpRepo("pin-baseline");
+  await repo.write("tenet.yaml", policy(options.command ?? run));
+  await repo.write(".gitignore", ".tenet/\n");
+  for (const [name, text] of Object.entries(options.base ?? {})) await repo.write(name, text);
+  repo.git(["add", "-A"]); repo.git(["commit", "-qm", "base"]);
+  await repo.write(`${folder}/packet.yaml`,
+    "id: CP-0001\ntitle: Greeting\ntype: feature\nlane: careful\nstage: define\nstatus: active\nhistory: []\n");
+  await repo.write(`${folder}/definition.md`, definition);
+  await repo.write(`${folder}/criteria.json`, criteria);
+  await repo.write(`${folder}/events/01ARZ3NDEKTSV4RRFFQ69G5FA9.json`, JSON.stringify({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA9",
+    prev: [], type: "decision.made", work: "CP-0001", time: "2026-12-23T00:00:00Z", by: "owner",
+    data: { kind: "approve", name: "approve-definition", request: "local", option: "approve",
+      definition_digest: "sha256:" + sha256(Buffer.from(definition)),
+      criteria_digest: "sha256:" + sha256(Buffer.from(criteria)) } }) + "\n");
+  const work = { cwd: repo.path };
+  const { assignment, digest } = (await workAssign("CP-0001", { step: "tests" }, work)).result;
+  await repo.write(testFile, source);
+  await repo.write(".tenet/result.json", JSON.stringify({ work: "CP-0001", step: "tests", attempt: assignment.attempt,
+    assignment_digest: digest, outputs: [`${testFile}@sha256:${sha256(Buffer.from(source))}`],
+    evidence: [options.evidence ?? "AB-1 fails before the change"], proposed_events: [] }));
+  await workResult("CP-0001", ".tenet/result.json", work);
+  const before = () => [repo.git(["status", "--porcelain"]), repo.git(["worktree", "list"]), repo.git(["branch", "-a"])];
+  const leftovers = async () => (await readdir(tmpdir())).filter((name) => name.startsWith("tenet-baseline-"));
+  const [state, temporary] = [before(), await leftovers()];
+  // Otherwise the nested `node --test` reports to this test run instead of writing its report file.
+  const context = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  const outcome = await recordPinTests("CP-0001", work).finally(() => {
+    if (context !== undefined) process.env.NODE_TEST_CONTEXT = context;
+  });
+  const pin = JSON.parse(await readFile(path.join(repo.path, folder, "pins", `${outcome.result.pin.id}.json`), "utf8")) as
+    { baseline: { result: string; failure_id?: string }; cases: string[] };
+  assert.deepEqual(before().slice(1), state.slice(1), "no branch or worktree is added");
+  assert.deepEqual(await leftovers(), temporary, "the temporary checkout is removed");
+  const messages = outcome.findings.map((finding) => finding.message).join("\n");
+  await repo.cleanup();
+  return { baseline: pin.baseline, cases: pin.cases, messages };
+}
+
+test("a case that fails on the merge-base code is a failing baseline", async () => {
+  const { baseline, cases } = await pinned(failsOnBase);
+  assert.equal(baseline.result, "fail");
+  assert.equal(baseline.failure_id, "AB-1");
+  assert.deepEqual(cases, ["AB-1"]);
+});
+
+for (const evidence of ["passed - never ran baseline", "trust-me"]) {
+  test(`the writer's words are not a baseline: ${evidence}`, async () => {
+    const { baseline, messages } = await pinned(header + 'test("[AB-1] returns a greeting", () => {});\n', { evidence });
+    assert.equal(baseline.result, "inconclusive");
+    assert.equal(baseline.failure_id, undefined);
+    assert.match(messages, /AB-1.*passed/);
+  });
+}
+
+test("a skipped, missing or unloadable case is inconclusive", async () => {
+  for (const [source, expected] of [
+    [header + 'test("[AB-1] returns a greeting", { skip: true }, () => {});\n', /AB-1 was skipped/],
+    [header + 'test("returns a greeting", () => { throw new Error("no tag"); });\n', /AB-1 has no tagged test/],
+    ['require("../../../greet.js");\n' + header + 'test("[AB-1] returns a greeting", () => {});\n', /inside the test/],
+  ] as const) {
+    const { baseline, messages } = await pinned(source);
+    assert.equal(baseline.result, "inconclusive", source);
+    assert.match(messages, expected, source);
+  }
+});
+
+test("a run that leaves no report is inconclusive", async () => {
+  const { baseline, messages } = await pinned(failsOnBase, { command: "node -e \"process.exit(1)\"" });
+  assert.equal(baseline.result, "inconclusive");
+  assert.match(messages, /report/);
+});
+
+test("an earlier change's test with the same tag does not decide this one", async () => {
+  const { baseline } = await pinned(failsOnBase, {
+    base: { "old.test.js": 'const test = require("node:test");\ntest("[AB-1] an earlier change", () => {});\n' } });
+  assert.equal(baseline.result, "fail");
+});

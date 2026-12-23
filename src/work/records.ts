@@ -395,7 +395,7 @@ export async function criteriaBinding(identity: WorkIdentity): Promise<{
     schema_version: 1;
     work: string;
     implements: string[];
-    acceptance: Array<{ id: string }>;
+    acceptance: Array<{ id: string; methods: string[] }>;
   };
 }> {
   const definition = await readFile(path.join(identity.directory, "definition.md"));
@@ -418,7 +418,7 @@ export async function criteriaBinding(identity: WorkIdentity): Promise<{
     schema_version: 1;
     work: string;
     implements: string[];
-    acceptance: Array<{ id: string }>;
+    acceptance: Array<{ id: string; methods: string[] }>;
   };
   if (criteria.work !== identity.packet.id) {
     throw fail("TN-WORK-STALE", `Criteria belong to ${criteria.work}, not ${identity.packet.id}.`, "Regenerate criteria for this work.");

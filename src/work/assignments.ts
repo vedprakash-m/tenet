@@ -12,6 +12,7 @@ import { subject } from "../kernel/subjects.js";
 import { agentLoopSteps, loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
 import { definitionAnswer } from "./approvals.js";
+import { runBaseline } from "./baseline.js";
 import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
@@ -850,7 +851,8 @@ export async function recordPinTests(
       : error;
   }
   const definitionDigest = binding.definition_digest;
-  const cases = binding.criteria.acceptance.map((entry) => entry.id);
+  // Only a case that a test proves can be mapped to a pinned test.
+  const cases = binding.criteria.acceptance.filter((entry) => entry.methods.includes("test")).map((entry) => entry.id).sort();
   const tests: Array<{ path: string; digest: string }> = [];
   for (const output of writerResult.outputs) {
     const parsed = parseOutput(output);
@@ -878,12 +880,18 @@ export async function recordPinTests(
       .then((value) => value.trim(), async () => (await git(["rev-parse", "HEAD"], { cwd: identity.cwd })).trim());
   }
   const policy = await loadPolicy({ cwd: identity.cwd });
-  const failureId = writerResult.evidence?.find((entry) => entry.trim().length > 0);
+  // The writer's evidence is its own words. Only a run of the pinned tests on the base proves they failed there.
+  const run = await runBaseline({
+    cwd: identity.cwd, commit: baseRef, policy, tests: tests.map((entry) => entry.path),
+    cases,
+  });
   baseline = {
     subject: await subject(baseRef, { records_dir: policy.paths.records }, { cwd: identity.cwd }),
-    result: failureId ? "fail" : "inconclusive",
-    ...(failureId ? { failure_id: failureId } : {}),
+    ...(run.failed ? { result: "fail", failure_id: run.failure_id } : { result: "inconclusive" }),
   };
+  const unproven: Finding[] = run.failed ? [] : [{ code: "TN-WORK-PIN", severity: "warning", rule: null, file: null,
+    line: null, message: `The baseline is inconclusive: ${run.reason}.`,
+    fix: "Correct the tests or their dependencies, then record a new test-writer attempt." }];
   const pinId = sha256(selected.digest + definitionDigest);
   const withoutDigest: Omit<PinRecord, "digest"> = {
     id: pinId,
@@ -924,7 +932,7 @@ export async function recordPinTests(
           work: projectWork(identity.packet), events: [], next: null,
           pin: { id: pin.id, digest: pin.digest },
         },
-        findings: [duplicate("TN-WORK-DUPLICATE", pin.id)],
+        findings: [duplicate("TN-WORK-DUPLICATE", pin.id), ...unproven],
       };
     }
     const event = await appendWorkEvent(identity, "evidence.recorded", {
@@ -938,7 +946,7 @@ export async function recordPinTests(
         work: projectWork(identity.packet), events: [event.id], next: null,
         pin: { id: pin.id, digest: pin.digest },
       },
-      findings: [],
+      findings: unproven,
     };
   }
 
@@ -954,7 +962,7 @@ export async function recordPinTests(
       work: projectWork(identity.packet), events: [event.id], next: null,
       pin: { id: pin.id, digest: pin.digest },
     },
-    findings: [],
+    findings: unproven,
   };
 }
 
