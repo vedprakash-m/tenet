@@ -858,6 +858,11 @@ export async function planWriteSet(
     const root = state.text === null ? {} : decodeJson(state.text);
     const previous = pointerValue(root, key.pointer);
     const installed = renderMcpValue(releaseInfo.version, releaseInfo.package, true);
+    const listed = options.answers?.listedLocalKeys;
+    if (listed && !listed.includes(`${key.path}:${key.pointer}`) &&
+      !isDeepStrictEqual(previous, installed)) {
+      throw installError("TN-INIT-EXISTS", key.path);
+    }
     setPointer(root, key.pointer, installed);
     const content = state.text === null
       ? jsonFile(root)
