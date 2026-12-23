@@ -19,6 +19,8 @@ test("[AB-1] careful docs keep the observed core and runner commands aligned", a
   ]) assert.ok(runner.includes(command), command);
   assert.ok(work.includes("## Careful work: from intake to a draft pull request"));
   assert.ok(runner.includes("## Careful work and the pull-request target"));
+  assert.ok(work.includes("The flow stops after shaping: nothing creates the definition approval request yet."));
+  assert.ok(runner.includes("The flow stops after shaping: nothing creates the definition approval request yet."));
   assert.ok(work.includes("(reference-runner.md#careful-work-and-the-pull-request-target)"));
   assert.ok(runner.includes("(work-commands.md#careful-work-from-intake-to-a-draft-pull-request)"));
   assert.ok(work.includes("Station intake has no loop to assign."));

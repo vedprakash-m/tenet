@@ -2,6 +2,8 @@
 
 > This page describes the reference runner and the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
 
+> **Early preview:** the runner moves careful work to `define` and starts `shape`. The flow stops after shaping: nothing creates the definition approval request yet. The fixture proof also stops while accepting the host result; no approval is claimed.
+
 The reference runner runs one work item at a time or several items in parallel. It uses the same work, assignment and result records as the core product.
 
 ## Where it runs

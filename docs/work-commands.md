@@ -2,6 +2,8 @@
 
 > This page describes the CP-0020 work commands and the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
 
+> **Early preview:** careful work creation, the move to `define`, and the `shape` assignment work. The flow stops after shaping: nothing creates the definition approval request yet. No approval is claimed.
+
 Tenet work commands manage a work item and append structured effects to its event history. Mutation commands return the work ID and the next action or conflict. Before changing a work item, Tenet validates the work and authority.
 
 For quick pull-request work named `pr-<n>`, every work command refuses locally with `TN-USAGE-WORK` before a local write except `record --run`, `status`, `next` and `inspect`. Use the pull request itself for work mutations. `decide` prints the forge reply to post on the pull request.
