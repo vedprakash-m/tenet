@@ -2,7 +2,7 @@
 
 > The reference runner is available. This page also describes the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
 
-> **Early preview:** the runner moves careful work to `define`, starts `shape`, and accepts its result. The flow then waits for the recorder to post the definition approval request; nothing creates that request yet. No approval is claimed.
+> **Early preview:** the runner moves careful work to `define`, starts `shape`, and accepts its result. The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here. No approval is claimed.
 
 The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
@@ -69,9 +69,9 @@ tenet-runner --json status CP-0001
 tenet-runner --json start CP-0001 --adapter command --until pull-request
 ```
 
-The fixture host changed the allowed definition and criteria files. The approval-target command accepted `shape` and published a fixture draft, then returned `waiting-human` with `TN-RUNNER-BUSY` and exit `1`: `The accepted shape is waiting for the recorder to post the Owner's approval request.` `status` returned phase `accepted`, step `shape`, and `The accepted shape is waiting for the recorder to post the Owner's approval request. Run tenet next --work CP-0001 to check.`
+The fixture host changed the allowed definition and criteria files. The approval-target command accepted `shape` and published a fixture draft, then returned `waiting-human` with `TN-RUNNER-BUSY` and exit `1`: `The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here.` `status` returned phase `accepted`, step `shape`, and the same recovery message.
 
-In a fresh proof checkout, the pull-request target returned `reached` and exit `0`; the fixture forge created draft `#1` and marked it ready. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
+In a fresh proof checkout, the pull-request target also returned `waiting-human` and exit `1`. The fixture forge created draft `#1` and left it in draft (`ready:false`); it did not mark the unapproved careful change ready. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
 
 ## Configuration
 

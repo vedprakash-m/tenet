@@ -27,7 +27,9 @@ test("current documentation separates release history from current availability"
   assert.match(release ?? "", /0\.4\.1 are published on npm; 0\.4\.0 remains available/);
   assert.match(status ?? "", /0\.4\.1 are published on npm; 0\.4\.0 remains available/);
   assert.match(status ?? "", /\| 0\.4\.0 \|/);
-  assert.match(status ?? "", /\| Reference runner \|[^\n]*In 0\.4\.1, a careful change stops after shaping because nothing creates the definition approval request yet/);
+  assert.match(status ?? "", /\| Reference runner \|[^\n]*In 0\.4\.1, a careful change stops after shaping because this version cannot create the definition approval request/);
+  assert.match(status ?? "", /\| Reference runner \|[^\n]*leaves its pull request in draft/);
+  assert.doesNotMatch(status ?? "", /0\.4\.2 branch/);
   assert.doesNotMatch(work ?? "", /\*\*0\.4\.0\.\*\*/);
   for (const text of quick) {
     assert.doesNotMatch(text, /ship(?:s)? in\s+0\.4\.0/);
