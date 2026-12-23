@@ -62,11 +62,6 @@ export function parseAcceptance(text: string): Acceptance {
     items.push({ id, text: itemText });
   }
 
-  // An unfinished comment can hide the rest of the acceptance block.
-  if (commentOpen) {
-    items.length = 0;
-    implementationIds.clear();
-  }
   const implementsInOrder = [...implementationIds];
   const digest = sha256(jcs({
     implements: [...implementsInOrder].sort(ascii),
@@ -88,6 +83,22 @@ function openingFence(marker: RegExpExecArray | null): string | undefined {
 function withoutComments(line: string, open: boolean): { text: string; open: boolean } {
   let cursor = 0;
   let text = "";
+  let removed = open;
+  const append = (value: string): void => {
+    if (!value) return;
+    if (removed && text) {
+      const before = /[ \t]+$/.exec(text)?.[0] ?? "";
+      const after = /^[ \t]+/.exec(value)?.[0] ?? "";
+      if (before || after) {
+        text = text.slice(0, text.length - before.length) + " " + value.slice(after.length);
+      } else {
+        text += value;
+      }
+    } else {
+      text += value;
+    }
+    removed = false;
+  };
   while (cursor < line.length) {
     if (open) {
       const end = line.indexOf("-->", cursor);
@@ -95,17 +106,50 @@ function withoutComments(line: string, open: boolean): { text: string; open: boo
       cursor = end + 3;
       open = false;
     } else {
-      const start = line.indexOf("<!--", cursor);
+      const start = commentStart(line, cursor);
       if (start === -1) {
-        text += line.slice(cursor);
+        append(line.slice(cursor));
         break;
       }
-      text += line.slice(cursor, start) + " ";
+      append(line.slice(cursor, start));
       cursor = start + 4;
       open = true;
+      removed = true;
     }
   }
   return { text, open };
+}
+
+function commentStart(line: string, cursor: number): number {
+  for (let index = cursor; index < line.length; index += 1) {
+    if (line[index] === "\x60" && !escaped(line, index)) {
+      let end = index;
+      while (line[end] === "\x60") end += 1;
+      const closing = closingBackticks(line, end, end - index);
+      if (closing !== -1) index = closing + end - index - 1;
+      else index = end - 1;
+    } else if (line.startsWith("<!--", index)) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+function escaped(line: string, index: number): boolean {
+  let slashes = 0;
+  for (let cursor = index - 1; cursor >= 0 && line[cursor] === "\\"; cursor -= 1) slashes += 1;
+  return slashes % 2 === 1;
+}
+
+function closingBackticks(line: string, cursor: number, length: number): number {
+  for (let index = cursor; index < line.length; index += 1) {
+    if (line[index] !== "\x60") continue;
+    let end = index;
+    while (line[end] === "\x60") end += 1;
+    if (end - index === length) return index;
+    index = end - 1;
+  }
+  return -1;
 }
 
 function acceptanceProblem(line: number, id?: string): Finding {
