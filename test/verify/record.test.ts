@@ -25,12 +25,12 @@ const body = "## Acceptance\nImplements: C-1\n- [AB-1] retry once\n";
 const policy = { level: "observe", specs: { id_prefix: "C" }, checks: { unit: { report: "junit" } } };
 const signingPair = generateKeyPairSync("ed25519");
 
-function bundle(head: string, base: string, state = "pass", xml?: string) {
+function bundle(head: string, base: string, state = "pass", xml?: string, attempt = 1) {
   const report = Buffer.from(xml ?? (state === "malformed" ? "broken" :
     `<testsuite><testcase name="[AB-1] retry once">${state === "skip" ? "<skipped/>" : ""}</testcase></testsuite>`));
   const model = {
     schema_version: 1, "x-repository": repository,
-    run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+    run: { id: "42", attempt, workflow: "Tenet tests", job: "test", index: 0 },
     tested: { commit: head, head, base, kind: "head" },
     checks: [{ name: "unit", exit_code: state === "exit" ? 3 : 0, outcome: state === "timeout" ? "timeout" : "success",
       duration_ms: 2, report: state === "missing" ? "none" : "report.xml",
@@ -386,6 +386,8 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   xml?: string; level?: string; realSpecs?: boolean; bareDigest?: boolean; loseRecords?: boolean;
   publishCheck?: boolean; finalPrHead?: string;
   stalePrBase?: boolean;
+  attempt?: number; bundleAttempts?: number[];
+  jobReran?: (run: { id: string; attempt: number }, job: { job: string; index: number; attempt: number }) => Promise<boolean | null>;
   check?: import("../../src/verify/bundle.ts").VerifyDeps["check"];
 }) {
   const repo = await tmpRepo("verify-regression");
@@ -416,7 +418,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   repo.git(["add", "-A"]);
   repo.git(["commit", "-qm", "test subject"]);
   const head = repo.git(["rev-parse", "HEAD"]).trim();
-  const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at,
+  const run = { id: "42", attempt: options.attempt ?? 1, workflow: "Tenet tests", head, repository, startedAt: at,
     ...(options.stalePrBase ? { event: "push", branch: "main", default_branch: "main" } : {}) };
   const pull = {
     number: 1,
@@ -456,7 +458,9 @@ async function recordFixture(t: import("node:test").TestContext, options: {
     },
     forge: {
       getPullRequest: async () => pull, findPullRequests: async () => [pull], latestRun: async () => run,
-      downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, pushBase, "pass", options.xml)] }),
+      downloadBundles: async () => ({ total: options.bundleAttempts?.length ?? 1, missing: 0,
+        bundles: (options.bundleAttempts ?? [1]).map((attempt) => bundle(head, pushBase, "pass", options.xml, attempt)) }),
+      ...(options.jobReran ? { jobReran: options.jobReran } : {}),
       upsertCheckRun: async (request) => { order.push("publish"); checkRuns.push(request); },
     },
     records: {
@@ -470,6 +474,41 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   });
   return { result, order, store, checkRuns, head };
 }
+
+test("A16: an older bundle is accepted only when the forge proves its job did not rerun", async (t) => {
+  const accepted = await recordFixture(t, {
+    after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+    attempt: 3, bundleAttempts: [1], jobReran: async (run, job) => {
+      assert.deepEqual([run.id, run.attempt, job.job, job.index, job.attempt], ["42", 3, "test", 0, 1]);
+      return false;
+    },
+  });
+  assert.equal(accepted.result.card.items[0]?.result, "passed");
+  assert.equal(accepted.result.wrote, true);
+});
+
+test("A16: rerun, unknown forge evidence and future attempts refuse older or foreign bundles", async (t) => {
+  for (const [attempts, reran] of [
+    [[1], true], [[1], null], [[1], undefined], [[4], false],
+  ] as const) {
+    const result = await recordFixture(t, {
+      after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+      attempt: 3, bundleAttempts: [...attempts],
+      ...(reran === undefined ? {} : { jobReran: async () => reran }),
+    });
+    assert.equal(result.result.card.items[0]?.result, "not-run");
+    assert.ok(result.result.card.degraded.some((text) => text.includes("bundle refused")));
+  }
+});
+
+test("A16: a current bundle supersedes an old bundle when the same job reran", async (t) => {
+  const result = await recordFixture(t, {
+    after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+    attempt: 3, bundleAttempts: [1, 3], jobReran: async () => true,
+  });
+  assert.equal(result.result.card.items[0]?.result, "passed");
+  assert.equal(result.result.wrote, true);
+});
 
 test("merged default-branch runs bind to the associated pull request without publishing a check", async (t) => {
   const { result, store, checkRuns, head } = await recordFixture(t, {
