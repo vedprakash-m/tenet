@@ -127,9 +127,12 @@ async function optionalGit(args: string[], cwd: string): Promise<string | null> 
   return git(args, { cwd }).then((value) => value.trim() || null, () => null);
 }
 
-async function dirtyTracked(cwd: string): Promise<string[]> {
+async function dirtyTracked(cwd: string): Promise<Array<{ path: string; untracked: boolean }>> {
   const output = await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd });
-  return output.split("\0").filter(Boolean).map((entry) => entry.slice(3).replaceAll("\\", "/"));
+  return output.split("\0").filter(Boolean).map((entry) => ({
+    path: entry.slice(3).replaceAll("\\", "/"),
+    untracked: entry.startsWith("??"),
+  }));
 }
 
 type CreationIntent = {
@@ -187,11 +190,103 @@ async function nextAlias(cwd: string, records: string): Promise<string> {
       if (match?.[1]) occupied.add(match[1]);
     }
   }
+  const refs = await optionalGit(["for-each-ref", "--format=%(refname)", "refs/heads/tenet/", "refs/remotes/"], cwd);
+  if (refs) {
+    for (const ref of refs.split(/\r?\n/)) {
+      const match = /^(?:refs\/heads\/tenet\/|refs\/remotes\/[^/]+\/tenet\/)(CP-\d{4})(?:-|$)/.exec(ref);
+      if (match?.[1]) occupied.add(match[1]);
+    }
+  }
   for (let index = 1; index <= 9999; index += 1) {
     const alias = `CP-${String(index).padStart(4, "0")}`;
     if (!occupied.has(alias)) return alias;
   }
   throw issue("TN-WORK-EXISTS", "No CP-xxxx work alias is available.", "Compact or retire completed packets.");
+}
+
+async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
+  const directory = path.join(cwd, ".tenet", "runs", "new");
+  await mkdir(directory, { recursive: true });
+  const filename = path.join(directory, ".lock");
+  const deadline = Date.now() + 60_000;
+  while (true) {
+    const handle = await open(filename, "wx").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "EEXIST") return null;
+      throw error;
+    });
+    if (handle) {
+      try {
+        await handle.writeFile(String(process.pid));
+        await handle.close();
+        return await work();
+      } finally {
+        await handle.close().catch(() => undefined);
+        await rm(filename, { force: true });
+      }
+    }
+    const owner = await readFile(filename, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return "";
+      throw error;
+    });
+    const pid = Number(owner);
+    if (Number.isSafeInteger(pid) && pid > 0) {
+      let live = true;
+      try { process.kill(pid, 0); }
+      catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ESRCH") live = false;
+        else if (code !== "EPERM") throw error;
+      }
+      if (!live) {
+        const claimPath = `${filename}.stale-${pid}`;
+        const claim = await open(claimPath, "wx").catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "EEXIST") return null;
+          throw error;
+        });
+        if (claim) {
+          try {
+            const current = await readFile(filename, "utf8").catch((error: NodeJS.ErrnoException) => {
+              if (error.code === "ENOENT") return "";
+              throw error;
+            });
+            if (current === owner) await rm(filename, { force: true });
+          } finally {
+            await claim.close();
+            await rm(claimPath, { force: true });
+          }
+        }
+        continue;
+      }
+    }
+    if (Date.now() >= deadline) {
+      throw issue("TN-WORK-ATTEMPT", "Another Tenet command holds the new-work lock.", "Wait, then retry.");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+async function createdPacketDirt(cwd: string, records: string, item: string): Promise<boolean> {
+  const prefix = `${records}/packets/`;
+  if (!item.startsWith(prefix)) return false;
+  const folder = item.slice(prefix.length).split("/")[0] ?? "";
+  const alias = /^(CP-\d{4})-.+$/.exec(folder)?.[1];
+  if (!alias || !await optionalGit(["show-ref", "--verify", `refs/heads/tenet/${folder}`], cwd)) return false;
+  const directory = path.join(cwd, ...records.split("/"), "packets", folder);
+  const packet = await readFile(path.join(directory, "packet.yaml"), "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  });
+  if (!packet) return false;
+  const raw = parse(packet) as { id?: unknown; "x-ulid"?: unknown };
+  if (raw.id !== alias || typeof raw["x-ulid"] !== "string") return false;
+  return readFile(path.join(directory, "events", `${raw["x-ulid"]}.json`), "utf8")
+    .then((text) => {
+      const event = JSON.parse(text) as { type?: unknown; work?: unknown; id?: unknown };
+      return event.type === "work.created" && event.work === alias && event.id === raw["x-ulid"];
+    }, (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    });
 }
 
 function slugFor(title: string): string {
@@ -206,15 +301,17 @@ function slugFor(title: string): string {
   return slug;
 }
 
+type NewWorkInput = {
+  title: string;
+  type: string;
+  workType: string;
+  lane?: string;
+  base?: string;
+  parent?: string;
+};
+
 export async function workNew(
-  input: {
-    title: string;
-    type: string;
-    workType: string;
-    lane?: string;
-    base?: string;
-    parent?: string;
-  },
+  input: NewWorkInput,
   options: WorkContext = {},
 ): Promise<SharedOperation & { result: MutationResult & { branch: string } }> {
   const cwd = path.resolve(options.cwd ?? process.cwd());
@@ -237,6 +334,15 @@ export async function workNew(
       findings: [],
     };
   }
+  return withNewLock(cwd, () => createWork(input, options, cwd, lane));
+}
+
+async function createWork(
+  input: NewWorkInput,
+  options: WorkContext,
+  cwd: string,
+  lane: string,
+): Promise<SharedOperation & { result: MutationResult & { branch: string } }> {
   const policy = await loadPolicy({ cwd });
   const records = policy.paths.records.replaceAll("\\", "/").replace(/\/+$/, "");
   const packetsRoot = path.join(cwd, ...records.split("/"), "packets");
@@ -282,8 +388,22 @@ export async function workNew(
   const recoveryStaging = recovery
     ? `${records}/packets/.staging-${recovery.value.ulid}`
     : undefined;
-  const unexpectedDirty = dirty.filter((entry) =>
-    entry !== recoveryRelative && (!recoveryStaging || !entry.startsWith(recoveryStaging + "/")));
+  const knownPackets = new Map<string, Promise<boolean>>();
+  const unexpectedDirty: string[] = [];
+  for (const entry of dirty) {
+    if (entry.path === ".tenet/runs/new/.lock" || entry.path.startsWith(".tenet/runs/new/.lock.stale-")) continue;
+    if (entry.path === recoveryRelative || (recoveryStaging && entry.path.startsWith(recoveryStaging + "/"))) continue;
+    const folder = entry.path.split("/").slice(0, records.split("/").length + 2).join("/");
+    if (entry.untracked) {
+      let known = knownPackets.get(folder);
+      if (!known) {
+        known = createdPacketDirt(cwd, records, entry.path);
+        knownPackets.set(folder, known);
+      }
+      if (await known) continue;
+    }
+    unexpectedDirty.push(entry.path);
+  }
   if (unexpectedDirty.length > 0) {
     throw issue(
       "TN-WORK-STALE",
@@ -393,7 +513,7 @@ export async function workNew(
     await rm(staging, { recursive: true, force: true }).catch(() => undefined);
     throw error;
   }
-  const identity = await selectedWork(cwd, alias);
+  const identity = await selectedWork(cwd, id);
   return {
     result: {
       ...shared(identity, [id]),
