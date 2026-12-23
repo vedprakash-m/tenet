@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-test("current documentation separates release history from current availability", async () => {
+test("[AB-2] current documentation separates release history from current availability", async () => {
   const paths = [
     "README.md",
     "docs/README.md",
@@ -40,6 +40,7 @@ test("current documentation separates release history from current availability"
   assert.match(status ?? "", /\| Reference runner \|[^\n]*In 0\.4\.2, the runner saves the shaped change and leaves its pull request in draft/);
   assert.match(status ?? "", /\| Reference runner \|[^\n]*In 0\.4\.1 the runner could not finish shaping/);
   assert.match(status ?? "", /\| Reference runner \|[^\n]*leaves its pull request in draft/);
+  assert.match(status ?? "", /\| Core and runner release pair \| Core and runner 0\.4\.2 are published on npm\.[^\n]*\| 0\.4\.2 \|/);
   assert.doesNotMatch(status ?? "", /0\.4\.2 branch/);
   assert.doesNotMatch(work ?? "", /\*\*0\.4\.0\.\*\*/);
   for (const text of quick) {
