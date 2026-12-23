@@ -695,10 +695,21 @@ async function assertReplaceable(
 		throw busy(existing.work, existing, "stop-uncertain");
 	}
 	const hostIdentity = existing.host_identity ?? null;
-	const host = hostIdentity
+	let host = hostIdentity
 		? await probeProcessIdentity(hostIdentity, checkout)
 		: "absent";
 	const coordinator = await probeProcessIdentity(existing.identity, checkout);
+	const currentProcess = coordinator === "live" && existing.identity.pid === process.pid;
+	const coordinatorConfirmed = coordinator === "absent" || coordinator === "reused" || currentProcess;
+	const finished = ["accepted", "waiting-ci", "waiting-human", "reached", "failed", "stopped"].includes(existing.phase);
+	if (hostIdentity && host === "live" && coordinatorConfirmed && finished &&
+		(existing.stop_state === "stopped" || existing.stop_state === "released")) {
+		const deadline = Date.now() + 10_000;
+		while (host === "live" && Date.now() < deadline) {
+			await new Promise<void>((resolve) => setTimeout(resolve, 250));
+			host = await probeProcessIdentity(hostIdentity, checkout);
+		}
+	}
 	const confirmed =
 		(coordinator === "absent" || coordinator === "reused") &&
 		(host === "absent" || host === "reused");
@@ -719,10 +730,6 @@ async function assertReplaceable(
 	)
 		return;
 	if (existing.stop_state === "stopped" || existing.stop_state === "released") {
-		const currentProcess =
-			coordinator === "live" && existing.identity.pid === process.pid;
-		const coordinatorConfirmed =
-			coordinator === "absent" || coordinator === "reused" || currentProcess;
 		const hostConfirmed = host === "absent" || host === "reused";
 		if (!coordinatorConfirmed || !hostConfirmed) {
 			throw busy(

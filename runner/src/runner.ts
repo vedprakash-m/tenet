@@ -942,14 +942,17 @@ function isHumanAction(action: { who: string; request?: unknown }): boolean {
 	return ["person", "owner", "recorder"].includes(action.who.toLowerCase()) || action.request !== undefined;
 }
 
-function advisoryWithRunnable(action: { who: string; action: string }, actions: Array<{ who: string; action: string; command: string | null }>): boolean {
-	return action.who.toLowerCase() === "recorder" && action.action === "approval-detected-only" &&
-		actions.some((entry) => actionRunsHost(entry) || isPinScript(entry));
+function isAdvisory(action: { who: string; action: string; request?: unknown }): boolean {
+	return action.who.toLowerCase() === "recorder" && action.action === "approval-detected-only" && action.request === undefined;
 }
 
-function runnableAfterAdvisory<T extends { who: string; action: string; command: string | null }>(actions: T[]): T | undefined {
-	return actions.some((action) => action.who.toLowerCase() === "recorder" && action.action === "approval-detected-only")
-		? actions.find((action) => actionRunsHost(action) || isPinScript(action)) : undefined;
+function advisoryWithRunnable(action: { who: string; action: string; request?: unknown }, actions: Array<{ who: string; action: string; command: string | null }>): boolean {
+	return isAdvisory(action) && actions.some((entry) => actionRunsHost(entry) || isPinScript(entry));
+}
+
+function runnableAfterAdvisory<T extends { who: string; action: string; command: string | null; request?: unknown }>(actions: T[]): T | undefined {
+	return actions.some(isAdvisory)
+		? actions.find((action) => action.action === "move" || actionRunsHost(action) || isPinScript(action)) : undefined;
 }
 
 function isPinScript(action: { command: string | null }): boolean {
@@ -1574,7 +1577,8 @@ async function resultEvidence(
 	if (value === undefined && typeof output.summary === "object" && output.summary !== null && !Array.isArray(output.summary)) {
 		value = (output.summary as Record<string, unknown>).evidence as unknown[] | undefined;
 	}
-	const required = assignment.card === "test-writer" || assignment.station === "define" && assignment.step === "tests";
+	const card = assignment.card.split(/[\\/]/).pop()?.replace(/\.md$/i, "");
+	const required = card === "test-writer" || assignment.station === "define" && assignment.step === "tests";
 	if (value === undefined) {
 		if (required) throw new RunnerError("TN-WORK-PIN", "The test writer did not return baseline failure evidence.", {
 			exitCode: 1, fix: "Return evidence naming the failing baseline case before the change.",
