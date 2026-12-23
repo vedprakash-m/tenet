@@ -1,8 +1,10 @@
 <!-- Summary of what changed and why. -->
 
 <!-- tenet:begin v0.4.2 -->
-<!--
 ## Acceptance
+
+<!--
+Replace this comment with:
 Implements: <requirement IDs>
 - [AB-1] <what must hold>
 -->
