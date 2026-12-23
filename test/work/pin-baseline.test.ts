@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -209,6 +209,15 @@ test("subpath imports and bundled dependencies the change asks for differently p
   }
 });
 
+/** The temporary folder can be on another drive than the checkout, and a rename cannot cross drives. */
+async function move(from: string, to: string) {
+  await rename(from, to).catch(async (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EXDEV") throw error;
+    await cp(from, to, { recursive: true, verbatimSymlinks: true });
+    await rm(from, { recursive: true, force: true, maxRetries: 5 });
+  });
+}
+
 test("an external worktree takes nothing from a main checkout that leads back into it", async () => {
   const context = process.env.NODE_TEST_CONTEXT;
   delete process.env.NODE_TEST_CONTEXT;
@@ -232,7 +241,7 @@ test("an external worktree takes nothing from a main checkout that leads back in
           ? [path.join(repo.path, "node_modules"), path.join(worktree, "vendor", "node_modules")]
           : [repo.path, path.join(worktree, "moved")];
         await mkdir(path.dirname(to), { recursive: true });
-        await rename(from, to);
+        await move(from, to);
         await symlink(to, from, "junction");
         const outcome = await runBaseline({ cwd: worktree, commit, tests: ["tests/greeting.test.js"], cases: ["AB-1"],
           policy: { specs: { id_prefix: "R" }, checks: { test: { run, report: "junit", report_from: "file" } } } as never });
