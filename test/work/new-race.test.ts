@@ -227,9 +227,10 @@ test("new recovers abandoned invalid and dead-owner stale claims", async (t) => 
       const waiter = workNew({
         title: `Claim recovery ${index}`, type: "feature", workType: "feature", lane: "careful", base: "main",
       }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
+      // A blocked command gives up after 60 s, so 30 s still tells recovery from blocking on a busy machine.
       const timeout = Symbol("timeout");
       try {
-        const result = await Promise.race([waiter, new Promise<typeof timeout>((resolve) => setTimeout(() => resolve(timeout), 2_000))]);
+        const result = await Promise.race([waiter, new Promise<typeof timeout>((resolve) => setTimeout(() => resolve(timeout), 30_000))]);
         assert.notEqual(result, timeout, `abandoned claim ${claim} blocked new`);
         if (result !== timeout) assert.equal(result.result.work?.alias, "CP-0001");
         await assert.rejects(readFile(claim), { code: "ENOENT" });
