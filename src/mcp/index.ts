@@ -296,7 +296,7 @@ async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
     const policy = await loadPolicy({ cwd });
     const step = await firstLoopStep(policy, found.definition.stage, found.definition.lane);
     const identity = { cwd, directory: found.directory, packet: found.definition };
-    return withDefinitionRequest(identity, await defineNext(identity, events, projectWorkNext(
+    return withDefinitionRequest(identity, events, await defineNext(identity, events, projectWorkNext(
       found.definition,
       events,
       recordsRevision,

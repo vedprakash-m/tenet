@@ -699,7 +699,7 @@ export async function workNext(
     limit,
     step?.id,
   );
-  return withDefinitionRequest(identity, await defineNext(identity, events, projected));
+  return withDefinitionRequest(identity, events, await defineNext(identity, events, projected));
 }
 
 export async function workCriteriaBinding(

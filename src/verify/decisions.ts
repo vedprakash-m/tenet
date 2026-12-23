@@ -33,6 +33,11 @@ export function decisionRevision(value: string): string {
   throw new Error("invalid Git revision for decision");
 }
 
+/** GitHub logins differ only in case when they are the same account. */
+export function sameLogin(left: string, right: string): boolean {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
 export function makeRequest(input: DecisionRequestInput): DecisionRequest {
   const { kind, digest, base } = input.subject;
   const request = {
@@ -224,7 +229,7 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   const requestedEval = "evaluation_id" in reply ? reply.evaluation_id : undefined;
   const proof = presentation.proof;
   const owner = proof.owners.filter((candidate) => request.allowed_actors.includes(candidate.id) &&
-    candidate.forge_accounts.includes(event.actor_login));
+    candidate.forge_accounts.some((account) => sameLogin(account, event.actor_login)));
   const [authorized] = owner;
   if (!authorized || owner.length !== 1) {
     observation.rejected = true;
@@ -268,9 +273,12 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     return result;
   }
   if (proof.minimum_strength !== "forge-verified") return result;
-  const self = proof.pr_author === event.actor_login;
+  const self = sameLogin(proof.pr_author, event.actor_login);
   const high = proof.level === "verify" || proof.level === "assure";
-  if (self && high && (reply.kind === "approve" || reply.kind === "bless")) {
+  // Option 3 of approve-definition is the same approval as `/tenet approve`.
+  const approving = reply.kind === "approve" || reply.kind === "bless" ||
+    request.decision_name === "approve-definition" && reply.kind === "pick" && reply.choice_id === "3";
+  if (self && high && approving) {
     result.findings.push(decisionFinding("TN-DEC-SELF-VERIFY", { actor, level: proof.level }));
     return result;
   }

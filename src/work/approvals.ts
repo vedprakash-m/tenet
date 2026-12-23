@@ -4,6 +4,7 @@ import { catFileBatch, git } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
 import type { NextAction } from "../views/next.js";
 import { APPROVE_DEFINITION, definitionChoices } from "../verify/approval.js";
+import { makeRequest, type DecisionRequestInput } from "../verify/decisions.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import type { Event } from "../types/generated.js";
@@ -13,13 +14,16 @@ type Work = Pick<WorkIdentity, "cwd" | "directory" | "packet">;
 
 type Stored = Record<string, unknown>;
 
-/** The recorder's decision files in the local copy of `refs/tenet/records`, or none before it is fetched. */
+/** What the recorder keeps of each answer on a pull request. */
+const ANSWER_FILE = /^observations\/pr-\d+\/([a-f0-9]{64})\.json$/;
+
+/** The recorder's decision and answer files in the local copy of `refs/tenet/records`, or none before it is fetched. */
 async function decisionFiles(cwd: string): Promise<Array<[string, Stored]>> {
   const tip = await git(["rev-parse", "--verify", "--quiet", "refs/tenet/records^{commit}"], { cwd })
     .then((value) => value.trim(), () => "");
   if (!tip) return [];
-  const names = (await git(["ls-tree", "-r", "--name-only", "-z", tip, "--", "decisions/"], { cwd }))
-    .split("\0").filter(Boolean);
+  const names = (await git(["ls-tree", "-r", "--name-only", "-z", tip, "--", "decisions/", "observations/"], { cwd }))
+    .split("\0").filter((name) => name.startsWith("decisions/") || ANSWER_FILE.test(name));
   const blobs = await catFileBatch(tip, names, { cwd, allowMissing: true });
   return [...blobs].map(([name, bytes]): [string, Stored] => {
     try { return [name, JSON.parse(bytes.toString("utf8")) as Stored]; }
@@ -41,15 +45,35 @@ async function fileDigest(identity: Work, name: string): Promise<string | null> 
   return readFile(path.join(identity.directory, name)).then((bytes) => "sha256:" + sha256(bytes), () => null);
 }
 
-type Answers = {
-  requests: Map<unknown, Stored>;
-  decisions: Array<Stored>;
-  files: Array<[string, Stored]>;
-};
+type Verdict = "approve" | "stop" | "revise" | "unproven";
+/** One answer to a request about these bytes. `time` is the forge's, and null when nothing records it. */
+type Answer = { verdict: Verdict; time: number | null; approval?: Event };
+type Answers = { requests: Map<unknown, Stored>; answers: Answer[]; files: Array<[string, Stored]> };
 
-/** This repository's requests about these definition and criteria bytes, and the verified answers to them. */
-async function answers(identity: Work): Promise<Answers> {
-  const none: Answers = { requests: new Map(), decisions: [], files: [] };
+const DECISION_FILE = /^decisions\/([a-f0-9]{64})\.json$/;
+
+/** A request counts only as the recorder made it: its ID is the hash of what it says. */
+function genuine(request: Stored): boolean {
+  const { request_id: id, ...input } = request;
+  try { return makeRequest(input as unknown as DecisionRequestInput).request_id === id; }
+  catch { return false; }
+}
+
+function asEvent(identity: Work, value: Stored): Event {
+  return {
+    id: String(value.request_id), prev: [], type: "decision.made", work: identity.packet.id, time: "",
+    by: String(value.actor),
+    data: {
+      name: APPROVE_DEFINITION, option: "approve", request: value.request_id,
+      definition_digest: (value.subject as { digest: string }).digest, criteria_digest: value["x-criteria-digest"],
+      ...(value["x-assurance"] === "detected" ? { assurance: "detected" } : {}),
+    },
+  };
+}
+
+/** This repository's requests about these definition and criteria bytes, and the valid answers to them. */
+async function recordedAnswers(identity: Work): Promise<Answers> {
+  const none: Answers = { requests: new Map(), answers: [], files: [] };
   const files = await decisionFiles(identity.cwd);
   if (!files.length) return none;
   const repository = await repositoryName(identity.cwd);
@@ -57,41 +81,93 @@ async function answers(identity: Work): Promise<Answers> {
   const criteria = await fileDigest(identity, "criteria.json");
   if (!repository || !definition || !criteria) return none;
   const requests = new Map(files.filter(([name, value]) => name.startsWith("decisions/requests/") &&
-    value.decision_name === APPROVE_DEFINITION && String(value.repository).toLowerCase() === repository &&
+    value.decision_name === APPROVE_DEFINITION && value.decision_kind === "approve" &&
+    /^pr-[1-9]\d*$/.test(String(value.work)) && String(value.repository).toLowerCase() === repository &&
     value.target === identity.packet.id && value.definition_digest === definition &&
-    value.criteria_digest === criteria).map(([, value]) => [value.request_id, value]));
-  const decisions = files.flatMap(([name, value]) => {
+    value.criteria_digest === criteria && genuine(value)).map(([, value]) => [value.request_id, value]));
+  const presentations = files.filter(([name]) => name.startsWith("decisions/presentations/")).map(([, value]) => value);
+
+  /** The verdict this decision gives, if it matches its request, its presentation and who may answer. */
+  const verdict = (value: Stored): Verdict | null => {
+    const request = requests.get(value.request_id);
     const proof = value.proof as { strength?: unknown } | undefined;
     const subject = value.subject as { digest?: unknown } | undefined;
-    return /^decisions\/[a-f0-9]{64}\.json$/.test(name) && requests.has(value.request_id) &&
-      value.name === APPROVE_DEFINITION && value.target === identity.packet.id && subject?.digest === definition &&
-      value["x-criteria-digest"] === criteria &&
-      (proof?.strength === "forge-verified" || proof?.strength === "person-present") ? [value] : [];
+    if (!request || value.name !== APPROVE_DEFINITION || value.target !== identity.packet.id ||
+        subject?.digest !== definition || value["x-criteria-digest"] !== criteria ||
+        value.evaluation_id !== request.evaluation_id ||
+        !(request.allowed_actors as unknown[] | undefined)?.includes(value.actor) ||
+        proof?.strength !== "forge-verified" && proof?.strength !== "person-present" ||
+        !presentations.some((shown) => shown.request_id === value.request_id &&
+          shown.evaluation_id === request.evaluation_id && shown.work === request.work &&
+          String(shown.repository).toLowerCase() === repository)) return null;
+    if (value.kind === "approve") return "approve";
+    const label = definitionChoices.find(({ id }) => id === value.choice_id)?.label;
+    return value.kind === "choose" && (label === "stop" || label === "revise") ? label : null;
+  };
+
+  // The forge's time of each answer is kept beside it, under the same key as the decision it produced.
+  const observed = files.flatMap(([name, value]) => {
+    const match = ANSWER_FILE.exec(name);
+    const data = value.data as { candidate?: Stored; observation?: { created_at?: unknown } } | undefined;
+    const time = Date.parse(String(data?.observation?.created_at));
+    return match && data ? [{ key: match[1]!, candidate: data.candidate, time: Number.isFinite(time) ? time : null }] : [];
   });
-  return { requests, decisions, files };
+  const answers: Answer[] = [];
+  for (const [name, value] of files) {
+    const key = DECISION_FILE.exec(name)?.[1];
+    const given = key ? verdict(value) : null;
+    if (!given) continue;
+    answers.push({ verdict: given, time: observed.find((item) => item.key === key)?.time ?? null,
+      ...(given === "approve" ? { approval: asEvent(identity, value) } : {}) });
+  }
+  // An answer that disagrees with an earlier one gets no decision file, but it still happened.
+  for (const { key, candidate, time } of observed) {
+    if (files.some(([name]) => name === `decisions/${key}.json`) || !candidate) continue;
+    const given = verdict(candidate);
+    if (given) answers.push({ verdict: given, time });
+  }
+  return { requests, answers, files };
 }
+
+/** The latest answer. Answers that differ and cannot be ordered give no verdict. */
+function latest(answers: readonly Answer[]): Omit<Answer, "time"> | null {
+  if (!answers.length) return null;
+  let newest = answers;
+  if (new Set(answers.map(({ verdict }) => verdict)).size > 1) {
+    if (answers.some(({ time }) => time === null)) return { verdict: "unproven" };
+    const last = Math.max(...answers.map(({ time }) => time!));
+    newest = answers.filter(({ time }) => time === last);
+    if (new Set(newest.map(({ verdict }) => verdict)).size > 1) return { verdict: "unproven" };
+  }
+  // An approval needs a decision file; an answer seen only beside another one does not give it.
+  if (newest[0]!.verdict !== "approve") return { verdict: newest[0]!.verdict };
+  const approval = newest.find((answer) => answer.approval)?.approval;
+  return approval ? { verdict: "approve", approval } : { verdict: "unproven" };
+}
+
+export type DefinitionAnswer = { verdict: Verdict | null; approval?: Event };
 
 /**
- * The recorder's verified approvals of this work's current definition and criteria, in the shape of the local
- * `decision.made` event. An answer about other bytes is not returned, so a changed definition cancels it.
+ * The one check of whether the definition and criteria now on disk are approved, for every reader of an
+ * approval. `events` are the packet's local events, oldest first. An answer about other bytes is ignored.
+ * A local event and a recorded answer carry different clocks, so neither can be shown to be later: any stop,
+ * revise or unproven answer on either side wins over an approval.
  */
-export async function recordedDefinitionApprovals(identity: Work): Promise<Event[]> {
-  return (await answers(identity)).decisions.filter((value) => value.kind === "approve").map((value): Event => ({
-    id: String(value.request_id), prev: [], type: "decision.made", work: identity.packet.id, time: "",
-    by: String(value.actor),
-    data: {
-      name: APPROVE_DEFINITION, request: value.request_id,
-      definition_digest: (value.subject as { digest: string }).digest, criteria_digest: value["x-criteria-digest"],
-      ...(value["x-assurance"] === "detected" ? { assurance: "detected" } : {}),
-    },
-  })).sort((left, right) => left.id < right.id ? -1 : 1);
-}
-
-/** The Owner's verified stop or revise on these bytes, if that is what they answered. */
-export async function recordedDefinitionRefusal(identity: Work): Promise<"stop" | "revise" | null> {
-  const choice = (await answers(identity)).decisions.find((value) => value.kind === "choose")?.choice_id;
-  const label = definitionChoices.find(({ id }) => id === choice)?.label;
-  return label === "stop" || label === "revise" ? label : null;
+export async function definitionAnswer(identity: Work, events: readonly Event[]): Promise<DefinitionAnswer> {
+  const definition = await fileDigest(identity, "definition.md");
+  const criteria = await fileDigest(identity, "criteria.json");
+  const event = [...events].reverse().find((item) => item.type === "decision.made" &&
+    item.data?.name === APPROVE_DEFINITION && item.data.definition_digest === definition &&
+    item.data.criteria_digest === criteria);
+  const option = event?.data?.option;
+  const local = !event || !definition || !criteria ? null :
+    option === "approve" ? { verdict: "approve" as const, approval: event } :
+    { verdict: option === "stop" || option === "revise" ? option as "stop" | "revise" : "unproven" as const };
+  const recorded = latest((await recordedAnswers(identity)).answers);
+  const given: DefinitionAnswer[] = [local, recorded].filter((value) => value !== null);
+  const refused = (["stop", "revise", "unproven"] as const).find((word) => given.some(({ verdict }) => verdict === word));
+  if (refused) return { verdict: refused };
+  return given[0] ?? { verdict: null };
 }
 
 /**
@@ -99,8 +175,8 @@ export async function recordedDefinitionRefusal(identity: Work): Promise<"stop" 
  * shown it. They answer it on the pull request, so it has no local command.
  */
 async function openDefinitionRequest(identity: Work): Promise<NextAction | null> {
-  const { requests, decisions, files } = await answers(identity);
-  if (decisions.length) return null;
+  const { requests, answers, files } = await recordedAnswers(identity);
+  if (answers.length) return null;
   const shown = files.filter(([name, value]) => name.startsWith("decisions/presentations/") && requests.has(value.request_id))
     .map(([, value]) => value).sort((left, right) => Date.parse(String(left.presented_at)) - Date.parse(String(right.presented_at)));
   const request = requests.get(shown.at(-1)?.request_id);
@@ -118,13 +194,13 @@ async function openDefinitionRequest(identity: Work): Promise<NextAction | null>
 
 /** Puts the recorder's open request where the Owner's other open requests are, or in place of the agent's next step. */
 export async function withDefinitionRequest<T extends { next_actions: NextAction[] }>(
-  identity: Work, projected: T,
+  identity: Work, events: readonly Event[], projected: T,
 ): Promise<T> {
   const { stage, lane } = identity.packet;
   if (!projected.next_actions.length || stage !== "define" || lane !== "careful" && lane !== "deep") return projected;
   const request = await openDefinitionRequest(identity);
   if (request) return { ...projected, next_actions: [...projected.next_actions.filter((action) => action.request), request] };
-  if ((await recordedDefinitionApprovals(identity)).some((event) => event.data?.assurance === "detected")) {
+  if ((await definitionAnswer(identity, events)).approval?.data?.assurance === "detected") {
     return { ...projected, next_actions: [...projected.next_actions,
       { who: "recorder", action: "approval-detected-only", command: null }] };
   }

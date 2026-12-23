@@ -22,7 +22,7 @@ import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } fro
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
-import { decisionRevision, makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
+import { decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
@@ -1264,7 +1264,7 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
     },
     proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [] }], level: input.policy.level,
       pr_author: input.pr.author, minimum_strength: "forge-verified",
-      ...(sessionAccounts.includes(input.pr.author) ? { agent_session_owner: owner.id } : {}) },
+      ...(sessionAccounts.some((account) => sameLogin(account, input.pr.author)) ? { agent_session_owner: owner.id } : {}) },
   } };
 }
 

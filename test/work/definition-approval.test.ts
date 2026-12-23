@@ -244,3 +244,110 @@ test("a malformed decision record is reported by name, not skipped or thrown raw
     assert.ok((await work.card()).why.some(({ text }) => text.includes("decisions/requests/broken.json")));
   } finally { await work.cleanup(); }
 });
+
+const { makeRequest } = await import("../../dist/verify/decisions.js");
+const later = (seconds: number) => new Date(Date.parse(at) + seconds * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** Not approved means no test-writer step and no pin. */
+async function notApproved(work: Awaited<ReturnType<typeof careful>>, label: string) {
+  assert.doesNotMatch((await work.next()).next_actions[0]?.command ?? "", /--step tests|--pin-tests/, label);
+  await assert.rejects(work.pin, { code: "TN-WORK-PIN" }, label);
+}
+
+for (const [body, expected] of [["/tenet pick 1", /^tenet escalate /], ["/tenet pick 2", /^tenet assign --step shape /]] as const) {
+  test(`a later ${body} withdraws an earlier approval of the same definition`, async () => {
+    const work = await careful();
+    try {
+      await work.writeTests();
+      const head = await work.recordHead();
+      await work.reply(head, { kind: "issue_comment", body: "/tenet approve" });
+      await work.reply(head, { kind: "issue_comment", body, created_at: later(60) });
+      await notApproved(work, body);
+      assert.match((await work.next()).next_actions[0]?.command ?? "", expected);
+    } finally { await work.cleanup(); }
+  });
+}
+
+test("two different answers whose order cannot be proven approve nothing", async () => {
+  const work = await careful();
+  try {
+    await work.writeTests();
+    const head = await work.recordHead();
+    await work.reply(head, { kind: "issue_comment", body: "/tenet approve" });
+    await work.reply(head, { kind: "issue_comment", body: "/tenet pick 2" });
+    await notApproved(work, "same second");
+  } finally { await work.cleanup(); }
+});
+
+function localAnswer(option: string) {
+  return JSON.stringify({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA9", prev: [], type: "decision.made", work: "CP-0001", time: at,
+    by: "owner", data: { kind: "approve", name: "approve-definition", request: "local", option,
+      definition_digest: "sha256:" + sha256(Buffer.from(definition)),
+      criteria_digest: "sha256:" + sha256(Buffer.from(criteria)) } }) + "\n";
+}
+const localEvent = `${folder}/events/01ARZ3NDEKTSV4RRFFQ69G5FA9.json`;
+
+test("a local answer counts only for what it says, and cannot be overridden from the other side", async () => {
+  for (const [recorded, option] of [[null, "revise"], ["/tenet approve", "revise"], ["/tenet pick 2", "approve"]] as const) {
+    const work = await careful();
+    try {
+      await work.writeTests();
+      if (recorded) {
+        const head = await work.recordHead();
+        await work.reply(head, { kind: "issue_comment", body: recorded });
+      }
+      await work.repo.write(localEvent, localAnswer(option));
+      await notApproved(work, `${recorded} then local ${option}`);
+    } finally { await work.cleanup(); }
+  }
+});
+
+test("a recorded approval counts only when request, presentation and decision are there and agree", async () => {
+  const work = await careful();
+  try {
+    await work.writeTests();
+    const records = new GitRecords(work.repo.path);
+    const definitionDigest = "sha256:" + sha256(Buffer.from(definition));
+    const criteriaDigest = "sha256:" + sha256(Buffer.from(criteria));
+    const request = makeRequest({ repository, work: "pr-1", target: "CP-0001",
+      subject: { kind: "definition", digest: definitionDigest }, decision_kind: "approve", decision_name: "approve-definition",
+      definition_digest: definitionDigest, criteria_digest: criteriaDigest, question: "Approve?",
+      choices: [{ id: "3", label: "approve" }], evaluation_id: "a".repeat(16), policy_revision: "sha1:" + "b".repeat(40),
+      allowed_actors: ["owner"] });
+    let written = 0;
+    const forge = async (change: { request?: object; decision?: object; presentation?: object | null }) => {
+      written += 1;
+      const stored = { ...request, ...change.request } as typeof request;
+      // Each case gets its own request ID, so that only the case's own fault can refuse it.
+      const id = change.request && "request_id" in change.request ? stored.request_id
+        : makeRequest({ ...stored, question: `Approve ${written}?` }).request_id;
+      const saved = { ...stored, question: `Approve ${written}?`, request_id: id };
+      const files: Record<string, string> = {
+        [`decisions/requests/${written}.json`]: JSON.stringify(saved),
+        [`decisions/${String(written).repeat(64)}.json`]: JSON.stringify({ actor: "owner", target: "CP-0001", kind: "approve",
+          name: "approve-definition", request_id: id, evaluation_id: saved.evaluation_id,
+          subject: { kind: "definition", digest: definitionDigest }, "x-criteria-digest": criteriaDigest,
+          proof: { strength: "forge-verified" }, ...change.decision }),
+      };
+      if (change.presentation !== null) {
+        files[`decisions/presentations/${written}.json`] = JSON.stringify({ request_id: id, repository, work: "pr-1",
+          evaluation_id: saved.evaluation_id, presented_at: at, ...change.presentation });
+      }
+      await records.write(await records.read([]), files, "forged");
+      work.repo.git(["fetch", "-q", "--no-tags", "origin", "+refs/tenet/records:refs/tenet/records"]);
+    };
+    for (const [label, change] of [
+      ["no presentation", { presentation: null }],
+      ["wrong request ID", { request: { request_id: "sha256:" + "0".repeat(64) } }],
+      ["actor not allowed", { decision: { actor: "mallory" } }],
+      ["another evaluation", { decision: { evaluation_id: "c".repeat(16) } }],
+      ["presented under another evaluation", { presentation: { evaluation_id: "c".repeat(16) } }],
+      ["not an approval request", { request: { decision_kind: "choose" } }],
+    ] as const) {
+      await forge(change);
+      await notApproved(work, label);
+    }
+    await forge({});
+    assert.match((await work.pin()).result.pin.digest, /^sha256:/, "control: a complete, consistent record");
+  } finally { await work.cleanup(); }
+});
