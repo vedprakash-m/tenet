@@ -82,6 +82,17 @@ export type StoredWorkingSnapshot = {
 	index: Record<string, string>;
 };
 
+async function readTransient<T>(operation: () => Promise<T>): Promise<T> {
+	for (let attempt = 0; ; attempt += 1) {
+		try {
+			return await operation();
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EPERM" || attempt === 2) throw error;
+			await new Promise((resolve) => setTimeout(resolve, 25));
+		}
+	}
+}
+
 export async function reservationPath(
 	checkout: string,
 	work: string,
@@ -100,8 +111,13 @@ export async function readReservation(
 	work: string,
 ): Promise<Reservation | null> {
 	const filename = await reservationPath(checkout, work);
-	if (!(await pathExists(filename))) return null;
-	return await readJson<Reservation>(filename);
+	if (!(await readTransient(() => pathExists(filename)))) return null;
+	try {
+		return await readTransient(() => readJson<Reservation>(filename));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+		throw error;
+	}
 }
 
 export async function saveReservation(
@@ -188,7 +204,7 @@ export async function recoverCreationReservation(
 			const works = path.join(checkout, ".tenet", "runner", "works");
 			let entries: string[];
 			try {
-				entries = await readdir(works);
+				entries = await readTransient(() => readdir(works));
 			} catch (error) {
 				if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
 				throw error;
@@ -198,7 +214,7 @@ export async function recoverCreationReservation(
 				const filename = path.join(works, entry);
 				let reservation: Reservation;
 				try {
-					reservation = await readJson<Reservation>(filename);
+					reservation = await readTransient(() => readJson<Reservation>(filename));
 				} catch (error) {
 					if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
 					throw error;
@@ -220,7 +236,7 @@ export async function recoverCreationReservation(
 			): Promise<Reservation> => {
 				let current: Reservation;
 				try {
-					current = await readJson<Reservation>(final.filename);
+					current = await readTransient(() => readJson<Reservation>(final.filename));
 				} catch (error) {
 					if ((error as NodeJS.ErrnoException).code === "ENOENT") {
 						throw busyClaim(final.reservation.work, "reservation-changed");
@@ -284,7 +300,7 @@ export async function activeReservationLogPaths(
 	const works = path.join(checkout, ".tenet", "runner", "works");
 	let entries: string[];
 	try {
-		entries = await readdir(works);
+		entries = await readTransient(() => readdir(works));
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Set();
 		throw error;
@@ -294,7 +310,7 @@ export async function activeReservationLogPaths(
 		if (!entry.endsWith(".json")) continue;
 		let reservation: Reservation;
 		try {
-			reservation = await readJson<Reservation>(path.join(works, entry));
+			reservation = await readTransient(() => readJson<Reservation>(path.join(works, entry)));
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
 			throw error;
@@ -400,13 +416,14 @@ function conflictingClaim(left: string, right: string): boolean {
 	return left === right;
 }
 
-async function cleanStateClaims(
+export async function cleanStateClaims(
 	claims: string,
 	checkout: string,
+	readClaim: (filename: string) => Promise<StateClaim> = readJson<StateClaim>,
 ): Promise<StateClaim[]> {
 	let entries: string[];
 	try {
-		entries = await readdir(claims);
+		entries = await readTransient(() => readdir(claims));
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
 		throw error;
@@ -418,7 +435,7 @@ async function cleanStateClaims(
 		const filename = path.join(claims, entry);
 		let claim: StateClaim | null = null;
 		try {
-			claim = await readJson<StateClaim>(filename);
+			claim = await readTransient(() => readClaim(filename));
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		}
@@ -599,9 +616,13 @@ export async function statusReservation(
 }
 
 async function readExisting(filename: string): Promise<Reservation | null> {
-	return (await pathExists(filename))
-		? await readJson<Reservation>(filename)
-		: null;
+	if (!(await readTransient(() => pathExists(filename)))) return null;
+	try {
+		return await readTransient(() => readJson<Reservation>(filename));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+		throw error;
+	}
 }
 
 function busy(
