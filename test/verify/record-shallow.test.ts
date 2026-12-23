@@ -16,7 +16,7 @@ const stamp = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** A quick change merged on main, and a recorder checkout made as the kit's record job makes it: one commit deep. */
 async function merged(t: TestContext, strategy: "merge" | "squash" | "rebase" = "merge",
-  options: { advanced?: boolean; complete?: boolean } = {}) {
+  options: { advanced?: boolean; complete?: boolean; longer?: number; batch?: number } = {}) {
   const origin = await tmpRepo("shallow-origin");
   const holder = await tmpRepo("shallow-recorder");
   t.after(origin.cleanup);
@@ -49,6 +49,10 @@ async function merged(t: TestContext, strategy: "merge" | "squash" | "rebase" = 
       origin.git(["commit", "-qm", part]);
     }
   }
+  const empty = (count = 0, name = "") => {
+    for (let index = 0; index < count; index += 1) origin.git(["commit", "-qm", `${name} ${index}`, "--allow-empty"]);
+  };
+  empty(options.longer, "more of the change");
   const head = origin.git(["rev-parse", "HEAD"]).trim();
   origin.git(["update-ref", "refs/pull/1/head", head]);
   origin.git(["checkout", "-q", "main"]);
@@ -57,6 +61,8 @@ async function merged(t: TestContext, strategy: "merge" | "squash" | "rebase" = 
     origin.git(["add", "."]);
     origin.git(["commit", "-qm", "main moved on"]);
   }
+  // Earlier commits of the same push: the base the tests ran against stays behind them.
+  empty(options.batch, "earlier in the push");
   const base = options.advanced ? origin.git(["rev-parse", "HEAD"]).trim() : forked;
   if (strategy === "squash") {
     origin.git(["merge", "-q", "--squash", "feature"]);
@@ -144,6 +150,19 @@ test("a merge made after main moved on is counted without reading the whole hist
   assert.deepEqual(result.outcomes(), [["pr-1", "integrated"]], JSON.stringify(result.why));
   assert.ok(!commands.includes("--unshallow"));
 });
+
+for (const [name, shape] of [
+  ["a pull request of 103 commits", { longer: 102 }],
+  ["a push whose base is 104 commits back", { batch: 104 }],
+] as const) {
+  test(`${name} is still counted from a one-commit-deep recorder checkout`, async (t) => {
+    const change = await merged(t, "merge", shape);
+    const { result, commands } = await change.traced(() => change.run());
+    assert.deepEqual(result.outcomes(), [["pr-1", "integrated"]], JSON.stringify(result.why));
+    assert.ok(commands.includes("--depth=101"), "the bounded steps come first");
+    assert.ok(commands.includes("--unshallow"));
+  });
+}
 
 test("a complete checkout fetches no history", async (t) => {
   const change = await merged(t, "merge", { complete: true });
