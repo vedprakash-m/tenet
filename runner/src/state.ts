@@ -110,13 +110,30 @@ export async function readReservation(
 	checkout: string,
 	work: string,
 ): Promise<Reservation | null> {
+	return (await readReservationState(checkout, work)).reservation;
+}
+
+type ReservationRead = (filename: string) => Promise<Reservation>;
+
+async function readReservationState(
+	checkout: string,
+	work: string,
+	read: ReservationRead = readJson<Reservation>,
+	retryDisappearance = false,
+): Promise<{ observed: boolean; reservation: Reservation | null }> {
 	const filename = await reservationPath(checkout, work);
-	if (!(await readTransient(() => pathExists(filename)))) return null;
-	try {
-		return await readTransient(() => readJson<Reservation>(filename));
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-		throw error;
+	if (!(await readTransient(() => pathExists(filename)))) return { observed: false, reservation: null };
+	for (let attempt = 0; ; attempt += 1) {
+		try {
+			return { observed: true, reservation: await readTransient(() => read(filename)) };
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			if (retryDisappearance && attempt < 2) {
+				await new Promise<void>((resolve) => setTimeout(resolve, 25));
+				continue;
+			}
+			return { observed: true, reservation: null };
+		}
 	}
 }
 
@@ -495,6 +512,7 @@ export async function stopReservation(
 	checkout: string,
 	work: string,
 	releaseUncertain = false,
+	options: { read?: ReservationRead } = {},
 ): Promise<{
 	stopped: boolean;
 	confirmed: boolean;
@@ -504,7 +522,7 @@ export async function stopReservation(
 	return await withReservationStateLock(
 		checkout,
 		work,
-		async () => await stopReservationUnlocked(checkout, work, releaseUncertain),
+		async () => await stopReservationUnlocked(checkout, work, releaseUncertain, options),
 	);
 }
 
@@ -512,20 +530,22 @@ async function stopReservationUnlocked(
 	checkout: string,
 	work: string,
 	releaseUncertain: boolean,
+	options: { read?: ReservationRead },
 ): Promise<{
 	stopped: boolean;
 	confirmed: boolean;
 	kept_files: string[];
 	stop_state: string;
 }> {
-	const reservation = await readReservation(checkout, work);
+	const { observed, reservation } = await readReservationState(checkout, work, options.read, true);
 	if (!reservation) {
-		return {
-			stopped: true,
-			confirmed: true,
-			kept_files: [],
-			stop_state: "stopped",
-		};
+		if (observed) {
+			throw new RunnerError("TN-RUNNER-BUSY", `${work}'s reservation disappeared while stop was reading it.`, {
+				exitCode: 4,
+				fix: `Run tenet-runner stop ${work} again; confirm the old host is gone before replacement.`,
+			});
+		}
+		return { stopped: true, confirmed: true, kept_files: [], stop_state: "stopped" };
 	}
 	if (releaseUncertain && reservation.stop_state === "uncertain") {
 		reservation.stop_state = "released";
