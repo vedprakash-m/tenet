@@ -247,7 +247,7 @@ async function startExisting(
 	if (publicationBase) reservation.publication_base = publicationBase;
 	const streams = coreStreams(context, worktree.path);
 	let leased = false;
-	let recoveredAcceptance = false;
+	let recoveredAcceptance = previous?.phase === "accepted";
 	const takeLease = async (): Promise<string[]> => {
 		if (quick) return [];
 		const lease = await context.core.workLease({
@@ -777,6 +777,9 @@ async function drive(
 			if (context.until === "approval") {
 				return await reachedAndReleased(work, reservation, context);
 			}
+			if (acceptedStep && isCarefulShape(next.work.lane, reservation)) {
+				return await waitingForApproval(work, reservation, context);
+			}
 			if (Date.now() >= limit) {
 				reservation.phase = "waiting-human";
 				reservation.recovery_action = human.command ?? human.action;
@@ -813,7 +816,7 @@ async function drive(
 		if (!action) return await reachedAndReleased(work, reservation, context);
 		const assignmentStep = action.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
 		if (acceptedStep && actionRunsHost(action) &&
-			assignmentStep === acceptedStep && context.until === "approval") {
+			assignmentStep === acceptedStep && isCarefulShape(next.work.lane, reservation)) {
 			return await waitingForApproval(work, reservation, context);
 		}
 		if (action.action === "move" && action.command) {
@@ -859,14 +862,14 @@ async function drive(
 				}
 				return await waitingForApproval(work, reservation, context);
 			}
-			if (context.until === "approval" && reservation.phase === "accepted") {
+			if (reservation.phase === "accepted" && isCarefulShape(next.work.lane, reservation)) {
 				acceptedStep = reservation.step;
 				const afterAcceptance = await pinnedNext(work, reservation, context);
-				if (afterAcceptance.next_actions.some(isHumanAction)) {
+				if (context.until === "approval" && afterAcceptance.next_actions.some(isHumanAction)) {
 					return await reachedAndReleased(work, reservation, context);
 				}
 				const nextStep = afterAcceptance.next_actions[0]?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
-				if (nextStep === reservation.step) return await waitingForApproval(work, reservation, context);
+				if (nextStep === reservation.step || context.until !== "approval") return await waitingForApproval(work, reservation, context);
 			}
 			return await waitingForCi(work, reservation, context);
 		}
@@ -908,6 +911,11 @@ async function drive(
 
 function isHumanAction(action: { who: string; request?: unknown }): boolean {
 	return ["person", "owner"].includes(action.who.toLowerCase()) || action.request !== undefined;
+}
+
+function isCarefulShape(lane: string | null, reservation: Reservation): boolean {
+	return (lane === "careful" || lane === "deep") &&
+		(reservation.launch_intent?.station === "define" || reservation.step === "shape");
 }
 
 async function readyEligible(work: string, lane: string | null, reservation: Reservation, context: StartContext): Promise<boolean> {
