@@ -2,7 +2,7 @@
 tenet: {spec: 1, doc: tech-spec, level: L2, version: "0.1", owner: ved}
 sections:
   _preamble: {state: draft, digest: sha256:88fc1174684396e9aef88b5804c2b8413efc7ca80c278c65504a6ce258a95378, flags: []}
-  1-health-schemas-and-inputs: {state: draft, digest: sha256:5c21e22ec45fef7c582a6d0cb9accb17c6ca6f11a26e113b0b21b441030643ca, flags: []}
+  1-health-schemas-and-inputs: {state: draft, digest: sha256:cb87d9fc8b1496177a9dc1a608a9bb1059de921d386e0154b2aa5be535b02713, flags: []}
   2-health-evaluation-and-tamper-routing-alg-16: {state: draft, digest: sha256:5f205349aa2de50888fa500949291d2dbfb71bad42df59ad5573cc2f510d7b02, flags: []}
   3-touched-scope-and-rename-diff-mapper-alg-15: {state: draft, digest: sha256:e4429ad38a852a1944c049ff2801259ce50828c224f101d5f79d99334fba9a2c, flags: []}
   4-durability: {state: draft, digest: null, flags: []}
@@ -24,6 +24,8 @@ sections:
   - **`tenet-health-json` and `sarif` (the only formats eligible for `enforce`):** must supply `{coverage: {complete, analyzed_paths/modules}, scope_digest}` checked against `<base>` `inputs[]` (in SARIF `2.1.0`, `runs.length >= 1` and every `runs[i].properties` MUST supply `{coverage: {complete, analyzed_paths/modules}, scope_digest}` + optional `invocations[].executionSuccessful`; missing property -> `TN-REPORT-MALFORMED`, mismatched/cross-run `scope_digest` or `inputs[]` drift -> `TN-HEALTH-CONFIG-CHANGED`, any run `complete: false` or failed invocation -> overall `complete: false` failing `TN-GATE-UNKNOWN` in `enforce` else `unknown`; when all runs are complete with equal `scope_digest`, union `analyzed_paths/modules` and aggregate/deduplicate all `runs[].results[]` sorted canonically). Any report supplying `thresholds`/`tolerance`/`max_new`/`mode`/`waived` or forbidden keys fails `TN-REPORT-MALFORMED`.
   - **Architecture graph contract (`architecture_graph`):** allows only `{modules: [id], edges: [{from_module, to_module}], module_map_digest?: "sha256:..."}` (`reported_module_map` or inline path/area definitions are forbidden -> `TN-REPORT-MALFORMED`); a schema-valid mismatching `module_map_digest !== sha256(RFC 8785 health.architecture.modules)` fails **`TN-HEALTH-PROVENANCE`**.
   - **Raw `lcov` and `cobertura` (`metric_cap = "advise"` — advisory only, 0 gate credit):** normalize identically into `area` scalar trends (`numerator`/`denominator`), populating `tool` from `<base>` `tenet.yaml` and naming missing report metadata explicitly (`missing_metadata: ["coverage.complete", "scope_digest", ...]`), never failing `TN-REPORT-MALFORMED` for missing Tenet fields, subject to `ci.md §5:185`'s honest limit until `CP-0064`.
+
+A subject report's `coverage.complete` is self-declared until an admitted `runner_receipt` independently binds the run, attempt, check, tested and base commits, executable, config and raw report bytes. Protected receipts enumerate the expected and actually analyzed files and required per-module units. Missing, partial, stale, duplicate-conflict or swapped receipts yield `coverage_unverified`; optional health remains advisory/unknown, and applicable enforce-required checks fail through CI §10.
 
 ## 2. Health evaluation and tamper routing (ALG-16)
 
