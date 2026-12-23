@@ -57,7 +57,7 @@ tenet upgrade
 tenet doctor
 ~~~
 
-Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock and managed setup files for the installed package version. Commit the updated lock and workflows before opening a new pull request. If you plan to make careful changes, also add `forge_accounts: [<your account>]` to your entry under `owners` in `tenet.yaml`.
+Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock and managed setup files for the installed package version. Commit the updated lock and workflows before opening a new pull request. If you plan to make careful changes, also add `forge_accounts: [<your account>]` to your entry under `owners` in `tenet.yaml`, and merge it before you start one.
 
 ### Configure signing
 
