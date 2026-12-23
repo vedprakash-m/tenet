@@ -194,9 +194,10 @@ async function registryIntegrity(
   return validateIntegrity(value, `The registry response for ${packageName}@${version}`);
 }
 
-export function localIntegrityWarning(packageName: string, version: string, offline = false): string {
-  if (offline) {
-    return `Registry not checked (offline), so Tenet used local package integrity for ${packageName}@${version}. ` +
+export function localIntegrityWarning(packageName: string, version: string, registry: boolean | "unchecked" = false): string {
+  if (registry) {
+    const reason = registry === "unchecked" ? "Registry not checked" : "Registry not checked (offline)";
+    return `${reason}, so Tenet used local package integrity for ${packageName}@${version}. ` +
       "CI workflows cannot verify it until `tenet upgrade` is run while online.";
   }
   return `${packageName}@${version} is not on the registry, so Tenet used local package integrity. ` +

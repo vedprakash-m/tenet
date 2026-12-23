@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evaluateHealth, healthScopeDigest, reportSlots } from "../../../dist/verify/health.js";
+import { evaluateHealth, healthScopeDigest, reportSlots, requiredHealthChecks } from "../../../dist/verify/health.js";
 
 // The matrix path through the CP-0039 evaluator: shard reports are admitted and reduced before the existing scalar,
 // finding-set and architecture comparisons run, and every refusal leaves the indicator unknown with no gate credit.
@@ -94,6 +94,18 @@ test("[R-175] an indicator consumes its pinned secondary slot", () => {
   // A report in the primary slot does not satisfy an indicator pinned to a secondary slot.
   assert.equal(evaluate([shard("linux", bytes), shard("windows", bytes)], slotted).code, "TN-REPORT-MISSING");
   assert.equal(evaluate([slot("linux")], slotted).code, "TN-REPORT-MISSING");
+});
+
+test("[R-175] check requiredness follows the indicator's pinned slot format", () => {
+  const nativeSlot = policyWith({
+    report: "lcov",
+    health_reports: [{ id: "ratios", format: "tenet-health-json", indicators: ["pay-ratio"] }],
+  });
+  const rawSlot = policyWith({
+    health_reports: [{ id: "ratios", format: "lcov", indicators: ["pay-ratio"] }],
+  });
+  assert.deepEqual([...requiredHealthChecks(nativeSlot, areas, changes, [])], ["check-pay"]);
+  assert.deepEqual([...requiredHealthChecks(rawSlot, areas, changes, [])], []);
 });
 
 test("[R-176] the matrix path uses the Q5 cycle witness while evaluating composed architecture graphs", () => {

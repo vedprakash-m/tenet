@@ -7,10 +7,12 @@ import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { reduce, type ReplayPack } from "../kernel/reduce.js";
 import { answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
-import type { Decision, Event, ProofCard } from "../types/generated.js";
+import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
+
+import { deriveOutcome, projectOutcomes, type OutcomeInput } from "./outcomes.js";
 
 export const recordsRef = "refs/tenet/records";
 
@@ -41,6 +43,7 @@ export type RecordEntry = {
   fullCard?: string;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
+  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean };
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -62,7 +65,9 @@ function proofEntryKey(entry: RecordEntry): string {
   return `proof/${safeKey(entry.work)}/${safeKey(entry.card.evaluation_id)}/${safeKey(entry.run.id)}-${entry.run.attempt}${suffix}.json`;
 }
 
-export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lines {
+export function recordsFiles(
+  entry: RecordEntry, snapshot: RecordsSnapshot, report: (error: unknown) => void = () => {},
+): Lines {
   const prefix = `proof/${safeKey(entry.work)}/`;
   const id = safeKey(entry.card.evaluation_id);
   const key = proofEntryKey(entry);
@@ -70,11 +75,18 @@ export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lin
   const month = `rules/${entry.at.slice(0, 7)}.jsonl`;
   const content = `${jcs(entry.card)}\n`;
   const existing = snapshot.files[key];
-  if (existing !== undefined) {
-    if (existing !== content) throw new Error("record key already holds different content");
-    return {};
+  if (existing !== undefined && existing !== content) throw new Error("record key already holds different content");
+  const files: Lines = {};
+  if (entry.outcome) {
+    try { Object.assign(files, outcomeFiles(entry.card, entry.outcome, snapshot, report)); }
+    catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === "TN-SCHEMA" || code?.startsWith("TN-EV-")) report(error);
+      else throw error;
+    }
   }
-  const files: Lines = { [key]: content };
+  if (existing !== undefined) return files;
+  files[key] = content;
   if (entry.fullCard && entry.card.overflow_ref === `${prefix}${id}/${safeKey(entry.run.id)}-${entry.run.attempt}-card.md`) {
     files[entry.card.overflow_ref] = entry.fullCard;
   }
@@ -99,6 +111,66 @@ export function recordsFiles(entry: RecordEntry, snapshot: RecordsSnapshot): Lin
   return files;
 }
 
+function streamEvents(snapshot: RecordsSnapshot, prefix: string): Event[] {
+  return Object.entries(snapshot.files).flatMap(([name, contents]) => {
+    if (!name.startsWith(prefix) || !/^[^/]+\.json$/.test(name.slice(prefix.length))) return [];
+    let value: unknown;
+    try { value = JSON.parse(contents); } catch { /* rejected below */ }
+    const event = value as Event;
+    if (!validate("event", value).ok || name !== prefix + event.id + ".json" || prefix !== `works/${event.work}/events/`) {
+      throw Object.assign(new Error(`TN-SCHEMA: ${name}`), { code: "TN-SCHEMA" });
+    }
+    return [event];
+  });
+}
+
+function outcomeFiles(
+  card: ProofCard, outcome: NonNullable<RecordEntry["outcome"]>, snapshot: RecordsSnapshot,
+  report: (error: unknown) => void,
+): Lines {
+  const work = `pr-${outcome.pull.number}`;
+  const prefix = `works/${work}/events/`;
+  const existingEvents = streamEvents(snapshot, prefix);
+  const change = deriveOutcome({ ...outcome, card: { ...card, signed: outcome.signed }, existingEvents });
+  if (!change && !existingEvents.some(({ type }) => type === "work.closed")) return {};
+  const events = change?.events ?? [];
+  const files: Lines = Object.fromEntries(events.map((event) => [`${prefix}${event.id}.json`, jcs(event) + "\n"]));
+  const streams = new Map<string, Event[]>();
+  const others = new Set(Object.keys(snapshot.files).flatMap((name) => {
+    const match = /^works\/(pr-[1-9][0-9]*)\/events\/[^/]+\.json$/.exec(name);
+    return match?.[1] && match[1] !== work ? [match[1]] : [];
+  }));
+  for (const id of others) {
+    try { streams.set(id, streamEvents(snapshot, `works/${id}/events/`)); }
+    catch (error) { report(error); }
+  }
+  streams.set(work, [...existingEvents, ...events]);
+
+  const boardPath = "board/board.json";
+  const previous = snapshot.files[boardPath];
+  let board: unknown;
+  if (previous === undefined) {
+    board = {
+      schema_version: 1, as_of: outcome.now.toISOString(),
+      read: { main: card.tested.commit, branches: [], records: null },
+      specs: [], pending_blessings: [], spec_debt: [],
+    } satisfies Board;
+  } else {
+    try { board = JSON.parse(previous); } catch { /* rejected below */ }
+  }
+  if (!validate("board", board).ok) {
+    report(Object.assign(new Error(`TN-SCHEMA: ${boardPath}`), { code: "TN-SCHEMA" }));
+    return files;
+  }
+  const updated: Board = { ...board as Board, work_outcomes: projectOutcomes(streams) };
+  if (!validate("board", updated).ok) {
+    report(Object.assign(new Error(`TN-SCHEMA: ${boardPath}`), { code: "TN-SCHEMA" }));
+    return files;
+  }
+  if (jcs(updated) !== jcs(board) || previous === undefined) files[boardPath] = jcs(updated) + "\n";
+  return files;
+}
+
 export async function keepRecord(
   store: RecordsStore,
   entry: RecordEntry,
@@ -110,10 +182,17 @@ export async function keepRecord(
     `${prefix}latest`,
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
+  if (entry.outcome) paths.push("works/", "board/board.json");
+  const reported = new Set<string>();
   if (entry.healthObservations?.length) paths.push(`health/observations/${entry.at.slice(0, 7)}.jsonl`);
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await store.read(paths);
-    const files = recordsFiles(entry, snapshot);
+    const files = recordsFiles(entry, snapshot, (error) => {
+      const detail = String(error);
+      if (reported.has(detail)) return;
+      reported.add(detail);
+      reportRecorderStorageError(recordsRef, "outcome diagnostic", error);
+    });
     if (!Object.keys(files).length) return true;
     if (await store.write(snapshot, files, `tenet: proof ${entry.card.evaluation_id}`)) return true;
     if (retry < 8) await wait();
@@ -214,8 +293,30 @@ export class GitRecords implements RecordsStore {
     const options = { cwd: this.cwd };
     const oid = await this.tip();
     if (!oid) return { tip: null, files: {} };
-    const blobs = await catFileBatch(oid, paths, { ...options, allowMissing: true });
-    return { tip: oid, files: Object.fromEntries([...blobs].map(([key, bytes]) => [key, bytes.toString("utf8")])) };
+    const prefixes = paths.filter((name) => name.endsWith("/"));
+    const exact = paths.filter((name) => !name.endsWith("/"));
+    const unreadable: Lines = {};
+    const eventFiles = new Set<string>();
+    if (prefixes.length) {
+      for (const entry of await readRawTree(oid, options)) {
+        const name = entry.path.toString("utf8");
+        if (prefixes.some((prefix) => name.startsWith(prefix)) && /^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name)) {
+          if (entry.mode !== "100644" && entry.mode !== "100755") {
+            unreadable[name] = "";
+            continue;
+          }
+          exact.push(name);
+          eventFiles.add(name);
+        }
+      }
+    }
+    const blobs = await catFileBatch(oid, exact, { ...options, allowMissing: true });
+    const files = { ...unreadable };
+    for (const [key, bytes] of blobs) {
+      try { files[key] = eventFiles.has(key) ? textDecoder.decode(bytes) : bytes.toString("utf8"); }
+      catch { files[key] = ""; }
+    }
+    return { tip: oid, files };
   }
 
   async write(snapshot: RecordsSnapshot, files: Lines, description: string): Promise<boolean> {

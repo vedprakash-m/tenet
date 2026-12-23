@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { fail } from "../core/output.js";
 import type {
   InitPlan,
   InstallManifest,
@@ -270,6 +271,69 @@ export function manifestJson(manifest: InstallManifest): string {
     keys: manifest.keys.map((key) => ({ ...key }))
       .sort((left, right) => sortedText(left.path, right.path) || sortedText(left.pointer, right.pointer)),
   });
+}
+
+function pendingRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function pendingPathEntry(value: unknown): value is Record<string, unknown> & { path: string } {
+  return pendingRecord(value) && typeof value.path === "string" && value.path.length > 0;
+}
+
+function pendingDigest(value: unknown): boolean {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+function pendingInstallManifest(value: unknown): boolean {
+  return pendingRecord(value) && value.schema_version === 1 &&
+    typeof value.version === "string" && value.version.length > 0 &&
+    Array.isArray(value.created) &&
+    value.created.every((entry) => pendingPathEntry(entry) && pendingDigest(entry.sha256)) &&
+    Array.isArray(value.blocks) && value.blocks.every((entry) => pendingPathEntry(entry) &&
+      (entry.kind === "markdown" || entry.kind === "yaml") && typeof entry.marker === "string") &&
+    Array.isArray(value.keys) && value.keys.every((entry) => pendingPathEntry(entry) &&
+      typeof entry.pointer === "string" && entry.pointer.startsWith("/") &&
+      "previous" in entry && "installed" in entry) &&
+    (value["x-created-directories"] === undefined ||
+      (Array.isArray(value["x-created-directories"]) &&
+        value["x-created-directories"].every((entry) => typeof entry === "string" && entry.length > 0)));
+}
+
+function pendingWrite(value: unknown): boolean {
+  return pendingPathEntry(value) && typeof value.id === "string" &&
+    typeof value.kind === "string" && ["file", "block", "key", "local_key"].includes(value.kind) &&
+    (value.profile_root === undefined || typeof value.profile_root === "string") &&
+    (value.pointer === undefined || typeof value.pointer === "string") &&
+    (value.before_sha256 === null || pendingDigest(value.before_sha256)) &&
+    pendingDigest(value.after_sha256) && typeof value.content === "string";
+}
+
+function pendingUpgrade(value: unknown): boolean {
+  return pendingRecord(value) && typeof value.from === "string" && typeof value.to === "string" &&
+    Array.isArray(value.changed) && value.changed.every((entry) => pendingPathEntry(entry) &&
+      typeof entry.action === "string" && ["created", "replaced", "kept"].includes(entry.action));
+}
+
+export function parsePendingManifest(text: string): PendingManifest {
+  let pending: unknown;
+  try {
+    pending = JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  if (pendingRecord(pending) && pending.schema_version === 1 &&
+      typeof pending.version === "string" && pending.version.length > 0 &&
+      pendingInstallManifest(pending.manifest) &&
+      Array.isArray(pending.writes) && pending.writes.every(pendingWrite) &&
+      (pending.upgrade === undefined || pendingUpgrade(pending.upgrade))) {
+    return pending as PendingManifest;
+  }
+  const code = "TN-INIT-EXISTS";
+  const file = ".tenet/manifest.pending.json";
+  const message = `Pending install manifest ${file} is damaged.`;
+  const fix = `Back up ${file} and restore a known-good copy before you retry. If no copy exists, back up the repository and check it against .tenet/manifest.json before moving the damaged file aside.`;
+  throw Object.assign(new Error(message), { code, finding: { ...fail(code, message, fix), file } });
 }
 
 export function pendingJson(pending: PendingManifest): string {

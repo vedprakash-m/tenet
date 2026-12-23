@@ -709,10 +709,10 @@ export function evaluateHealth(facts: HealthFacts): HealthResult[] {
 export function requiredHealthChecks(policy: HealthPolicy, areas: HealthFacts["areas"], changes: ChangedPath[] | undefined,
   laneChecks: string[]): Set<string> {
   const names = new Set(laneChecks);
-  for (const indicator of Object.values(policy.health?.indicators ?? {})) {
+  for (const [name, indicator] of Object.entries(policy.health?.indicators ?? {})) {
     const check = policy.checks?.[indicator.check];
     const area = areas.get(indicator.area);
-    if (mode(policy, indicator, check?.report) === "enforce" && (!changes || !area || applicability(area, indicator, changes))) {
+    if (mode(policy, indicator, slotFormat(check, name)) === "enforce" && (!changes || !area || applicability(area, indicator, changes))) {
       names.add(indicator.check);
     }
   }
