@@ -51,4 +51,34 @@
     "type",
     "work"
   ]
+  ,
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "work.closed" }, "data": { "type": "object", "properties": { "x-careful": true }, "required": ["x-careful"] } }, "required": ["type", "data"] },
+      "then": { "properties": { "data": { "type": "object", "properties": { "x-careful": { "$ref": "#/$defs/careful_close" } } } } }
+    }
+  ],
+  "$defs": {
+    "careful_close": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "packet": { "type": "string", "minLength": 1 },
+        "approval_ref": { "type": "object", "additionalProperties": false, "properties": { "request_id": { "type": "string", "minLength": 1 }, "decision_key": { "type": "string", "minLength": 1 } }, "required": ["request_id", "decision_key"] },
+        "definition_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "criteria_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "pin_event": { "type": "string", "minLength": 1 },
+        "pin_id": { "type": "string", "minLength": 1 },
+        "pin_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "writer_result_event": { "type": "string", "minLength": 1 },
+        "builder_result_event": { "type": "string", "minLength": 1 },
+        "judge_result_event": { "type": "string", "minLength": 1 },
+        "passed_cases": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "self_accepted": { "type": "boolean" },
+        "shared_roles": { "type": "array", "items": { "type": "object", "additionalProperties": false, "properties": { "actor": { "type": "string" }, "roles": { "type": "array", "items": { "type": "string" } } }, "required": ["actor", "roles"] } },
+        "baseline_source": { "const": "recorded-local" }
+      },
+      "required": ["packet"]
+    }
+  }
 }

@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { jcs, sha256 } from "../../dist/core/hash.js";
+import { subject } from "../../dist/kernel/subjects.js";
+import { makeRequest } from "../../dist/verify/decisions.js";
+import { deriveOutcome, pinnedPasses, projectOutcomes, readCareful, type Careful, type OutcomeCard } from "../../dist/verify/outcomes.js";
+import type { Event } from "../../dist/types/generated.js";
+import { classify } from "../../scripts/announcement-gate.mjs";
+import { tmpRepo } from "../helpers/tmpRepo.ts";
+
+const folder = "tenet/packets/CP-0001-greeting";
+const testFile = "test/greeting.test.js";
+const digest = (text: string) => "sha256:" + sha256(Buffer.from(text));
+const definition = "## Acceptance\n- [AB-1] returns a greeting\n";
+const judgeCard = digest("judge card");
+const at = (minute: number) => `2026-12-22T01:${String(minute).padStart(2, "0")}:00Z`;
+const id = (n: number) => `01ARZ3NDEKTSV4RRFFQ69G5F${String(n).padStart(2, "0")}`;
+const key = (n: number) => String(n).repeat(64);
+
+type Change = {
+  criteria?: Record<string, unknown>;
+  writer?: Record<string, unknown>;
+  builder?: Record<string, unknown>;
+  judge?: Record<string, unknown>;
+  pin?: Record<string, unknown>;
+  answers?: Array<{ choice: "approve" | "stop"; time: string | null }>;
+  selfAccepted?: boolean;
+  after?: Record<string, string>;
+  second?: boolean;
+  lane?: string;
+};
+
+/** A merged careful change and its shared records, as the contract describes them. */
+async function careful(change: Change = {}) {
+  const repo = await tmpRepo("careful-outcome");
+  const commit = (message: string) => { repo.git(["add", "-A"]); repo.git(["commit", "-qm", message]); return repo.git(["rev-parse", "HEAD"]).trim(); };
+  await repo.write("greet.js", "");
+  const base = commit("base");
+  const criteria = JSON.stringify({ schema_version: 1, work: "CP-0001", implements: [],
+    acceptance: [{ id: "AB-1", text: "returns a greeting", class: "behavior", methods: ["test"], pass_rule: "binary",
+      test_ids: ["AB-1"] }], ...change.criteria });
+  const testText = "// [AB-1] returns a greeting\n";
+  await repo.write(`${folder}/packet.yaml`, `id: CP-0001\ntitle: Greeting\ntype: feature\nlane: ${change.lane ?? "careful"}\nstage: build\nstatus: active\nhistory: []\n`);
+  await repo.write(`${folder}/definition.md`, definition);
+  await repo.write(`${folder}/criteria.json`, criteria);
+  await repo.write(testFile, testText);
+  await repo.write("greet.js", "module.exports = () => 'hi';\n");
+  if (change.second) await repo.write("tenet/packets/CP-0002-other/packet.yaml", "id: CP-0002\n");
+
+  const binding = { definition_digest: digest(definition), criteria_digest: digest(criteria) };
+  const request = makeRequest({ repository: "fixture/project", work: "pr-1", target: "CP-0001",
+    subject: { kind: "definition", digest: binding.definition_digest, base: `sha1:${base}` }, decision_kind: "approve",
+    decision_name: "approve-definition", ...binding, question: "Approve?",
+    choices: [{ id: "1", label: "stop" }, { id: "2", label: "revise" }, { id: "3", label: "approve" }],
+    evaluation_id: "evaluation-1", policy_revision: `sha1:${base}`, allowed_actors: ["owner"] });
+  const shared: Record<string, string> = {
+    [`decisions/requests/${request.request_id.slice(7)}.json`]: JSON.stringify(request),
+    "decisions/presentations/one.json": JSON.stringify({ request_id: request.request_id, repository: "fixture/project",
+      work: "pr-1", evaluation_id: "evaluation-1" }),
+  };
+  for (const [index, answer] of (change.answers ?? [{ choice: "approve" as const, time: at(1) }]).entries()) {
+    const decision = { request_id: request.request_id, name: "approve-definition", target: "CP-0001",
+      subject: { digest: binding.definition_digest }, "x-criteria-digest": binding.criteria_digest,
+      evaluation_id: "evaluation-1", actor: "owner",
+      proof: { strength: "forge-verified", ...(change.selfAccepted ? { self_accepted: true } : {}) },
+      ...(answer.choice === "approve" ? { kind: "approve" } : { kind: "choose", choice_id: "1" }) };
+    shared[`decisions/${key(index + 1)}.json`] = JSON.stringify(decision);
+    shared[`observations/pr-1/${key(index + 1)}.json`] = JSON.stringify({ data: { candidate: decision,
+      observation: answer.time === null ? {} : { created_at: answer.time } } });
+  }
+
+  const approval = { request_id: request.request_id, decision_key: key(1) };
+  const outputs = [{ path: testFile, digest: digest(testText) }];
+  const pinId = "f".repeat(64);
+  const unsigned = { id: pinId, work: "CP-0001", assignment_digest: digest("test-writer assignment"), attempt: 1,
+    definition_approval: request.request_id, definition_digest: binding.definition_digest,
+    baseline: { subject: await subject(base, { records_dir: "tenet" }, { cwd: repo.path }), result: "fail", failure_id: "AB-1" },
+    cases: ["AB-1"], tests: outputs, ...change.pin };
+  const pin = { ...unsigned, digest: "sha256:" + sha256(jcs(unsigned)) };
+  await repo.write(`${folder}/pins/${pinId}.json`, JSON.stringify(pin));
+  const events: Event[] = [];
+  const add = async (n: number, data: Record<string, unknown>) => {
+    const event = { id: id(n), prev: events.length ? [events.at(-1)!.id] : [], type: "evidence.recorded",
+      work: "CP-0001", time: at(n + 1), by: "tenet", data } as Event;
+    events.push(event);
+    await repo.write(`${folder}/events/${event.id}.json`, JSON.stringify(event));
+    return event.id;
+  };
+  const created = { id: id(0), prev: [], type: "work.created", work: "CP-0001", time: at(0), by: "owner",
+    data: { station: "intake", lane: "careful", title: "Greeting" } } as Event;
+  events.push(created);
+  await repo.write(`${folder}/events/${created.id}.json`, JSON.stringify(created));
+  const role = (name: string) => ({ kind: "careful-result", role: name, actor: "agent", card_digest: digest(`${name} card`),
+    assignment_digest: digest(`${name} assignment`), approval_ref: approval, ...binding });
+  const writer = await add(1, { ...role("test-writer"), cases: ["AB-1"], outputs, ...change.writer });
+  const pinEvent = await add(2, { kind: "pin", pin: pinId, digest: pin.digest });
+  const pinned = { pin_event: pinEvent, pin_id: pinId, pin_digest: pin.digest, writer_result_event: writer };
+  const builder = await add(3, { ...role("builder"), ...pinned,
+    outputs: [`greet.js@${digest("module.exports = () => 'hi';\n")}`], ...change.builder });
+  const judged = commit("build");
+  await add(4, { ...role("judge"), card_digest: judgeCard, ...pinned, builder_result_event: builder, judged_commit: judged,
+    judged_tree: repo.git(["rev-parse", `${judged}^{tree}`]).trim(), verdict: "accept", findings: [],
+    findings_digest: "sha256:" + sha256(jcs([])), blocking_count: 0, ...change.judge });
+  for (const [name, text] of Object.entries(change.after ?? {})) await repo.write(name, text);
+  const merge = commit("judge receipt");
+  const read = await readCareful({ cwd: repo.path, merge, mergedAt: at(30), head: merge, base, pr: 1,
+    repository: "fixture/project", records: "tenet", owners: [{ id: "owner" }], shared, judgeCards: [judgeCard] });
+  await repo.cleanup();
+  return { read, merge, criteriaDigest: binding.criteria_digest };
+}
+
+const reasons = async (change: Change) => ((await careful(change)).read as Careful).reasons;
+
+function outcome(read: Careful, merge: string, criteriaDigest: string) {
+  const card = { evaluation_id: "evaluation-2", tested: { commit: merge }, acceptance_digest: criteriaDigest,
+    items: [{ id: "AB-1", result: "passed", coverage: "confirmed" }],
+    tests: { report: "ok", total: 1, failed: 0, failing: [] }, weakening: { found: false, not_checked: [] },
+    protected: [], workflow_changed: false, rules: [] } satisfies OutcomeCard;
+  return deriveOutcome({ card, run: { head: merge, branch: "main", default_branch: "main", conclusion: "success" },
+    pull: { number: 1, title: "Greeting", createdAt: at(0), mergedAt: at(30), mergeCommit: merge, lastEditedAt: "unknown" },
+    acceptance: { items: [], problems: [], digest: criteriaDigest } as never, touchesPacket: true, careful: read,
+    unavailable: false, checkFailedAfterPass: false, ruleModes: {}, level: "observe", existingEvents: [],
+    now: new Date(at(40)) });
+}
+
+test("a careful change with every record gets one unsigned integrated row with its labels", async () => {
+  const { read, merge, criteriaDigest } = await careful({ selfAccepted: true });
+  const found = read as Careful;
+  assert.deepEqual(found.reasons, []);
+  const report = { cases: [{ full_name: "[AB-1] returns a greeting", status: "pass", attempts: [] }] };
+  const declared = { acceptance: { "AB-1": [{ name: "returns a greeting", file: testFile, authorship: "written-here" }] } };
+  const matched = pinnedPasses(found, report as never, declared as never);
+  assert.deepEqual(matched, { passed: ["AB-1"], failed: [] });
+  assert.deepEqual(pinnedPasses(found, report as never,
+    { acceptance: { "AB-1": [{ name: "returns a greeting", file: "other.test.js" }] } } as never).failed, ["AB-1"]);
+  found.data.passed_cases = matched.passed;
+  const change = outcome(found, merge, criteriaDigest)!;
+  const closed = change.events.at(-1)!;
+  assert.equal(closed.data!.endpoint, "integrated");
+  assert.equal(closed.data!.signed, false);
+  const x = closed.data!["x-careful"] as Record<string, unknown>;
+  assert.deepEqual(Object.keys(x).sort(), ["approval_ref", "baseline_source", "builder_result_event", "criteria_digest",
+    "definition_digest", "judge_result_event", "packet", "passed_cases", "pin_digest", "pin_event", "pin_id",
+    "self_accepted", "shared_roles", "writer_result_event"]);
+  const [row] = projectOutcomes(new Map([["pr-1", change.events]]));
+  assert.equal(row!.lane, "careful");
+  assert.equal(row!.packet, "CP-0001");
+  assert.equal(row!.self_accepted, true);
+  assert.deepEqual(row!.shared_roles, [{ actor: "agent", roles: ["builder", "judge", "test-writer"] }]);
+  assert.equal(row!.baseline_source, "recorded-local");
+  assert.equal(classify(1, [], row).status, "verified");
+});
+
+test("each broken record fails its own claim", async () => {
+  const wrong = "sha256:" + "0".repeat(64);
+  for (const [name, change, expected] of [
+    ["no approval by the merge", { answers: [{ choice: "approve", time: at(45) }] }, "definition-approval-unproven"],
+    ["a stop before the merge", { answers: [{ choice: "approve", time: at(1) }, { choice: "stop", time: at(2) }] }, "definition-approval-unproven"],
+    ["an untimed answer beside another", { answers: [{ choice: "approve", time: at(1) }, { choice: "approve", time: null }] }, "definition-approval-unproven"],
+    ["implements is not settled", { criteria: { implements: ["R-1"] } }, "definition-approval-unproven"],
+    ["a subset pin", { pin: { cases: [] } }, "current-pin-invalid"],
+    ["a pin for another assignment", { pin: { assignment_digest: wrong } }, "current-pin-invalid"],
+    ["an inconclusive baseline", { pin: { baseline: { result: "inconclusive" } } }, "baseline-not-failed"],
+    ["a reused card", { builder: { card_digest: digest("test-writer card") } }, "careful-role-binding-invalid"],
+    ["a writable judge card", { judge: { card_digest: digest("other card") } }, "judge-card-not-read-only"],
+    ["a rejecting judge", { judge: { verdict: "reject" } }, "judge-not-accepted"],
+    ["altered findings", { judge: { findings: [{ code: "x", message: "y", blocking: false }] } }, "judge-not-accepted"],
+    ["an unreadable judged tree", { judge: { judged_commit: "a".repeat(40) } }, "judged-tree-unavailable"],
+    ["a change after judgment", { after: { "greet.js": "module.exports = 1;\n" } }, "judged-tree-changed"],
+    ["another file beside the receipt", { after: { "extra.txt": "x" } }, "judged-tree-changed"],
+  ] as const) {
+    assert.ok((await reasons(change as Change)).includes(expected), `${name}: ${JSON.stringify(await reasons(change as Change))}`);
+  }
+});
+
+test("a change without one careful packet writes nothing for it, and a failed claim is not integrated", async () => {
+  for (const change of [{ second: true }, { lane: "deep" }]) {
+    assert.deepEqual((await careful(change)).read, { ineligible: "careful-packet-ineligible" });
+  }
+  const { read, merge, criteriaDigest } = await careful({ judge: { verdict: "reject" } });
+  const closed = outcome(read as Careful, merge, criteriaDigest)!.events.at(-1)!;
+  assert.equal(closed.data!.endpoint, "implemented-unverified");
+});

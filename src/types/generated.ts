@@ -79,7 +79,14 @@ export type Board = {
   work_outcomes?: Array<{
   work: string;
   pr: number;
-  lane: "quick";
+  lane: "quick" | "careful";
+  packet?: string;
+  self_accepted?: boolean;
+  shared_roles?: Array<{
+  actor: string;
+  roles: Array<string>;
+}>;
+  baseline_source?: "recorded-local";
   title: string;
   created_at: string;
   verified_at: string;

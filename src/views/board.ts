@@ -1103,6 +1103,12 @@ function renderMetadata(snapshot: BoardSnapshot): RenderMetadata {
 	};
 }
 
+/** The recorder's careful rows, kept on the board so their labels are shown. Other boards are unchanged. */
+function carefulRows(snapshot: BoardSnapshot): Pick<Board, "work_outcomes"> {
+	const rows = (snapshot.work_outcomes ?? []).filter((row) => row.lane === "careful" && row.signed === false);
+	return rows.length ? { work_outcomes: rows as unknown as NonNullable<Board["work_outcomes"]> } : {};
+}
+
 export function projectBoard(
 	snapshot: BoardSnapshot,
 	now: Date | string,
@@ -1256,6 +1262,7 @@ export function projectBoard(
 		findings,
 		...(since ? { since } : {}),
 		friction: friction(snapshot),
+		...carefulRows(snapshot),
 		trust,
 		observations: observations(snapshot),
 		"x-render": renderMetadata(snapshot),
@@ -1434,6 +1441,19 @@ function renderMarkdown(board: Board): string {
 			lines.push(
 				`  ${markdownEscape(row.rule)} · refusals ${row.refusals} · not useful ${row.not_useful_pct}% · false blocks ${row.false_blocks_per_100}/100${row.flagged_for_demotion ? " · flag for demotion" : ""}`,
 			);
+		}
+	}
+	const careful = (value.work_outcomes ?? []).filter((row) => row.lane === "careful");
+	if (careful.length > 0) {
+		lines.push(`Careful outcomes (${careful.length})`);
+		for (const row of careful) {
+			const labels = [
+				"unsigned",
+				...(row.self_accepted ? ["self-accepted"] : []),
+				...(row.shared_roles ?? []).map((entry) => `shared roles: ${entry.actor} (${entry.roles.join(", ")})`),
+				...(row.baseline_source === "recorded-local" ? ["baseline recorded locally. CI did not rerun it"] : []),
+			];
+			lines.push(`  ${markdownEscape(row.work)} · ${markdownEscape(row.packet ?? "")} · ${row.endpoint} · ${markdownEscape(labels.join(" · "))}`);
 		}
 	}
 	const boardFlow = value.flow;
