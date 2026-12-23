@@ -136,6 +136,71 @@ test("CP0064-4: matching false report and receipt edges cannot pin themselves", 
   assert.match(result.supervision_reason ?? "", /x-expected-edge-digest/);
 });
 
+async function twoIndicators(t: import("node:test").TestContext, different: boolean, order: string[]) {
+  const repo = await tmpRepo("supervision-scopes");
+  t.after(repo.cleanup);
+  const required = { ...indicator, scope_globs: ["src/a.ts"] };
+  const advisory = { ...indicator, mode: "advise" as const, scope_globs: different ? ["src/b.ts"] : ["src/a.ts"] };
+  const byName = { required, advisory };
+  const indicators = Object.fromEntries(order.map((name) => [name, byName[name as keyof typeof byName]]));
+  const requiredScope = healthScopeDigest(required, area);
+  const advisoryScope = healthScopeDigest(advisory, area);
+  const fullPolicy = { ...policy, areas: { code: { paths: ["src/**"], owners: ["owner"] } },
+    checks: { health: { ...policy.checks.health, "x-executable-sha256": digest("executable"), "x-health-scope-sha256": requiredScope } },
+    health: { indicators } };
+  const floor = { schema_version: 1, entries: Object.fromEntries(Object.entries(indicators).map(([name, value]) => [
+    `code::${name}`, { area: "code", indicator: name, kind: "finding_set", tool: "tenet", tool_version: "1",
+      config_digest: digest("config"), scope_digest: healthScopeDigest(value, area), allowed_counts: {} },
+  ])) };
+  await repo.write("tenet.yaml", JSON.stringify(fullPolicy));
+  await repo.write(".tenet/health-baseline.json", JSON.stringify(floor));
+  await repo.write("src/a.ts", "before a\n"); await repo.write("src/b.ts", "before b\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("src/a.ts", "after a\n"); await repo.write("src/b.ts", "after b\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "tested"]);
+  const tested = repo.git(["rev-parse", "HEAD"]).trim();
+  const names = different ? ["src/a.ts"] : ["src/a.ts"];
+  const observed = await Promise.all(names.map(async (name) => ({ path: name, source_sha256: raw(await readFile(path.join(repo.path, name))) })));
+  const bytes = Buffer.from(JSON.stringify({ schema_version: 1, coverage: { complete: true, analyzed_paths: names },
+    scope_digest: requiredScope, entries: Object.keys(indicators).map((name) => ({ kind: "finding_set", area: "code", indicator: name, findings: [] })) }));
+  const value = { ...receipt, run_id: "42", tested_commit: tested, base_commit: base, report_sha256: raw(bytes),
+    expected_scope_sha256: requiredScope, files: observed };
+  const bundle = { schema_version: 1, "x-repository": "owner/repo", run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+    tested: { kind: "head", commit: tested, head: tested, base }, checks: [{ name: "health", exit_code: 0, outcome: "success",
+      duration_ms: 1, report: "health.json", report_sha256: sha256(bytes), inputs: [], runner_receipt: value }] };
+  const loaded = await loadPolicy({ cwd: repo.path });
+  const result = await collectHealth(bundle.tested, loaded, [{ bundle, files: new Map([["health.json", bytes]]) }], repo.path, []);
+  return { results: Object.fromEntries(result.results.map((item) => [item.indicator, {
+    status: item.status, blocks: item.blocks, coverage_unverified: item.coverage_unverified ?? false,
+    reason: item.supervision_reason ?? "", code: item.code ?? "",
+  }])), requiredScope, advisoryScope };
+}
+
+test("CP0064-5: different scopes for one check are unverified in either key order", async (t) => {
+  const first = await twoIndicators(t, true, ["required", "advisory"]);
+  const second = await twoIndicators(t, true, ["advisory", "required"]);
+  assert.notEqual(first.requiredScope, first.advisoryScope);
+  assert.deepEqual(first.results, second.results);
+  assert.equal(first.results.required?.status, "unknown");
+  assert.equal(first.results.required?.blocks, true);
+  assert.equal(first.results.advisory?.status, "unknown");
+  assert.equal(first.results.advisory?.blocks, false);
+  for (const result of Object.values(first.results)) {
+    assert.equal(result.coverage_unverified, true);
+    assert.equal(result.reason, "Check health has different scopes; give each scope its own check.");
+  }
+});
+
+test("CP0064-5: equal scopes for one check stay holding in either key order", async (t) => {
+  const first = await twoIndicators(t, false, ["required", "advisory"]);
+  const second = await twoIndicators(t, false, ["advisory", "required"]);
+  assert.equal(first.requiredScope, first.advisoryScope);
+  assert.deepEqual(first.results, second.results);
+  assert.equal(first.results.required?.status, "holding");
+  assert.equal(first.results.advisory?.status, "holding");
+});
+
 test("CP0064: admitted receipt facts are included in the signed evaluation subject", async (t) => {
   const repo = await tmpRepo("supervision-signed");
   t.after(repo.cleanup);
