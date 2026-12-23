@@ -126,9 +126,10 @@ export async function defineNext<T extends { next_actions: NextAction[] }>(
     const previous = await newestAttempt(identity, "shape");
     return answer(step("shape", previous.accepted ? previous.attempt + 1 : undefined));
   }
-  // Answers that cannot be ordered approve nothing; a person settles them on the pull request.
+  // Answers that cannot be ordered approve nothing. These bytes are not asked about again, so only a
+  // changed definition or criteria gets a new request.
   if (verdict === "unproven") {
-    return answer({ who: "recorder", action: "wait-for-approval-request", command: fetchRecordsCommand });
+    return answer({ who: "Owner", action: "change-definition-answers-disagree", command: null });
   }
   const subject = definitionSubject(bytes.definition, bytes.criteria).digest;
   const gates = events.filter((event) => event.type === "gate" && event.data?.station === "define")
