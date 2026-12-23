@@ -131,3 +131,24 @@ test("a gate about an earlier definition routes nothing", async () => {
     assert.match((await work.next()).command ?? "", /--step review --attempt 2|--step review/);
   } finally { await work.repo.cleanup(); }
 });
+
+test("the suggested records fetch follows new records and refuses a rewritten history", async () => {
+  const { fetchRecordsCommand } = await import("../../dist/work/define-loop.js");
+  const [origin, clone] = [await tmpRepo("records-origin"), await tmpRepo("records-clone")];
+  const ref = "refs/tenet/records";
+  const publish = (...args: string[]) => {
+    origin.git(["commit", "--allow-empty", "-qm", "records", ...args]);
+    origin.git(["update-ref", ref, "HEAD"]);
+    return origin.git(["rev-parse", ref]).trim();
+  };
+  const fetch = () => clone.git(fetchRecordsCommand.split(" ").slice(1));
+  try {
+    clone.git(["remote", "add", "origin", origin.path]);
+    publish(); fetch();
+    const kept = publish(); fetch();
+    assert.equal(clone.git(["rev-parse", ref]).trim(), kept);
+    assert.notEqual(publish("--amend", "--date", "2020-01-01T00:00:00Z"), kept);
+    assert.throws(fetch, /non-fast-forward/);
+    assert.equal(clone.git(["rev-parse", ref]).trim(), kept);
+  } finally { await origin.cleanup(); await clone.cleanup(); }
+});

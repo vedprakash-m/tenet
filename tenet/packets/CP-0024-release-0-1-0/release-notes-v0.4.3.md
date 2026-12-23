@@ -25,5 +25,6 @@ Careful changes now run from start to finish, as an early preview. Version 0.4.2
 - Answer the approval request with a comment, as it shows; GitHub does not let you approve a pull request you opened. At the `verify` and `assure` levels, the person who opened the pull request cannot approve it, so someone working alone can finish careful changes only at `observe` or `protect`.
 - No Claude Code or Copilot CLI version is listed as tested yet. Start the runner with `--adapter <name> --allow-untested`.
 - A test for something new must load it inside the test case. A test file that cannot load proves nothing.
+- When the first setup merges, the proof card on that commit says `waiting for tests`. Its ticks for weakened tests and protected files mean nothing there, because no tests ran.
 - `tenet board` always ends with `TN-GATE-UNKNOWN` when it has pull requests to show, because it cannot confirm current proof by itself yet. The recorded results above that line are still right.
 - Verified outcomes are unsigned unless your project runs at the `verify` level.
