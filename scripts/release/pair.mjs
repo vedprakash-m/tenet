@@ -447,37 +447,29 @@ export async function verifyPublishedSchemas(
 async function fetchRegistryVersion(
 	record,
 	fetcher,
-	attempts,
 	verifier = npmProvenanceVerifier,
+	timeoutMs,
 ) {
 	const encoded = encodeURIComponent(record.name);
 	const url = `https://registry.npmjs.org/${encoded}/${record.version}`;
-	for (let attempt = 1; attempt <= attempts; attempt += 1) {
-		const response = await fetcher(url, {
-			headers: { accept: "application/json" },
-			redirect: "error",
-			signal: AbortSignal.timeout(30_000),
-		});
-		if (response.status === 404) {
-			if (attempt < attempts) {
-				await new Promise((resolve) => setTimeout(resolve, 2_000));
-				continue;
-			}
-			return null;
-		}
-		if (!response.ok)
-			fail(`${record.name}: registry returned HTTP ${response.status}`);
-		const published = await response.json();
-		if (published) {
-			published.tenet_provenance = await fetchProvenance(
-				record,
-				published,
-				verifier,
-			);
-		}
-		return published;
+	const response = await fetcher(url, {
+		headers: { accept: "application/json" },
+		redirect: "error",
+		signal: AbortSignal.timeout(Math.max(1, Math.min(30_000, timeoutMs ?? 30_000))),
+	});
+	if (response.status === 404) return null;
+	if (!response.ok)
+		fail(`${record.name}: registry returned HTTP ${response.status}`);
+	const published = await response.json();
+	if (published) {
+		published.tenet_provenance = await fetchProvenance(
+			record,
+			published,
+			verifier,
+			timeoutMs,
+		);
 	}
-	return null;
+	return published;
 }
 
 function provenanceMetadataProblems(record, published) {
@@ -506,6 +498,25 @@ function provenanceMetadataProblems(record, published) {
 		);
 	}
 	return problems;
+}
+
+function provenanceMetadataPending(published) {
+	const attestations = published?.dist?.attestations;
+	if (attestations === undefined || attestations === null) return true;
+	if (typeof attestations !== "object" || Array.isArray(attestations)) return false;
+	const provenance = attestations.provenance;
+	if (provenance !== undefined && provenance !== null &&
+		(typeof provenance !== "object" || Array.isArray(provenance))) return false;
+	if (provenance?.predicateType && provenance.predicateType !== provenancePredicate) return false;
+	if (attestations.url) {
+		try {
+			const url = new URL(attestations.url);
+			if (url.protocol !== "https:" || url.hostname !== "registry.npmjs.org") return false;
+		} catch {
+			return false;
+		}
+	}
+	return !provenance?.predicateType || !attestations.url;
 }
 
 function npmPackagePurl(record) {
@@ -562,11 +573,13 @@ export function packageLockProvenanceProblems(record, lock) {
 	return problems;
 }
 
-export async function npmProvenanceVerifier(record) {
+export async function npmProvenanceVerifier(record, timeoutMs) {
 	assertReleaseNpm();
 	const consumer = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-provenance-consumer-"),
 	);
+	const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
+	const remaining = () => deadline === undefined ? undefined : Math.max(1, deadline - Date.now());
 	try {
 		await writeFile(
 			path.join(consumer, "package.json"),
@@ -587,7 +600,7 @@ export async function npmProvenanceVerifier(record) {
 				"--no-fund",
 				`--registry=${registry}`,
 			],
-			{ cwd: consumer },
+			{ cwd: consumer, ...(remaining() === undefined ? {} : { timeout: remaining() }) },
 		);
 		const lock = JSON.parse(
 			await readFile(path.join(consumer, "package-lock.json"), "utf8"),
@@ -604,7 +617,7 @@ export async function npmProvenanceVerifier(record) {
 				"--include-attestations",
 				`--registry=${registry}`,
 			],
-			{ cwd: consumer },
+			{ cwd: consumer, ...(remaining() === undefined ? {} : { timeout: remaining() }) },
 		);
 		return JSON.parse(output);
 	} finally {
@@ -869,42 +882,109 @@ export function provenanceAuditProblems(record, report) {
 	];
 }
 
+function provenanceAuditPending(record, report) {
+	if (!report || typeof report !== "object" || Array.isArray(report)) return true;
+	if (Array.isArray(report.invalid) && report.invalid.length > 0) return false;
+	if (!Array.isArray(report.verified) || report.verified.length === 0) return true;
+	const verified = matchingDirectAuditRecord(record, report);
+	if (!verified) return false;
+	const provenance = verified.attestations?.provenance;
+	if (!provenance) return true;
+	if (provenance.predicateType && provenance.predicateType !== provenancePredicate) return false;
+	const bundles = verified.attestationBundles;
+	if (!Array.isArray(bundles) || bundles.length === 0) return true;
+	const matching = bundles.filter((entry) => entry?.predicateType === provenancePredicate);
+	if (matching.length !== 1) return false;
+	const bundle = matching[0]?.bundle;
+	if (!bundle) return true;
+	if (typeof bundle !== "object" || Array.isArray(bundle)) return false;
+	if (!bundle.dsseEnvelope) return true;
+	const material = bundle.verificationMaterial;
+	const certificate = material?.certificate?.rawBytes ?? material?.x509CertificateChain?.certificates?.[0]?.rawBytes;
+	if (!certificate) return true;
+	return false;
+}
+
+function verifierErrorPending(error) {
+	const message = String(error?.message ?? error);
+	return !/wrong|mismatch|differs|invalid (?:signature|certificate|envelope|predicate|subject|workflow|repository|builder|package)|malformed|does not match|must be|not exactly one matching direct/i.test(message);
+}
+
 export async function fetchProvenance(
 	record,
 	published,
 	verifier = npmProvenanceVerifier,
+	timeoutMs,
 ) {
 	const problems = provenanceMetadataProblems(record, published);
-	if (problems.length > 0) return { verified: false, problems };
+	if (problems.length > 0) return {
+		verified: false,
+		problems,
+		...(provenanceMetadataPending(published) ? { pending: true } : {}),
+	};
 	try {
-		const auditProblems = provenanceAuditProblems(record, await verifier(record));
-		return { verified: auditProblems.length === 0, problems: auditProblems };
+		const report = await verifier(record, timeoutMs);
+		const auditProblems = provenanceAuditProblems(record, report);
+		return {
+			verified: auditProblems.length === 0,
+			problems: auditProblems,
+			...(auditProblems.length > 0 && provenanceAuditPending(record, report) ? { pending: true } : {}),
+		};
 	} catch (error) {
 		return {
 			verified: false,
 			problems: [
 				`${record.name}@${record.version}: npm provenance verification failed: ${error.message}`,
 			],
+			...(verifierErrorPending(error) ? { pending: true } : {}),
 		};
 	}
 }
 
+export const publicationWait = { intervalMs: 20_000, maxWaitMs: 480_000 };
+
 export async function registryState(
 	pair,
 	fetcher = fetch,
-	attempts = 1,
+	options = 1,
 	verifier = npmProvenanceVerifier,
 ) {
+	const settings = typeof options === "number"
+		? { intervalMs: 2_000, maxWaitMs: (options - 1) * 2_000 }
+		: options;
+	const interval = settings.intervalMs ?? 2_000;
+	const maximum = settings.maxWaitMs ?? 0;
+	const clock = settings.clock ?? {
+		now: () => Date.now(),
+		sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+	};
+	const started = clock.now();
 	const state = {};
-	for (const record of [pair.core, pair.runner]) {
-		state[record.name] = await fetchRegistryVersion(
-			record,
-			fetcher,
-			attempts,
-			verifier,
-		);
+	let attempt = 0;
+	while (true) {
+		attempt += 1;
+		try {
+			for (const record of [pair.core, pair.runner]) {
+				if (state[record.name]?.tenet_provenance?.verified === true) continue;
+				const remaining = maximum > 0 ? Math.max(1, maximum - (clock.now() - started)) : undefined;
+				state[record.name] = await fetchRegistryVersion(record, fetcher, verifier, remaining);
+			}
+		} catch (error) {
+			settings.log?.({ attempt, elapsed: clock.now() - started, status: "error" });
+			throw error;
+		}
+		const plan = publicationPlan(pair, state);
+		const elapsed = clock.now() - started;
+		const hard = [pair.core, pair.runner].some((record) => {
+			const published = state[record.name];
+			return published && (published.version !== record.version || published.dist?.integrity !== record.integrity ||
+				published.tenet_provenance?.verified !== true && published.tenet_provenance?.pending !== true);
+		});
+		const pending = [pair.core, pair.runner].some((record) => state[record.name]?.tenet_provenance?.pending === true);
+		settings.log?.({ attempt, elapsed, status: pending && !hard ? "pending-provenance" : plan.status });
+		if (plan.status === "ready" || hard || elapsed >= maximum) return state;
+		await clock.sleep(Math.min(interval, maximum - elapsed));
 	}
-	return state;
 }
 
 export function publicationPlan(pair, state) {
