@@ -26,7 +26,7 @@
     },
     {
       "path": ".github/pull_request_template.md",
-      "sha256": "a833713baf87ee41540b783546958174de6e51cf23e379b3b5fc3ac02848ba67"
+      "sha256": "7a32f5f502a69795b9d0a720dc2529adb297453d3404153589887f98db14eaa8"
     },
     {
       "path": ".github/workflows/tenet-decision-capture.yml",
@@ -50,7 +50,7 @@
     },
     {
       "path": "tenet.lock",
-      "sha256": "5913c3ee7bf1af784df6fcc3f764cad912a5bc18b2d5306a0673638548913f2f"
+      "sha256": "ffe320628fa25359ea66588e0f4b545db659bb72997b1c4c08e6f33d774a522a"
     },
     {
       "path": "tenet.yaml",
