@@ -751,6 +751,7 @@ async function drive(
 	const limit = Date.now() + (context.waitMinutes ?? 0) * 60_000;
 	const ciDeadline =
 		Date.now() + context.config.limits.ci_wait_minutes * 60_000;
+	const moves = new Set<string>();
 	while (true) {
 		await renewReservationLeaseIfNeeded(work, reservation, context);
 		const next = await pinnedNext(work, reservation, context);
@@ -799,12 +800,30 @@ async function drive(
 		}
 		const action = next.next_actions[0];
 		if (!action) return await reachedAndReleased(work, reservation, context);
-		if (action.action === "move" && context.core.workMove && action.command) {
+		if (action.action === "move" && action.command) {
 			const target = action.command.match(/(?:^|\s)--to\s+(\S+)/)?.[1];
-			if (target) {
-				await context.core.workMove({ ...coreStreams(context, reservation.worktree), work, target });
-				continue;
+			if (!target) throw configError(action.command, "move action has no --to target");
+			if (action.who.toLowerCase() !== "agent" || action.request !== undefined) {
+				throw new RunnerError("TN-WORK-STALE", `The move to ${target} needs a person's decision.`, {
+					exitCode: 4,
+					fix: `Run tenet next --work ${work} and follow the decision before retrying.`,
+				});
 			}
+			if (moves.has(target.toLowerCase())) {
+				throw new RunnerError("TN-WORK-STALE", `The same move to ${target} did not advance ${work}.`, {
+					exitCode: 4,
+					fix: `Run tenet next --work ${work} and reconcile the station before retrying.`,
+				});
+			}
+			moves.add(target.toLowerCase());
+			if (context.core.workMove) {
+				await context.core.workMove({ ...coreStreams(context, reservation.worktree), work, target });
+			} else if (action.command.startsWith("tenet ")) {
+				await runTenetScript(reservation.worktree, action.command);
+			} else {
+				throw configError(action.command, "expected a tenet move command");
+			}
+			continue;
 		}
 		if (actionRunsHost(action)) {
 			const terminal = await executeAgentStep(
