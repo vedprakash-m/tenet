@@ -60,12 +60,13 @@ function genuine(request: Stored): boolean {
   catch { return false; }
 }
 
-function asEvent(identity: Work, value: Stored): Event {
+function asEvent(identity: Work, value: Stored, key: string): Event {
   return {
     id: String(value.request_id), prev: [], type: "decision.made", work: identity.packet.id, time: "",
     by: String(value.actor),
     data: {
       name: APPROVE_DEFINITION, option: "approve", request: value.request_id,
+      decision_key: key,
       definition_digest: (value.subject as { digest: string }).digest, criteria_digest: value["x-criteria-digest"],
       ...(value["x-assurance"] === "detected" ? { assurance: "detected" } : {}),
     },
@@ -119,7 +120,7 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
     const given = key ? verdict(value) : null;
     if (!given) continue;
     answers.push({ verdict: given, time: observed.find((item) => item.key === key)?.time ?? null,
-      ...(given === "approve" ? { approval: asEvent(identity, value) } : {}) });
+      ...(given === "approve" && key ? { approval: asEvent(identity, value, key) } : {}) });
   }
   // An answer that disagrees with an earlier one gets no decision file, but it still happened.
   for (const { key, candidate, time } of observed) {
@@ -165,6 +166,22 @@ export async function localApprovalCounts(identity: Work, events: readonly Event
 }
 
 export type DefinitionAnswer = { verdict: Verdict | null; approval?: Event };
+
+export async function sharedApprovalRef(identity: Work): Promise<{ request_id: string; decision_key: string } | null> {
+  const answers = (await recordedAnswers(identity)).answers;
+  const recorded = latest(answers);
+  if (recorded?.verdict !== "approve") return null;
+  const approvals = answers.filter((answer) => answer.verdict === "approve" && answer.approval);
+  if (approvals.length > 1 && approvals.some(({ time }) => time === null)) return null;
+  const time = Math.max(...approvals.map((answer) => answer.time ?? 0));
+  const newest = approvals.filter((answer) => answer.time === time);
+  if (approvals.length > 1 && newest.length !== 1) return null;
+  const approval = approvals.length > 1 ? newest[0]?.approval : recorded.approval;
+  const request = approval?.data?.request;
+  const key = approval?.data?.decision_key;
+  return typeof request === "string" && /^sha256:[a-f0-9]{64}$/.test(request) &&
+    typeof key === "string" && /^[a-f0-9]{64}$/.test(key) ? { request_id: request, decision_key: key } : null;
+}
 
 /**
  * The one check of whether the definition and criteria now on disk are approved, for every reader of an

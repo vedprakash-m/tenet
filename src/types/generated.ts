@@ -79,7 +79,14 @@ export type Board = {
   work_outcomes?: Array<{
   work: string;
   pr: number;
-  lane: "quick";
+  lane: "quick" | "careful";
+  packet?: string;
+  self_accepted?: boolean;
+  shared_roles?: Array<{
+  actor: string;
+  roles: Array<string>;
+}>;
+  baseline_source?: "recorded-local";
   title: string;
   created_at: string;
   verified_at: string;
@@ -1003,6 +1010,10 @@ export type SpecFrontMatter = {
 };
 
 export type StepAssignment = {
+  "x-judge"?: {
+  required: boolean;
+  instruction: string;
+};
   work: string;
   station: string;
   step: string;
@@ -1020,6 +1031,16 @@ export type StepAssignment = {
 };
 
 export type StepResult = {
+  "x-judge"?: {
+  judged_commit: string;
+  judged_tree: string;
+  verdict: "accept" | "reject";
+  findings: Array<{
+  code: string;
+  message: string;
+  blocking: boolean;
+}>;
+};
   work: string;
   step: string;
   attempt: number;

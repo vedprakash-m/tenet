@@ -87,6 +87,16 @@ function rawAt(outcome, asOf) {
 	return time === null || time < asOf;
 }
 
+/** What a careful row must disclose wherever it is shown. */
+function carefulLabels(outcome) {
+	return [
+		...(outcome.signed === false ? ["unsigned"] : []),
+		...(outcome.self_accepted ? ["self-accepted"] : []),
+		...(outcome.shared_roles ?? []).map((entry) => `shared roles: ${entry.actor} (${entry.roles.join(", ")})`),
+		...(outcome.baseline_source === "recorded-local" ? ["baseline recorded locally. CI did not rerun it"] : []),
+	];
+}
+
 export function classify(pr, packetRows, outcome) {
 	const lane = outcome?.lane ?? (packetRows.length === 1 ? packetRows[0].lane : null);
 	const missing = [];
@@ -116,7 +126,7 @@ function markdown(report) {
 		"|---|---|---|---|---|---|---|",
 	];
 	for (const row of report.rows) {
-		lines.push(`| [#${row.pr}](https://github.com/vedprakash-m/tenet/pull/${row.pr}) | ${row.merged.slice(0, 10)} | ${row.lane ?? "unknown"} | ${row.status} | ${row.signature ?? "unknown"} | ${row.missing.join("; ") || "none"} | ${row.title.replaceAll("|", "&#124;").slice(0, 95)} |`);
+		lines.push(`| [#${row.pr}](https://github.com/vedprakash-m/tenet/pull/${row.pr}) | ${row.merged.slice(0, 10)} | ${row.lane ?? "unknown"} | ${row.status} | ${(row.labels?.join("; ") ?? row.signature ?? "unknown").replaceAll("|", "&#124;")} | ${row.missing.join("; ") || "none"} | ${row.title.replaceAll("|", "&#124;").slice(0, 95)} |`);
 	}
 	return `${lines.join("\n")}\n`;
 }
@@ -171,7 +181,8 @@ export function report(cwd, ref, recordsRef, asOf, limit) {
 		const selectedOutcome = exactRaw ?? exact ?? outcomeFor(legacySelected, pr, packets);
 		const classification = classify(pr, packets, selectedOutcome);
 		const signature = selectedOutcome?.signed === false ? "unsigned" : selectedOutcome?.signed === true ? "signed" : null;
-		rows.push({ pr, merged, commit, title, packets: packets.map((item) => item.id), signature, ...classification });
+		rows.push({ pr, merged, commit, title, packets: packets.map((item) => item.id), signature,
+			...(selectedOutcome?.lane === "careful" ? { labels: carefulLabels(selectedOutcome) } : {}), ...classification });
 	}
 	return {
 		schema_version: 1,
