@@ -1,18 +1,23 @@
 import { commandHelp } from "../core/cli-help.js";
 import { createInterface } from "node:readline";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { parseDocument } from "yaml";
 import type { CommandContext, CommandSpec } from "../core/commands.js";
 import { message } from "../core/messages.js";
 import { errorFinding, fail, version, type Finding } from "../core/output.js";
 import { init as runInit } from "../install/init.js";
 import { preflight as runPreflight, preflightInitIntegrity } from "../install/preflight.js";
-import { releaseIntegrity } from "../install/integrity.js";
+import { localIntegrityWarning, releaseIntegrity, type ReleaseIntegrity } from "../install/integrity.js";
+import { manifestJson } from "../install/manifest.js";
+import { planWriteSet } from "../install/writes.js";
 import type {
   InitOptions,
   InitResult,
   PreflightAnswers,
   PreflightPrompt,
+  PreflightResult,
   ProjectKind,
   SelectableHost,
 } from "../install/types.js";
@@ -90,6 +95,7 @@ function pathPurpose(itemPath: string, pointer?: string): string {
   }
   if (itemPath === ".github/workflows/tenet.yml") return "records Tenet proof from the default branch";
   if (itemPath === ".github/workflows/tenet-tests.yml") return "runs the configured tests for Tenet";
+  if (itemPath === ".github/workflows/tenet-decision-capture.yml") return "captures Owner decisions from pull request comments";
   if (itemPath.startsWith(".github/workflows/")) return "adds the Tenet step to the existing test workflow";
   if (itemPath.startsWith(".claude/skills/")) return "Claude Code skill";
   if (itemPath.startsWith(".agents/skills/")) return "portable agent skill";
@@ -110,7 +116,47 @@ function planRows(
   return [...unique.values()];
 }
 
-function preflightText(result: Awaited<ReturnType<typeof runPreflight>>): string {
+async function unchangedPlanPaths(
+  result: PreflightResult,
+  options: InitOptions,
+): Promise<Set<string> | undefined> {
+  if (!result.plan) return undefined;
+  const cwd = path.resolve(options.cwd ?? process.cwd());
+  if (!existsSync(path.join(cwd, ".tenet", "manifest.json"))) return undefined;
+  let lock: unknown;
+  try {
+    const document = parseDocument(await readFile(path.join(cwd, "tenet.lock"), "utf8"), { uniqueKeys: true });
+    if (document.errors.length > 0) return undefined;
+    lock = document.toJS({ maxAliasCount: 100 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  if (!lock || typeof lock !== "object" || Array.isArray(lock)) return undefined;
+  const data = lock as Record<string, unknown>;
+  if (data.version !== version || typeof data.package !== "string" || typeof data.integrity !== "string") return undefined;
+  const local = data["x-integrity-source"] === "local";
+  if (local && options.offline !== true) return undefined;
+  if (!local && options.offline === true) return undefined;
+  const preparedIntegrity: ReleaseIntegrity = {
+    package: data.package, version, integrity: data.integrity,
+    ...(local ? { warning: localIntegrityWarning(data.package, version, true) } : {}),
+  };
+  try {
+    const planned = await planWriteSet(result, { ...options, command: "init", preparedIntegrity });
+    const unchanged = new Set(planned.writes.filter((write) =>
+      write.before_sha256 === write.after_sha256).map((write) => `${write.path}${write.pointer ?? ""}`));
+    if (await readFile(path.join(cwd, ".tenet", "manifest.json"), "utf8") === manifestJson(planned.manifest)) {
+      unchanged.add(".tenet/manifest.json");
+    }
+    return unchanged;
+  } catch (error) {
+    if ((error as { code?: string }).code === "TN-INIT-EXISTS") return undefined;
+    throw error;
+  }
+}
+
+function preflightText(result: PreflightResult, unchanged?: Set<string>): string {
   const plan = result.plan;
   const facts = result.facts;
   if (!plan) return "";
@@ -123,12 +169,13 @@ function preflightText(result: Awaited<ReturnType<typeof runPreflight>>): string
   const runner = facts.runner ? `${facts.runner.kind} (${facts.runner.command})` : "no test runner";
   const create: Array<{ path: string }> = [];
   const edit: Array<{ path: string; pointer?: string }> = [];
-  const plannedPaths = [
+  const plannedPaths: Array<{ path: string; pointer?: string }> = [
     ...plan.created.map((itemPath) => ({ path: itemPath })),
     ...plan.blocks.map((block) => ({ path: block.path })),
     ...plan.keys,
   ];
   for (const item of plannedPaths) {
+    if (unchanged?.has(`${item.path}${item.pointer ?? ""}`)) continue;
     if (existsSync(path.resolve(result.facts.repository.cwd, item.path))) edit.push(item);
     else create.push(item);
   }
@@ -257,7 +304,7 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
             prepared = await inspect({ ...options, answers });
             if (prepared.diagnostics.length > 0) return { findings: prepared.diagnostics };
           }
-          context.stdout.write(`${preflightText(prepared)}\n`);
+          context.stdout.write(`${preflightText(prepared, await unchangedPlanPaths(prepared, { ...options, answers }))}\n`);
           for (const prompt of prepared.prompts.filter(({ key }) =>
             key !== "reporterEdit" && key !== "localHosts" && key !== "testCommand")) {
             const answer = await ask(promptLabel(prompt));
@@ -296,7 +343,7 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
             }
           }
         } else {
-          context.stdout.write(preflightText(prepared) + "\n");
+          context.stdout.write(preflightText(prepared, await unchangedPlanPaths(prepared, options)) + "\n");
         }
 
         // A scripted resume already has the confirmed integrity in its saved plan.
