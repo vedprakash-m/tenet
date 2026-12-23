@@ -1457,6 +1457,7 @@ async function executeAgentStep(
 			outputs: validatedOutputs.resultReceipts,
 			proposed_events: await proposedEvents(output, assignment.assignment, work, reservation, context),
 			...(await resultEvidence(output, assignment.assignment)),
+			...(judgeResult(output)),
 		});
 		const resultSha256 = createHash("sha256")
 			.update(await readFile(resultFile))
@@ -1512,6 +1513,17 @@ async function executeAgentStep(
 		}
 		throw error;
 	}
+}
+
+function judgeResult(output: { summary: unknown; "x-judge"?: unknown }): { "x-judge"?: unknown } {
+	if (output["x-judge"] !== undefined) return { "x-judge": output["x-judge"] };
+	let summary = output.summary;
+	if (typeof summary === "string") {
+		try { summary = JSON.parse(summary) as unknown; } catch { return {}; }
+	}
+	if (typeof summary !== "object" || summary === null || Array.isArray(summary)) return {};
+	const judge = (summary as Record<string, unknown>)["x-judge"];
+	return judge === undefined ? {} : { "x-judge": judge };
 }
 
 async function proposedEvents(

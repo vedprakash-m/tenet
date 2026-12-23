@@ -128,7 +128,10 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step},"x-judge":{ju
 		cwd: repo.path, adapter: "command", works: [work], until, core, forge,
 		onError: (error) => errors.push(error),
 	});
-	assert.equal(await readFile(marker, "utf8"), "launched");
+	assert.equal(await readFile(marker, "utf8").catch(async (error) => {
+		const count = await readFile(marker + ".count", "utf8").catch(() => "");
+		throw new Error(`${String(error)}; ${JSON.stringify({ result, errors: errors.map((error) => ({ code: error.code, message: error.message })), count })}`, { cause: error });
+	}), "launched");
 	const journalDirectory = path.join(repo.path, ".tenet", "runs", work, "worktree", ".tenet", "runs", work, "journal");
 	const journalNames = await readdir(journalDirectory);
 	const journals = await Promise.all(journalNames.map(async (name) => JSON.parse(await readFile(path.join(journalDirectory, name), "utf8"))));

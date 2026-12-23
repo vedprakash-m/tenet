@@ -125,6 +125,7 @@ export function parseClaudeOutput(
 			summary: parsed.result ?? parsed,
 			...(Array.isArray(parsed.proposed_events) ? { proposed_events: parsed.proposed_events } : {}),
 			...(Array.isArray(parsed.evidence) ? { evidence: parsed.evidence } : {}),
+			...(parsed["x-judge"] !== undefined ? { "x-judge": parsed["x-judge"] } : {}),
 		},
 		status: {
 			state: exitCode === 0 ? ("done" as const) : ("failed" as const),

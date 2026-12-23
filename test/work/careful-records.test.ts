@@ -3,6 +3,7 @@ import { cp, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { jcs, sha256 } from "../../dist/core/hash.js";
+import { validate } from "../../dist/core/schema.js";
 import { workAssign, workResult } from "../../dist/work/assignments.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { sharedApproval } from "../helpers/sharedApproval.ts";
@@ -169,6 +170,19 @@ test("CP73-A2: a local-only approval cannot supply a shared reference", async (t
     assignment_digest: assignment.digest, outputs: [], proposed_events: [] }));
   await assert.rejects(workResult("CP-0001", ".tenet/result.json", { cwd: repo.path, actor: "writer" }),
     (error: { code?: string; message?: string }) => error.code === "TN-WORK-STALE" && /shared approval/.test(error.message ?? ""));
+});
+
+test("CP73-A2: careful output and approval objects have only their exact fields", () => {
+  const base = { id: eventId("99"), prev: [], type: "evidence.recorded", work: "CP-0001", data: {
+    kind: "careful-result", role: "test-writer", station: "define", step: "tests", attempt: 1,
+    assignment_digest: hash("assignment"), card_digest: hash("card"), actor: "writer", result_digest: hash("result"),
+    definition_digest: hash("definition"), criteria_digest: hash("criteria"), cases: [],
+    approval_ref: { request_id: hash("request"), decision_key: "d".repeat(64) }, outputs: [{ path: "test.ts", digest: hash("test") }],
+  } };
+  assert.equal(validate("event", base).ok, true);
+  assert.equal(validate("event", { ...base, data: { ...base.data, outputs: [{ path: "test.ts", digest: hash("test"), extra: true }] } }).ok, false);
+  assert.equal(validate("event", { ...base, data: { ...base.data, outputs: [{ path: "test.ts", digest: "wrong" }] } }).ok, false);
+  assert.equal(validate("event", { ...base, data: { ...base.data, approval_ref: { ...base.data.approval_ref, extra: true } } }).ok, false);
 });
 
 test("CP73-A2: builder refuses malformed output rather than filtering it", async (t) => {
