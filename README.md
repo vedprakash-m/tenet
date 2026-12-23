@@ -102,7 +102,7 @@ flowchart LR
 - **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.4.3
+## What you get in 0.4.4
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
@@ -111,13 +111,19 @@ flowchart LR
 - **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
-New in 0.4.3:
+New in 0.4.4:
+
+- **Merged changes keep their proof.** With the standard setup, versions 0.4.0 to 0.4.3 never counted a merged change as verified. Upgrading the package fixes it.
+- **Careful changes count as verified.** `tenet board` marks them as unsigned and shows when you approved your own change.
+- **The runner starts more reliably on Windows.**
+
+Added in 0.4.3:
 
 - **Careful changes, start to finish.** The runner goes from a shaped change to your approval, the tests, the build and a pull request that is ready for review. This is an early preview: it has not run on a live project yet.
 - **Proof that tests failed first.** For careful changes, Tenet runs the new tests on the code without the change. For now this works for Node projects with their packages installed.
 - **Setup asks who approves.** On a first setup, `tenet init` asks which GitHub account may answer approval requests. The prompt is skipped with `--yes`.
 
-Also new in 0.4.3 (version 0.4.2 was never published):
+Also added in 0.4.3 (version 0.4.2 was never published):
 
 - **Clearer errors and setup.** `tenet split`, `tenet init`, `tenet upgrade` and `tenet remove` say what is wrong and what to do next.
 - **Safer work numbers.** `tenet new` never gives two changes the same number, even when two commands run at the same moment.
