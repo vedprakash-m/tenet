@@ -10,7 +10,7 @@ test("[AB-1] Windows verification runs runner files serially after the concurren
   const root = await mkdtemp(path.join(os.tmpdir(), "tenet-test-pool-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeFile(path.join(root, "package.json"), '{"type":"module"}');
-  const runner = fileURLToPath(new URL("../../scripts/run-windows-tests.mjs", import.meta.url));
+  const runner = fileURLToPath(new URL("../../scripts/run-test-batches.mjs", import.meta.url));
   const files = ["test/pool-a.test.js", "test/pool-b.test.js", "test/runner/a.test.js", "test/runner/b.test.js"];
   await mkdir(path.join(root, "test/runner"), { recursive: true });
   for (const [index, filename] of files.entries()) {
@@ -46,7 +46,7 @@ test("[AB-1] npm test delegates Windows parallel requests to the serial runner s
   await mkdir(path.join(root, "scripts"), { recursive: true });
   await mkdir(path.join(root, "test/runner"), { recursive: true });
   await writeFile(path.join(root, "package.json"), '{"type":"module"}');
-  for (const file of ["test-entry.mjs", "run-tests.mjs", "run-windows-tests.mjs", "coverage-lcov.mjs", "test-diagnostics.mjs"]) {
+  for (const file of ["test-entry.mjs", "run-tests.mjs", "run-test-batches.mjs", "coverage-lcov.mjs", "test-diagnostics.mjs"]) {
     await copyFile(fileURLToPath(new URL(`../../scripts/${file}`, import.meta.url)), path.join(root, "scripts", file));
   }
   await writeFile(path.join(root, "scripts", "coverage-lcov.mjs"), "export function canonicalCoverage(value) { return value; }\n");
