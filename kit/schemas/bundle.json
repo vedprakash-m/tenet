@@ -122,6 +122,58 @@
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
           },
+          "runner_receipt": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "schema_version": { "const": 1 },
+              "capability": { "const": "built-in-verifier" },
+              "repository": { "type": "string", "minLength": 1 },
+              "run_id": { "type": "string", "minLength": 1 },
+              "attempt": { "type": "integer", "minimum": 1 },
+              "check": { "type": "string", "minLength": 1 },
+              "slot": { "type": "string", "minLength": 1 },
+              "tested_commit": { "type": "string", "minLength": 1 },
+              "base_commit": { "type": "string", "minLength": 1 },
+              "executable_sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+              "config_sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+              "report_sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+              "expected_scope_sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+              "edge_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+              "files": {
+                "type": "array", "maxItems": 20000,
+                "items": {
+                  "type": "object", "additionalProperties": false,
+                  "properties": {
+                    "path": { "type": "string", "minLength": 1 },
+                    "source_sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+                  },
+                  "required": ["path", "source_sha256"]
+                }
+              },
+              "modules": {
+                "type": "array", "maxItems": 20000,
+                "items": {
+                  "type": "object", "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1 },
+                    "files_parsed": { "type": "integer", "minimum": 0 },
+                    "edge_count": { "type": "integer", "minimum": 0 },
+                    "units": {
+                      "type": "array", "maxItems": 20000,
+                      "items": {
+                        "type": "object", "additionalProperties": false,
+                        "properties": { "id": { "type": "string", "minLength": 1 }, "completed": { "type": "boolean" } },
+                        "required": ["id", "completed"]
+                      }
+                    }
+                  },
+                  "required": ["id", "files_parsed", "edge_count"]
+                }
+              }
+            },
+            "required": ["schema_version", "capability", "repository", "run_id", "attempt", "check", "tested_commit", "base_commit", "executable_sha256", "config_sha256", "report_sha256", "expected_scope_sha256", "files", "modules"]
+          },
           "inputs": {
             "type": "array",
             "items": {}
