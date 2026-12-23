@@ -304,7 +304,7 @@ export class GitHubForge implements ForgeAdapter {
     return result;
   }
 
-  async jobReran(run: WorkflowRun, job: BundleJob, artifactCreatedAt?: string): Promise<boolean | null> {
+  async jobReran(run: WorkflowRun, job: BundleJob, _artifactCreatedAt?: string): Promise<boolean | null> {
     if (run.repository !== this.repository || !/^\d+$/.test(run.id) || job.attempt < 1 || job.attempt > run.attempt) return null;
     if (job.attempt === run.attempt) return false;
     const jobs = async (attempt: number) => (await this.pages(`/actions/runs/${run.id}/attempts/${attempt}/jobs`, "jobs"))
@@ -314,39 +314,13 @@ export class GitHubForge implements ForgeAdapter {
       return name === job.job || name.startsWith(`${job.job} (`);
     });
     const exact = (rows: Record<string, unknown>[]) => rows.filter((row) => text(row.name) === job.job);
-    const later = await jobs(job.attempt + 1);
-    let selected = exact(later);
-    if (selected.length === 0) {
-      const candidates = matching(later);
-      if (candidates.length === 0) return null;
-      const original = matching(await jobs(job.attempt));
-      if (original.length === 1) selected = original;
-      else if (original.length > 1) {
-        const created = artifactCreatedAt && Number.isFinite(Date.parse(artifactCreatedAt)) ? Date.parse(artifactCreatedAt) : null;
-        if (created === null) return null;
-        const inWindow = original.filter((row) => {
-          const start = Date.parse(text(row.started_at));
-          const end = Date.parse(text(row.completed_at));
-          return Number.isFinite(start) && start <= created && (Number.isFinite(end) ? created <= end : true);
-        });
-        const uploaded = inWindow.filter((row) => Array.isArray(row.steps) && row.steps.some((step) => {
-          const entry = object(step);
-          if (!/upload.*(?:tenet|bundle|artifact)|(?:tenet|bundle|artifact).*upload/i.test(text(entry.name)) ||
-            text(entry.conclusion) === "skipped") return false;
-          const completed = Date.parse(text(entry.completed_at));
-          return Number.isFinite(completed) && Math.abs(completed - created) <= 5_000;
-        }));
-        selected = uploaded.length === 1 ? uploaded : inWindow.length === 1 ? inWindow : [];
-      }
-    }
-    if (selected.length !== 1) return null;
-    const name = text(selected[0]?.name);
-    if (!name) return null;
     for (let attempt = job.attempt + 1; attempt <= run.attempt; attempt += 1) {
-      const rows = attempt === job.attempt + 1 ? later : await jobs(attempt);
-      const same = rows.filter((row) => text(row.name) === name);
-      if (same.length === 0) return null;
-      const states = same.map((row): boolean | null => {
+      const rows = await jobs(attempt);
+      const exactRows = exact(rows);
+      const selected = exactRows.length ? exactRows : matching(rows);
+      if (selected.length === 0 || exactRows.length > 1) return null;
+      // Matrix names and upload timing do not bind the bundle to a shard; every matching row must agree.
+      const states = selected.map((row): boolean | null => {
         if (row.head_sha !== undefined && text(row.head_sha) !== run.head) return null;
         if (row.run_attempt !== undefined && row.run_attempt !== attempt) return null;
         const created = Date.parse(text(row.created_at));

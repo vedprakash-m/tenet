@@ -552,7 +552,7 @@ test("A16: GitHub distinguishes copied jobs from jobs that actually ran again", 
   assert.equal(await adapter.jobReran(run, { job: "missing", index: 0, attempt: 1 }), null);
 });
 
-test("A16: GitHub identifies a matrix bundle by its artifact upload, not another shard", async () => {
+test("A16: GitHub refuses an ambiguous matrix even when upload timing points to a copied shard", async () => {
   const run = { id: "42", attempt: 3, workflow: "CI", head: "a".repeat(40), repository, startedAt: at };
   const old = "2026-11-23T10:00:00Z", end = "2026-11-23T11:00:00Z", attempt3 = "2026-11-23T12:00:00Z";
   const upload = "2026-11-23T10:30:00Z";
