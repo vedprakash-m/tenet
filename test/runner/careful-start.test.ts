@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,6 +12,9 @@ const build = spawnSync(npm, ["run", "build", "--workspace", "runner"], { cwd: p
 assert.equal(build.status, 0, build.stdout + build.stderr);
 const { start } = await import("../../runner/dist/index.js");
 const { RunnerError } = await import("../../runner/dist/errors.js");
+const { readyEligible } = await import("../../runner/dist/runner.js");
+const { reserve } = await import("../../runner/dist/state.js");
+const { loadCoreApi } = await import("../../runner/dist/core-api.js");
 
 async function repository(t: { after: (cleanup: () => Promise<void>) => void }, label: string) {
 	const repo = await tmpRepo(label);
@@ -27,6 +30,7 @@ async function repository(t: { after: (cleanup: () => Promise<void>) => void }, 
 	assert.equal(spawnSync("git", [`--git-dir=${remote}`, "symbolic-ref", "HEAD", "refs/heads/main"], { encoding: "utf8" }).status, 0);
 	repo.git(["remote", "add", "origin", remote]);
 	repo.git(["push", "origin", "main"]);
+	repo.git(["remote", "set-head", "origin", "main"]);
 	await repo.write(".tenet/runner.yaml", JSON.stringify({
 		schema_version: 1, default_adapter: "command",
 		adapters: { command: { argv: [process.execPath, "-e", "0"] } },
@@ -82,6 +86,7 @@ test("runner advances intake to define and assigns shape", async (t) => {
 
 test("runner honors an explicit new-work base without origin HEAD", async (t) => {
 	const repo = await repository(t, "careful-base");
+	repo.git(["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"]);
 	const branch = "tenet/cp-new-test";
 	const calls: string[] = [];
 	const core = {
@@ -163,4 +168,125 @@ test("runner stops successfully at an Owner approval request", async (t) => {
 	assert.equal(waiting.works[0]?.state, "waiting-human");
 	assert.equal(errors[0]?.code, "TN-RUNNER-BUSY");
 	assert.match(errors[0]?.fix ?? "", /tenet decide --work CP-A/);
+});
+
+test("runner refuses a repeated successful move instead of looping", async (t) => {
+	const repo = await repository(t, "careful-repeat-move");
+	const branch = "tenet/cp-a-test";
+	repo.git(["switch", "-c", branch]);
+	await repo.write("tenet/packets/CP-A-test/packet.yaml", "id: CP-A\n");
+	repo.git(["add", "tenet"]);
+	repo.git(["commit", "-qm", "packet"]);
+	repo.git(["push", "origin", branch]);
+	repo.git(["switch", "main"]);
+	let moves = 0;
+	const core = {
+		async workNext() {
+			return { records_revision: null, work: work("intake"), next_actions: [{
+				who: "agent", action: "move", command: "tenet move --work CP-A --to define",
+			}] };
+		},
+		async workMove() {
+			moves += 1;
+			if (moves > 1) throw new RunnerError("TN-TEST-LOOP", "move repeated", { exitCode: 1 });
+			return { work: work("define"), events: [], next: null };
+		},
+		async workLease() { return { work: work(), events: [], next: null, lease }; },
+		async workRelease() { return { work: work(), events: [], next: null }; },
+	};
+	const errors: Array<{ code: string; message: string }> = [];
+	const result = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], core, onError: (error) => errors.push(error) });
+	assert.equal(result.works[0]?.code, "TN-WORK-STALE", JSON.stringify(errors));
+	assert.equal(moves, 1);
+	assert.match(errors[0]?.message ?? "", /same move|did not advance/i);
+});
+
+test("runner never executes a move assigned to the Owner", async (t) => {
+	const repo = await repository(t, "careful-owner-move");
+	const branch = "tenet/cp-a-test";
+	repo.git(["switch", "-c", branch]);
+	await repo.write("tenet/packets/CP-A-test/packet.yaml", "id: CP-A\n");
+	repo.git(["add", "tenet"]);
+	repo.git(["commit", "-qm", "packet"]);
+	repo.git(["push", "origin", branch]);
+	repo.git(["switch", "main"]);
+	let moves = 0;
+	const core = {
+		async workNext() {
+			return { records_revision: null, work: work("intake"), next_actions: [{
+				who: "Owner", action: "move", command: "tenet move --work CP-A --to define",
+			}] };
+		},
+		async workMove() { moves += 1; throw new Error("Owner move must not run"); },
+		async workLease() { return { work: work(), events: [], next: null, lease }; },
+		async workRelease() { return { work: work(), events: [], next: null }; },
+	};
+	const result = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "done", core });
+	assert.equal(result.works[0]?.state, "waiting-human");
+	assert.equal(moves, 0);
+});
+
+for (const [label, action, command] of [
+	["escalate command", "escalate", 'tenet escalate --work CP-A --reason "3 blocking evaluations" --trigger 01JDF000000000000000000071'],
+	["stop/escalate without command", "stop/escalate", null],
+] as const) test(`runner escalates before considering a careful pull request ready (${label})`, async (t) => {
+	const repo = await repository(t, "careful-escalate");
+	const branch = "tenet/cp-a-test";
+	repo.git(["switch", "-c", branch]);
+	await repo.write("tenet/packets/CP-A-test/packet.yaml", "id: CP-A\n");
+	repo.git(["add", "tenet"]); repo.git(["commit", "-qm", "packet"]); repo.git(["push", "origin", branch]); repo.git(["switch", "main"]);
+	let escalate = false;
+	let ready = 0;
+	let escalations = 0;
+	const escalationArguments: Array<{ reason: string; trigger?: string }> = [];
+	const core = {
+		async workNext() {
+			return { records_revision: null, work: work("define"), next_actions: escalate
+				? [{ who: "agent", action, command }]
+				: [{ who: "Owner", action: "decide", command: "tenet decide --work CP-A" }] };
+		},
+		async workLease() { return { work: work(), events: [], next: null, lease }; },
+		async workRelease() { return { work: work(), events: [], next: null }; },
+		async workEscalate(input: { reason: string; trigger?: string }) {
+			escalations += 1; escalationArguments.push({ reason: input.reason, ...(input.trigger ? { trigger: input.trigger } : {}) });
+			return { work: work(), events: [], next: null, report: "report" };
+		},
+	};
+	const forge = {
+		async findPullRequests() { return []; }, async createDraft() { return { number: 1, head: branch, base: "main" }; },
+		async ready() { ready += 1; }, async headForPullRequest() { return branch; },
+	};
+	await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "approval", core, forge });
+	const filename = path.join(repo.path, ".tenet", "runner", "works", "CP-A.json");
+	const state = JSON.parse(await readFile(filename, "utf8"));
+	state.receipts.pull_request = { number: 1, head: branch, base: "main" };
+	await writeFile(filename, JSON.stringify(state));
+	escalate = true;
+	const result = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "pull-request", core, forge });
+	assert.equal(result.works[0]?.state, "escalated", JSON.stringify(result));
+	assert.equal(ready, 0);
+	assert.equal(escalations, 1);
+	assert.deepEqual(escalationArguments, command ? [{ reason: "3 blocking evaluations", trigger: "01JDF000000000000000000071" }] : [{ reason: "Runner stop threshold reached." }]);
+});
+
+test("careful readiness requires approval for the current definition and criteria", async (t) => {
+	const repo = await repository(t, "careful-ready-binding");
+	const { reservation } = await reserve(repo.path, "CP-A", repo.path, null, new Date(Date.now() + 60_000));
+	reservation.launch_intent = { adapter: "command", station: "build", step: "build", attempt: 1, assignment_digest: "sha256:" + "a".repeat(64) };
+	reservation.receipts = {
+		commit: { commit: "same", tree: "tree", paths: [] },
+		push: { remote: "origin", ref: "refs/heads/work", sha: "same" },
+	};
+	const core = await loadCoreApi();
+	const binding = { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
+	const event = (definition: string, criteria: string) => ({
+		type: "decision.made", data: { name: "approve-definition", option: "approve", definition_digest: definition, criteria_digest: criteria },
+	});
+	const context = (events: Array<ReturnType<typeof event>>) => ({
+		core: { ...core, workInspect: async () => ({ events }), workCriteriaBinding: async () => binding },
+		stdin: process.stdin, stdout: process.stdout, now: () => new Date(),
+	});
+	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event("old", binding.criteria_digest)])), false);
+	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, "old")])), false);
+	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, binding.criteria_digest)])), true);
 });

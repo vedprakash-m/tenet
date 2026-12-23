@@ -30,6 +30,7 @@ export type Reservation = {
 	launched_at: string;
 	expires_at: string;
 	branch: string | null;
+	publication_base?: string;
 	worktree: string;
 	adapter: AdapterName | null;
 	run_id: string | null;
@@ -53,6 +54,12 @@ export type Reservation = {
 		output_paths: string[];
 		allowed_paths: string[];
 		core_paths: string[];
+		assignment_path?: string;
+		station?: string;
+		step?: string;
+		attempt?: number;
+		assignment_digest?: string;
+		recovery_events?: string[];
 		result_sha256: string;
 		before_core: StoredWorkingSnapshot;
 		before_result: StoredWorkingSnapshot;
@@ -181,6 +188,7 @@ export async function reserve(
 			launched_at: new Date().toISOString(),
 			expires_at: leaseExpires.toISOString(),
 			branch,
+			...(existing?.publication_base ? { publication_base: existing.publication_base } : {}),
 			worktree,
 			adapter: recovery?.adapter ?? null,
 			run_id: recovery?.run_id ?? null,
