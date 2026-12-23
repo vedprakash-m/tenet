@@ -351,3 +351,22 @@ test("a recorded approval counts only when request, presentation and decision ar
     assert.match((await work.pin()).result.pin.digest, /^sha256:/, "control: a complete, consistent record");
   } finally { await work.cleanup(); }
 });
+
+test("answers that cannot be ordered say how to get out, and changing the definition does", async () => {
+  const work = await careful();
+  try {
+    const head = await work.recordHead();
+    await work.reply(head, { kind: "issue_comment", body: "/tenet approve" });
+    await work.reply(head, { kind: "issue_comment", body: "/tenet pick 2" });
+    assert.deepEqual((await work.next()).next_actions,
+      [{ who: "Owner", action: "change-definition-answers-disagree", command: null }]);
+    await work.recordHead();
+    const why = (await work.card()).why.map(({ text }) => text).join("\n");
+    assert.match(why, /answers on this definition disagree.*change definition\.md or criteria\.json/);
+    assert.doesNotMatch(why, /approve-definition by owner: detected/);
+    await work.repo.write(`${folder}/definition.md`, definition + "- [AB-2] rejects an empty name\n");
+    const [action] = (await work.next()).next_actions;
+    assert.notEqual(action?.action, "change-definition-answers-disagree");
+    assert.match(action?.command ?? "", /^tenet assign /);
+  } finally { await work.cleanup(); }
+});

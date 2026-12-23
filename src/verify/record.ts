@@ -1233,12 +1233,21 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
     request.definition_digest === definition.definition_digest && request.criteria_digest === definition.criteria_digest &&
     request.evaluation_id === input.evaluation &&
     shown.has(request.request_id));
-  const answered = parsed(`observations/${work}/`).map((entry) =>
-    (entry as { data?: { repository?: unknown; decision?: Record<string, unknown> | null } }).data)
-    .find((answer) => answer?.repository === input.repository && answer.decision?.name === APPROVE_DEFINITION &&
-      answer.decision.target === definition.work && answer.decision["x-criteria-digest"] === definition.criteria_digest &&
-      (answer.decision.subject as { digest?: unknown }).digest === definition.definition_digest)?.decision;
+  const about = (decision: Record<string, unknown> | null | undefined) => decision?.name === APPROVE_DEFINITION &&
+    decision.target === definition.work && decision["x-criteria-digest"] === definition.criteria_digest &&
+    (decision.subject as { digest?: unknown }).digest === definition.definition_digest;
+  const answers = parsed(`observations/${work}/`).map((entry) => (entry as { data?: { repository?: unknown;
+    decision?: Record<string, unknown> | null; candidate?: Record<string, unknown> } }).data)
+    .filter((answer) => answer?.repository === input.repository);
+  const answered = answers.find((answer) => about(answer!.decision))?.decision;
+  // An answer that disagrees with an earlier one is kept only as a candidate.
+  const given = new Set(answers.map((answer) => answer!.candidate ?? answer!.decision).filter(about)
+    .map((decision) => `${String(decision!.kind)} ${String(decision!.choice_id ?? "")}`));
   if (malformed) return { note: message("TN-SCHEMA", { path: malformed, schema: "records", pointer: "" }).message };
+  if (given.size > 1) {
+    return { note: "approve-definition: the answers on this definition disagree; " +
+      "change definition.md or criteria.json to get a new review and request" };
+  }
   if (answered) {
     return answered.kind === "approve" && answered["x-assurance"] === "detected"
       ? { note: `approve-definition by ${String(answered.actor)}: detected, not independently verified ` +
