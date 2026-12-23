@@ -798,6 +798,20 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
   return undefined;
 }
 
+/** The baseline of this pin as it was recorded: the file must still be the bytes its event names. */
+async function recordedBaseline(identity: WorkIdentity, pinId: string): Promise<PinRecord["baseline"] | undefined> {
+  const text = await readFile(path.join(identity.directory, "pins", pinId + ".json"), "utf8").catch(() => undefined);
+  if (text === undefined) return undefined;
+  let pin: PinRecord;
+  try { pin = JSON.parse(text) as PinRecord; }
+  catch { return undefined; }
+  const { digest, ...rest } = pin;
+  if (digest !== "sha256:" + sha256(jcs(rest))) return undefined;
+  const recorded = (await packetEvents(identity)).some((event) => event.type === "evidence.recorded" &&
+    event.data?.kind === "pin" && event.data.pin === pinId && event.data.digest === digest);
+  return recorded ? pin.baseline : undefined;
+}
+
 export async function recordPinTests(
   selector: string | undefined,
   options: WorkContext = {},
@@ -880,19 +894,27 @@ export async function recordPinTests(
       .then((value) => value.trim(), async () => (await git(["rev-parse", "HEAD"], { cwd: identity.cwd })).trim());
   }
   const policy = await loadPolicy({ cwd: identity.cwd });
-  // The writer's evidence is its own words. Only a run of the pinned tests on the base proves they failed there.
-  const run = await runBaseline({
-    cwd: identity.cwd, commit: baseRef, policy, tests: tests.map((entry) => entry.path),
-    cases,
-  });
-  baseline = {
-    subject: await subject(baseRef, { records_dir: policy.paths.records }, { cwd: identity.cwd }),
-    ...(run.failed ? { result: "fail", failure_id: run.failure_id } : { result: "inconclusive" }),
-  };
-  const unproven: Finding[] = run.failed ? [] : [{ code: "TN-WORK-PIN", severity: "warning", rule: null, file: null,
-    line: null, message: `The baseline is inconclusive: ${run.reason}.`,
-    fix: "Correct the tests or their dependencies, then record a new test-writer attempt." }];
   const pinId = sha256(selected.digest + definitionDigest);
+  const treeSubject = await subject(baseRef, { records_dir: policy.paths.records }, { cwd: identity.cwd });
+  const unproven: Finding[] = [];
+  // A rerun returns the same pin, so the baseline already recorded on this base is not run again.
+  const kept = await recordedBaseline(identity, pinId);
+  if (kept && kept.subject.digest === treeSubject.digest) baseline = kept;
+  else {
+    // The writer's evidence is its own words. Only a run of the pinned tests on the base proves they failed there.
+    const run = await runBaseline({
+      cwd: identity.cwd, commit: baseRef, policy, tests: tests.map((entry) => entry.path), cases,
+    });
+    baseline = {
+      subject: treeSubject,
+      ...(run.failed ? { result: "fail", failure_id: run.failure_id } : { result: "inconclusive" }),
+    };
+    if (!run.failed) {
+      unproven.push({ code: "TN-WORK-PIN", severity: "warning", rule: null, file: null, line: null,
+        message: `The baseline is inconclusive: ${run.reason}.`,
+        fix: "Correct the tests or their dependencies, then record a new test-writer attempt." });
+    }
+  }
   const withoutDigest: Omit<PinRecord, "digest"> = {
     id: pinId,
     work: identity.packet.id,
