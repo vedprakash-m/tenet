@@ -20,7 +20,7 @@ export type CheckEntry = Bundle["checks"][number] & {
 };
 export type VerificationBundle = Omit<Bundle, "checks"> & { checks: CheckEntry[]; "x-repository"?: string };
 export type BundleFiles = Map<string, Buffer>;
-export type BundleData = { bundle: VerificationBundle; files: BundleFiles };
+export type BundleData = { bundle: VerificationBundle; files: BundleFiles; artifact_created_at?: string };
 export type Touched = { id: string; why: ProofCard["requirements"][number]["why"] };
 export type SpecDelta = { doc: string; added: string[]; modified: string[]; removed: string[] };
 export type Subject = {

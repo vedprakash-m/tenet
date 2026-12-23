@@ -41,6 +41,19 @@ function bundle(head: string, base: string, state = "pass", xml?: string, attemp
   return decodeBundle(files);
 }
 
+function changedBundle(head: string, base: string, change: "repository" | "run" | "commit") {
+  const data = bundle(head, base);
+  const bytes = data.files.get("bundle.json");
+  assert.ok(bytes);
+  const manifest = JSON.parse(bytes.toString("utf8"));
+  if (change === "repository") manifest["x-repository"] = "other/repo";
+  if (change === "run") manifest.run.id = "99";
+  if (change === "commit") manifest.tested.commit = "c".repeat(40);
+  const files = new Map(data.files);
+  files.set("bundle.json", Buffer.from(JSON.stringify(manifest)));
+  return decodeBundle(files);
+}
+
 function zip(files: Map<string, Buffer>): Buffer {
   const local: Buffer[] = [];
   const directory: Buffer[] = [];
@@ -117,7 +130,7 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
     if (method === "POST" || method === "PATCH") { prior = true; return result({}); }
     if (resource.includes("/actions/runs?")) return result({ workflow_runs: [model] });
     if (resource.includes("/artifacts?")) return result({ artifacts: [
-      { id: 2, name: "tenet-bundle-test-0", size_in_bytes: archive.length },
+      { id: 2, name: "tenet-bundle-test-0", size_in_bytes: archive.length, created_at: at },
       { id: 3, name: "tenet-bundle-test-1", expired: true, created_at: at },
       { id: 4, name: "not-a-bundle", expired: true },
     ] });
@@ -141,6 +154,7 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
   assert.equal(downloads, 3);
   assert.equal(downloaded.total, 2);
   assert.equal(downloaded.bundles.length, 1);
+  assert.equal(downloaded.bundles[0]?.artifact_created_at, at);
   assert.equal(downloaded.missing, 1);
   assert.equal(downloaded.expiredAt, "2026-11-23");
   assert.throws(() => readArtifact(zip(new Map([["../outside", Buffer.from("fixture")]]))), /unsafe/);
@@ -387,6 +401,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   publishCheck?: boolean; finalPrHead?: string;
   stalePrBase?: boolean;
   attempt?: number; bundleAttempts?: number[];
+  bundleChange?: "repository" | "run" | "commit";
   jobReran?: (run: { id: string; attempt: number }, job: { job: string; index: number; attempt: number }) => Promise<boolean | null>;
   check?: import("../../src/verify/bundle.ts").VerifyDeps["check"];
 }) {
@@ -459,7 +474,8 @@ async function recordFixture(t: import("node:test").TestContext, options: {
     forge: {
       getPullRequest: async () => pull, findPullRequests: async () => [pull], latestRun: async () => run,
       downloadBundles: async () => ({ total: options.bundleAttempts?.length ?? 1, missing: 0,
-        bundles: (options.bundleAttempts ?? [1]).map((attempt) => bundle(head, pushBase, "pass", options.xml, attempt)) }),
+        bundles: options.bundleChange ? [changedBundle(head, pushBase, options.bundleChange)] :
+          (options.bundleAttempts ?? [1]).map((attempt) => bundle(head, pushBase, "pass", options.xml, attempt)) }),
       ...(options.jobReran ? { jobReran: options.jobReran } : {}),
       upsertCheckRun: async (request) => { order.push("publish"); checkRuns.push(request); },
     },
@@ -508,6 +524,17 @@ test("A16: a current bundle supersedes an old bundle when the same job reran", a
   });
   assert.equal(result.result.card.items[0]?.result, "passed");
   assert.equal(result.result.wrote, true);
+});
+
+test("A16: old attempts still refuse another repository, run or commit", async (t) => {
+  for (const change of ["repository", "run", "commit"] as const) {
+    const result = await recordFixture(t, {
+      after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+      attempt: 3, bundleChange: change, jobReran: async () => false,
+    });
+    assert.equal(result.result.card.items[0]?.result, "not-run", change);
+    assert.ok(result.result.card.degraded.some((text) => text.includes("bundle refused")), change);
+  }
 });
 
 test("A16: GitHub distinguishes copied jobs from jobs that actually ran again", async () => {
