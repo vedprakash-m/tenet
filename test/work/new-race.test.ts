@@ -266,3 +266,49 @@ test("new waits for a stale claim owned by a live process", async (t) => {
     await waiter;
   }
 });
+
+test("new names the common lock file when a reused PID blocks creation", async (t) => {
+  const repo = await seed("new-reused-pid-message");
+  t.after(repo.cleanup);
+  const directory = lockDirectory(repo.path);
+  await mkdir(directory, { recursive: true });
+  const lock = path.join(directory, ".lock");
+  await writeFile(lock, String(process.pid));
+  const start = Date.now();
+  let calls = 0;
+  t.mock.method(Date, "now", () => start + (++calls > 1 ? 60_001 : 0));
+  try {
+    await assert.rejects(workNew({
+      title: "Reused pid", type: "feature", workType: "feature", lane: "careful", base: "main",
+    }, { cwd: repo.path, now: () => new Date(start), actor: "Owner" }), (error: unknown) => {
+      const finding = error as { code?: string; fix?: string };
+      assert.equal(finding.code, "TN-WORK-ATTEMPT");
+      assert.ok(finding.fix?.includes(lock), finding.fix);
+      assert.match(finding.fix ?? "", /wait/i);
+      return true;
+    });
+  } finally {
+    await rm(lock, { force: true });
+  }
+});
+
+test("new names the linked worktree holding the same uncommitted title", async (t) => {
+  const repo = await seed("new-linked-title");
+  const other = await secondWorktree(repo);
+  t.after(async () => {
+    await rm(other, { recursive: true, force: true });
+    repo.git(["worktree", "prune"]);
+    await repo.cleanup();
+  });
+  const input = { title: "Linked title", type: "feature", workType: "feature", lane: "careful", base: "main" };
+  await workNew(input, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
+  await assert.rejects(workNew(input, { cwd: other, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" }), (error: unknown) => {
+    const finding = error as { code?: string; message?: string; fix?: string };
+    assert.equal(finding.code, "TN-WORK-EXISTS");
+    assert.match(finding.message ?? "", /linked worktree/i);
+    assert.ok(finding.message?.includes(repo.path), finding.message);
+    assert.match(finding.fix ?? "", /use that worktree/i);
+    assert.doesNotMatch(finding.fix ?? "", /remove the stray branch/i);
+    return true;
+  });
+});
