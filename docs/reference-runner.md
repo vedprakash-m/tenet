@@ -51,6 +51,22 @@ Without `--json`, commands write human-readable facts to stderr. With `--json`, 
 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
 
+## Careful work and the pull-request target
+
+Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create a packet, move it from `intake` to `define`, assign `shape`, and publish its branch to the origin. Run the following from `main`, not from the work branch: the runner creates its own worktree.
+
+This proof used a packed 0.4.0 core and runner, a local bare `origin`, and a command adapter configured in `.tenet/runner.yaml`. The host was a fixture; it was not started. These commands were run:
+
+```sh
+tenet-runner --json start CP-0001 --adapter command --until approval
+tenet-runner --json status CP-0001
+tenet-runner --json start CP-0001 --adapter command --until pull-request
+```
+
+The first start exited `4` with `TN-RUNNER-CONFIG`: `.tenet/runs/CP-0001/assignments/define-shape-1.json: the core changed a non-packet path without a validated output receipt.` The status command then returned `phase: not-running` and `No local reservation exists.` The second start, for the pull-request target, also exited `4`; it returned `TN-WORK-STALE`: `Assignment fence 01MAG95CJF4C5A1YX2YS0PW4JX is no longer current.` The runner did not open a pull request; these are observed failures, not a claim that the careful lane completes.
+
+At intake, `tenet next` returns `run-loop` with no command. The manual move to `define` shown in the work guide is a workaround for that observation; it does not bypass definition approval. The manual GitHub draft command in that guide is separate from the runner and does not establish that approval.
+
 ## Configuration
 
 Runner configuration is `.tenet/runner.yaml` in the main checkout's `.tenet/` directory. It must not be tracked by Git. Unknown keys and values are refused before a reservation or host is changed.
