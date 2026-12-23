@@ -983,12 +983,14 @@ export async function readyEligible(
 	const latest = [...(inspected.events ?? [])].reverse().find((event) =>
 		event.type === "decision.made" && event.data?.name === "approve-definition");
 	if (candidate.definition_digest !== binding.definition_digest || candidate.criteria_digest !== binding.criteria_digest) return false;
-	if (latest?.data?.definition_digest === binding.definition_digest && latest.data.criteria_digest === binding.criteria_digest) {
-		return latest.data.option === "approve";
-	}
-	return reservation.records_revision
-		? await recordedDefinitionApproval(reservation.worktree, work, binding, reservation.records_revision)
-		: false;
+	const local = latest?.data?.definition_digest === binding.definition_digest && latest.data.criteria_digest === binding.criteria_digest
+		? { approved: latest.data.option === "approve", time: latest.time ? Date.parse(latest.time) : Number.NEGATIVE_INFINITY }
+		: null;
+	const recorded = reservation.records_revision
+		? await recordedDefinitionDecision(reservation.worktree, work, binding, reservation.records_revision)
+		: null;
+	if (local && (!recorded || local.time > recorded.time)) return local.approved;
+	return recorded?.approved ?? false;
 }
 
 async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {
@@ -1548,16 +1550,16 @@ async function proposedEvents(
 	} }];
 }
 
-async function recordedDefinitionApproval(
+async function recordedDefinitionDecision(
 	worktree: string,
 	work: string,
 	binding: { definition_digest: string; criteria_digest: string },
 	revision: string,
-): Promise<boolean> {
+): Promise<{ approved: boolean; time: number } | null> {
 	const remote = await git(worktree, ["config", "--get", "remote.origin.url"], true);
-	if (remote.code !== 0) return false;
+	if (remote.code !== 0) return null;
 	const repository = /^(?:[a-z+]+:\/\/(?:[^@/]+@)?[^/]+\/|[^@/:]+@[^:/]+:)([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(remote.stdout.trim())?.[1]?.toLowerCase();
-	if (!repository) return false;
+	if (!repository) return null;
 	const names = (await git(worktree, ["ls-tree", "-r", "--name-only", "-z", revision, "--", "decisions/"]))
 		.stdout.split("\0").filter(Boolean);
 	const records = await Promise.all(names.map(async (name) => {
@@ -1572,17 +1574,31 @@ async function recordedDefinitionApproval(
 			request.target === work && request.definition_digest === binding.definition_digest &&
 			request.criteria_digest === binding.criteria_digest && typeof request.request_id === "string" ? [request.request_id] : [];
 	}));
-	return records.some(([name, value]) => {
+	const decisions = records.filter(([name, value]) => {
 		if (!/^decisions\/[a-f0-9]{64}\.json$/.test(name) || typeof value !== "object" || value === null) return false;
 		const decision = value as Record<string, unknown>;
 		const proof = decision.proof as { strength?: unknown } | undefined;
 		const subject = decision.subject as { digest?: unknown } | undefined;
 		return typeof decision.request_id === "string" && requests.has(decision.request_id) &&
 			decision.name === "approve-definition" && decision.target === work &&
-			decision.kind === "approve" && subject?.digest === binding.definition_digest &&
+			(decision.kind === "approve" || decision.kind === "choose" && (decision.choice_id === "1" || decision.choice_id === "2")) &&
+			subject?.digest === binding.definition_digest &&
 			decision["x-criteria-digest"] === binding.criteria_digest &&
 			(proof?.strength === "forge-verified" || proof?.strength === "person-present");
 	});
+	if (!decisions.length) return null;
+	const history = (await git(worktree, ["rev-list", "--reverse", revision])).stdout.split(/\r?\n/).filter(Boolean);
+	const ordered = await Promise.all(decisions.map(async ([name, value]) => {
+		const commit = await git(worktree, ["log", "-1", "--format=%H%x09%ct", revision, "--", name], true);
+		const [sha, timestamp] = commit.stdout.trim().split("\t");
+		return {
+			approved: (value as Record<string, unknown>).kind === "approve",
+			time: Number(timestamp) * 1000,
+			order: history.indexOf(sha ?? ""),
+		};
+	}));
+	ordered.sort((left, right) => right.order - left.order || Number(left.approved) - Number(right.approved));
+	return ordered[0] ?? null;
 }
 
 type AcceptanceContext = Pick<
