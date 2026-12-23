@@ -9,7 +9,7 @@ import { recordAll } from "../../dist/verify/record.js";
 import { fakeTty } from "../helpers/fakeTty.ts";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { emptyDeps } from "./build.ts";
-import { projectBoard } from "../../dist/views/board.js";
+import { projectBoard, renderBoard } from "../../dist/views/board.js";
 import { selectedOutcomes } from "../../scripts/pilot-metrics.mjs";
 import { test } from "node:test";
 import { validate } from "../../dist/core/schema.js";
@@ -466,4 +466,20 @@ test("[AB-10] historical rows with contradictory or missing claims are excluded 
   const board = projectBoard({ work_outcomes }, evaluatedAt);
   assert.equal(board.flow?.verified_per_week_by_lane?.sample_size, 2);
   assert.deepEqual(selectedOutcomes({ work_outcomes }, -Infinity, evaluatedAt.getTime()).map(({ work }) => work), ["pr-1", "pr-2"]);
+});
+
+test("board labels none, some and all counted outcomes as unsigned", () => {
+  for (const signatures of [[true, true], [true, false], [false, false]]) {
+    const work_outcomes = signatures.map((signed, index) => ({
+      lane: "quick" as const, endpoint: "integrated" as const, work: `pr-${index + 1}`,
+      created_at: createdAt, verified_at: mergedAt, signed,
+      claims: { all_satisfied: true, unsatisfied: [] },
+    }));
+    const board = projectBoard({ work_outcomes }, evaluatedAt);
+    const unsigned = signatures.filter((signed) => !signed).length;
+    const json = JSON.parse(JSON.stringify(board));
+    assert.equal(json.flow.verified_per_week_by_lane.sample_size, 2);
+    assert.equal(json.flow.verified_per_week_by_lane.unsigned_count, unsigned);
+    assert.match(renderBoard(board).markdown, new RegExp(`Verified per week by lane.*unsigned ${unsigned}\\b`));
+  }
 });

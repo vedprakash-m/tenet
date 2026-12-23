@@ -216,6 +216,7 @@ export type Board = {
 };
   unit: "changes/week";
   sample_size: number;
+  unsigned_count?: number;
 };
   lead_time_hours?: {
   median: {

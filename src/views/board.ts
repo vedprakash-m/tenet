@@ -1013,6 +1013,7 @@ function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 			},
 			unit: "changes/week",
 			sample_size: selected.length,
+			unsigned_count: selected.filter((outcome) => outcome.signed === false).length,
 		},
 		lead_time_hours: meanMetric(leads, "hours"),
 		lane_mix_quick_express_pct: {
@@ -1441,7 +1442,7 @@ function renderMarkdown(board: Board): string {
 		if (boardFlow.verified_per_week_by_lane) {
 			const lanes = boardFlow.verified_per_week_by_lane;
 			lines.push(
-				`  Verified per week by lane · quick ${lanes.value.quick} · careful ${lanes.value.careful} · deep ${lanes.value.deep} · express ${lanes.value.express} · n=${lanes.sample_size}`,
+				`  Verified per week by lane · quick ${lanes.value.quick} · careful ${lanes.value.careful} · deep ${lanes.value.deep} · express ${lanes.value.express} · n=${lanes.sample_size}${lanes.unsigned_count === undefined ? "" : ` · unsigned ${lanes.unsigned_count}`}`,
 			);
 		}
 		if (boardFlow.lead_time_hours) {
