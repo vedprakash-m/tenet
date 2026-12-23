@@ -827,15 +827,17 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           let ancestors = await firstParents();
           // The record job checks out one commit deep, so the base may only be missing from local history.
           // The pull request's own head comes in the same bounded fetch, so nothing later fetches it without a bound.
-          // Two commits join a merge or a squash of one commit; a rebase merge holds at most 100.
+          // Two commits join a merge or a squash of one commit, and 101 most longer changes. A change or a push
+          // past that needs the whole history, or its outcome is lost: CI §4 step 3 already reads the pull request
+          // head's full ancestry, commits only, so that is the last step here.
           const wanted = base;
           const joined = async () => ancestors.includes(wanted) && (!pr ||
             await git(["merge-base", commit(pr.base), commit(pr.head)], { cwd }).then(() => true, () => false));
-          for (const depth of [2, 101]) {
+          for (const depth of ["--depth=2", "--depth=101", "--unshallow"]) {
             if (await joined() ||
                 (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() !== "true") break;
             try {
-              await git(["fetch", `--depth=${depth}`, "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin",
+              await git(["fetch", depth, "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin",
                 commit(run.head), ...pr ? [`refs/pull/${pr.number}/head`] : []], { cwd });
             } catch (error) {
               historyMissing = true;
