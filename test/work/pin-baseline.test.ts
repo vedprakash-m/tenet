@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { sharedApproval } from "../helpers/sharedApproval.ts";
 import { buildVerify } from "../verify/build.ts";
 
 buildVerify();
@@ -51,6 +52,7 @@ async function pinned(source: string, options: { evidence?: string; command?: st
     "id: CP-0001\ntitle: Greeting\ntype: feature\nlane: careful\nstage: define\nstatus: active\nhistory: []\n");
   await repo.write(`${folder}/definition.md`, definition);
   await repo.write(`${folder}/criteria.json`, criteria);
+  await sharedApproval(repo, folder);
   await repo.write(`${folder}/events/01ARZ3NDEKTSV4RRFFQ69G5FA9.json`, JSON.stringify({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA9",
     prev: [], type: "decision.made", work: "CP-0001", time: "2026-12-23T00:00:00Z", by: "owner",
     data: { kind: "approve", name: "approve-definition", request: "local", option: "approve",

@@ -50,13 +50,44 @@
     "prev",
     "type",
     "work"
-  ]
-  ,
+  ],
   "allOf": [
     {
       "if": { "properties": { "type": { "const": "work.closed" }, "data": { "type": "object", "properties": { "x-careful": true }, "required": ["x-careful"] } }, "required": ["type", "data"] },
       "then": { "properties": { "data": { "type": "object", "properties": { "x-careful": { "$ref": "#/$defs/careful_close" } } } } }
-    }
+    },
+    {
+    "if": { "properties": { "type": { "const": "evidence.recorded" }, "data": { "type": "object", "properties": { "kind": { "const": "careful-result" } }, "required": ["kind"] } }, "required": ["type", "data"] },
+    "then": { "properties": { "data": { "type": "object", "required": ["kind", "role", "station", "step", "attempt", "assignment_digest", "card_digest", "actor", "result_digest", "approval_ref", "definition_digest", "criteria_digest"],
+      "properties": { "kind": { "const": "careful-result" }, "role": { "enum": ["test-writer", "builder", "judge"] },
+        "station": { "type": "string" }, "step": { "type": "string" }, "attempt": { "type": "integer", "minimum": 1 },
+        "assignment_digest": { "type": "string" }, "card_digest": { "type": "string" }, "actor": { "type": "string" },
+        "result_digest": { "type": "string" }, "definition_digest": { "type": "string" }, "criteria_digest": { "type": "string" },
+        "approval_ref": { "type": "object", "additionalProperties": false, "required": ["request_id", "decision_key"],
+          "properties": { "request_id": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+            "decision_key": { "type": "string", "pattern": "^[a-f0-9]{64}$" } } },
+        "cases": { "type": "array", "items": { "type": "string" } },
+        "outputs": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["path", "digest"], "properties": {
+          "path": { "type": "string", "minLength": 1 }, "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" } } } },
+        "pin_event": { "type": "string" }, "pin_id": { "type": "string" }, "pin_digest": { "type": "string" },
+        "writer_result_event": { "type": "string" }, "builder_result_event": { "type": "string" },
+        "judged_commit": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+        "judged_tree": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+        "verdict": { "enum": ["accept", "reject"] }, "findings": { "type": "array", "items": {
+          "type": "object", "additionalProperties": false, "required": ["code", "message", "blocking"],
+          "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "blocking": { "type": "boolean" } } } },
+        "findings_digest": { "type": "string" }, "blocking_count": { "type": "integer", "minimum": 0 }
+      }, "allOf": [
+        { "if": { "properties": { "role": { "const": "test-writer" } } }, "then": { "properties": { "cases": {}, "outputs": {} }, "required": ["cases", "outputs"] } },
+        { "if": { "properties": { "role": { "const": "builder" } } }, "then": { "properties": {
+          "pin_event": {}, "pin_id": {}, "pin_digest": {}, "writer_result_event": {}, "outputs": {} },
+          "required": ["pin_event", "pin_id", "pin_digest", "writer_result_event", "outputs"] } },
+        { "if": { "properties": { "role": { "const": "judge" } } }, "then": { "properties": {
+          "pin_event": {}, "pin_id": {}, "pin_digest": {}, "writer_result_event": {}, "builder_result_event": {},
+          "judged_commit": {}, "judged_tree": {}, "verdict": {}, "findings": {}, "findings_digest": {}, "blocking_count": {} },
+          "required": ["pin_event", "pin_id", "pin_digest", "writer_result_event", "builder_result_event", "judged_commit", "judged_tree", "verdict", "findings", "findings_digest", "blocking_count"] } }
+      ] } } }
+  }
   ],
   "$defs": {
     "careful_close": {

@@ -8,6 +8,22 @@
     "^x-": {}
   },
   "properties": {
+    "x-judge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["judged_commit", "judged_tree", "verdict", "findings"],
+      "properties": {
+        "judged_commit": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+        "judged_tree": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+        "verdict": { "type": "string", "enum": ["accept", "reject"] },
+        "findings": { "type": "array", "items": { "type": "object", "additionalProperties": false,
+          "required": ["code", "message", "blocking"], "properties": {
+            "code": { "type": "string", "minLength": 1 },
+            "message": { "type": "string", "minLength": 1 },
+            "blocking": { "type": "boolean" }
+          } } }
+      }
+    },
     "work": {
       "type": "string",
       "pattern": "^(?:pr-[1-9][0-9]*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$"

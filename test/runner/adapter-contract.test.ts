@@ -104,6 +104,18 @@ test("named adapters refuse malformed evidence rather than silently dropping it"
 	}
 });
 
+test("named adapters preserve typed judge payloads", async () => {
+	const workdir = await mkdtemp(path.join(os.tmpdir(), "tenet-adapter-judge-"));
+	try {
+		const judge = { judged_commit: "a".repeat(40), judged_tree: "b".repeat(40), verdict: "accept", findings: [] };
+		assert.deepEqual(parseClaudeOutput(JSON.stringify({ result: "done", "x-judge": judge }), 0, []).output["x-judge"], judge);
+		const event = JSON.stringify({ type: "assistant.message", data: { phase: "final_answer", content: "done", "x-judge": judge } });
+		assert.deepEqual(parseCopilotOutput(`${event}\n{"type":"result","exitCode":0}`, 0, workdir).output["x-judge"], judge);
+	} finally {
+		await rm(workdir, { recursive: true, force: true });
+	}
+});
+
 test("named adapters preserve known and explicitly unknown usage", async () => {
 	const workdir = await mkdtemp(path.join(os.tmpdir(), "tenet-adapter-usage-"));
 	try {

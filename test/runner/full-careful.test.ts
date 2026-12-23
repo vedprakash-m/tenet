@@ -87,7 +87,7 @@ for (const file of [definition, criteria]) {
   outputs.push(file.replaceAll("\\\\", "/")+"@sha256:"+hash);
 }
 await writeFile(${JSON.stringify(marker)}, "launched");
-console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
+console.log(JSON.stringify({outputs,summary:{step:assignment.step},"x-judge":{judged_commit:"a".repeat(40),judged_tree:"b".repeat(40),verdict:"accept",findings:[]}}));
 `);
 	await repo.write(".tenet/runner.yaml", JSON.stringify({
 		schema_version: 1, default_adapter: "command",
@@ -128,7 +128,14 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 		cwd: repo.path, adapter: "command", works: [work], until, core, forge,
 		onError: (error) => errors.push(error),
 	});
-	assert.equal(await readFile(marker, "utf8"), "launched");
+	assert.equal(await readFile(marker, "utf8").catch(async (error) => {
+		const count = await readFile(marker + ".count", "utf8").catch(() => "");
+		throw new Error(`${String(error)}; ${JSON.stringify({ result, errors: errors.map((error) => ({ code: error.code, message: error.message })), count })}`, { cause: error });
+	}), "launched");
+	const journalDirectory = path.join(repo.path, ".tenet", "runs", work, "worktree", ".tenet", "runs", work, "journal");
+	const journalNames = await readdir(journalDirectory);
+	const journals = await Promise.all(journalNames.map(async (name) => JSON.parse(await readFile(path.join(journalDirectory, name), "utf8"))));
+	assert.ok(journals.some((journal) => journal.result?.["x-judge"]?.verdict === "accept"));
 	const launches = () => readFile(marker + ".count", "utf8").then((text) => text.trim().split("\n"));
 	assert.deepEqual(await launches(), simulateApproval ? ["shape"] : ["shape", "review"]);
 	if (simulateApproval) {
