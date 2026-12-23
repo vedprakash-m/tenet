@@ -42,6 +42,7 @@ export type Reservation = {
 	records_revision: string | null;
 	stop_state: "none" | "stopped" | "uncertain" | "released";
 	lease_id: string | null;
+	move_paths?: string[];
 	launch_intent?: {
 		adapter: AdapterName;
 		station: string | null;
@@ -193,6 +194,7 @@ export async function reserve(
 			expires_at: leaseExpires.toISOString(),
 			branch,
 			...(existing?.publication_base ? { publication_base: existing.publication_base } : {}),
+			...(existing?.move_paths ? { move_paths: existing.move_paths } : {}),
 			worktree,
 			adapter: recovery?.adapter ?? null,
 			run_id: recovery?.run_id ?? null,

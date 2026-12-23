@@ -778,9 +778,7 @@ async function drive(
 		await saveReservation(context.checkout, reservation);
 		if (isClosed(next.work))
 			return await reachedAndReleased(work, reservation, context);
-		const human = next.next_actions.find(
-			(action) => isHumanAction(action),
-		);
+		const human = next.next_actions.find((action) => isHumanAction(action) && !advisoryWithHost(action, next.next_actions));
 		if (human) {
 			if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
 			if (context.until === "approval") {
@@ -821,7 +819,7 @@ async function drive(
 			await sleep(30_000);
 			continue;
 		}
-		const action = next.next_actions.find(isEscalation) ?? next.next_actions[0];
+		const action = next.next_actions.find(isEscalation) ?? runnableAfterAdvisory(next.next_actions) ?? next.next_actions[0];
 		if (!action) return await reachedAndReleased(work, reservation, context);
 		if (!isEscalation(action) && !reservation.publication_base && !/^pr-[1-9]\d*$/.test(work)) {
 			reservation.publication_base = await resolvePublicationBase(context.checkout, reservation.creation?.base);
@@ -847,6 +845,7 @@ async function drive(
 				});
 			}
 			moves.add(target.toLowerCase());
+			const beforeMove = await workingSnapshot(reservation.worktree);
 			if (context.core.workMove) {
 				await context.core.workMove({ ...coreStreams(context, reservation.worktree), work, target });
 			} else if (action.command.startsWith("tenet ")) {
@@ -854,6 +853,10 @@ async function drive(
 			} else {
 				throw configError(action.command, "expected a tenet move command");
 			}
+			const changed = await workingDelta(reservation.worktree, beforeMove, await workingSnapshot(reservation.worktree));
+			await assertCorePaths(changed, new Set(), work, reservation.branch, reservation.worktree);
+			reservation.move_paths = [...new Set([...(reservation.move_paths ?? []), ...changed])];
+			await saveReservation(context.checkout, reservation);
 			continue;
 		}
 		if (actionRunsHost(action)) {
@@ -869,12 +872,12 @@ async function drive(
 				acceptedStep = reservation.step;
 				const afterAcceptance = await pinnedNext(work, reservation, context);
 				if (afterAcceptance.next_actions.some(isEscalation)) continue;
-				const human = afterAcceptance.next_actions.find(isHumanAction);
+				const human = afterAcceptance.next_actions.find((action) => isHumanAction(action) && !advisoryWithHost(action, afterAcceptance.next_actions));
 				if (human) {
 					if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
 					if (context.until === "approval") return await reachedAndReleased(work, reservation, context);
 				}
-				const nextAction = afterAcceptance.next_actions[0];
+				const nextAction = runnableAfterAdvisory(afterAcceptance.next_actions) ?? afterAcceptance.next_actions[0];
 				const nextStep = nextAction?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
 				if (nextAction && (nextStep !== reservation.step || !nextStep)) continue;
 				if (nextStep === reservation.step) return await waitingForApproval(work, reservation, context);
@@ -936,6 +939,15 @@ async function drive(
 
 function isHumanAction(action: { who: string; request?: unknown }): boolean {
 	return ["person", "owner", "recorder"].includes(action.who.toLowerCase()) || action.request !== undefined;
+}
+
+function advisoryWithHost(action: { who: string; action: string }, actions: Array<{ who: string; action: string; command: string | null }>): boolean {
+	return action.who.toLowerCase() === "recorder" && action.action === "approval-detected-only" && actions.some(actionRunsHost);
+}
+
+function runnableAfterAdvisory<T extends { who: string; action: string; command: string | null }>(actions: T[]): T | undefined {
+	return actions.some((action) => action.who.toLowerCase() === "recorder" && action.action === "approval-detected-only")
+		? actions.find(actionRunsHost) : undefined;
 }
 
 function isEscalation(action: { action: string }): boolean {
@@ -1263,7 +1275,7 @@ async function executeAgentStep(
 	};
 	try {
 		const beforeHost = await workingSnapshot(reservation.worktree);
-		const corePaths = [...new Set([...assignmentCorePaths, ...await workingDelta(
+		const corePaths = [...new Set([...(reservation.move_paths ?? []), ...assignmentCorePaths, ...await workingDelta(
 			reservation.worktree,
 			beforeCore,
 			beforeHost,
@@ -1795,6 +1807,10 @@ export async function completeAcceptedResult(
 	delete reservation.pending_acceptance;
 	await saveReservation(context.checkout, reservation);
 	await pushAndDraft(context.checkout, reservation, false, context.forge);
+	if (reservation.move_paths) {
+		delete reservation.move_paths;
+		await saveReservation(context.checkout, reservation);
+	}
 }
 
 export async function persistStartedRun(input: {
