@@ -244,3 +244,33 @@ test("announcement gate uses a merge commit's own unverified outcome over an old
 	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-23T00:00:00Z", null);
 	assert.deepEqual(result.rows.map(({ pr, commit, status }) => [pr, commit, status]), [[50, merge, "missing"]]);
 });
+
+test("announcement gate does not borrow a strict outcome from another commit", async (t) => {
+	const repo = await gateRepo("gate-mismatched-commit");
+	t.after(() => repo.cleanup());
+	repo.git(["checkout", "-b", "feature"]);
+	await repo.write("feature.md", "feature\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "feature"]);
+	repo.git(["checkout", "main"]);
+	repo.git(["merge", "--no-ff", "feature", "-m", "Merge pull request #51 from test/feature", "-m", "Merged change"]);
+	const merge = repo.git(["rev-parse", "HEAD"]).trim();
+	await gateRecords(repo, [outcome(51, "a".repeat(40))]);
+	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-23T00:00:00Z", null);
+	assert.deepEqual(result.rows.map(({ pr, commit, status }) => [pr, commit, status]), [[51, merge, "missing"]]);
+});
+
+test("announcement gate finds a record-bound nonstandard merge commit", async (t) => {
+	const repo = await gateRepo("gate-nonstandard-merge");
+	t.after(() => repo.cleanup());
+	repo.git(["checkout", "-b", "feature"]);
+	await repo.write("feature.md", "feature\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "feature"]);
+	repo.git(["checkout", "main"]);
+	repo.git(["merge", "--no-ff", "feature", "-m", "Merge branch 'feature' into main"]);
+	const merge = repo.git(["rev-parse", "HEAD"]).trim();
+	await gateRecords(repo, [outcome(52, merge)]);
+	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-23T00:00:00Z", null);
+	assert.deepEqual(result.rows.map(({ pr, commit, status }) => [pr, commit, status]), [[52, merge, "verified"]]);
+});
