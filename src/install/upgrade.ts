@@ -10,7 +10,7 @@ import { loadPolicy } from "../policy/index.js";
 import { anchorBlock, citationParts, type AnchorRecord } from "../specs/anchors.js";
 import { parseDoc } from "../specs/parse.js";
 import { preflight } from "./preflight.js";
-import { decodeJson, pointerValue, setJsonPointerBytes, sha256Bytes } from "./manifest.js";
+import { decodeJson, parseInstallManifest, parseLocalManifest, pointerValue, setJsonPointerBytes, sha256Bytes } from "./manifest.js";
 import { applyPlan, planWriteSet, readPendingPlan, resumePendingPlan } from "./writes.js";
 import type {
   InstallManifest,
@@ -140,7 +140,7 @@ async function migrateLegacyAnchors(cwd: string): Promise<string[]> {
 async function currentManifest(cwd: string): Promise<InstallManifest | null> {
   try {
     const filename = await confine(".tenet/manifest.json", cwd);
-    return JSON.parse(await readFile(filename, "utf8")) as InstallManifest;
+    return parseInstallManifest(await readFile(filename, "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     if ((error as NodeJS.ErrnoException).code === "TN-PATH-ESCAPE") {
@@ -155,7 +155,7 @@ async function currentManifest(cwd: string): Promise<InstallManifest | null> {
 async function currentLocalManifest(cwd: string): Promise<LocalManifest | null> {
   try {
     const filename = await confine(".tenet/manifest.local.json", cwd);
-    return JSON.parse(await readFile(filename, "utf8")) as LocalManifest;
+    return parseLocalManifest(await readFile(filename, "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     if ((error as NodeJS.ErrnoException).code === "TN-PATH-ESCAPE") {

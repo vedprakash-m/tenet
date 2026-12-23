@@ -93,4 +93,3 @@ test("exclusive atomic writes still refuse an existing file without rename", asy
 	assert.equal(await readFile(filename, "utf8"), old);
 	assert.deepEqual(await readdir(checkout), ["reservation.json"]);
 });
-

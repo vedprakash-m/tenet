@@ -33,13 +33,13 @@ A sealed test check changed a tracked file after the subject was measured. Remov
 
 ### `TN-RECORD-BUNDLE`
 
-The recorder refused a workflow bundle. Common causes are mismatched repository, run ID, attempt, workflow name or file, tested revision, target revision, matrix shard or candidate metadata.
+The recorder refused a workflow bundle. This can happen when the repository, run ID, attempt, workflow name or file, tested revision, target revision, matrix shard or candidate metadata do not match.
 
 Confirm that `ci.test_workflow` names the test workflow or workflow file accepted by the recorder. Run the test workflow again, then rerun the recorder delivery. Do not treat a bundle refusal as a passing test.
 
 ### `TN-RECORD-STALE-DELIVERY`
 
-A workflow run named pull requests, but every listed pull request now has a different head SHA. The recorder does not publish a proof card or signed receipt for this stale ordinary PR delivery.
+A workflow run named pull requests, but every listed pull request now has a different head SHA. The recorder does not publish a proof card or signed receipt for this stale pull-request delivery.
 
 It returns `evaluation_id: null`, `conclusion: neutral` and `wrote: false`, with this finding as a warning. Wait for a test run on the current pull-request head. If the branch was force-pushed back to an older tested SHA, rerun the workflow for the current head.
 
@@ -82,7 +82,7 @@ The installed recorder catches that signing error and does not show `ERR_SIGNING
 
 The recorder could not confirm that a proof, candidate or evidence record was kept. Signing happens before the evidence-store write, so a storage failure does not prove that no signed receipt exists: an identical receipt may already be at its immutable path.
 
-Check Git write and push permissions for `refs/tenet/evidence` and `refs/tenet/records`, rerun the recorder delivery, and compare the proof and evidence refs before retrying.
+Check Git write and push permissions for `refs/tenet/evidence` and `refs/tenet/records`. Rerun the recorder delivery, then compare the proof and evidence refs before retrying.
 
 ## Error-code index
 

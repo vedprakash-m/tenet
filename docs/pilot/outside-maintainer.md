@@ -37,7 +37,7 @@ project to V-H1's three-project denominator, not all three. Freeze the
 comparison protocol before outcomes: at least two comparable real tasks in each
 condition per agent/task-class cell, and at least 12 reconstruction attempts
 with equal sufficient-evidence and unresolved cases. Use the same agent
-definition, model, harness, toolset and task class; historical comparisons
+definition, model, harness, toolset and task class; past comparisons
 without matching identities are observational only.
 
 ## 2. Install and establish setup
@@ -53,8 +53,8 @@ If the coordinator supplied a release tarball, verify its published checksum
 before installing it:
 
 ~~~sh
-gh release download <pinned-version> --pattern "vedprakash-m-tenet-<pinned-version>.tgz"
-gh release download <pinned-version> --pattern "SHA256SUMS"
+gh release download <pinned-version> --repo vedprakash-m/tenet --pattern "vedprakash-m-tenet-<pinned-version>.tgz"
+gh release download <pinned-version> --repo vedprakash-m/tenet --pattern "SHA256SUMS"
 sha256sum -c SHA256SUMS
 npm install --global ./vedprakash-m-tenet-<pinned-version>.tgz
 ~~~

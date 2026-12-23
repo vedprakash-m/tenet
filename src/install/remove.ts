@@ -11,6 +11,8 @@ import {
   blockRange,
   decodeJson,
   deleteJsonPointerBytes,
+  parseInstallManifest,
+  parseLocalManifest,
   parsePendingManifest,
   pointerParts,
   pointerValue,
@@ -183,17 +185,17 @@ async function manifestFile(cwd: string): Promise<{
     optionalText(activePath),
     optionalText(pendingPath),
   ]);
-  const active = activeText === null ? null : JSON.parse(activeText) as InstallManifest;
+  const active = activeText === null ? null : parseInstallManifest(activeText);
   const pending = pendingText === null ? null : parsePendingManifest(pendingText);
   let localManifest: LocalManifest | null = null;
   const localPath = await confine(".tenet/manifest.local.json", cwd);
   const localText = await optionalText(localPath);
-  if (localText !== null) localManifest = JSON.parse(localText) as LocalManifest;
+  if (localText !== null) localManifest = parseLocalManifest(localText);
   else {
     const pendingLocal = pending?.writes.find((write) =>
       write.path === ".tenet/manifest.local.json" && write.content !== undefined);
     if (pendingLocal?.content !== undefined) {
-      localManifest = JSON.parse(pendingLocal.content) as LocalManifest;
+      localManifest = parseLocalManifest(pendingLocal.content);
     }
   }
   return { manifest: active ?? pending?.manifest ?? null, pending, localManifest };

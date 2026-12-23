@@ -15,6 +15,7 @@ import {
   jsonFile,
   localManifestJson,
   manifestJson,
+  parseInstallManifest,
   parsePendingManifest,
   pendingJson,
   pointerValue,
@@ -567,7 +568,7 @@ async function managedManifest(cwd: string): Promise<InstallManifest | null> {
     throw error;
   });
   try {
-    return JSON.parse(await readFile(filename, "utf8")) as InstallManifest;
+    return parseInstallManifest(await readFile(filename, "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
@@ -858,6 +859,11 @@ export async function planWriteSet(
     const root = state.text === null ? {} : decodeJson(state.text);
     const previous = pointerValue(root, key.pointer);
     const installed = renderMcpValue(releaseInfo.version, releaseInfo.package, true);
+    const listed = options.answers?.listedLocalKeys;
+    if (listed && !listed.includes(`${key.path}:${key.pointer}`) &&
+      !isDeepStrictEqual(previous, installed)) {
+      throw installError("TN-INIT-EXISTS", key.path);
+    }
     setPointer(root, key.pointer, installed);
     const content = state.text === null
       ? jsonFile(root)
@@ -1310,6 +1316,7 @@ export async function resumePendingPlan(
   preflight: PreflightResult,
   options: ApplyPlanOptions = {},
 ): Promise<InitResult | null> {
+  await managedManifest(cwd);
   const pendingPath = await confine(".tenet/manifest.pending.json", cwd);
   const pending = await readPendingPlan(cwd, options.localProfileRoot);
   if (!pending) return null;

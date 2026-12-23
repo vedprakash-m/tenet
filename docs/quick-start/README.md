@@ -7,9 +7,10 @@ These pages describe the two ways to try the same packed Tenet candidate:
 
 Before choosing a journey, read the [prerequisites and prompt](agent-prompt.md).
 The published README quick start is mirrored in
-[readme-first-screen.md](readme-first-screen.md). The reference runner ships in
-0.4.0. The automated proof does not run it; careful-lane and qualifying-host
-stages need a qualified host and a person.
+[readme-first-screen.md](readme-first-screen.md). The reference runner is
+available. [Careful changes are an early preview: they stop after shaping.](../status.md#shipped-by-release)
+The automated proof does not run the runner; the qualifying-host stage needs a
+qualified host and a person.
 
 ## What you need
 
@@ -64,13 +65,13 @@ yet:
 
 - Merge the setup change and inspect its proof card.
 - Complete and bless a governed specification change.
-- Run a careful change through the reference runner and work commands.
+- Run the careful work commands and reference runner through the available preview.
 - Run the shipped agent prompt on a qualifying host.
 
 The quick-start prover prints these as `PENDING` because they need a person or
 a qualified host, not because the runner is missing. A pending stage is not a
-pass and does not make CI pass it silently. The live real-sandbox careful-lane
-proof is still pending (L-0061 decision 4).
+pass and does not make CI pass it silently.
+The live real-sandbox careful-lane proof is still pending (L-0061 decision 4).
 
 ## Prove a candidate
 
@@ -79,5 +80,6 @@ npm run prove:quick-start -- --candidate ./vedprakash-m-tenet-<version>.tgz
 ```
 
 The command proves the shipped starter after the selected temporary fixtures.
-Use `--require-all` only when a person and a qualified host have completed the
-remaining stages; otherwise it intentionally fails on pending stages.
+Use `--require-all` only when the remaining stages exist and a person and a
+qualified host have completed them; otherwise it intentionally fails on pending
+stages.

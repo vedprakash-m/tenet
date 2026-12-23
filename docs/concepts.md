@@ -31,11 +31,11 @@ The card names the commit it evaluated, shows the relevant blessed requirements 
 | `not run` | Some tagged tests did not run. |
 | `no test` | No test carries the item tag. |
 | `no weakening detected` | Tenet's deletion and skip checks found no weakening. |
-| `advisory` or `would have blocked` | The check reports the finding and leaves the decision to you. |
+| `advisory` or `would have blocked` | The check reports the finding and leaves the next choice to you. |
 
 ## Adoption levels and rule modes
 
-An adoption level describes the setup. A rule mode describes what happens on a finding. `observe` records findings, `advise` reports what would have blocked, and `enforce` blocks as the rule specifies. Tenet 0.1.0 starts in `observe`; npm 0.2.0 ships alpha.1 rule modes and pull-request decisions. npm 0.3.0 adds signed evidence and the sealed-attest boundary; person-present activation remains later-boundary work.
+The adoption level describes your setup. The rule mode says what Tenet does with a finding: `observe` records it, `advise` says what would have blocked, and `enforce` blocks under the rule. Tenet 0.1.0 starts in `observe`. npm 0.2.0 adds rule modes and pull-request decisions. npm 0.3.0 adds signed evidence and separate test and signing jobs.
 
 ## What each result can tell you
 

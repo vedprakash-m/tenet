@@ -46,6 +46,7 @@ import {
 	assertReservationReplaceable,
 	type Reservation,
 	readReservation,
+	refuseOlderPending,
 	recoverCreationReservation,
 	reserve,
 	reservationPath,
@@ -233,7 +234,14 @@ async function startExisting(
 		return worktree.waiting;
 	}
 	const prior = quick ? null : await readReservation(context.checkout, work);
-	const publicationBase = quick ? undefined : await resolvePublicationBase(context.checkout, context.base ?? prior?.publication_base);
+	if (prior) refuseOlderPending(prior);
+	const baseChoice = context.base ?? prior?.publication_base ?? prior?.creation?.base;
+	// Recovery publishes at once and an explicit base must exist; otherwise only agent work needs a base (see drive).
+	const needsBase = context.base !== undefined || prior?.phase === "accepting" || prior?.phase === "accepted";
+	const publicationBase = quick ? undefined : await resolvePublicationBase(context.checkout, baseChoice).catch((error: unknown) => {
+		if (!needsBase && error instanceof RunnerError && error.code === "TN-USAGE-WORK") return undefined;
+		throw error;
+	});
 	const leaseExpiry = new Date(
 		(context.now?.() ?? new Date()).getTime() + 30 * 60_000,
 	);
@@ -812,8 +820,11 @@ async function drive(
 			await sleep(30_000);
 			continue;
 		}
-		const action = next.next_actions[0];
+		const action = next.next_actions.find(isEscalation) ?? next.next_actions[0];
 		if (!action) return await reachedAndReleased(work, reservation, context);
+		if (!isEscalation(action) && !reservation.publication_base && !/^pr-[1-9]\d*$/.test(work)) {
+			reservation.publication_base = await resolvePublicationBase(context.checkout, reservation.creation?.base);
+		}
 		const assignmentStep = action.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
 		if (acceptedStep && actionRunsHost(action) &&
 			assignmentStep === acceptedStep && isCarefulShape(next.work.lane, reservation)) {
@@ -877,12 +888,12 @@ async function drive(
 			return await waitingForCi(work, reservation, context);
 		}
 		if (isEscalation(action)) {
-			const reason = action.command?.match(/(?:^|\s)--reason\s+(?:"([^"]*)"|'([^']*)'|(\S+))/);
+			const reason = action.command?.match(/(?:^|\s)--reason\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))/);
 			const trigger = action.command?.match(/(?:^|\s)--trigger\s+(\S+)/)?.[1];
 			await context.core.workEscalate({
 				...coreStreams(context, reservation.worktree),
 				work,
-				reason: reason?.[1] ?? reason?.[2] ?? reason?.[3] ?? "Runner stop threshold reached.",
+				reason: reason?.[1]?.replace(/\\(["\\])/g, "$1") ?? reason?.[2] ?? reason?.[3] ?? "Runner stop threshold reached.",
 				...(trigger ? { trigger } : {}),
 			});
 			reservation.phase = "escalated";
@@ -943,9 +954,11 @@ export async function readyEligible(
 		reservation.receipts.push.sha !== reservation.receipts.commit.commit || !context.core.workInspect || !context.core.workCriteriaBinding) return false;
 	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
 	const binding = await context.core.workCriteriaBinding({ ...coreStreams(context, reservation.worktree), work });
-	return (inspected.events ?? []).some((event) =>
-		event.type === "decision.made" && event.data?.name === "approve-definition" && event.data.option === "approve" &&
-		event.data.definition_digest === binding.definition_digest && event.data.criteria_digest === binding.criteria_digest);
+	// Only the latest answer counts, so a withdrawn approval never makes the change ready.
+	const latest = [...(inspected.events ?? [])].reverse().find((event) =>
+		event.type === "decision.made" && event.data?.name === "approve-definition");
+	return latest?.data?.option === "approve" &&
+		latest.data.definition_digest === binding.definition_digest && latest.data.criteria_digest === binding.criteria_digest;
 }
 
 async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {
@@ -1796,6 +1809,43 @@ function terminalEndRecord(
 	return endedRecord(work, runId, 1, state.state, usage, usage.cost, subruns);
 }
 
+/** Refreshes the shared records ref, and like `tenet board` never moves it to a history that does not continue the kept one. */
+async function fetchRecords(worktree: string): Promise<void> {
+	const records = "refs/tenet/records";
+	const incoming = `refs/tenet/staging/runner-${randomUUID()}`;
+	// The same object view as the board: no replacement objects and no lazy fetch.
+	const plain = (args: string[]) => runTool({
+		command: "git", args, cwd: worktree, allowFailure: true,
+		env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" },
+	});
+	const tip = async (ref: string) =>
+		(await plain(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).stdout.trim();
+	try {
+		const fetched = await plain(["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", `${records}:${incoming}`]);
+		// Offline, or no records published yet: keep reading what is here.
+		if (fetched.code !== 0) return;
+		const candidate = await tip(incoming);
+		for (let attempt = 0; attempt < 3; attempt += 1) {
+			const kept = await tip(records);
+			if (candidate && kept === candidate) return;
+			if (!candidate || (kept && (await plain(["merge-base", "--is-ancestor", kept, candidate])).code !== 0)) {
+				throw new RunnerError("TN-ENV-GIT-FAILED", "The Tenet records on origin do not continue the records kept here.", {
+					exitCode: 3,
+					fix: "Nothing was replaced. Find out who rewrote refs/tenet/records on origin before you continue.",
+				});
+			}
+			const updated = await plain(["update-ref", records, candidate, kept || "0".repeat(candidate.length)]);
+			if (updated.code === 0) return;
+		}
+		throw new RunnerError("TN-ENV-GIT-FAILED", "Another program kept changing the Tenet records while they were read.", {
+			exitCode: 3,
+			fix: "Retry when no other Tenet command is running.",
+		});
+	} finally {
+		await plain(["update-ref", "-d", incoming]);
+	}
+}
+
 async function pinnedNext(
 	work: string,
 	reservation: Reservation,
@@ -1804,11 +1854,7 @@ async function pinnedNext(
 	if (!reservation.branch)
 		throw configError(`${work}.reservation`, "missing work branch");
 	await pinFetchedBranch(reservation.worktree, work, reservation.branch);
-	await git(
-		reservation.worktree,
-		["fetch", "origin", "+refs/tenet/records:refs/tenet/records"],
-		true,
-	);
+	await fetchRecords(reservation.worktree);
 	const next = await context.core.workNext({
 		...coreStreams(context, reservation.worktree),
 		work,
@@ -1820,11 +1866,7 @@ async function pinnedNext(
 	);
 	const expectedRevision = local.code === 0 ? local.stdout.trim() : null;
 	if (next.records_revision !== expectedRevision) {
-		await git(
-			reservation.worktree,
-			["fetch", "origin", "+refs/tenet/records:refs/tenet/records"],
-			true,
-		);
+		await fetchRecords(reservation.worktree);
 		const retry = await context.core.workNext({
 			...coreStreams(context, reservation.worktree),
 			work,

@@ -1,8 +1,10 @@
 # Reference runner
 
-> **0.4.0.** The reference runner ships in 0.4.0. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4 and is not claimed as observed.
+> The reference runner is available. This page also describes the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
 
-The reference runner runs one work item at a time or several items in parallel. It uses the same work, assignment and result records as the core product.
+> **Early preview:** the runner moves careful work to `define`, starts `shape`, and accepts its result. The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here. No approval is claimed.
+
+The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
 ## Where it runs
 
@@ -22,12 +24,12 @@ tenet-runner --help
 tenet-runner --version
 ```
 
-`start` accepts aliases, work IDs and `pr-<number>` selectors for pull-request quick work. A new work item requires `--new`; existing work must not include it.
+`start` accepts aliases, work IDs and `pr-<number>` selectors for quick pull-request work. A new work item requires `--new`; existing work must not include it.
 
 | Option | Allowed value | Meaning |
 |---|---|---|
 | `--adapter` | `claude-code`, `copilot-cli`, `command` | Select one adapter. There is no fallback. |
-| `--until` | `approval`, `pull-request`, `done` | Stop at that settled point. Default: `done`. |
+| `--until` | `approval`, `pull-request`, `done` | Stop at that settled point. Default: `done`. Careful work has no definition approval request yet. |
 | `--wait-minutes` | zero or a positive integer | Wait at a person gate. Default: `0`. CI waiting uses `limits.ci_wait_minutes`. |
 | `--parallel` | positive integer | Number of work items to run at once. Default: `1`. |
 | `--allow-untested` | no value | Permit an installed named host whose exact version/platform is absent from `tested.json`. |
@@ -46,16 +48,18 @@ tenet-runner --version
 Without `--json`, commands write human-readable facts to stderr. With `--json`, stdout emits:
 
 ```json
-{"ok":false,"command":"tenet-runner start","version":"0.4.0","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
+{"ok":false,"command":"tenet-runner start","version":"0.4.1","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
 ```
 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
+
+## Careful work and the pull-request target
 
 For careful work at `intake`, the runner moves to `define` and starts the `shape` step. With `--new`, it checks GitHub pull-request access before creating runner state or pushing the branch.
 
 For existing careful work, the runner checks the publication base before launching the agent. Without `origin/HEAD`, pass `--base <branch>` to `tenet-runner start`.
 
-Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree.
+Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree. The proof used a local bare origin and a fixture `gh`, not a live GitHub remote.
 
 The proof uses these runner commands:
 
@@ -65,9 +69,9 @@ tenet-runner --json status CP-0001
 tenet-runner --json start CP-0001 --adapter command --until pull-request
 ```
 
-The live pull-request target depends on a real authenticated GitHub remote and host adapter. The command adapter is a fixture, not a proof that a model host or live PR approval completed.
+The fixture host changed the allowed definition and criteria files. The approval-target command accepted `shape` and published a fixture draft, then returned `waiting-human` with `TN-RUNNER-BUSY` and exit `1`: `The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here.` `status` returned phase `accepted`, step `shape`, and the same recovery message.
 
-Historical origin-main proof: an intake-start could stop with `TN-RUNNER-CONFIG` before the host started, and a stale assignment could stop with `TN-WORK-STALE` after a branch or packet changed. Those observed failures are why the combined branch now moves intake to `define`, names `shape`, and requires the assignment fence to remain current.
+In a fresh proof checkout, the pull-request target also returned `waiting-human` and exit `1`. The fixture forge created draft `#1` and left it in draft (`ready:false`); it did not mark the unapproved careful change ready. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
 
 ## Configuration
 
@@ -111,7 +115,7 @@ The command adapter substitutes `{card}`, `{skill}` and `{assignment}` literally
 
 An adapter reports whether it is headless, returns structured output and usage, restricts paths or network access, isolates tools and supports cancellation.
 
-The settled 0.1.0 choices are:
+The available adapters are:
 
 - `command`: runs a configured executable and argument array; it is development-only and cannot be promoted as a named host;
 - `claude-code`: uses Claude Code;

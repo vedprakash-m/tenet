@@ -274,6 +274,7 @@ export async function recoverCreationReservation(
 					throw busyClaim(current.work, "reservation-changed");
 				}
 				await assertCreationRecoverable(current, checkout);
+				refuseOlderPending(current);
 				current.identity = claimedIdentity;
 				current.host = claimedIdentity.host;
 				current.boot_id = claimedIdentity.boot_id;
@@ -299,6 +300,16 @@ export async function recoverCreationReservation(
 					);
 		},
 	);
+}
+
+/** Runners before 0.4.2 did not save which assignment a result answers, so this version cannot check it. */
+export function refuseOlderPending(reservation: Reservation): void {
+	const pending = reservation.pending_acceptance;
+	if (reservation.phase !== "accepting" || !pending || pending.quick || pending.assignment_path !== undefined) return;
+	throw new RunnerError("TN-RUNNER-CONFIG", `${reservation.work} was interrupted while an older tenet-runner was saving its result.`, {
+		exitCode: 2,
+		fix: "Nothing was changed. Finish it with the runner version that started it, for example @vedprakash-m/tenet-runner@0.4.1, then use this version again.",
+	});
 }
 
 async function assertCreationRecoverable(
