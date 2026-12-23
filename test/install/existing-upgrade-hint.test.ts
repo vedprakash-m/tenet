@@ -4,9 +4,22 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { version } from "../../dist/core/output.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
+const parts = /^(\d+)\.(\d+)\.(\d+)(?:-([^+]+))?/.exec(version);
+assert.ok(parts);
+const major = Number(parts[1]);
+const minor = Number(parts[2]);
+const patch = Number(parts[3]);
+const core = `${major}.${minor}.${patch}`;
+const older = patch > 0 ? `${major}.${minor}.${patch - 1}`
+  : minor > 0 ? `${major}.${minor - 1}.0` : `${core}-0`;
+const newer = `${major}.${minor}.${patch + 1}-rc.1`;
+const newerMajor = `${major + 1}.0.0`;
+const newerMinor = `${major}.${minor + 10}.0`;
+const olderPrerelease = parts[4] === "0" ? older : `${core}-${parts[4] ? "0" : "rc.1"}`;
 
 async function collision(version: string) {
   const repo = await tmpRepo("existing-install-version");
@@ -54,10 +67,10 @@ test("init points an existing older installation to upgrade instead of force", a
   const skill = ".agents/skills/tenet-draft-specs/SKILL.md";
   await repo.write(skill, "older managed skill\n");
   const manifest = JSON.parse(await (await import("node:fs/promises")).readFile(path.join(repo.path, ".tenet/manifest.json"), "utf8"));
-  manifest.version = "0.1.2";
+  manifest.version = older;
   await repo.write(".tenet/manifest.json", `${JSON.stringify(manifest, null, 2)}\n`);
   const lock = JSON.parse(await (await import("node:fs/promises")).readFile(path.join(repo.path, "tenet.lock"), "utf8"));
-  lock.version = "0.1.2";
+  lock.version = older;
   await repo.write("tenet.lock", `${JSON.stringify(lock, null, 2)}\n`);
   const repeated = invoke();
   assert.equal(repeated.status, 4);
@@ -68,13 +81,13 @@ test("init points an existing older installation to upgrade instead of force", a
 });
 
 test("init omits the upgrade hint for newer, equal, and unrecognized installs", async () => {
-  for (const version of ["9.0.0", "0.10.0", "0.4.1-rc.1", "0.4.0", "not-a-version"]) {
-    const fix = await collision(version);
-    assert.doesNotMatch(fix, /tenet upgrade/i, version);
-    assert.match(fix, /--force/i, version);
+  for (const candidate of [newerMajor, newerMinor, newer, version, "not-a-version"]) {
+    const fix = await collision(candidate);
+    assert.doesNotMatch(fix, /tenet upgrade/i, candidate);
+    assert.match(fix, /--force/i, candidate);
   }
 });
 
 test("init retains the upgrade hint for an older prerelease", async () => {
-  assert.match(await collision("0.4.0-rc.1"), /tenet upgrade/i);
+  assert.match(await collision(olderPrerelease), /tenet upgrade/i);
 });
