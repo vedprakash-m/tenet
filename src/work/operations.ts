@@ -12,6 +12,7 @@ import { replay } from "../kernel/replay.js";
 import { subject } from "../kernel/subjects.js";
 import { firstLoopStep, loadKit, loadPolicy } from "../policy/index.js";
 import type { Event, Loop, Packet } from "../types/generated.js";
+import { withDefinitionRequest } from "./approvals.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
   actorFor,
@@ -466,7 +467,7 @@ export async function workNext(
     limit,
     step?.id,
   );
-  return projected;
+  return withDefinitionRequest(identity, projected);
 }
 
 export async function taskDone(

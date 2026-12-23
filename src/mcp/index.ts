@@ -20,6 +20,7 @@ import { validate } from "../core/schema.js";
 import { firstLoopStep, loadPolicy } from "../policy/index.js";
 import type { Event, Packet } from "../types/generated.js";
 import { projectWorkNext } from "../views/next.js";
+import { withDefinitionRequest } from "../work/approvals.js";
 import { reconstructWork } from "../views/reconstruction.js";
 
 export type McpIo = {
@@ -293,7 +294,7 @@ async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
       .then((value) => value.trim(), () => null);
     const policy = await loadPolicy({ cwd });
     const step = await firstLoopStep(policy, found.definition.stage, found.definition.lane);
-    return projectWorkNext(
+    return withDefinitionRequest({ cwd, directory: found.directory, packet: found.definition }, projectWorkNext(
       found.definition,
       events,
       recordsRevision,
@@ -301,7 +302,7 @@ async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
       testedRevision,
       policy.stop?.failing_evaluations ?? 3,
       step?.id,
-    );
+    ));
   }
   for (const key of Object.keys(args)) {
     if (key !== "work") throw new Error(`unknown next argument: ${key}`);
