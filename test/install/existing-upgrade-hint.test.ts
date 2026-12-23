@@ -51,7 +51,7 @@ async function collision(version: string) {
   }
 }
 
-test("init points an existing older installation to upgrade instead of force", async (t) => {
+test("[AB-1] init points an existing older installation to upgrade instead of force", async (t) => {
   const repo = await tmpRepo("existing-install-hint");
   t.after(repo.cleanup);
   repo.git(["config", "user.name", "Fixture Owner"]);
@@ -80,7 +80,7 @@ test("init points an existing older installation to upgrade instead of force", a
   assert.match(collision.fix, /tenet upgrade/i);
 });
 
-test("init omits the upgrade hint for newer, equal, and unrecognized installs", async () => {
+test("[AB-2] init omits the upgrade hint for newer, equal, and unrecognized installs", async () => {
   for (const candidate of [newerMajor, newerMinor, newer, version, "not-a-version"]) {
     const fix = await collision(candidate);
     assert.doesNotMatch(fix, /tenet upgrade/i, candidate);
@@ -88,6 +88,6 @@ test("init omits the upgrade hint for newer, equal, and unrecognized installs", 
   }
 });
 
-test("init retains the upgrade hint for an older prerelease", async () => {
+test("[AB-3] init retains the upgrade hint for an older prerelease", async () => {
   assert.match(await collision(olderPrerelease), /tenet upgrade/i);
 });
