@@ -196,6 +196,7 @@ export function parseCopilotOutput(
 			outputs,
 			summary,
 			...(finalData && Array.isArray(finalData.proposed_events) ? { proposed_events: finalData.proposed_events } : {}),
+			...(finalData && Array.isArray(finalData.evidence) ? { evidence: finalData.evidence } : {}),
 		},
 		status: {
 			state: reported === 0 ? ("done" as const) : ("failed" as const),

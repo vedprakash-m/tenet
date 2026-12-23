@@ -776,9 +776,10 @@ async function drive(
 		const next = await pinnedNext(work, reservation, context);
 		reservation.phase = "reading-state";
 		await saveReservation(context.checkout, reservation);
+		await captureExternalMove(work, reservation, context);
 		if (isClosed(next.work))
 			return await reachedAndReleased(work, reservation, context);
-		const human = next.next_actions.find((action) => isHumanAction(action) && !advisoryWithHost(action, next.next_actions));
+		const human = next.next_actions.find((action) => isHumanAction(action) && !advisoryWithRunnable(action, next.next_actions));
 		if (human) {
 			if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
 			if (context.until === "approval") {
@@ -872,7 +873,7 @@ async function drive(
 				acceptedStep = reservation.step;
 				const afterAcceptance = await pinnedNext(work, reservation, context);
 				if (afterAcceptance.next_actions.some(isEscalation)) continue;
-				const human = afterAcceptance.next_actions.find((action) => isHumanAction(action) && !advisoryWithHost(action, afterAcceptance.next_actions));
+				const human = afterAcceptance.next_actions.find((action) => isHumanAction(action) && !advisoryWithRunnable(action, afterAcceptance.next_actions));
 				if (human) {
 					if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
 					if (context.until === "approval") return await reachedAndReleased(work, reservation, context);
@@ -941,13 +942,18 @@ function isHumanAction(action: { who: string; request?: unknown }): boolean {
 	return ["person", "owner", "recorder"].includes(action.who.toLowerCase()) || action.request !== undefined;
 }
 
-function advisoryWithHost(action: { who: string; action: string }, actions: Array<{ who: string; action: string; command: string | null }>): boolean {
-	return action.who.toLowerCase() === "recorder" && action.action === "approval-detected-only" && actions.some(actionRunsHost);
+function advisoryWithRunnable(action: { who: string; action: string }, actions: Array<{ who: string; action: string; command: string | null }>): boolean {
+	return action.who.toLowerCase() === "recorder" && action.action === "approval-detected-only" &&
+		actions.some((entry) => actionRunsHost(entry) || isPinScript(entry));
 }
 
 function runnableAfterAdvisory<T extends { who: string; action: string; command: string | null }>(actions: T[]): T | undefined {
 	return actions.some((action) => action.who.toLowerCase() === "recorder" && action.action === "approval-detected-only")
-		? actions.find(actionRunsHost) : undefined;
+		? actions.find((action) => actionRunsHost(action) || isPinScript(action)) : undefined;
+}
+
+function isPinScript(action: { command: string | null }): boolean {
+	return /^tenet\s+record\s+--pin-tests(?:\s|$)/.test(action.command ?? "");
 }
 
 function isEscalation(action: { action: string }): boolean {
@@ -1447,6 +1453,7 @@ async function executeAgentStep(
 			assignment_digest: assignment.digest,
 			outputs: validatedOutputs.resultReceipts,
 			proposed_events: await proposedEvents(output, assignment.assignment, work, reservation, context),
+			...(await resultEvidence(output, assignment.assignment)),
 		});
 		const resultSha256 = createHash("sha256")
 			.update(await readFile(resultFile))
@@ -1557,6 +1564,65 @@ async function proposedEvents(
 		subject: { kind: "definition", digest: "sha256:" + sha256(jcs({ definition: binding.definition_digest, criteria: binding.criteria_digest })) },
 		claims: ["review-converged"], method: "review", result, producer: { source: "local" }, payload,
 	} }];
+}
+
+async function resultEvidence(
+	output: { summary: unknown; evidence?: unknown[] },
+	assignment: AssignResult["assignment"],
+): Promise<{ evidence?: string[] }> {
+	let value = output.evidence;
+	if (value === undefined && typeof output.summary === "object" && output.summary !== null && !Array.isArray(output.summary)) {
+		value = (output.summary as Record<string, unknown>).evidence as unknown[] | undefined;
+	}
+	const required = assignment.card === "test-writer" || assignment.station === "define" && assignment.step === "tests";
+	if (value === undefined) {
+		if (required) throw new RunnerError("TN-WORK-PIN", "The test writer did not return baseline failure evidence.", {
+			exitCode: 1, fix: "Return evidence naming the failing baseline case before the change.",
+		});
+		return {};
+	}
+	if (!Array.isArray(value) || value.length === 0) {
+		throw new RunnerError("TN-WORK-PIN", "The test writer returned empty or invalid baseline failure evidence.", {
+			exitCode: 1, fix: "Return a nonempty evidence array naming the failing baseline case.",
+		});
+	}
+	const evidence: string[] = [];
+	for (const entry of value) {
+		if (typeof entry !== "string" || entry.trim().length === 0) {
+			throw new RunnerError("TN-WORK-PIN", "The test writer returned empty or invalid baseline failure evidence.", {
+				exitCode: 1, fix: "Return a nonempty evidence array naming the failing baseline case.",
+			});
+		}
+		evidence.push(entry);
+	}
+	return { evidence };
+}
+
+async function captureExternalMove(work: string, reservation: Reservation, context: StartContext): Promise<void> {
+	const root = await activePacketRoot(reservation.worktree, work, reservation.branch);
+	if (!root) return;
+	const dirty = (await outstandingPaths(reservation.worktree)).filter((filename) =>
+		filename.toLowerCase().startsWith(root.toLowerCase()));
+	const packet = dirty.find((filename) => filename.toLowerCase() === `${root}packet.yaml`.toLowerCase());
+	const events = dirty.filter((filename) => filename.toLowerCase().startsWith(`${root}events/`.toLowerCase()) && filename.endsWith(".json"));
+	if (!packet || !events.length) return;
+	const parsed = await readYaml(path.join(reservation.worktree, ...packet.split("/")));
+	if (!plainObject(parsed) || (parsed.stage !== "build" && parsed.stage !== "verify")) return;
+	const matching: string[] = [];
+	for (const filename of events) {
+		const raw = await readLocalArtifact(reservation.worktree, filename, false);
+		if (!raw) continue;
+		const event = parseLocalArtifact(filename, raw);
+		if (plainObject(event) && event.type === "work.moved" && event.work === work &&
+			plainObject(event.data) && event.data.station === parsed.stage) matching.push(filename);
+	}
+	if (!matching.length) return;
+	const paths = [...new Set([...(reservation.move_paths ?? []), packet, ...matching])];
+	await assertCorePaths(paths, new Set(), work, reservation.branch, reservation.worktree);
+	if (JSON.stringify(paths) !== JSON.stringify(reservation.move_paths ?? [])) {
+		reservation.move_paths = paths;
+		await saveReservation(context.checkout, reservation);
+	}
 }
 
 type AcceptanceContext = Pick<
@@ -2555,41 +2621,41 @@ async function assertCorePaths(
 		const activePacket = packet ?? (work && segment?.toLowerCase().startsWith(`${work.toLowerCase()}-`)
 			? `tenet/packets/${segment.toLowerCase()}/` : undefined);
 		if (!allowed.has(filename) && (!activePacket || portable.split("/").includes("..") ||
-			!portable.toLowerCase().startsWith(activePacket))) {
+			!portable.toLowerCase().startsWith(activePacket.toLowerCase()))) {
 			throw configError(
 				filename,
 				"the core changed a non-packet path without a validated output receipt",
 			);
 		}
 	}
+}
 
-	async function activePacketRoot(worktree: string, work: string, branch?: string | null): Promise<string | undefined> {
-		const directory = path.join(worktree, "tenet", "packets");
-		const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
-			if (isMissingPath(error)) return [];
+async function activePacketRoot(worktree: string, work: string, branch?: string | null): Promise<string | undefined> {
+	const directory = path.join(worktree, "tenet", "packets");
+	const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
+		if (isMissingPath(error)) return [];
+		throw error;
+	});
+	const candidates = entries.filter((entry) => entry.isDirectory() && entry.name.toLowerCase().startsWith(`${work.toLowerCase()}-`));
+	const segment = branch?.replace(/^tenet\//i, "");
+	const branchMatch = segment ? candidates.find((entry) => entry.name.toLowerCase() === segment.toLowerCase()) : undefined;
+	if (branchMatch) {
+		const packet = await readYaml(path.join(directory, branchMatch.name, "packet.yaml")).catch((error) => {
+			if (isMissingPath(error)) return undefined;
 			throw error;
 		});
-		const candidates = entries.filter((entry) => entry.isDirectory() && entry.name.toLowerCase().startsWith(`${work.toLowerCase()}-`));
-		const segment = branch?.replace(/^tenet\//i, "");
-		const branchMatch = segment ? candidates.find((entry) => entry.name.toLowerCase() === segment.toLowerCase()) : undefined;
-		if (branchMatch) {
-			const packet = await readYaml(path.join(directory, branchMatch.name, "packet.yaml")).catch((error) => {
-				if (isMissingPath(error)) return undefined;
-				throw error;
-			});
-			if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() !== work.toLowerCase()) return undefined;
-			return `tenet/packets/${branchMatch.name.toLowerCase()}/`;
-		}
-		const matching: string[] = [];
-		for (const entry of candidates) {
-			const packet = await readYaml(path.join(directory, entry.name, "packet.yaml")).catch((error) => {
-				if (isMissingPath(error)) return undefined;
-				throw error;
-			});
-			if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() === work.toLowerCase()) matching.push(entry.name);
-		}
-		return matching.length === 1 ? `tenet/packets/${matching[0]?.toLowerCase()}/` : undefined;
+		if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() !== work.toLowerCase()) return undefined;
+		return `tenet/packets/${branchMatch.name}/`;
 	}
+	const matching: string[] = [];
+	for (const entry of candidates) {
+		const packet = await readYaml(path.join(directory, entry.name, "packet.yaml")).catch((error) => {
+			if (isMissingPath(error)) return undefined;
+			throw error;
+		});
+		if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() === work.toLowerCase()) matching.push(entry.name);
+	}
+	return matching.length === 1 ? `tenet/packets/${matching[0]}/` : undefined;
 }
 
 export async function validateAdapterOutputs(
