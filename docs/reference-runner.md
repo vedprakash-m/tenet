@@ -4,6 +4,8 @@
 
 > **Early preview:** the runner moves careful work to `define`, starts `shape`, and accepts its result. The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here. No approval is claimed.
 
+> **0.4.3 preview:** when the core define loop offers another agent step, the runner follows `shape`, `review`, and `tests` in order. It waits for the recorder or a person when approval is needed. A reviewer may return `proposed_events` or a summary with `findings`; the runner passes them to core.
+
 The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
 ## Where it runs
@@ -148,6 +150,8 @@ A refusal made before a host starts does not replace the prior reservation: its 
 ## Results and records
 
 The runner submits outputs through `tenet result` and keeps accepted output only. It uses `run.started` and `run.ended` records. By default it keeps only allowlisted structured diagnostics: exit code, terminal state, duration, usage, cost, error class and changed files.
+
+For a `review` step, the runner passes host `proposed_events` to core. If the host instead returns a summary with `findings`, the runner wraps them as review evidence for the current definition and criteria.
 
 `run.started` records the runner, adapter and card in the actor chain, plus adapter host/version and platform information. `run.ended` records terminal state, usage, cost and subrun summaries; it does not carry `actor_chain`. An unavailable host version is `"unknown"`; a configured cost cap is recorded as `declared` or `unenforced`, and no configured cap is represented as `null`.
 
