@@ -1019,7 +1019,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         if (outcomeTouchesPacket && pr.mergedAt) {
           const read = await readCareful({
             cwd: snapshot.cwd, merge: tested.commit, mergedAt: pr.mergedAt, head: pr.head, base: pr.base, pr: pr.number,
-            repository: event.repository, records: policy.paths.records, owners: policy.owners ?? [],
+            repository: event.repository, records: policy.paths.records, prefix: policy.specs.id_prefix, owners: policy.owners ?? [],
             shared: (await options.records.readDecisions?.(pr.number))?.files ?? {},
             judgeCards: await judgeCardDigests(policy),
           }).catch(() => ({ ineligible: "evaluation-unavailable" }));

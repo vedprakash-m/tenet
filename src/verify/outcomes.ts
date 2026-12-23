@@ -5,6 +5,7 @@ import { jcs, sha256 } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import { reduce } from "../kernel/reduce.js";
 import { subject } from "../kernel/subjects.js";
+import { parseDoc } from "../specs/parse.js";
 import { itemResults, type DeclaredTags, type parseAcceptance, type TestReport } from "../reports/index.js";
 import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
@@ -187,6 +188,8 @@ export type CarefulInput = {
   /** The forge's head and base of the pull request. */
   head: string; base: string;
   pr: number; repository: string; records: string;
+  /** The policy's requirement ID prefix. */
+  prefix: string;
   owners: ReadonlyArray<{ id: string; forge_accounts?: readonly string[] }>;
   /** The decision and observation files of this pull request in the shared records. */
   shared: Readonly<Record<string, string>>;
@@ -229,7 +232,8 @@ function newest(events: readonly Event[], wanted: readonly Event[]): Event | nul
   return last.length === 1 ? last[0]! : null;
 }
 
-type Approval = { request_id: string; decision_key: string; self_accepted: boolean };
+/** `shownAt` holds the pull request head of every presentation of the approved request. */
+type Approval = { request_id: string; decision_key: string; self_accepted: boolean; shownAt: string[] };
 
 /** The approval in force at the merge: every applicable answer by then approves, and their order is known. */
 function approvalAt(input: CarefulInput, packet: string, definition: string, criteria: string): Approval | null {
@@ -248,9 +252,10 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
       ours(value) && value.target === packet && value.definition_digest === definition &&
       value.criteria_digest === criteria;
   }).map(([, value]) => [value.request_id, value]));
-  const shown = new Set(parsed.filter(([name, value]) => name.startsWith("decisions/presentations/") &&
+  const presentations = parsed.filter(([name, value]) => name.startsWith("decisions/presentations/") &&
     value.work === work && ours(value) && requests.get(value.request_id)?.evaluation_id === value.evaluation_id)
-    .map(([, value]) => value.request_id));
+    .map(([, value]) => value);
+  const shown = new Set(presentations.map((value) => value.request_id));
   const applies = (value: Stored) => {
     const request = requests.get(value.request_id);
     const strength = object(value.proof).strength;
@@ -289,7 +294,59 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
   const chosen = effective.filter(({ filed }) => filed).sort((a, b) => a.time - b.time).at(-1);
   if (!chosen || !Number.isFinite(chosen.time)) return null;
   return { request_id: String(chosen.decision.request_id), decision_key: chosen.key,
-    self_accepted: object(chosen.decision.proof).self_accepted === true };
+    self_accepted: object(chosen.decision.proof).self_accepted === true,
+    shownAt: presentations.filter((value) => value.request_id === chosen.decision.request_id)
+      .map((value) => String(value.commit ?? "")) };
+}
+
+/**
+ * The referenced sections at one revision, as `section → digest`, or null when an ID or a link does not resolve.
+ * Referenced sections are those holding the criteria's `implements` IDs and those the definition links to.
+ */
+async function referenced(
+  run: (...args: string[]) => Promise<string>, revision: string,
+  input: { records: string; folder: string; prefix: string; implements: string[]; definition: string },
+): Promise<string | null> {
+  const names = (await run("ls-tree", "-r", "--name-only", "-z", revision)).split("\0").filter(Boolean);
+  const tracked = new Set(names);
+  const docs = new Map<string, ReturnType<typeof parseDoc>>();
+  const under = input.records === "." ? "" : `${input.records}/`;
+  for (const name of names.filter((entry) => entry.startsWith(under) && entry.endsWith(".md"))) {
+    const doc = parseDoc(name, await run("show", `${revision}:${name}`), { prefix: input.prefix });
+    const level = object(object(doc.front).tenet).level;
+    if (level === "L0" || level === "L1" || level === "L2") docs.set(name, doc);
+  }
+  const found = new Map<string, string>();
+  const take = (name: string, section: ReturnType<typeof parseDoc>["sections"][number]) =>
+    found.set(`${name}#${section.slug}`, section.digest);
+  for (const id of input.implements) {
+    let held = false;
+    for (const [name, doc] of docs) {
+      for (const section of doc.sections) {
+        if (section.state !== "blessed" ||
+            ![...section.requirements, ...section.vision_items].some((item) => item.id === id)) continue;
+        take(name, section);
+        held = true;
+      }
+    }
+    if (!held) return null;
+  }
+  // Inline links and reference definitions; an address with a scheme is not a document of this project.
+  const links = [...input.definition.matchAll(/\]\(\s*<?([^)\s>]+)|^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)/gm)]
+    .map((match) => (match[1] ?? match[2])!).filter((link) => !/^[a-z][a-z0-9+.-]*:/i.test(link));
+  for (const link of links) {
+    const [target = "", anchor] = link.split("#", 2);
+    let decoded: string;
+    try { decoded = decodeURIComponent(target); } catch { return null; }
+    const name = decoded ? path.posix.join(input.folder, decoded) : `${input.folder}/definition.md`;
+    if (!tracked.has(name) && !names.some((entry) => entry.startsWith(name.replace(/\/?$/, "/")))) return null;
+    const doc = docs.get(name);
+    if (!doc) continue;
+    const sections = anchor === undefined ? doc.sections : doc.sections.filter((section) => section.slug === anchor);
+    if (!sections.length) return null;
+    for (const section of sections) take(name, section);
+  }
+  return jcs([...found].sort(([left], [right]) => left < right ? -1 : 1));
 }
 
 /**
@@ -312,8 +369,8 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
     .split("\0").filter(Boolean).map((name) => name.slice(folder.length + 1));
   const packetText = await show("packet.yaml").catch(() => "");
   const packet = object(parseYaml(packetText));
-  if (typeof packet.id !== "string" || packet.lane !== "careful" || packet.imported !== undefined ||
-      packet["x-imported"] !== undefined) return { ineligible: "careful-packet-ineligible" };
+  if (typeof packet.id !== "string" || packet.lane !== "careful" ||
+      packet["x-legacy-packet"] !== undefined) return { ineligible: "careful-packet-ineligible" };
   const work = packet.id;
 
   const events: Event[] = [];
@@ -323,6 +380,8 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
     if (!validate("event", event).ok || (event as Event).work !== work || name !== `events/${(event as Event).id}.json`) {
       return { ineligible: "careful-packet-history-invalid" };
     }
+    // Imported work carries its legacy snapshot; only native packets are eligible.
+    if (object((event as Event).data)["x-legacy-packet"] !== undefined) return { ineligible: "careful-packet-ineligible" };
     events.push(event as Event);
   }
   if (events.length) {
@@ -353,8 +412,20 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
 
   const approval = data.definition_digest && data.criteria_digest
     ? approvalAt(input, work, data.definition_digest, data.criteria_digest) : null;
-  // Which sections `implements` refers to, and their content "at approval", are not settled yet: fail closed.
-  if (!approval || list(criteria.implements).length) fail("definition-approval-unproven");
+  let unchanged = !!approval?.shownAt.length;
+  if (unchanged) {
+    const wanted = {
+      records, folder, prefix: input.prefix, implements: list(criteria.implements).map(String), definition: definitionBytes!,
+    };
+    const merged = await referenced(run, input.merge, wanted);
+    for (const commit of approval!.shownAt) {
+      // "At approval" is the pull request head the Owner was shown; one that cannot be read proves nothing.
+      const shown = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)
+        ? await referenced(run, commit, wanted).catch(() => null) : null;
+      unchanged &&= merged !== null && shown === merged;
+    }
+  }
+  if (!unchanged) fail("definition-approval-unproven");
   if (approval) {
     data.approval_ref = { request_id: approval.request_id, decision_key: approval.decision_key };
     data.self_accepted = approval.self_accepted;
@@ -409,8 +480,9 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
   const roleData = [writer, builder, judge];
   if (roleData.every((entry) => entry.actor !== undefined)) {
     const actors = new Map<string, string[]>();
-    roleData.forEach((entry, index) => actors.set(String(entry.actor),
-      [...actors.get(String(entry.actor)) ?? [], ROLES[index]!].sort()));
+    for (const [index, entry] of roleData.entries()) {
+      actors.set(String(entry.actor), [...actors.get(String(entry.actor)) ?? [], ROLES[index]!].sort());
+    }
     data.shared_roles = [...actors].filter(([, roles]) => roles.length > 1)
       .map(([actor, roles]) => ({ actor, roles })).sort((a, b) => a.actor < b.actor ? -1 : 1);
   }

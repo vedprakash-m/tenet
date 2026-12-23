@@ -28,26 +28,60 @@ type Change = {
   after?: Record<string, string>;
   second?: boolean;
   lane?: string;
+  imported?: boolean;
+  /** Added to the definition; links are relative to the packet folder. */
+  links?: string;
+  /** Specification edits before the request was presented, and after it but before judgment. */
+  before?: Record<string, string>;
+  afterShown?: Record<string, string>;
+  shownCommit?: string;
 };
+
+const spec = (first: string, second: string) => `---
+tenet:
+  spec: 1
+  doc: prd
+  level: L1
+  version: "0.1"
+  owner: owner
+sections:
+  greeting:
+    state: blessed
+  other:
+    state: draft
+---
+## Greeting
+
+- R-1 ${first}
+
+## Other
+
+${second}
+`;
+const prd = "tenet/specs/prd.md";
 
 /** A merged careful change and its shared records, as the contract describes them. */
 async function careful(change: Change = {}) {
   const repo = await tmpRepo("careful-outcome");
   const commit = (message: string) => { repo.git(["add", "-A"]); repo.git(["commit", "-qm", message]); return repo.git(["rev-parse", "HEAD"]).trim(); };
   await repo.write("greet.js", "");
+  await repo.write(prd, spec("Greet the reader.", "Notes."));
+  const written = definition + (change.links ?? "");
   const base = commit("base");
   const criteria = JSON.stringify({ schema_version: 1, work: "CP-0001", implements: [],
     acceptance: [{ id: "AB-1", text: "returns a greeting", class: "behavior", methods: ["test"], pass_rule: "binary",
       test_ids: ["AB-1"] }], ...change.criteria });
   const testText = "// [AB-1] returns a greeting\n";
   await repo.write(`${folder}/packet.yaml`, `id: CP-0001\ntitle: Greeting\ntype: feature\nlane: ${change.lane ?? "careful"}\nstage: build\nstatus: active\nhistory: []\n`);
-  await repo.write(`${folder}/definition.md`, definition);
+  await repo.write(`${folder}/definition.md`, written);
   await repo.write(`${folder}/criteria.json`, criteria);
   await repo.write(testFile, testText);
   await repo.write("greet.js", "module.exports = () => 'hi';\n");
   if (change.second) await repo.write("tenet/packets/CP-0002-other/packet.yaml", "id: CP-0002\n");
+  for (const [name, text] of Object.entries(change.before ?? {})) await repo.write(name, text);
+  const shown = commit("definition");
 
-  const binding = { definition_digest: digest(definition), criteria_digest: digest(criteria) };
+  const binding = { definition_digest: digest(written), criteria_digest: digest(criteria) };
   const request = makeRequest({ repository: "fixture/project", work: "pr-1", target: "CP-0001",
     subject: { kind: "definition", digest: binding.definition_digest, base: `sha1:${base}` }, decision_kind: "approve",
     decision_name: "approve-definition", ...binding, question: "Approve?",
@@ -56,7 +90,7 @@ async function careful(change: Change = {}) {
   const shared: Record<string, string> = {
     [`decisions/requests/${request.request_id.slice(7)}.json`]: JSON.stringify(request),
     "decisions/presentations/one.json": JSON.stringify({ request_id: request.request_id, repository: "fixture/project",
-      work: "pr-1", evaluation_id: "evaluation-1" }),
+      work: "pr-1", evaluation_id: "evaluation-1", commit: change.shownCommit ?? shown }),
   };
   for (const [index, answer] of (change.answers ?? [{ choice: "approve" as const, time: at(1) }]).entries()) {
     const decision = { request_id: request.request_id, name: "approve-definition", target: "CP-0001",
@@ -87,7 +121,8 @@ async function careful(change: Change = {}) {
     return event.id;
   };
   const created = { id: id(0), prev: [], type: "work.created", work: "CP-0001", time: at(0), by: "owner",
-    data: { station: "intake", lane: "careful", title: "Greeting" } } as Event;
+    data: { station: "intake", lane: "careful", title: "Greeting",
+      ...(change.imported ? { "x-legacy-packet": { id: "old" } } : {}) } } as Event;
   events.push(created);
   await repo.write(`${folder}/events/${created.id}.json`, JSON.stringify(created));
   const role = (name: string) => ({ kind: "careful-result", role: name, actor: "agent", card_digest: digest(`${name} card`),
@@ -97,6 +132,7 @@ async function careful(change: Change = {}) {
   const pinned = { pin_event: pinEvent, pin_id: pinId, pin_digest: pin.digest, writer_result_event: writer };
   const builder = await add(3, { ...role("builder"), ...pinned,
     outputs: [`greet.js@${digest("module.exports = () => 'hi';\n")}`], ...change.builder });
+  for (const [name, text] of Object.entries(change.afterShown ?? {})) await repo.write(name, text);
   const judged = commit("build");
   await add(4, { ...role("judge"), card_digest: judgeCard, ...pinned, builder_result_event: builder, judged_commit: judged,
     judged_tree: repo.git(["rev-parse", `${judged}^{tree}`]).trim(), verdict: "accept", findings: [],
@@ -104,7 +140,7 @@ async function careful(change: Change = {}) {
   for (const [name, text] of Object.entries(change.after ?? {})) await repo.write(name, text);
   const merge = commit("judge receipt");
   const read = await readCareful({ cwd: repo.path, merge, mergedAt: at(30), head: merge, base, pr: 1,
-    repository: "fixture/project", records: "tenet", owners: [{ id: "owner" }], shared, judgeCards: [judgeCard] });
+    repository: "fixture/project", records: "tenet", prefix: "R", owners: [{ id: "owner" }], shared, judgeCards: [judgeCard] });
   await repo.cleanup();
   return { read, merge, criteriaDigest: binding.criteria_digest };
 }
@@ -157,7 +193,6 @@ test("each broken record fails its own claim", async () => {
     ["no approval by the merge", { answers: [{ choice: "approve", time: at(45) }] }, "definition-approval-unproven"],
     ["a stop before the merge", { answers: [{ choice: "approve", time: at(1) }, { choice: "stop", time: at(2) }] }, "definition-approval-unproven"],
     ["an untimed answer beside another", { answers: [{ choice: "approve", time: at(1) }, { choice: "approve", time: null }] }, "definition-approval-unproven"],
-    ["implements is not settled", { criteria: { implements: ["R-1"] } }, "definition-approval-unproven"],
     ["a subset pin", { pin: { cases: [] } }, "current-pin-invalid"],
     ["a pin for another assignment", { pin: { assignment_digest: wrong } }, "current-pin-invalid"],
     ["an inconclusive baseline", { pin: { baseline: { result: "inconclusive" } } }, "baseline-not-failed"],
@@ -173,8 +208,30 @@ test("each broken record fails its own claim", async () => {
   }
 });
 
+test("referenced sections must stay as the Owner was shown them", async () => {
+  const implemented = { criteria: { implements: ["R-1"] } };
+  const link = (to: string) => ({ links: `See [the spec](../../specs/prd.md${to}).\n` });
+  const edited = { [prd]: spec("Greet everyone.", "Notes.") };
+  const note = { [prd]: spec("Greet the reader.", "Changed notes.") };
+  for (const [name, change, holds] of [
+    ["unchanged", implemented, true],
+    ["edited before the presentation", { ...implemented, before: edited }, true],
+    ["edited after the presentation", { ...implemented, afterShown: edited }, false],
+    ["an unreferenced section edited after", { ...implemented, afterShown: note }, true],
+    ["a linked section edited after", { ...implemented, ...link("#other"), afterShown: note }, false],
+    ["a whole linked document", { ...link(""), afterShown: note }, false],
+    ["an unreadable presentation commit", { ...implemented, shownCommit: "a".repeat(40) }, false],
+    ["an ID that does not resolve", { criteria: { implements: ["R-9"] } }, false],
+    ["an anchor that does not resolve", link("#missing"), false],
+    ["a link that does not resolve", { links: "[gone](../../specs/gone.md)\n" }, false],
+  ] as const) {
+    const found = await reasons(change as Change);
+    assert.equal(!found.includes("definition-approval-unproven"), holds, `${name}: ${JSON.stringify(found)}`);
+  }
+});
+
 test("a change without one careful packet writes nothing for it, and a failed claim is not integrated", async () => {
-  for (const change of [{ second: true }, { lane: "deep" }]) {
+  for (const change of [{ second: true }, { lane: "deep" }, { imported: true }]) {
     assert.deepEqual((await careful(change)).read, { ineligible: "careful-packet-ineligible" });
   }
   const { read, merge, criteriaDigest } = await careful({ judge: { verdict: "reject" } });
