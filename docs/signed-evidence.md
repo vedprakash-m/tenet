@@ -1,6 +1,6 @@
 # Signed evidence
 
-Tenet 0.3.0 adds signed evidence for verifier results. The attest job signs the workflow run with a protected identity, separate from the test job.
+Tenet 0.3.0 adds signed evidence for verifier results. The attest job creates a signed evaluation receipt for the exact workflow run. It keeps evidence separate from the test job.
 
 ## What a receipt represents
 

@@ -15,7 +15,7 @@ The matching pair is validated together in an empty temporary project. The check
 - reused registry publications are accepted only after npm provenance verification;
 - published registry digests match the tested tarballs.
 
-Tenet does not let you substitute one package for the missing pair. An unavailable match is a package mismatch.
+Keep the core and runner on matching versions. An unavailable match is a package mismatch.
 
 ## Install the matching pair
 

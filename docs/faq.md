@@ -42,7 +42,7 @@ The board shows specification sections waiting for blessing, changed sources and
 
 ## How are pull-request decisions captured?
 
-Tenet presents a decision request that it records once and binds to the pinned evaluation. It also records a native approval or a reply. The 0.2.0 implementation was tested with recorded events and independent decision cases. Live forge replay is parked; it is not planned for a release and will return only if users need it.
+Tenet presents an immutable decision request and records a native approval or reply bound to the pinned evaluation. The 0.2.0 implementation was tested with recorded events and independent decision cases. Live forge replay is parked; it is not planned for a release and will return only if users need it.
 
 ## Will Tenet block a pull request?
 
