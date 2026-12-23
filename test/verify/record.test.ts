@@ -115,7 +115,11 @@ test("recorder proves a protected default-branch tip from the run and pinned pol
 test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, run selection and artifact retry", async () => {
   const fake = fakeGitHub();
   const head = "a".repeat(40), base = "b".repeat(40);
-  const pr = (number: number, sha = head) => ({ number, head: { sha }, base: { sha: base }, body });
+  const pr = (number: number, sha = head) => ({
+    id: 9000 + number, number, html_url: `https://github.com/fixture/checkout/pull/${number}`,
+    head: { sha, repo: { full_name: repository } }, base: { sha: base, repo: { full_name: repository } },
+    body, merged_at: at, merge_commit_sha: "c".repeat(40),
+  });
   const model = { id: 42, run_attempt: 1, name: "Tenet tests", head_sha: head, repository: { full_name: repository }, run_started_at: at };
   let downloads = 0;
   let prior = false;
@@ -126,11 +130,16 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
     if (resource.includes(`/commits/${head}/pulls?`) && resource.endsWith("page=1")) return result([pr(1), ...Array.from({ length: 99 }, (_, i) => pr(i + 3, base))]);
     if (resource.includes(`/commits/${head}/pulls?`)) return result([pr(2)]);
     if (resource.endsWith("/pulls/1")) return result(pr(1));
+    if (resource.includes("/pulls/1/reviews?")) return result([{
+      id: 7001, state: "APPROVED", commit_id: head, submitted_at: at,
+      user: { login: "reviewer" }, body: "looks good",
+      html_url: "https://github.com/fixture/checkout/pull/1#pullrequestreview-7001",
+    }]);
     if (resource.includes("/commits/")) return result({ check_runs: prior ? [{ id: 61, head_sha: head, name: "Tenet" }] : [] });
     if (method === "POST" || method === "PATCH") { prior = true; return result({}); }
     if (resource.includes("/actions/runs?")) return result({ workflow_runs: [model] });
     if (resource.includes("/artifacts?")) return result({ artifacts: [
-      { id: 2, name: "tenet-bundle-test-0", size_in_bytes: archive.length, created_at: at },
+      { id: 2, name: "tenet-bundle-test-0", size_in_bytes: archive.length, created_at: at, url: "https://api.github.test/artifacts/2" },
       { id: 3, name: "tenet-bundle-test-1", expired: true, created_at: at },
       { id: 4, name: "not-a-bundle", expired: true },
     ] });
@@ -142,6 +151,8 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
     [1, ...Array.from({ length: 99 }, (_, index) => index + 3), 2],
   );
   assert.equal((await adapter.getPullRequest(1)).body, body);
+  assert.equal((await adapter.getPullRequest(1)).sourceId, "9001");
+  assert.equal((await adapter.pullRequestReviews(1))[0]?.id, "7001");
   await adapter.upsertCheckRun({ head, summary: "one", conclusion: "success" });
   await adapter.upsertCheckRun({ head, summary: "two", conclusion: "neutral" });
   const checkRequests = fake.requests.filter((entry) => entry.method !== "GET");
@@ -156,6 +167,9 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
   assert.equal(downloaded.bundles.length, 1);
   assert.equal(downloaded.bundles[0]?.artifact_created_at, at);
   assert.equal(downloaded.missing, 1);
+  assert.deepEqual(downloaded.artifacts, [{
+    id: "2", name: "tenet-bundle-test-0", url: "https://api.github.test/artifacts/2",
+  }]);
   assert.equal(downloaded.expiredAt, "2026-11-23");
   assert.throws(() => readArtifact(zip(new Map([["../outside", Buffer.from("fixture")]]))), /unsafe/);
 });
@@ -340,6 +354,34 @@ test("recorder accepts bundles when the policy names the test workflow by file",
       assert.equal(row.card.items[0].result, expected, path);
       assert.equal(row.card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"), expected === "not-run", path);
     }
+    const run = {
+      id: "84", attempt: 2, workflow: "CI", path: ".github/workflows/ci.yml",
+      head, repository, startedAt: at,
+    };
+    const historical = bundle(head, base);
+    const model = JSON.parse(historical.files.get("bundle.json")!.toString());
+    model.run = { ...model.run, id: run.id, attempt: run.attempt, workflow: run.workflow };
+    historical.files.set("bundle.json", Buffer.from(JSON.stringify(model)));
+    const pull = { number: 1, head, base, body };
+    const [row] = await recordAll(
+      { kind: "workflow_run", repository, run, base },
+      { ...deps, policy: async () => policy },
+      {
+        cwd: repo.path, now: () => new Date(at), version: packageVersion, render: () => "card",
+        workflow: "CI",
+        checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
+        policyBlob: async () => base, previousBase: async () => head, waitForRetry: async () => {},
+        forge: {
+          findPullRequests: async () => [pull], getPullRequest: async () => pull,
+          latestRun: async () => run,
+          downloadBundles: async () => ({ total: 1, missing: 0, bundles: [historical] }),
+          upsertCheckRun: async () => {},
+        },
+        records: memoryStore(),
+      },
+    );
+    assert.equal(row.card.items[0].result, "passed");
+    assert.equal(row.card.degraded.includes("not checked: bundle refused (TN-RECORD-BUNDLE)"), false);
   } finally { await repo.cleanup(); }
 });
 
