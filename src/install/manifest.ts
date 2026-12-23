@@ -321,9 +321,9 @@ function pendingWrite(value: unknown): boolean {
   return manifestPathEntry(value) && typeof value.id === "string" &&
     typeof value.kind === "string" && ["file", "block", "key", "local_key"].includes(value.kind) &&
     (value.profile_root === undefined || typeof value.profile_root === "string") &&
-    (value.pointer === undefined || typeof value.pointer === "string") &&
+    (value.pointer === undefined || (typeof value.pointer === "string" && value.pointer.startsWith("/"))) &&
     (value.before_sha256 === null || manifestDigest(value.before_sha256)) &&
-    manifestDigest(value.after_sha256) && typeof value.content === "string";
+    typeof value.content === "string" && value.after_sha256 === sha256Bytes(value.content);
 }
 
 function pendingUpgrade(value: unknown): boolean {
