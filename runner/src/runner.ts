@@ -782,6 +782,7 @@ async function drive(
 			(action) => isHumanAction(action),
 		);
 		if (human) {
+			if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
 			if (context.until === "approval") {
 				return await reachedAndReleased(work, reservation, context);
 			}
@@ -868,11 +869,15 @@ async function drive(
 				acceptedStep = reservation.step;
 				const afterAcceptance = await pinnedNext(work, reservation, context);
 				if (afterAcceptance.next_actions.some(isEscalation)) continue;
-				if (context.until === "approval" && afterAcceptance.next_actions.some(isHumanAction)) {
-					return await reachedAndReleased(work, reservation, context);
+				const human = afterAcceptance.next_actions.find(isHumanAction);
+				if (human) {
+					if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
+					if (context.until === "approval") return await reachedAndReleased(work, reservation, context);
 				}
-				const nextStep = afterAcceptance.next_actions[0]?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
-				if (nextStep === reservation.step || context.until !== "approval") return await waitingForApproval(work, reservation, context);
+				const nextAction = afterAcceptance.next_actions[0];
+				const nextStep = nextAction?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
+				if (nextAction && (nextStep !== reservation.step || !nextStep)) continue;
+				if (nextStep === reservation.step) return await waitingForApproval(work, reservation, context);
 			}
 			if (
 				context.until === "pull-request" &&
@@ -930,7 +935,7 @@ async function drive(
 }
 
 function isHumanAction(action: { who: string; request?: unknown }): boolean {
-	return ["person", "owner"].includes(action.who.toLowerCase()) || action.request !== undefined;
+	return ["person", "owner", "recorder"].includes(action.who.toLowerCase()) || action.request !== undefined;
 }
 
 function isEscalation(action: { action: string }): boolean {
@@ -974,22 +979,25 @@ export async function readyEligible(
 		!context.core.workInspect || !context.core.workCriteriaBinding) return false;
 	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
 	const binding = await context.core.workCriteriaBinding({ ...coreStreams(context, reservation.worktree), work });
-	// Only the latest answer counts, so a withdrawn approval never makes the change ready.
-	const latest = [...(inspected.events ?? [])].reverse().find((event) =>
-		event.type === "decision.made" && event.data?.name === "approve-definition");
-	return candidate.definition_digest === binding.definition_digest && candidate.criteria_digest === binding.criteria_digest &&
-		latest?.data?.option === "approve" &&
-		latest.data.definition_digest === binding.definition_digest && latest.data.criteria_digest === binding.criteria_digest;
+	if (candidate.definition_digest !== binding.definition_digest || candidate.criteria_digest !== binding.criteria_digest) return false;
+	const local = await git(reservation.worktree, ["rev-parse", "--verify", "--quiet", "refs/tenet/records^{commit}"], true);
+	if (local.code === 0 && local.stdout.trim() !== reservation.records_revision) return false;
+	if (local.code !== 0 && reservation.records_revision) return false;
+	if (!context.core.definitionAnswer) return false;
+	const answer = await context.core.definitionAnswer({
+		...coreStreams(context, reservation.worktree), work, branch: reservation.branch, events: inspected.events ?? [],
+	});
+	return answer.verdict === "approve";
 }
 
 async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {
-	const message = "The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here.";
+	const message = "The define change is saved. The runner is waiting for the recorder to post the Owner's approval request.";
 	reservation.phase = "accepted";
 	reservation.recovery_action = message;
 	await saveReservation(context.checkout, reservation);
 	context.onError?.(new RunnerError("TN-RUNNER-BUSY", message, {
 		exitCode: 4,
-		fix: "Careful changes stop here in this version.",
+		fix: "The recorder posts the approval request; the runner reads it from the records ref.",
 	}));
 	return { work, state: "waiting-human", attempt: reservation.attempt };
 }
@@ -1426,7 +1434,7 @@ async function executeAgentStep(
 			attempt: assignment.assignment.attempt,
 			assignment_digest: assignment.digest,
 			outputs: validatedOutputs.resultReceipts,
-			proposed_events: [],
+			proposed_events: await proposedEvents(output, assignment.assignment, work, reservation, context),
 		});
 		const resultSha256 = createHash("sha256")
 			.update(await readFile(resultFile))
@@ -1482,6 +1490,61 @@ async function executeAgentStep(
 		}
 		throw error;
 	}
+}
+
+async function proposedEvents(
+	output: { summary: unknown; proposed_events?: unknown[] },
+	assignment: AssignResult["assignment"],
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<unknown[]> {
+	if (output.proposed_events !== undefined) {
+		if (!Array.isArray(output.proposed_events)) throw configError("adapter.proposed_events", "the host proposed_events must be an array");
+		return output.proposed_events;
+	}
+	let summary = output.summary;
+	if (typeof summary === "string") {
+		const text = summary;
+		try { summary = JSON.parse(text) as unknown; }
+		catch {
+			if (text.trim().startsWith("{") || text.trim().startsWith("[")) {
+				throw configError("adapter.summary", "the host summary looks like JSON but is malformed");
+			}
+			return [];
+		}
+	}
+	if (typeof summary !== "object" || summary === null || Array.isArray(summary)) return [];
+	const value = summary as Record<string, unknown>;
+	if (value.proposed_events !== undefined) {
+		if (!Array.isArray(value.proposed_events)) throw configError("adapter.proposed_events", "the host proposed_events must be an array");
+		return value.proposed_events;
+	}
+	if (assignment.step !== "review" || !("findings" in value)) return [];
+	if (!Array.isArray(value.findings)) throw configError("adapter.findings", "the reviewer findings must be an array");
+	if (!context.core.workCriteriaBinding) throw configError("review.findings", "the core cannot bind the reviewed definition and criteria");
+	const binding = await context.core.workCriteriaBinding({ ...coreStreams(context, reservation.worktree), work });
+	const resolved = new Set(Array.isArray(value.resolved) ? value.resolved : []);
+	const open = value.findings.some((finding) =>
+		typeof finding === "object" && finding !== null && (finding as { substantiated?: unknown }).substantiated === true &&
+		!resolved.has((finding as { id?: unknown }).id));
+	const result = typeof value.result === "string" && ["pass", "fail", "inconclusive", "skipped", "unknown"].includes(value.result)
+		? value.result : open ? "fail" : "pass";
+	const payload = {
+		round: typeof value.round === "number" ? value.round : assignment.attempt,
+		judge: typeof value.judge === "string" ? value.judge : assignment.card,
+		model_family: typeof value.model_family === "string" ? value.model_family : "unknown",
+		status: value.status === "incomplete" ? "incomplete" : "complete",
+		findings: value.findings,
+		invalid: Array.isArray(value.invalid) ? value.invalid : [],
+		resolved: Array.isArray(value.resolved) ? value.resolved : [],
+		requires_human: value.requires_human === true,
+	};
+	return [{ type: "evidence.recorded", data: {
+		kind: "review",
+		subject: { kind: "definition", digest: "sha256:" + sha256(jcs({ definition: binding.definition_digest, criteria: binding.criteria_digest })) },
+		claims: ["review-converged"], method: "review", result, producer: { source: "local" }, payload,
+	} }];
 }
 
 type AcceptanceContext = Pick<

@@ -11,6 +11,8 @@ import { activeLeases } from "../kernel/leases.js";
 import { subject } from "../kernel/subjects.js";
 import { agentLoopSteps, loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
+import { definitionAnswer } from "./approvals.js";
+import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
 
@@ -226,11 +228,8 @@ async function definitionScope(identity: WorkIdentity): Promise<string[]> {
 
 async function approvedCriteria(identity: WorkIdentity) {
   const binding = await criteriaBinding(identity);
-  const approval = [...await packetEvents(identity)].reverse().find((event) =>
-    event.type === "decision.made" && event.data?.name === "approve-definition");
-  if (!approval ||
-      approval.data?.definition_digest !== binding.definition_digest ||
-      approval.data?.criteria_digest !== binding.criteria_digest) {
+  const { approval } = await definitionAnswer(identity, await packetEvents(identity));
+  if (!approval) {
     throw problem(
       "TN-WORK-STALE",
       "The definition or criteria changed after approval.",
@@ -681,6 +680,11 @@ export async function workResult(
       acceptedEvents.push(event);
       prev = [event.id];
     }
+    if (bound.assignment.station === "define" && result.step === "review") {
+      const gate = await reviewGate(identity, await loadPolicy({ cwd: identity.cwd }), allEvents, acceptedEvents,
+        resultDigest, now);
+      if (gate) acceptedEvents.push(gate);
+    }
     const accepted = { ...result, accepted_at: now.toISOString().replace(/\.\d{3}Z$/, "Z"), digest: resultDigest };
     await writeAtomic(journalPath, JSON.stringify({
       result: accepted,
@@ -766,9 +770,15 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
     const digest = "sha256:" + sha256(jcs(withoutDigest));
     if (value.digest !== digest || record.digest !== digest) continue;
     const pin = value as unknown as PinRecord;
-    const approval = [...events].reverse().find((event) =>
+    const answer = await definitionAnswer(identity, events);
+    if (answer.verdict !== null && answer.verdict !== "approve") continue;
+    const local = [...events].reverse().find((event) =>
       event.type === "decision.made" && event.data?.name === "approve-definition");
-    if (approval?.id !== pin.definition_approval) continue;
+    // An event of this work that says something other than approve is not an approval of the pins.
+    const approval = local?.id === pin.definition_approval
+      ? local.data?.option === undefined || local.data.option === "approve" ? local : undefined
+      : answer.approval?.id === pin.definition_approval ? answer.approval : undefined;
+    if (!approval) continue;
     if (approval.data?.definition_digest !== undefined &&
         approval.data?.definition_digest !== pin.definition_digest) continue;
     const definition = await readFile(path.join(identity.directory, "definition.md"));

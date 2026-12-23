@@ -69,6 +69,11 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 const assignmentPath = process.argv[4];
 const assignment = JSON.parse(await readFile(assignmentPath, "utf8"));
+await import("node:fs/promises").then((fs) => fs.appendFile(${JSON.stringify(marker + ".count")}, assignment.step + "\\n"));
+if (assignment.step === "review") {
+  console.log(JSON.stringify({outputs:[],summary:{findings:[],status:"complete"}}));
+  process.exit(0);
+}
 const packets = "tenet/packets";
 const packet = (await readdir(packets)).find((name) => name.startsWith(assignment.work + "-"));
 if (!packet) throw new Error("packet missing");
@@ -82,7 +87,6 @@ for (const file of [definition, criteria]) {
   outputs.push(file.replaceAll("\\\\", "/")+"@sha256:"+hash);
 }
 await writeFile(${JSON.stringify(marker)}, "launched");
-await import("node:fs/promises").then((fs) => fs.appendFile(${JSON.stringify(marker + ".count")}, "1\\n"));
 console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 `);
 	await repo.write(".tenet/runner.yaml", JSON.stringify({
@@ -125,7 +129,8 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 		onError: (error) => errors.push(error),
 	});
 	assert.equal(await readFile(marker, "utf8"), "launched");
-	assert.equal((await readFile(marker + ".count", "utf8")).trim().split("\n").length, 1);
+	const launches = () => readFile(marker + ".count", "utf8").then((text) => text.trim().split("\n"));
+	assert.deepEqual(await launches(), simulateApproval ? ["shape"] : ["shape", "review"]);
 	if (simulateApproval) {
 		assert.equal(result.works[0]?.state, "reached", JSON.stringify({ result, errors }));
 		assert.equal(requested, true);
@@ -139,13 +144,14 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 		assert.equal(requested, false);
 		assert.equal(readyCalls, 0);
 		assert.equal(errors.length, 1);
-		assert.match(errors[0]?.message ?? "", /shaped change is saved.*cannot create.*approval request.*careful changes stop here/i);
-		assert.doesNotMatch(errors[0]?.message ?? "", /wait|retry/i);
+		assert.match(errors[0]?.message ?? "", /define change is saved.*recorder.*approval request/i);
+		assert.doesNotMatch(errors[0]?.message ?? "", /cannot create|careful changes stop here|retry/i);
 		const restartErrors: Array<{ code: string; message: string }> = [];
 		const restart = await start({ cwd: repo.path, adapter: "command", works: [work], until, core, forge, onError: (error) => restartErrors.push(error) });
 		assert.equal(restart.works[0]?.state, "waiting-human", JSON.stringify({ restart, restartErrors }));
-		assert.match(restartErrors[0]?.message ?? "", /shaped change is saved.*cannot create.*approval request.*careful changes stop here/i);
-		assert.equal((await readFile(marker + ".count", "utf8")).trim().split("\n").length, 1);
+		assert.match(restartErrors[0]?.message ?? "", /define change is saved.*recorder.*approval request/i);
+		assert.deepEqual(await launches(), ["shape", "review"]);
+		assert.equal(readyCalls, 0);
 	}
 }
 
@@ -153,14 +159,14 @@ test("a real careful start stops at a simulated Owner approval request", async (
 	await runFullCareful(t, true);
 });
 
-test("a real careful start waits for the recorder approval request without redispatch", async (t) => {
+test("a real careful start reviews shape then waits for the recorder without redispatch", async (t) => {
 	await runFullCareful(t, false);
 });
 
-test("a careful pull-request start keeps shape accepted as a draft", async (t) => {
+test("a careful pull-request start reviews shape and keeps the draft while waiting for the recorder", async (t) => {
 	await runFullCareful(t, false, "pull-request");
 });
 
-test("a default careful start stops at shape without waiting for CI", async (t) => {
+test("a default careful start reviews shape and stops at the recorder without waiting for CI", async (t) => {
 	await runFullCareful(t, false, "done");
 });

@@ -125,6 +125,7 @@ const core = {
 			definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64),
 		} }] };
 	},
+	async definitionAnswer() { return { verdict: "approve" }; },
 	async workCriteriaBinding() {
 		return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
 	},

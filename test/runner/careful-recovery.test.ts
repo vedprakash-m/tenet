@@ -38,7 +38,9 @@ import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 const assignment = JSON.parse(await readFile(process.argv[4], "utf8"));
 await writeFile(${JSON.stringify(marker)}, String(process.pid));
+await import("node:fs/promises").then((fs) => fs.appendFile(${JSON.stringify(marker + ".steps")}, assignment.step + "\\n"));
 if (await stat(${JSON.stringify(hold)}).then(() => true, () => false)) setInterval(() => {}, 1000);
+else if (assignment.step === "review") console.log(JSON.stringify({outputs:[],summary:{findings:[],status:"complete"}}));
 else {
   const packets = "tenet/packets";
   const packet = (await readdir(packets)).find((name) => name.startsWith(assignment.work + "-"));
@@ -147,10 +149,12 @@ test("killing during acceptance replays the journal and continues", async (t) =>
 	assert.equal(await readFile(marker, "utf8").then(Boolean), true);
 	assert.equal(next.works[0]?.state, "waiting-human", JSON.stringify({ next, errors }));
 	assert.equal(errors[0]?.code, "TN-RUNNER-BUSY");
-	assert.match(errors[0]?.message ?? "", /shaped change is saved.*cannot create.*approval request.*careful changes stop here/i);
+	assert.match(errors[0]?.message ?? "", /define change is saved.*recorder.*approval request/i);
 	const journals = await readdir(journal);
 	const contents = await Promise.all(journals.map(async (name) => [name, JSON.parse(await readFile(path.join(journal, name), "utf8")).result]));
-	assert.equal(journals.length, 1, JSON.stringify(contents));
+	assert.deepEqual(contents.map(([, result]) => result.step).sort(), ["review", "shape"], JSON.stringify(contents));
+	assert.equal(journals.length, 2, JSON.stringify(contents));
+	assert.deepEqual((await readFile(marker + ".steps", "utf8")).trim().split("\n"), ["shape", "review"]);
 });
 
 for (const assignmentPath of [undefined, "tenet/packets/forged.json"]) {

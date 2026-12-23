@@ -528,7 +528,9 @@ async function decisionRecorder(
       exitCode: failure ? 1 : 0,
     };
   }
-  if (decision?.kind === "waive" && decision.name === "accept-health-regression") {
+  // The card shows an accepted waiver, and that a definition's approval is only detected.
+  if (decision?.kind === "waive" && decision.name === "accept-health-regression" ||
+      decision?.kind === "approve" && decision.name === "approve-definition") {
     await record({ kind: "edited", repository: parsed.repository, number: pr.number }, deps, {
       cwd: context.cwd, now: context.now, version, render: renderCheckSummary, forge, records,
     });

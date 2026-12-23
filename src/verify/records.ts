@@ -6,7 +6,7 @@ import { jcs, sha256, ulid } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { reduce, type ReplayPack } from "../kernel/reduce.js";
-import { answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
+import { answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
 import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
@@ -762,7 +762,7 @@ export async function persistDecisionAnswer(input: {
         (reply?.kind !== "not-useful" || presentation.proof.finding_ids?.includes(reply.finding_id)));
       const eligibleForActor = matching.filter(({ request, presentation }) =>
         presentation.proof.owners.some(({ id, forge_accounts }) => request.allowed_actors.includes(id) &&
-          forge_accounts.includes(event.actor_login)));
+          forge_accounts.some((account) => sameLogin(account, event.actor_login))));
       const eligible = explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
       const binding = eligible[0] ?? (bindings.length === 1 ? bindings[0] : undefined);
       const observation = {
