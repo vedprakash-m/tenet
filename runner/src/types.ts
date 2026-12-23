@@ -162,6 +162,7 @@ export type AssignResult = {
 		skill?: string;
 		allowed_paths: string[];
 		budget_tokens?: number;
+		inputs?: Array<{ name: string; source: string; trust: string; hash: string }>;
 	};
 	digest: string;
 	path: string;
