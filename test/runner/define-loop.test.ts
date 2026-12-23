@@ -73,6 +73,10 @@ const assignment = JSON.parse(await readFile(process.argv[4], "utf8"));
 const summary = assignment.step === "review"
   ? { findings: [{ id: "F-1", origin: "introduced", location: "src/a.ts:1", substantiated: true }], status: "complete" }
   : { step: assignment.step };
+if (assignment.step === "tests") {
+  console.log(JSON.stringify({outputs:[],summary:{step:"tests"}}));
+  process.exit(0);
+}
 console.log(JSON.stringify({ outputs: [], summary }));
 `);
 	await repo.write(".tenet/runner.yaml", JSON.stringify({
@@ -84,7 +88,9 @@ console.log(JSON.stringify({ outputs: [], summary }));
 		async workNext() {
 			const action = position === 0 ? { who: "agent", action: "run-loop", command: "tenet assign --step shape --work CP-A" }
 				: position === 1 ? { who: "agent", action: "run-loop", command: "tenet assign --step review --work CP-A" }
-				: { who: "recorder", action: "wait-for-approval-request", command: "git fetch --no-tags origin +refs/tenet/records:refs/tenet/records" };
+				: position === 2 ? { who: "recorder", action: "wait-for-approval-request", command: "git fetch --no-tags origin +refs/tenet/records:refs/tenet/records" }
+				: position === 3 ? { who: "agent", action: "run-loop", command: "tenet assign --step tests --work CP-A" }
+				: { who: "Owner", action: "decide", command: "tenet decide --work CP-A" };
 			return { records_revision: null, work, next_actions: [action] };
 		},
 		async workAssign(input: { cwd: string; step: string }) { calls.push(input.step); return await assignment(input.cwd, input.step); },
@@ -103,7 +109,7 @@ console.log(JSON.stringify({ outputs: [], summary }));
 		async createDraft(input: { head: string; base: string }) { return { number: 1, head: input.head, base: input.base }; },
 		async ready() {}, async headForPullRequest() { return "tenet/cp-a-test"; },
 	};
-	return { core, forge, calls, results };
+	return { core, forge, calls, results, approve: () => { position = 3; } };
 }
 
 test("runner follows shape to review and passes reviewer findings to core", async (t) => {
@@ -130,6 +136,18 @@ test("runner waits for the recorder without running its fetch command", async (t
 	assert.match(errors[0]?.message ?? "", /recorder.*approval request/i);
 });
 
+test("runner starts tests after approval without redispatching shape or review", async (t) => {
+	const repo = await repository(t, "define-tests");
+	const fixture = await coreFixture(repo);
+	const first = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "approval", core: fixture.core, forge: fixture.forge });
+	assert.equal(first.works[0]?.state, "waiting-human", JSON.stringify(first));
+	assert.deepEqual(fixture.calls, ["shape", "review"]);
+	fixture.approve();
+	const resumed = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "approval", core: fixture.core, forge: fixture.forge });
+	assert.equal(resumed.works[0]?.state, "reached", JSON.stringify(resumed));
+	assert.deepEqual(fixture.calls, ["shape", "review", "tests"]);
+});
+
 test("runner accepts a verified approval from the fetched records ref", async (t) => {
 	const repo = await repository(t, "define-recorded");
 	repo.git(["remote", "set-url", "origin", "https://github.com/owner/repo.git"]);
@@ -143,12 +161,13 @@ test("runner accepts a verified approval from the fetched records ref", async (t
 	const tip = repo.git(["rev-parse", "HEAD"]).trim();
 	repo.git(["update-ref", "refs/tenet/records", tip]);
 	const { reservation } = await reserve(repo.path, "CP-A", repo.path, null, new Date(Date.now() + 60_000));
-	reservation.records_revision = tip;
 	reservation.launch_intent = { adapter: "command", station: "build", step: "build", attempt: 1, assignment_digest: "sha256:" + "a".repeat(64) };
 	reservation.receipts = { commit: { commit: "same", tree: "tree", paths: [] }, push: { remote: "origin", ref: "refs/heads/work", sha: "same" },
 		build_candidate: { commit: "same", ...binding } };
 	const core = await loadCoreApi();
 	const context = { core: { ...core, workInspect: async () => ({ events: [] }), workCriteriaBinding: async () => binding },
 		stdin: process.stdin, stdout: process.stdout, now: () => new Date() };
+	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), false);
+	reservation.records_revision = tip;
 	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), true);
 });
