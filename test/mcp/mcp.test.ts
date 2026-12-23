@@ -376,7 +376,9 @@ test("tenet_next names the legal careful move from intake", async () => {
       jsonrpc: "2.0", id: 1, method: "tools/call",
       params: { name: "tenet_next", arguments: { work: "CP-0045" } },
     }]);
-    const next = (responses[0]?.result as { structuredContent: { next_actions: unknown[] } }).structuredContent;
+    const response = responses[0];
+    assert.ok(response);
+    const next = (response.result as { structuredContent: { next_actions: unknown[] } }).structuredContent;
     assert.deepEqual(next.next_actions, [{
       who: "agent", action: "move", command: "tenet move --work CP-0045 --to define",
     }]);
