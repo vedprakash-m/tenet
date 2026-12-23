@@ -35,13 +35,13 @@
           {
             "path": ".gitattributes",
             "kind": "config",
-            "sha256": "8048ccb3ee2949186f002eef2cc0402e8ec8165392ce33ed8db1b7577ea0d0ee",
+            "sha256": "104c247a7fc0ba731c5b184bb33cf9a37433fb864548e973843fac343f384bb2",
             "lines": 13
           },
           {
             "path": ".gitignore",
             "kind": "config",
-            "sha256": "581dd81a13c42340bacc6d836dcae7a19e5670e26a402bc82adb015cf7a26bd9",
+            "sha256": "e077b810f2719c1bd9bb1ff36e6cfecae41297f6ae45ad571812ad6f7fb1a186",
             "lines": 6
           },
           {
@@ -59,7 +59,7 @@
           {
             "path": "AGENTS.md",
             "kind": "config",
-            "sha256": "32788d93ab04ac385c16f9a4b63fb0c36b00564deb6238c4d08c4650123a0ba2",
+            "sha256": "85f9c8e63ca1c24ecd654c0b15f0ff6a0a42e910c0b5426332bcf68d4a910f61",
             "lines": 43
           },
           {
