@@ -2,6 +2,26 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.4.2
+
+> Careful changes are an early preview: they stop after shaping, because this version cannot create the Owner's approval request. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.
+
+### Changed
+
+- HTML comments in an acceptance block are ignored, as code fences are.
+- `tenet split` reports a wrong section, a missing document, a directory or a path outside the repository as `TN-USAGE-SPLIT` instead of an internal failure.
+- `tenet init` lists only the local settings it will change, and points an older installation to `tenet upgrade`.
+- `tenet init`, `tenet upgrade` and `tenet remove` refuse a damaged `.tenet/manifest.json` with recovery steps and change nothing. A pending manifest must match its recorded checksums.
+- `tenet new` gives simultaneous commands different numbers, including in linked worktrees, and recovers from an abandoned lock.
+- `tenet board` reports current proof as unknown unless it can confirm it.
+- `TN-POLICY-INCOMPATIBLE` exits 1 in every mode.
+- An answer to a health-regression request is accepted; its commit IDs now have the form the decision schema needs.
+- The runner checks the base branch before it starts an agent, accepts core changes only in the work's own folder, checks the accepted result before it recovers, and keeps an unapproved careful pull request a draft.
+
+### Migrations
+
+- None.
+
 ## 0.4.1
 
 > Careful changes are not ready for everyday use: from the documentation alone, a new careful change can stop at its first station. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.
