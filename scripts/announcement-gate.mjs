@@ -58,16 +58,33 @@ function identify(cwd, commit, title) {
 
 function outcomeFor(outcomes, pr, packets) {
 	const direct = outcomes.filter((outcome) =>
-		String(outcome.pr ?? "") === String(pr) ||
+		outcomePr(outcome) === pr ||
 		outcome.work === `pr-${pr}` ||
 		packets.some((item) => outcome.work === item.id));
 	return direct[0] ?? null;
 }
 
+function outcomePr(outcome) {
+	if (Number.isInteger(outcome?.pr)) return outcome.pr;
+	const match = /^pr-(\d+)$/.exec(outcome?.work ?? "");
+	return match ? Number(match[1]) : null;
+}
+
 function claimsSatisfied(outcome) {
-	if (outcome.all_claims_satisfied === true || outcome.claims?.all_satisfied === true) return true;
 	if (outcome.all_claims_satisfied === false || outcome.claims?.all_satisfied === false) return false;
+	if (Array.isArray(outcome.claims?.unsatisfied) && outcome.claims.unsatisfied.length > 0) return false;
+	if (outcome.all_claims_satisfied === true || outcome.claims?.all_satisfied === true) return true;
 	return Array.isArray(outcome.claims?.unsatisfied) ? outcome.claims.unsatisfied.length === 0 : null;
+}
+
+function failedOutcome(outcome) {
+	return claimsSatisfied(outcome) === false ||
+		(typeof outcome.endpoint === "string" && !["checked", "integrated"].includes(outcome.endpoint));
+}
+
+function rawAt(outcome, asOf) {
+	const time = validTime(outcome.verified_at ?? outcome.decided_at);
+	return time === null || time < asOf;
 }
 
 export function classify(pr, packetRows, outcome) {
@@ -91,44 +108,77 @@ function markdown(report) {
 		"",
 		`History: \`${report.history.ref}\` at \`${report.history.tip}\`. Records: ${report.records.tip ? `\`${report.records.tip}\`` : "unavailable"}. As of: ${report.as_of}.`,
 		"",
-		`Verified careful/quick: **${report.counts.verified}**; missing: **${report.counts.missing}**; out of scope: **${report.counts.out_of_scope}**.`,
+		`Verified careful/quick: **${report.counts.verified}** (${report.counts.unsigned} unsigned); missing: **${report.counts.missing}**; out of scope: **${report.counts.out_of_scope}**.`,
 		"",
 		"The kernel counts only `checked`/`integrated` with satisfied claims. A merge, CI pass or packet `closed` alone is not a verified change. This report does not infer evidence from a merge.",
 		"",
-		"| PR | Merged | Lane | Status | Missing | Title |",
-		"|---|---|---|---|---|---|",
+		"| PR | Merged | Lane | Status | Signature | Missing | Title |",
+		"|---|---|---|---|---|---|---|",
 	];
 	for (const row of report.rows) {
-		lines.push(`| [#${row.pr}](https://github.com/vedprakash-m/tenet/pull/${row.pr}) | ${row.merged.slice(0, 10)} | ${row.lane ?? "unknown"} | ${row.status} | ${row.missing.join("; ") || "none"} | ${row.title.replaceAll("|", "&#124;").slice(0, 95)} |`);
+		lines.push(`| [#${row.pr}](https://github.com/vedprakash-m/tenet/pull/${row.pr}) | ${row.merged.slice(0, 10)} | ${row.lane ?? "unknown"} | ${row.status} | ${row.signature ?? "unknown"} | ${row.missing.join("; ") || "none"} | ${row.title.replaceAll("|", "&#124;").slice(0, 95)} |`);
 	}
 	return `${lines.join("\n")}\n`;
 }
 
 export function report(cwd, ref, recordsRef, asOf, limit) {
 	const tip = git(cwd, ["rev-parse", "--verify", `${ref}^{commit}`]).trim();
-	const raw = git(cwd, ["log", "--first-parent", "--merges", "--format=%H%x09%cI%x09%s%x09%b%x00", tip]);
+	const raw = git(cwd, ["log", "--first-parent", "--format=%H%x09%P%x09%cI%x09%s%x09%b%x00", tip]);
 	const records = readBoard(cwd, recordsRef);
 	const selected = records.board
 		? selectedOutcomes(records.board, -Infinity, validTime(asOf))
 		: [];
+	// A rebase can leave no pull request number in the commit message.
+	const byCommit = new Map(selected
+		.filter((outcome) => outcome.tested_commit && outcomePr(outcome) !== null && outcome.endpoint === "integrated" && claimsSatisfied(outcome) === true)
+		.map((outcome) => [outcome.tested_commit, outcome]));
+	const rawByCommit = new Map();
+	for (const outcome of [
+		...(records.board?.work_outcomes ?? []),
+		...(records.board?.verified_outcomes ?? []),
+	]) {
+		if (!outcome?.tested_commit || !rawAt(outcome, validTime(asOf))) continue;
+		const entries = rawByCommit.get(outcome.tested_commit) ?? [];
+		entries.push(outcome);
+		rawByCommit.set(outcome.tested_commit, entries);
+	}
+	const legacySelected = selected.filter((outcome) => !outcome.tested_commit);
+	const candidates = new Map();
+	for (const [order, item] of raw.split("\0").entries()) {
+		const [commit, parents, merged, subject, ...body] = item.trim().split("\t");
+		if (!commit || !parents) continue;
+		const oneParent = !parents.includes(" ");
+		const linked = byCommit.get(commit);
+		const match = oneParent ? / \(#(\d+)\)$/.exec(subject) : /^Merge pull request #(\d+)/.exec(subject);
+		const raw = (rawByCommit.get(commit) ?? []).find((outcome) => failedOutcome(outcome) && outcomePr(outcome) !== null);
+		const pr = outcomePr(linked) ?? outcomePr(raw) ?? Number(match?.[1]);
+		if (!Number.isSafeInteger(pr) || pr < 1) continue;
+		const exact = selected.find((outcome) => outcome.tested_commit === commit && outcomePr(outcome) === pr && claimsSatisfied(outcome) === true);
+		const priority = exact || raw ? 3 : !oneParent ? 2 : 1;
+		const previous = candidates.get(pr);
+		if (previous && previous.priority >= priority) continue;
+		candidates.set(pr, { pr, commit, oneParent, merged, subject, body, order, priority });
+	}
 	const rows = [];
-	for (const item of raw.split("\0")) {
-		const [commit, merged, subject, title] = item.trim().split("\t");
-		const match = /^Merge pull request #(\d+)/.exec(subject ?? "");
-		if (!match || !commit) continue;
-		const pr = Number(match[1]);
-		const packets = identify(cwd, commit, title ?? "");
-		const selectedOutcome = outcomeFor(selected, pr, packets);
+	const ordered = [...candidates.values()].sort((left, right) => left.order - right.order);
+	for (const { pr, commit, oneParent, merged, subject, body } of limit ? ordered.slice(0, limit) : ordered) {
+		const title = oneParent ? subject : body.join("\t").split("\n")[0] || subject;
+		const packets = identify(cwd, commit, title);
+		const exactRaw = (rawByCommit.get(commit) ?? []).find((outcome) =>
+			outcomePr(outcome) === pr && failedOutcome(outcome));
+		const exact = selected.find((outcome) => outcome.tested_commit === commit && outcomePr(outcome) === pr &&
+			claimsSatisfied(outcome) === true);
+		const selectedOutcome = exactRaw ?? exact ?? outcomeFor(legacySelected, pr, packets);
 		const classification = classify(pr, packets, selectedOutcome);
-		rows.push({ pr, merged, commit, title: title?.split("\n")[0] ?? subject, packets: packets.map((item) => item.id), ...classification });
-		if (limit && rows.length >= limit) break;
+		const signature = selectedOutcome?.signed === false ? "unsigned" : selectedOutcome?.signed === true ? "signed" : null;
+		rows.push({ pr, merged, commit, title, packets: packets.map((item) => item.id), signature, ...classification });
 	}
 	return {
 		schema_version: 1,
 		as_of: asOf,
 		history: { ref, tip },
 		records: { ref: recordsRef, tip: records.tip, ...(records.error ? { unavailable: records.error } : {}) },
-		counts: { verified: rows.filter((row) => row.status === "verified").length, missing: rows.filter((row) => row.status === "missing").length, out_of_scope: rows.filter((row) => row.status === "out-of-scope").length },
+		counts: { verified: rows.filter((row) => row.status === "verified").length, unsigned: rows.filter((row) => row.status === "verified" && row.signature === "unsigned").length, missing: rows.filter((row) => row.status === "missing").length, out_of_scope: rows.filter((row) => row.status === "out-of-scope").length },
 		rows,
 	};
 }
