@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -34,10 +34,9 @@ export async function tmpRepo(label = "repo"): Promise<TemporaryRepository> {
   await mkdir(testRoot, { recursive: true });
   const directory = await mkdtemp(path.join(testRoot, `${label}-${randomUUID().slice(0, 8)}-`));
   run(["init", "--quiet"], directory);
-  run(["config", "user.name", "Tenet Test"], directory);
-  run(["config", "user.email", "tenet-test@example.invalid"], directory);
-  run(["config", "core.autocrlf", "false"], directory);
-  run(["config", "core.safecrlf", "false"], directory);
+  // Written directly: one git process per setting costs seconds across the suite, mostly on Windows.
+  await appendFile(path.join(directory, ".git", "config"),
+    "[user]\n\tname = Tenet Test\n\temail = tenet-test@example.invalid\n[core]\n\tautocrlf = false\n\tsafecrlf = false\n");
 
   return {
     path: directory,
