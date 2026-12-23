@@ -16,6 +16,7 @@ import {
 	publicationTag,
 	publicationPlan,
 	readSchemas,
+	registryState,
 	releaseNpmVersion,
 	schemaIdProblems,
 	verifiedPublicationPlan,
@@ -138,6 +139,118 @@ function editStatement(
 	edit(statement);
 	envelope.payload = Buffer.from(JSON.stringify(statement)).toString("base64");
 }
+
+async function waitPair() {
+	const pair = await fixture("matching-pair");
+	const registry = await fixture("matching-pair", "registry.json");
+	for (const role of ["core", "runner"]) {
+		pair[role] = validRecord(pair[role]);
+		registry[pair[role].name].dist.integrity = pair[role].integrity;
+	}
+	return { pair, registry };
+}
+
+function auditFor(record: { name: string; version: string }) {
+	const audit = validAudit(record);
+	editStatement(audit, (statement) => {
+		statement.subject[0].name = `pkg:npm/${record.name.split("/").map(encodeURIComponent).join("/")}@${encodeURIComponent(record.version)}`;
+	});
+	return audit;
+}
+
+function fakeClock() {
+	let time = 0;
+	const waits: number[] = [];
+	return {
+		waits,
+		now: () => time,
+		sleep: async (ms: number) => { waits.push(ms); time += ms; },
+	};
+}
+
+test("publication verification retries unpublished packages every 20 seconds until ready", async () => {
+	const { pair, registry } = await waitPair();
+	const clock = fakeClock();
+	const tries: Array<{ attempt: number; status: string }> = [];
+	const calls: string[] = [];
+	const fetcher = async (url: string) => {
+		const record = [pair.core, pair.runner].find((item) => url.includes(encodeURIComponent(item.name)));
+		assert.ok(record);
+		calls.push(record.name);
+		if (clock.now() < 40_000) return new Response(null, { status: 404 });
+		return Response.json(structuredClone(registry[record.name]));
+	};
+	const state = await registryState(pair, fetcher, {
+		intervalMs: 20_000, maxWaitMs: 480_000, clock, log: (entry: { attempt: number; status: string }) => tries.push(entry),
+	}, async (record) => auditFor(record));
+	assert.equal(publicationPlan(pair, state).status, "ready");
+	assert.deepEqual(clock.waits, [20_000, 20_000]);
+	assert.equal(calls.length, 6);
+	assert.deepEqual(tries.map(({ attempt, status }) => [attempt, status]), [[1, "unpublished"], [2, "unpublished"], [3, "ready"]]);
+});
+
+test("publication verification stops at eight minutes when packages remain unpublished", async () => {
+	const { pair } = await waitPair();
+	const clock = fakeClock();
+	const tries: number[] = [];
+	let calls = 0;
+	const state = await registryState(pair, async () => { calls += 1; return new Response(null, { status: 404 }); }, {
+		intervalMs: 20_000, maxWaitMs: 480_000, clock, log: ({ attempt }: { attempt: number }) => tries.push(attempt),
+	});
+	assert.equal(publicationPlan(pair, state).status, "unpublished");
+	assert.equal(clock.now(), 480_000);
+	assert.equal(clock.waits.length, 24);
+	assert.equal(calls, 50);
+	assert.deepEqual(tries, Array.from({ length: 25 }, (_, index) => index + 1));
+});
+
+test("publication verification waits for a partial listing but refuses conflicts or provenance at once", async () => {
+	const { pair, registry } = await waitPair();
+	const clock = fakeClock();
+	let calls = 0;
+	const state = await registryState(pair, async (url: string) => {
+		calls += 1;
+		const record = [pair.core, pair.runner].find((item) => url.includes(encodeURIComponent(item.name)));
+		assert.ok(record);
+		if (record.role === "runner" && clock.now() === 0) return new Response(null, { status: 404 });
+		return Response.json(structuredClone(registry[record.name]));
+	}, { intervalMs: 20_000, maxWaitMs: 480_000, clock }, async (record) => auditFor(record));
+	assert.equal(publicationPlan(pair, state).status, "ready");
+	assert.deepEqual(clock.waits, [20_000]);
+	assert.equal(calls, 4);
+
+	const bad = fakeClock();
+	let badCalls = 0;
+	const blocked = await registryState(pair, async (url: string) => {
+		badCalls += 1;
+		const record = [pair.core, pair.runner].find((item) => url.includes(encodeURIComponent(item.name)));
+		assert.ok(record);
+		if (record.role === "runner") return new Response(null, { status: 404 });
+		return Response.json({ ...registry[record.name], dist: { ...registry[record.name].dist, integrity: "wrong" } });
+	}, { intervalMs: 20_000, maxWaitMs: 480_000, clock: bad }, async (record) => auditFor(record));
+	assert.equal(publicationPlan(pair, blocked).status, "blocked");
+	assert.deepEqual(bad.waits, []);
+	assert.equal(badCalls, 2);
+
+	const unverified = fakeClock();
+	let provenanceCalls = 0;
+	const invalid = await registryState(pair, async (url: string) => {
+		provenanceCalls += 1;
+		const record = [pair.core, pair.runner].find((item) => url.includes(encodeURIComponent(item.name)));
+		assert.ok(record);
+		return Response.json(structuredClone(registry[record.name]));
+	}, { intervalMs: 20_000, maxWaitMs: 480_000, clock: unverified }, async () => ({ invalid: [], missing: [], verified: [] }));
+	assert.equal(publicationPlan(pair, invalid).status, "blocked");
+	assert.deepEqual(unverified.waits, []);
+	assert.equal(provenanceCalls, 2);
+});
+
+test("release verification opts into the eight-minute wait within the ten-minute publish job", async () => {
+	const script = await readFile("scripts/release/verify-publication.mjs", "utf8");
+	const workflow = await readFile(".github/workflows/release.yml", "utf8");
+	assert.match(script, /registryState\(pair, fetch, \{\s*\.\.\.publicationWait/);
+	assert.match(workflow, /publish:[\s\S]*?timeout-minutes: 10/);
+});
 
 test("matching core and fake runner package pair is valid", async () => {
 	const pair = await fixture("matching-pair");
