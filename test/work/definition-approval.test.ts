@@ -310,7 +310,10 @@ test("at verify a local approval counts only when its request allowed local proo
     await work.repo.write(localEvent, localAnswer("approve"));
     const identity = { cwd: work.repo.path, directory: path.join(work.repo.path, folder), packet: { id: "CP-0001" } };
     const approval = JSON.parse(localAnswer("approve"));
-    const request = (proof?: string) => ({ id: approval.data.request, type: "decision.requested", data: { proof } });
+    const { definition_digest, criteria_digest } = approval.data;
+    const request = (proof?: string, other: Record<string, unknown> = {}) => ({ id: approval.data.request,
+      type: "decision.requested",
+      data: { name: "approve-definition", definition_digest, criteria_digest, proof, ...other } });
     const verdict = async (events: unknown[]) => (await definitionAnswer(identity as never, events as never)).verdict;
     for (const level of ["observe", "protect", "verify"]) {
       // A standard that has the verify level; under an earlier one the policy falls back to observe.
@@ -319,6 +322,12 @@ test("at verify a local approval counts only when its request allowed local proo
       assert.equal(await verdict([approval]), unasked, level);
       assert.equal(await verdict([request(), approval]), unasked, level);
       assert.equal(await verdict([request("local"), approval]), "approve", level);
+      // A request about something else, or about other bytes, lends its local proof to nothing.
+      for (const other of [{ name: "resolve-conflict" }, { name: undefined },
+        { definition_digest: "sha256:" + "0".repeat(64) }, { definition_digest: undefined },
+        { criteria_digest: "sha256:" + "0".repeat(64) }, { criteria_digest: undefined }]) {
+        assert.equal(await verdict([request("local", other), approval]), unasked, `${level} ${JSON.stringify(other)}`);
+      }
     }
   } finally { await work.cleanup(); }
 });
