@@ -20,7 +20,7 @@ async function scratch(t: { after: (cleanup: () => Promise<void>) => void }): Pr
 	return checkout;
 }
 
-test("atomic replacement retries Windows contention without deleting the old file", async (t) => {
+test("[AB-1] atomic replacement retries Windows contention without deleting the old file", async (t) => {
 	const checkout = await scratch(t);
 	const filename = path.join(checkout, "reservation.json");
 	await writeJsonAtomic(filename, { old: true });
@@ -47,7 +47,7 @@ test("atomic replacement retries Windows contention without deleting the old fil
 	assert.equal((await readdir(checkout)).length, 1);
 });
 
-test("persistent rename failure preserves the old file and removes its temporary file", async (t) => {
+test("[AB-1] persistent rename failure preserves the old file and removes its temporary file", async (t) => {
 	const checkout = await scratch(t);
 	const filename = path.join(checkout, "reservation.json");
 	await writeJsonAtomic(filename, { old: true });

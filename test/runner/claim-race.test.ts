@@ -14,7 +14,7 @@ const { cleanStateClaims } = await import("../../runner/dist/state.js");
 
 const failure = (code: string) => Object.assign(new Error(code), { code });
 
-test("claim cleanup retries a transient EPERM until the claim disappears", async (t) => {
+test("[AB-2] claim cleanup retries a transient EPERM until the claim disappears", async (t) => {
 	const checkout = await mkdtemp(path.join(os.tmpdir(), "tenet-claim-race-"));
 	t.after(() => rm(checkout, { recursive: true, force: true }));
 	const claims = path.join(checkout, "claims");
@@ -32,7 +32,7 @@ test("claim cleanup retries a transient EPERM until the claim disappears", async
 	assert.equal(attempts, 2);
 });
 
-test("claim cleanup refuses persistent EPERM after a bounded retry", async (t) => {
+test("[AB-2] claim cleanup refuses persistent EPERM after a bounded retry", async (t) => {
 	const checkout = await mkdtemp(path.join(os.tmpdir(), "tenet-claim-race-"));
 	t.after(() => rm(checkout, { recursive: true, force: true }));
 	const claims = path.join(checkout, "claims");

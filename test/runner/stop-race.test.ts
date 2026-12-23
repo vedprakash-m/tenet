@@ -13,7 +13,7 @@ assert.equal(build.status, 0, build.stdout + build.stderr);
 const { captureProcessIdentity, probeProcessIdentity } = await import("../../runner/dist/process.js");
 const { readReservation, reservationPath, saveReservation, stopReservation } = await import("../../runner/dist/state.js");
 
-test("stop refuses when a live host's reservation disappears between stat and read", async (t) => {
+test("[AB-3] stop refuses when a live host's reservation disappears between stat and read", async (t) => {
 	const checkout = await mkdtemp(path.join(os.tmpdir(), "tenet-stop-race-"));
 	t.after(() => rm(checkout, { recursive: true, force: true }));
 	const work = "CP-RACE";
