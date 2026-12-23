@@ -12,7 +12,7 @@ const integrationGap: ReadinessIssue = {
 test("a gap holds new work on discovery and becomes a decline at exactly 24 hours", () => {
   for (const [at, state] of [[beforeDeadline, "unknown"], [atDeadline, "declined"]] as const) {
     const results = evaluateAreaReadiness(areas, [integrationGap], at);
-    assert.deepEqual(results, {
+    assert.deepEqual(results.areas, {
       api: { state, issues: ["missing-integration"] }, data: { state: "ready", issues: [] },
     });
     for (const lane of ["express", "quick"] as const) {
@@ -31,21 +31,32 @@ test("a clean integration never erases an active exception and replay order has 
   const facts = [integrationGap, regression];
   const expected = evaluateAreaReadiness(areas, facts, beforeDeadline);
   assert.deepEqual(evaluateAreaReadiness(areas, [...facts].reverse(), beforeDeadline), expected);
-  assert.deepEqual(expected.api, { state: "declined", issues: ["missing-integration", "waived-regression"] });
-  assert.deepEqual(evaluateAreaReadiness(areas, [regression], atDeadline).api, {
+  assert.deepEqual(expected.areas.api, { state: "declined", issues: ["missing-integration", "waived-regression"] });
+  assert.deepEqual(evaluateAreaReadiness(areas, [regression], atDeadline).areas.api, {
     state: "declined", issues: ["waived-regression"],
   });
-  assert.deepEqual(evaluateAreaReadiness(areas, [], atDeadline).api, { state: "ready", issues: [] });
+  assert.deepEqual(evaluateAreaReadiness(areas, [], atDeadline).areas.api, { state: "ready", issues: [] });
 });
 
 test("an unresolved scope and absent observation time retain holds without inventing a deadline", () => {
   const unscopedGap: ReadinessIssue = { ...integrationGap, areas: null, first_observed_at: null };
-  assert.deepEqual(evaluateAreaReadiness({ ...areas, data: "declined" }, [unscopedGap], atDeadline), {
+  assert.deepEqual(evaluateAreaReadiness({ ...areas, data: "declined" }, [unscopedGap], atDeadline).areas, {
     api: { state: "unknown", issues: ["missing-integration"] },
     data: { state: "declined", issues: ["missing-integration"] },
   });
   const failure: ReadinessIssue = { id: "bad-receipt", kind: "provenance", areas: ["api"] };
-  assert.deepEqual(evaluateAreaReadiness(areas, [failure], beforeDeadline).api, {
+  assert.deepEqual(evaluateAreaReadiness(areas, [failure], beforeDeadline).areas.api, {
     state: "declined", issues: ["bad-receipt"],
   });
+});
+
+test("unresolved issues name areas absent from the readiness input", () => {
+  const partial: ReadinessIssue = { ...integrationGap, areas: ["old-data", "api"] };
+  const removed: ReadinessIssue = { id: "removed", kind: "regression", areas: ["legacy"] };
+  const readiness = evaluateAreaReadiness(areas, [removed, partial], beforeDeadline);
+  assert.deepEqual(readiness.unmatched, [
+    { id: "missing-integration", areas: ["old-data"] },
+    { id: "removed", areas: ["legacy"] },
+  ]);
+  assert.deepEqual(readiness.areas.api, { state: "unknown", issues: ["missing-integration"] });
 });

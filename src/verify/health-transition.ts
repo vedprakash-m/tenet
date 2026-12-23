@@ -9,7 +9,8 @@ export type MergeBasis = {
   target_commit: string;
   policy_digest: string;
   floor_digest: string;
-  records_tip: string | null;
+  /** Provenance only. Null means no records ref. Undefined means the ref could not be read. */
+  records_tip: string | null | undefined;
   health_basis_digest: string;
   candidate: MergeCandidate;
   waiver_expiries: Readonly<Record<string, string>>;
@@ -41,7 +42,7 @@ function sameCandidate(left: MergeCandidate, right: MergeCandidate): boolean {
 export function evaluateMergeTransition(evaluation: Evaluation, current: MergeBasis | null, at: Date): Transition {
   const previous = evaluation.basis;
   const instant = at.getTime();
-  if (!current || !Number.isFinite(instant)) {
+  if (!current || current.records_tip === undefined || !Number.isFinite(instant)) {
     return { verdict: "unavailable", basis: current, findings: ["required_control_unavailable"] };
   }
 
@@ -58,7 +59,7 @@ export function evaluateMergeTransition(evaluation: Evaluation, current: MergeBa
     return { verdict: "re-evaluate", basis: current, findings: ["waiver_expired"] };
   }
   if (previous.target_commit !== current.target_commit || previous.policy_digest !== current.policy_digest ||
-      previous.floor_digest !== current.floor_digest || previous.records_tip !== current.records_tip ||
+      previous.floor_digest !== current.floor_digest ||
       previous.health_basis_digest !== current.health_basis_digest ||
       !sameFields(previous.waiver_expiries, current.waiver_expiries) ||
       !sameFields(previous.required_controls, current.required_controls)) {

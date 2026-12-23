@@ -76,3 +76,13 @@ test("a changed policy, committed floor, waiver, or control evidence changes the
     assert.deepEqual(evaluateMergeTransition({ basis: previous, passed: true }, current, at).findings, ["basis_changed"]);
   }
 });
+
+test("an unrelated records append changes the observed tip but not the verdict", () => {
+  const original = basis();
+  const current = basis({ records_tip: "recorder-proof-was-appended" });
+  assert.deepEqual(evaluateMergeTransition({ basis: original, passed: true }, current, at), {
+    verdict: "detected", basis: current, findings: [],
+  });
+  assert.equal(evaluateMergeTransition({ basis: original, passed: true },
+    basis({ records_tip: undefined }), at).verdict, "unavailable");
+});

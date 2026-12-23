@@ -6,6 +6,7 @@ export type ReadinessIssue = ApplicableIssue & (
   | { kind: "regression" | "provenance" }
 );
 type AreaResult = { state: AreaReadiness; issues: string[] };
+type ReadinessResult = { areas: Record<string, AreaResult>; unmatched: ApplicableIssue[] };
 type Lane = "express" | "quick" | "careful" | "deep";
 type Gate = "intake" | "in-flight" | "next-gate";
 
@@ -25,16 +26,24 @@ export function evaluateAreaReadiness(
   areas: Readonly<Record<string, AreaReadiness>>,
   issues: readonly ReadinessIssue[],
   at: Date,
-): Record<string, AreaResult> {
+): ReadinessResult {
   const now = at.getTime();
   const active = issues.map((issue) => ({ issue, state: readinessFromIssue(issue, now) }));
-  return Object.fromEntries(Object.keys(areas).sort().map((area) => {
+  const areaNames = Object.keys(areas).sort();
+  const readiness = Object.fromEntries(areaNames.map((area) => {
     const applicable = active.filter(({ issue }) => issue.areas === null || issue.areas.includes(area));
     const state = applicable.reduce((prior, current) =>
       severity[current.state] > severity[prior] ? current.state : prior, areas[area]!);
     const ids = [...new Set(applicable.map(({ issue }) => issue.id))].sort();
     return [area, { state, issues: ids }];
   }));
+  const unmatched = issues.flatMap(({ id, areas: scope }): ApplicableIssue[] => {
+    if (scope === null) return areaNames.length ? [] : [{ id, areas: null }];
+    const missing = [...new Set(scope.filter((area) => !Object.hasOwn(areas, area)))].sort();
+    return missing.length ? [{ id, areas: missing }] : [];
+  });
+  unmatched.sort((left, right) => Buffer.compare(Buffer.from(left.id), Buffer.from(right.id)));
+  return { areas: readiness, unmatched };
 }
 
 /** Report only the readiness hold. Other rules still determine admission. */
