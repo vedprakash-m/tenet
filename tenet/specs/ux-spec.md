@@ -67,7 +67,7 @@ First findings: docs/architecture.md links 2 missing files · 3 skipped tests
 → next: tenet onboard drafts your specifications (about 15 minutes of agent time)
 ```
 
-Every file is listed and recorded; `tenet remove` can undo it (Part 4). With no detected runner, `init` asks *"What command runs your tests? (blank to skip)"* interactively; `--yes` writes no test check and explains how to add one in `tenet.yaml`.
+Every file is listed and recorded; `tenet remove` can undo it (Part 4). With no detected runner, `init` asks *"What command runs your tests? (blank to skip)"* interactively; `--yes` writes no test check and explains how to add one in `tenet.yaml`. On a first setup with GitHub it also asks *"Which GitHub account may answer approval requests? (blank to skip)"* and writes the answer to the Owner's `forge_accounts`; `--yes` and a blank answer write no account and say how to add one.
 
 **Step 2 · Draft.** `tenet onboard` inventories modules, interfaces, configuration, tests, docs, ages and owners; `draft-specs` drafts from it. It asks purpose, users, never-do rules and priorities. It drafts vision, requirements, design, experience and plan by codebase part; small projects use `tenet/intent.md`, larger projects use separate documents, and setup stays unblessed.
 

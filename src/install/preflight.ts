@@ -598,6 +598,12 @@ export async function preflight(options: PreflightOptions = {}): Promise<Preflig
     ci_reason: ciReason,
   };
   const owners = await discoverOwners(cwd, gitFacts.userName, options.yes === true);
+  const approver = options.answers?.approverAccount;
+  if (approver) {
+    const [first] = owners;
+    if (first) first.forge_accounts = [approver];
+    else owners.push({ id: normalizedOwnerId(approver), name: approver, roles: ["owner"], forge_accounts: [approver] });
+  }
   const findings: InstallFinding[] = [];
   if (!runner || runner.report === "none") {
     findings.push({ kind: "no-test-report", path: "tenet.yaml", message: noReportFinding });
