@@ -231,6 +231,18 @@ test("runner accepts a verified approval from the fetched records ref", async (t
 	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), true);
 });
 
+test("runner uses the shared verdict for a matching local approval", async (t) => {
+	const repo = await repository(t, "define-local-shared");
+	const current = await packetBinding(repo);
+	const event = (option: string) => ({ type: "decision.made", time: "2026-01-01T00:00:00Z",
+		data: { name: "approve-definition", option, ...current } });
+	const events = [event("approve")];
+	const { reservation, context } = await readiness(repo, events, current);
+	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), true);
+	events.push(event("revise"));
+	assert.equal(await readyEligible("CP-A", "careful", "build", reservation, context), false);
+});
+
 for (const choice of ["1", "2"]) test(`runner refuses a later recorded choice ${choice} after approval`, async (t) => {
 	const repo = await repository(t, `define-withdrawn-${choice}`);
 	repo.git(["remote", "set-url", "origin", "https://github.com/owner/repo.git"]);

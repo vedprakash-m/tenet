@@ -980,10 +980,9 @@ export async function readyEligible(
 	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
 	const binding = await context.core.workCriteriaBinding({ ...coreStreams(context, reservation.worktree), work });
 	if (candidate.definition_digest !== binding.definition_digest || candidate.criteria_digest !== binding.criteria_digest) return false;
-	if (!reservation.records_revision) {
-		const local = await git(reservation.worktree, ["rev-parse", "--verify", "--quiet", "refs/tenet/records^{commit}"], true);
-		if (local.code === 0) return false;
-	}
+	const local = await git(reservation.worktree, ["rev-parse", "--verify", "--quiet", "refs/tenet/records^{commit}"], true);
+	if (local.code === 0 && local.stdout.trim() !== reservation.records_revision) return false;
+	if (local.code !== 0 && reservation.records_revision) return false;
 	if (!context.core.definitionAnswer) return false;
 	const answer = await context.core.definitionAnswer({
 		...coreStreams(context, reservation.worktree), work, branch: reservation.branch, events: inspected.events ?? [],

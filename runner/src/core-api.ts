@@ -103,6 +103,9 @@ export async function loadCoreApi(): Promise<CoreApi> {
 		definitionAnswer: async (input) => {
 			const directory = await packetDirectory(input.cwd, input.work, input.branch);
 			const packet = await readYaml(path.join(directory, "packet.yaml"));
+			if (!isRecord(packet) || typeof packet.id !== "string" || packet.id.toLowerCase() !== input.work.toLowerCase()) {
+				throw new CoreApiError("TN-WORK-STALE", `The packet at ${directory} does not belong to ${input.work}.`, 4);
+			}
 			return (await call("definitionAnswer", module, [{ cwd: input.cwd, directory, packet }, input.events])) as { verdict: "approve" | "stop" | "revise" | "unproven" | null };
 		},
 		recordRun: async (input) =>
