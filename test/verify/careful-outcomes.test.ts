@@ -1,18 +1,24 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { readFile } from "node:fs/promises";
+import { test, type TestContext } from "node:test";
 import { jcs, sha256 } from "../../dist/core/hash.js";
 import { subject } from "../../dist/kernel/subjects.js";
+import { decodeBundle } from "../../dist/verify/bundle.js";
+import { recordAll } from "../../dist/verify/record.js";
+import type { RecordsStore } from "../../dist/verify/records.js";
 import { makeRequest } from "../../dist/verify/decisions.js";
 import { deriveOutcome, pinnedPasses, projectOutcomes, readCareful, type Careful, type OutcomeCard } from "../../dist/verify/outcomes.js";
 import type { Event } from "../../dist/types/generated.js";
-import { classify } from "../../scripts/announcement-gate.mjs";
+import { classify, report } from "../../scripts/announcement-gate.mjs";
+import { renderBoard } from "../../dist/views/board.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { emptyDeps } from "./build.ts";
 
 const folder = "tenet/packets/CP-0001-greeting";
 const testFile = "test/greeting.test.js";
 const digest = (text: string) => "sha256:" + sha256(Buffer.from(text));
 const definition = "## Acceptance\n- [AB-1] returns a greeting\n";
-const judgeCard = digest("judge card");
+const judgeCard = "sha256:" + sha256(await readFile(new URL("../../kit/agents/judge.md", import.meta.url), "utf8"));
 const at = (minute: number) => `2026-12-22T01:${String(minute).padStart(2, "0")}:00Z`;
 const id = (n: number) => `01ARZ3NDEKTSV4RRFFQ69G5F${String(n).padStart(2, "0")}`;
 const key = (n: number) => String(n).repeat(64);
@@ -35,6 +41,10 @@ type Change = {
   before?: Record<string, string>;
   afterShown?: Record<string, string>;
   shownCommit?: string;
+  /** Keep the repository for a caller that records from it. */
+  keep?: boolean;
+  /** A role whose result was never recorded. */
+  without?: "test-writer" | "builder" | "judge";
 };
 
 const spec = (first: string, second: string) => `---
@@ -65,13 +75,15 @@ async function careful(change: Change = {}) {
   const repo = await tmpRepo("careful-outcome");
   const commit = (message: string) => { repo.git(["add", "-A"]); repo.git(["commit", "-qm", message]); return repo.git(["rev-parse", "HEAD"]).trim(); };
   await repo.write("greet.js", "");
+  await repo.write("tenet.yaml", ["standard: 0.1.0-alpha.0", "level: observe", "paths: {records: tenet}",
+    "checks: {unit: {run: npm test, report: junit}}", "owners: [{id: owner, name: Owner, forge_accounts: [owner]}]", ""].join("\n"));
   await repo.write(prd, spec("Greet the reader.", "Notes."));
   const written = definition + (change.links ?? "");
   const base = commit("base");
   const criteria = JSON.stringify({ schema_version: 1, work: "CP-0001", implements: [],
     acceptance: [{ id: "AB-1", text: "returns a greeting", class: "behavior", methods: ["test"], pass_rule: "binary",
       test_ids: ["AB-1"] }], ...change.criteria });
-  const testText = "// [AB-1] returns a greeting\n";
+  const testText = 'test("[AB-1] returns a greeting", () => {});\n';
   await repo.write(`${folder}/packet.yaml`, `id: CP-0001\ntitle: Greeting\ntype: feature\nlane: ${change.lane ?? "careful"}\nstage: build\nstatus: active\nhistory: []\n`);
   await repo.write(`${folder}/definition.md`, written);
   await repo.write(`${folder}/criteria.json`, criteria);
@@ -125,30 +137,33 @@ async function careful(change: Change = {}) {
       ...(change.imported ? { "x-legacy-packet": { id: "old" } } : {}) } } as Event;
   events.push(created);
   await repo.write(`${folder}/events/${created.id}.json`, JSON.stringify(created));
-  const role = (name: string) => ({ kind: "careful-result", role: name, actor: "agent", card_digest: digest(`${name} card`),
-    assignment_digest: digest(`${name} assignment`), approval_ref: approval, ...binding });
-  const writer = await add(1, { ...role("test-writer"), cases: ["AB-1"], outputs, ...change.writer });
+  const role = (name: string) => ({ kind: "careful-result", role: name, station: name === "judge" ? "build" : "define",
+    step: name, attempt: 1, assignment_digest: digest(`${name} assignment`), card_digest: digest(`${name} card`),
+    actor: "agent", result_digest: digest(`${name} result`), approval_ref: approval, ...binding });
+  const record = async (name: NonNullable<Change["without"]>, n: number, data: Record<string, unknown>) =>
+    change.without === name ? "" : await add(n, data);
+  const writer = await record("test-writer", 1, { ...role("test-writer"), cases: ["AB-1"], outputs, ...change.writer });
   const pinEvent = await add(2, { kind: "pin", pin: pinId, digest: pin.digest });
   const pinned = { pin_event: pinEvent, pin_id: pinId, pin_digest: pin.digest, writer_result_event: writer };
-  const builder = await add(3, { ...role("builder"), ...pinned,
-    outputs: [`greet.js@${digest("module.exports = () => 'hi';\n")}`], ...change.builder });
+  const builder = await record("builder", 3, { ...role("builder"), ...pinned,
+    outputs: [{ path: "greet.js", digest: digest("module.exports = () => 'hi';\n") }], ...change.builder });
   for (const [name, text] of Object.entries(change.afterShown ?? {})) await repo.write(name, text);
   const judged = commit("build");
-  await add(4, { ...role("judge"), card_digest: judgeCard, ...pinned, builder_result_event: builder, judged_commit: judged,
+  await record("judge", 4, { ...role("judge"), card_digest: judgeCard, ...pinned, builder_result_event: builder, judged_commit: judged,
     judged_tree: repo.git(["rev-parse", `${judged}^{tree}`]).trim(), verdict: "accept", findings: [],
     findings_digest: "sha256:" + sha256(jcs([])), blocking_count: 0, ...change.judge });
   for (const [name, text] of Object.entries(change.after ?? {})) await repo.write(name, text);
   const merge = commit("judge receipt");
   const read = await readCareful({ cwd: repo.path, merge, mergedAt: at(30), head: merge, base, pr: 1,
     repository: "fixture/project", records: "tenet", prefix: "R", owners: [{ id: "owner" }], shared, judgeCards: [judgeCard] });
-  await repo.cleanup();
-  return { read, merge, criteriaDigest: binding.criteria_digest };
+  if (!change.keep) await repo.cleanup();
+  return { read, merge, base, shared, repo, criteriaDigest: binding.criteria_digest };
 }
 
 const reasons = async (change: Change) => ((await careful(change)).read as Careful).reasons;
 
 function outcome(read: Careful, merge: string, criteriaDigest: string) {
-  const card = { evaluation_id: "evaluation-2", tested: { commit: merge }, acceptance_digest: criteriaDigest,
+  const card = { evaluation_id: "evaluation-2", tested: { commit: merge }, acceptance_digest: criteriaDigest.slice(7),
     items: [{ id: "AB-1", result: "passed", coverage: "confirmed" }],
     tests: { report: "ok", total: 1, failed: 0, failing: [] }, weakening: { found: false, not_checked: [] },
     protected: [], workflow_changed: false, rules: [] } satisfies OutcomeCard;
@@ -193,6 +208,9 @@ test("each broken record fails its own claim", async () => {
     ["no approval by the merge", { answers: [{ choice: "approve", time: at(45) }] }, "definition-approval-unproven"],
     ["a stop before the merge", { answers: [{ choice: "approve", time: at(1) }, { choice: "stop", time: at(2) }] }, "definition-approval-unproven"],
     ["an untimed answer beside another", { answers: [{ choice: "approve", time: at(1) }, { choice: "approve", time: null }] }, "definition-approval-unproven"],
+    ["outputs as text", { writer: { outputs: ["test/greeting.test.js@sha256:" + "1".repeat(64)] } }, "current-pin-invalid"],
+    ["a builder output without a digest", { builder: { outputs: [{ path: "greet.js" }] } }, "careful-role-binding-invalid"],
+    ["no builder result", { without: "builder" }, "careful-result-unproven"],
     ["a subset pin", { pin: { cases: [] } }, "current-pin-invalid"],
     ["a pin for another assignment", { pin: { assignment_digest: wrong } }, "current-pin-invalid"],
     ["an inconclusive baseline", { pin: { baseline: { result: "inconclusive" } } }, "baseline-not-failed"],
@@ -237,4 +255,83 @@ test("a change without one careful packet writes nothing for it, and a failed cl
   const { read, merge, criteriaDigest } = await careful({ judge: { verdict: "reject" } });
   const closed = outcome(read as Careful, merge, criteriaDigest)!.events.at(-1)!;
   assert.equal(closed.data!.endpoint, "implemented-unverified");
+});
+
+async function recorded(t: TestContext, change: Change) {
+  const { merge, base, shared, repo, criteriaDigest } = await careful({ ...change, keep: true });
+  t.after(repo.cleanup);
+  let files: Record<string, string> = {};
+  const records: RecordsStore = {
+    async read() { return { tip: "tip", files }; },
+    async write(_previous, written) { files = { ...files, ...written }; return true; },
+    async readDecisions() { return { tip: "tip", files: shared }; },
+  };
+  const repository = "fixture/project";
+  const run = { id: "1", attempt: 1, workflow: "Tenet tests", repository, head: merge, branch: "main",
+    default_branch: "main", event: "push", conclusion: "success", startedAt: at(31) };
+  const report = Buffer.from('<testsuite><testcase name="[AB-1] returns a greeting"/></testsuite>');
+  const bundle = decodeBundle(new Map([["bundle.json", Buffer.from(JSON.stringify({
+    schema_version: 1, "x-repository": repository,
+    run: { id: "1", attempt: 1, job: "verify", index: 0, workflow: run.workflow },
+    tested: { commit: merge, head: merge, base, kind: "head" },
+    checks: [{ name: "unit", exit_code: 0, outcome: "success", duration_ms: 1, report: "report.xml",
+      report_sha256: sha256(report), inputs: [] }],
+  }))], ["report.xml", report]]));
+  const pull = { number: 1, title: "Greeting", body: "", createdAt: at(0), updatedAt: at(30), mergedAt: at(30),
+    mergeCommit: merge, head: merge, base, author: "owner", lastEditedAt: null };
+  const results = await recordAll({ kind: "workflow_run", repository, run, base, policyBase: base }, {
+    ...emptyDeps, verifyLock: async () => {},
+    specification: async () => ({ blessed: true, requirements: [], blessings_changed: [] }),
+  }, {
+    cwd: repo.path, now: () => new Date(at(40)), version: "0.4.0", records, render: () => "", publishCheck: false,
+    waitForRetry: async () => {}, checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
+    forge: {
+      async findPullRequests() { return [pull]; },
+      async getPullRequest() { return pull; },
+      async latestRun() { return run; },
+      async downloadBundles() { return { total: 1, missing: 0, bundles: [bundle] }; },
+      async upsertCheckRun() { assert.fail("default branch run attempted to publish a check"); },
+    },
+  } as never);
+  const card = results[0]!.card;
+  assert.equal(card.acceptance_digest, criteriaDigest.slice(7));
+  return { card, row: JSON.parse(files["board/board.json"] ?? "null")?.work_outcomes?.[0] };
+}
+
+test("the recorder closes a merged careful pull request from its records", async (t) => {
+  const { card, row } = await recorded(t, {});
+  assert.deepEqual(row?.claims, { all_satisfied: true, unsatisfied: [] }, JSON.stringify([card.why, row]));
+  assert.equal(row.lane, "careful");
+  assert.equal(row.signed, false);
+  assert.equal(row.packet, "CP-0001");
+});
+
+test("the recorder does not verify a careful pull request with a role result missing", async (t) => {
+  const { row } = await recorded(t, { without: "builder" });
+  assert.equal(row?.endpoint, "implemented-unverified");
+  assert.ok(row.claims.unsatisfied.includes("careful-result-unproven"), JSON.stringify(row.claims));
+});
+
+test("the board text and the announcement gate show every label of a careful row", async (t) => {
+  const { row, merge } = await recorded(t, { selfAccepted: true });
+  const labels = ["unsigned", "self-accepted", "shared roles: agent (builder, judge, test-writer)",
+    "baseline recorded locally. CI did not rerun it"];
+  const board = { schema_version: 1, as_of: at(50), read: { main: merge, branches: [], records: null }, specs: [],
+    pending_blessings: [], spec_debt: [], work_outcomes: [row] };
+  const text = renderBoard(board as never).markdown;
+  for (const label of labels) assert.ok(text.replaceAll("\\", "").includes(label), label);
+
+  const repo = await tmpRepo("careful-gate");
+  t.after(repo.cleanup);
+  repo.git(["commit", "--allow-empty", "-qm", "base"]);
+  repo.git(["commit", "--allow-empty", "-qm", "Greeting (#1)"]);
+  const history = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("board/board.json", JSON.stringify({ ...board,
+    work_outcomes: [{ ...row, tested_commit: history }] }));
+  repo.git(["add", "board"]);
+  repo.git(["commit", "-qm", "records"]);
+  repo.git(["update-ref", "refs/tenet/records", "HEAD"]);
+  const gate = report(repo.path, history, "refs/tenet/records", at(55), null);
+  assert.deepEqual(gate.counts, { verified: 1, unsigned: 1, missing: 0, out_of_scope: 0 });
+  assert.deepEqual(gate.rows[0]!.labels, labels);
 });

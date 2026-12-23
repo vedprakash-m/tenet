@@ -1029,7 +1029,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           } else if (read) {
             careful = read;
             // A careful change is accepted against its approved criteria, never the pull request description.
-            acceptance = { ...acceptance, items: read.items, digest: read.data.criteria_digest ?? "", problems: [] } as
+            acceptance = { ...acceptance, items: read.items, digest: (read.data.criteria_digest ?? "").slice("sha256:".length), problems: [] } as
               typeof acceptance;
           }
         }

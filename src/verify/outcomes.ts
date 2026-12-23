@@ -204,11 +204,13 @@ const object = (value: unknown): Stored =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? value as Stored : {};
 const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const digestOf = (bytes: string | Buffer) => "sha256:" + sha256(bytes);
-/** Outputs are paths and digests, as `{path, digest}` or as `path@digest`. */
+/** Outputs are `{path, digest}` objects; any other form says nothing. Returned as sorted `path@digest` keys. */
 function outputs(value: unknown): string[] | null {
-  const found = list(value).map((entry) => typeof entry === "string" ? entry :
-    typeof object(entry).path === "string" && typeof object(entry).digest === "string"
-      ? `${String(object(entry).path)}@${String(object(entry).digest)}` : "");
+  const found = list(value).map((entry) => {
+    const { path: name, digest } = object(entry);
+    return typeof name === "string" && name && typeof digest === "string" && /^sha256:[a-f0-9]{64}$/.test(digest)
+      ? `${name}@${digest}` : "";
+  });
   return found.length && found.every(Boolean) ? found.sort() : null;
 }
 const same = (left: unknown, right: unknown) => jcs(left ?? null) === jcs(right ?? null);
@@ -547,7 +549,7 @@ function carefulReasons({ card, checkFailedAfterPass, ruleModes }: OutcomeInput,
   const results = new Map(card.items.map((item) => [item.id, item]));
   for (const { id } of careful.items) {
     const item = results.get(id);
-    if (card.acceptance_digest !== careful.data.criteria_digest || item?.result !== "passed") reasons.push(`item-not-passed:${id}`);
+    if ("sha256:" + card.acceptance_digest !== careful.data.criteria_digest || item?.result !== "passed") reasons.push(`item-not-passed:${id}`);
     else if (item.coverage !== "confirmed") reasons.push(`coverage-not-confirmed:${id}`);
   }
   if (checkFailedAfterPass || card.tests.failed !== 0 || card.tests.failing.length) reasons.push("tests-failed");
