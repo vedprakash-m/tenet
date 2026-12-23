@@ -107,8 +107,8 @@ async function repository(t: { after: (cleanup: () => Promise<void>) => void }, 
 	return repo;
 }
 
-async function assignment(cwd: string, step: string, station = "define") {
-	const value = { schema_version: 1, work: "CP-A", station, step, attempt: 1, card: "tenet/packets/CP-A-test/agent.md", skill: "", allowed_paths: [] };
+async function assignment(cwd: string, step: string, station = "define", card = "tenet/packets/CP-A-test/agent.md") {
+	const value = { schema_version: 1, work: "CP-A", station, step, attempt: 1, card, skill: "", allowed_paths: [] };
 	const digest = "sha256:" + sha256(jcs(value));
 	const filename = `.tenet/runs/CP-A/assignments/${station}-${step}-1.json`;
 	const absolute = path.join(cwd, filename);
@@ -133,9 +133,10 @@ async function acceptance(cwd: string, result: Record<string, unknown>, station 
 	await writeFile(path.join(cwd, journal), JSON.stringify({ result: accepted, result_path: filename, events: [] }, null, 2) + "\n");
 }
 
-async function coreFixture(repo: Awaited<ReturnType<typeof tmpRepo>>, initial = 0, advisory?: string, foreign = false, station = "define", missingEvidence = false) {
+async function coreFixture(repo: Awaited<ReturnType<typeof tmpRepo>>, initial = 0, advisory?: string, foreign = false, station = "define", missingEvidence = false, options: { card?: string; step?: string; request?: boolean; moveFirst?: boolean } = {}) {
 	const calls: string[] = [];
 	const results: Array<Record<string, unknown>> = [];
+	let moves = 0;
 	const host = path.join(repo.path, ".tenet", "host.mjs");
 	await mkdir(path.dirname(host), { recursive: true });
 	await writeFile(host, `
@@ -162,12 +163,15 @@ console.log(JSON.stringify({ outputs: [], summary }));
 				: position === 1 ? initial === -1 ? { who: "Owner", action: "decide", command: "tenet decide --work CP-A" }
 					: { who: "agent", action: "run-loop", command: "tenet assign --step review --work CP-A" }
 				: position === 2 ? { who: "recorder", action: "wait-for-approval-request", command: "git fetch --no-tags origin +refs/tenet/records:refs/tenet/records" }
-				: position === 3 ? { who: "agent", action: "run-loop", command: "tenet assign --step tests --work CP-A" }
+				: position === 3 ? { who: "agent", action: "run-loop", command: `tenet assign --step ${options.step ?? "tests"} --work CP-A` }
 				: position === -1 ? { who: "agent", action: "move", command: "tenet move --work CP-A --to define" }
 				: position === 5 ? { who: "agent", action: "run-loop", command: "tenet assign --step work --work CP-A" }
 				: position === 6 ? { who: "agent", action: "run-loop", command: "tenet assign --step inspect --work CP-A" }
 				: { who: "Owner", action: "decide", command: "tenet decide --work CP-A" };
-			const note = position === 3 && advisory ? [{ who: "recorder", action: advisory, command: null }, action] : [action];
+			const note = position === 3 && advisory ? [{
+				who: "recorder", action: advisory, command: null,
+				...(options.request ? { request: { id: "decision", name: "approve-definition" } } : {}),
+			}, ...(options.moveFirst && moves === 0 ? [{ who: "agent", action: "move", command: "tenet move --work CP-A --to define" }] : []), action] : [action];
 			if (position === 4 && advisory && pinReads++ === 0) return { records_revision: null, work, next_actions: [
 				{ who: "recorder", action: advisory, command: null },
 				{ who: "agent", action: "run-loop", command: "tenet record --pin-tests --work CP-A" },
@@ -179,6 +183,7 @@ console.log(JSON.stringify({ outputs: [], summary }));
 		},
 		async workMove(input: { cwd: string; target: string }) {
 			assert.equal(input.target, "define");
+			moves += 1;
 			await writeFile(path.join(input.cwd, "tenet/packets/CP-A-test/packet.yaml"), "id: CP-A\nstage: define\n");
 			await mkdir(path.join(input.cwd, "tenet/packets/CP-A-test/events"), { recursive: true });
 			await writeFile(path.join(input.cwd, "tenet/packets/CP-A-test/events/move.json"), JSON.stringify({
@@ -186,10 +191,10 @@ console.log(JSON.stringify({ outputs: [], summary }));
 				time: "2026-01-01T00:00:00Z", by: "fixture", data: { station: "define" },
 			}) + "\n");
 			if (foreign) await writeFile(path.join(input.cwd, "tenet/evil.txt"), "foreign\n");
-			position = 0;
+			position = options.moveFirst ? 3 : 0;
 			return { work, events: [], next: null };
 		},
-		async workAssign(input: { cwd: string; step: string }) { calls.push(input.step); return await assignment(input.cwd, input.step, station); },
+		async workAssign(input: { cwd: string; step: string }) { calls.push(input.step); return await assignment(input.cwd, input.step, station, options.card); },
 		async workResult(input: { cwd: string; file: string }) {
 			const result = JSON.parse(await readFile(input.file, "utf8")) as Record<string, unknown>;
 			results.push(result); await acceptance(input.cwd, result, station); position += 1;
@@ -205,7 +210,7 @@ console.log(JSON.stringify({ outputs: [], summary }));
 		async createDraft(input: { head: string; base: string }) { return { number: 1, head: input.head, base: input.base }; },
 		async ready() {}, async headForPullRequest() { return "tenet/cp-a-test"; },
 	};
-	return { core, forge, calls, results, approve: () => { position = 3; } };
+	return { core, forge, calls, results, moves: () => moves, approve: () => { position = 3; } };
 }
 
 test("runner follows shape to review and passes reviewer findings to core", async (t) => {
@@ -307,6 +312,32 @@ test("runner refuses test-writer output without real baseline evidence", async (
 	assert.deepEqual(fixture.calls, ["tests"]);
 	assert.deepEqual(fixture.results, []);
 	assert.equal(result.works[0]?.code, "TN-WORK-PIN", JSON.stringify(result));
+});
+
+test("runner requires evidence for the test-writer card path on a custom step", async (t) => {
+	const repo = await repository(t, "define-custom-test-writer");
+	const fixture = await coreFixture(repo, 3, undefined, false, "define", true, { card: "kit/agents/test-writer.md", step: "write-tests" });
+	const result = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "approval", core: fixture.core, forge: fixture.forge });
+	assert.deepEqual(fixture.calls, ["write-tests"]);
+	assert.deepEqual(fixture.results, []);
+	assert.equal(result.works[0]?.code, "TN-WORK-PIN", JSON.stringify(result));
+});
+
+test("runner waits for an approval-detected-only request instead of running tests", async (t) => {
+	const repo = await repository(t, "define-advisory-request");
+	const fixture = await coreFixture(repo, 3, "approval-detected-only", false, "define", false, { request: true });
+	const result = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "approval", core: fixture.core, forge: fixture.forge });
+	assert.deepEqual(fixture.calls, []);
+	assert.equal(result.works[0]?.state, "waiting-human", JSON.stringify(result));
+});
+
+test("runner preserves a move before runnable tests beside the approval advisory", async (t) => {
+	const repo = await repository(t, "define-advisory-move");
+	const fixture = await coreFixture(repo, 3, "approval-detected-only", false, "define", false, { moveFirst: true });
+	const result = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "approval", core: fixture.core, forge: fixture.forge });
+	assert.equal(fixture.moves(), 1, JSON.stringify(result));
+	assert.deepEqual(fixture.calls, ["tests"]);
+	assert.equal(result.works[0]?.state, "reached", JSON.stringify(result));
 });
 
 for (const [station, position] of [["build", 5], ["verify", 6]] as const) test(`runner publishes an external ${station} move with its next agent step`, async (t) => {
