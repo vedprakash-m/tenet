@@ -1,6 +1,6 @@
 # Reference runner
 
-> **0.4.0.** The reference runner ships in 0.4.0. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4 and is not claimed as observed.
+> This page describes the reference runner and the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
 
 The reference runner runs one work item at a time or several items in parallel. It uses the same work, assignment and result records as the core product.
 
@@ -46,14 +46,16 @@ tenet-runner --version
 Without `--json`, commands write human-readable facts to stderr. With `--json`, stdout emits:
 
 ```json
-{"ok":false,"command":"tenet-runner start","version":"0.4.0","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
+{"ok":false,"command":"tenet-runner start","version":"0.4.1","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
 ```
 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
 
+## Careful work and the pull-request target
+
 For careful work at `intake`, the runner moves to `define` and starts the `shape` step. With `--new`, it checks GitHub pull-request access before creating runner state or pushing the branch.
 
-Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree.
+Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree. The proof used a local bare origin and a fixture `gh`, not a live GitHub remote.
 
 The proof uses these runner commands:
 
@@ -63,9 +65,7 @@ tenet-runner --json status CP-0001
 tenet-runner --json start CP-0001 --adapter command --until pull-request
 ```
 
-The live pull-request target depends on a real authenticated GitHub remote and host adapter. The command adapter is a fixture, not a proof that a model host or live PR approval completed.
-
-Historical origin-main proof: an intake-start could stop with `TN-RUNNER-CONFIG` before the host started, and a stale assignment could stop with `TN-WORK-STALE` after a branch or packet changed. Those observed failures are why the combined branch now moves intake to `define`, names `shape`, and requires the assignment fence to remain current.
+The fixture host ran and changed the allowed definition file. The approval-target command then exited `4` with `TN-RUNNER-CONFIG`: the core changed `.tenet/runs/CP-0001/journal/<hash>.json` without a validated output receipt. `status` returned phase `accepting`, attempt `1`, step `shape`, and `Adapter result is durable; reconciling core acceptance before publication.` The pull-request target retried that durable acceptance but exited `4`: `acceptance recovery found worktree changes outside the durable result snapshot.` It did not open a pull request. The manual `gh pr create` command in the work guide returned a fixture URL only; no live PR or model-host approval is claimed.
 
 ## Configuration
 

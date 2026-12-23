@@ -1,6 +1,6 @@
 # Work commands
 
-> **0.4.0.** This page describes the shipped CP-0020 work commands. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
+> This page describes the CP-0020 work commands and the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
 
 Tenet work commands manage a work item and append structured effects to its event history. Mutation commands return the work ID and the next action or conflict. Before changing a work item, Tenet validates the work and authority.
 
@@ -8,7 +8,7 @@ For quick pull-request work named `pr-<n>`, every work command refuses locally w
 
 ## Careful work: from intake to a draft pull request
 
-The following commands were run against an empty Git repository with the packed 0.4.0 core and runner and a local bare `origin`. The work item is `CP-0001`; use the alias and branch returned by `new` in your own project. The local bare origin is not GitHub, so this proof does not claim that a live pull request was opened.
+The following commands were run against an empty Git repository with packed core and runner from the combined careful-lane branch. The scratch used a local bare `origin` and a fixture `gh`; it did not open a live GitHub pull request. The work item is `CP-0001`; use the alias and branch returned by `new` in your own project.
 
 Start from a clean checkout of the project with Tenet set up. Create careful work:
 
@@ -18,7 +18,7 @@ tenet --json next --work CP-0001
 tenet --json status --work CP-0001
 ```
 
-`new` returned alias `CP-0001`, station `intake`, and branch `tenet/CP-0001-add-greeting-helper`; it checked out that branch. `next` returned `run-loop` with `command: null`. `status` showed the same next action and no requests, leases or conflicts. Intake has no assignment:
+`new` returned alias `CP-0001`, station `intake`, branch `tenet/CP-0001-add-greeting-helper`, and next action `move` with command `tenet move --work CP-0001 --to define`. It checked out the branch. `next` and `status` showed that same move; `status` had no requests, leases or conflicts. Intake has no assignment:
 
 ```sh
 tenet --json assign --work CP-0001 --step intake
@@ -27,11 +27,7 @@ tenet --json next --work CP-0001
 tenet --json assign --work CP-0001 --step shape
 ```
 
-The intake assignment exited `2` with `TN-USAGE-WORK`: `Station intake has no loop to assign.` The explicit move succeeded, and `next` then returned `tenet assign --step shape --work CP-0001`. The shape assignment succeeded, returned card `shaper`, and allowed `tenet/packets/CP-0001-add-greeting-helper/**`. The move is a manual workaround for intake; it does not approve the definition.
-
-The same commands were rerun against a packed local core fix that was not yet on `origin/main`. At intake, `next` then returned action `move` and command `tenet move --work CP-0001 --to define`. The intake assignment still exited `2`, but its fix now read `Move to define, then choose an agent step: shape, review, tests.` An illegal move to `shape` exited `4` with `TN-WORK-EDGE` and listed `define, blocked, waiting-owner, parked, cancelled, superseded`. The legal move and shape assignment still succeeded.
-
-A separate packed local fix returned `CP-0002` when `origin` already had a `CP-0001` work branch; the `origin/main` package reused `CP-0001` in that scratch setup. Use the alias returned by `new` rather than assuming the next number.
+The intake assignment exited `2` with `TN-USAGE-WORK`: `Station intake has no loop to assign.` Its fix read `Run tenet move --to define, then tenet assign --step shape (shape, review, tests).` The explicit move succeeded; `next` then returned `tenet assign --step shape --work CP-0001`. The shape assignment succeeded, returned card `shaper`, and allowed `tenet/packets/CP-0001-add-greeting-helper/**`. Moving to `define` does not approve the definition.
 
 Before running the reference runner, commit the packet on its branch and return to `main`:
 
@@ -42,9 +38,9 @@ git push origin tenet/CP-0001-add-greeting-helper
 git switch main
 ```
 
-The local bare origin accepted that push. For the next step and the packed-runner result, see [Careful work and the pull-request target](reference-runner.md#careful-work-and-the-pull-request-target). The packed runner did not reach a pull request in this proof; it failed before the host started.
+The local bare origin accepted that push. For the packed-runner result, see [Careful work and the pull-request target](reference-runner.md#careful-work-and-the-pull-request-target). The fixture host ran, but the runner stopped while accepting its result; it did not open a pull request.
 
-Run the work commands above from the work branch. After switching to `main`, `tenet --json next --work CP-0001` returned `TN-USAGE-WORK`: `No packet records were found for CP-0001.` The runner can still select that alias from `main`.
+Run the core work commands above from the work branch. The runner can select the alias from `main`.
 
 If you need to open a draft manually on a GitHub remote, use the GitHub CLI with an authenticated account and a branch pushed to that remote:
 
@@ -52,7 +48,7 @@ If you need to open a draft manually on a GitHub remote, use the GitHub CLI with
 gh pr create --draft --base main --head tenet/CP-0001-add-greeting-helper --title 'Add greeting helper' --body 'Careful fixture'
 ```
 
-Against the local bare origin it exited `1`: `none of the git remotes configured for this repository point to a known GitHub host.` A draft is not proof that the careful definition or tests were approved. The command above is a manual fallback, not a successful live-PR result from this proof.
+The fixture `gh` returned `https://github.com/fixture/careful/pull/1`; it was not a live GitHub pull request. A draft is not proof that the careful definition or tests were approved.
 
 ## `tenet next`
 
@@ -72,8 +68,7 @@ tenet assign --step <step> [--work <work>] [--attempt <n>]
 
 Creates or reads the assignment for one step of a work item. Use the step name from `tenet next`; `--attempt` selects a specific attempt when a work has recovered or been retried.
 
-At `intake`, there is no assignment step. Move to `define`; its careful and deep agent steps are `shape`, `review`, and `tests`.
-At `intake`, `tenet next` names `tenet move --work <work> --to define`. The first careful-lane agent step is `shape` at `define`; the reference runner makes that station move itself. There is no assignment step at `intake`.
+At `intake`, there is no assignment step. `tenet next` names `tenet move --work <work> --to define`; the reference runner makes that move itself. At `define`, the careful and deep agent steps are `shape`, `review` and `tests`; `shape` is first.
 
 ## `tenet status`
 
