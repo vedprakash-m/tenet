@@ -15,6 +15,7 @@ import {
   jsonFile,
   localManifestJson,
   manifestJson,
+  parsePendingManifest,
   pendingJson,
   pointerValue,
   replaceBlock,
@@ -1333,8 +1334,8 @@ export async function readPendingPlan(
 ): Promise<PendingManifest | null> {
   const pendingPath = await confine(".tenet/manifest.pending.json", cwd);
   const state = await fileState(pendingPath);
-  if (!state.text) return null;
-  const pending = JSON.parse(state.text) as PendingManifest;
+  if (state.text === null) return null;
+  const pending = parsePendingManifest(state.text);
   const placeholder: WriteSet = {
     cwd,
     version: pending.version,
