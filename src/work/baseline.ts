@@ -22,6 +22,36 @@ function inside(directory: string, target: string): boolean {
   return !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
+const lockfiles = /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|bun\.lockb?)$/;
+const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "workspaces",
+  "overrides", "resolutions", "pnpm"];
+
+/** What a manifest or lockfile says about dependencies, or null when the file is absent. */
+async function dependencyText(filename: string): Promise<string | null> {
+  const text = await readFile(filename, "latin1").catch(() => null);
+  if (text === null || path.basename(filename) !== "package.json") return text?.replaceAll("\r\n", "\n") ?? null;
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    const said = dependencyFields.map((key) => parsed[key] ?? null);
+    return said.some((value) => value !== null) ? JSON.stringify(said) : null;
+  } catch { return text; }
+}
+
+/**
+ * The first manifest or lockfile whose dependencies differ between the checkout and the baseline. The installed
+ * packages follow the checkout, so with one changed a failure could come from the change's packages.
+ */
+async function changedDependencies(cwd: string, checkout: string): Promise<string | null> {
+  const listed = (await git(["ls-files", "-z"], { cwd: checkout })) +
+    (await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd }));
+  const names = new Set(listed.split("\0").filter((name) =>
+    path.posix.basename(name) === "package.json" || lockfiles.test(path.posix.basename(name))));
+  for (const name of [...names].sort()) {
+    if (await dependencyText(path.join(cwd, name)) !== await dependencyText(path.join(checkout, name))) return name;
+  }
+  return null;
+}
+
 /** A path still to look at: the package it belongs to, and whether it holds packages. */
 type Look = { at: string; name: string; modules: boolean; scope?: string };
 
@@ -66,15 +96,28 @@ async function leadsBack(dependencies: string, root: string): Promise<string | n
   return null;
 }
 
+/** The repository's main checkout, or `cwd` itself when it has none. */
+async function mainCheckout(cwd: string): Promise<string> {
+  const [first, ...attributes] = (await git(["worktree", "list", "--porcelain", "-z"], { cwd })).split("\0\0")[0]!.split("\0");
+  return first?.startsWith("worktree ") && !attributes.includes("bare") ? path.resolve(first.slice("worktree ".length)) : cwd;
+}
+
 /**
  * Lets the clone use the project's installed Node packages, through one link and installing nothing. Returns the
  * link to remove, or why the baseline cannot be trusted with these dependencies. Other ecosystems are not guessed.
  */
-async function linkDependencies(cwd: string, checkout: string): Promise<{ link?: string; reason?: string }> {
+async function linkDependencies(worktree: string, checkout: string): Promise<{ link?: string; reason?: string }> {
   const names = await readdir(checkout);
   const other = names.find((name) => otherManifests.test(name) || name === ".pnp.cjs");
   if (other) return { reason: `${other} is present, and only Node's node_modules are supported for a baseline` };
   if (names.includes("node_modules")) return {};
+  // A linked worktree, such as the runner's, usually has no packages of its own; the main checkout has them.
+  const cwd = await lstat(path.join(worktree, "node_modules")).then(() => worktree, () => mainCheckout(worktree));
+  const changed = await changedDependencies(cwd, checkout);
+  if (changed) {
+    return { reason: `${changed} asks for other dependencies than the code without the change, ` +
+      "so the installed packages are not that code's" };
+  }
   const modules = path.join(cwd, "node_modules");
   if (!await lstat(modules).catch(() => null)) {
     const manifest = await readFile(path.join(checkout, "package.json"), "utf8").catch(() => "{}");
@@ -91,7 +134,7 @@ async function linkDependencies(cwd: string, checkout: string): Promise<{ link?:
   if (real === null || inside(root, real) && real !== path.join(root, "node_modules")) {
     return { reason: "dependency folder node_modules cannot be shown to be separate from the checkout" };
   }
-  const back = await leadsBack(real, root);
+  const back = await leadsBack(real, root) ?? (cwd === worktree ? null : await leadsBack(real, await realpath(worktree)));
   if (back) {
     return { reason: `dependency ${back} resolves back into the checkout, so it could carry the change into the baseline` };
   }

@@ -20,12 +20,16 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 - `Tenet tests` passes with a message, and checks nothing, while the base branch has no Tenet files at all.
 - The pull request template has a visible `## Acceptance` section.
 - A damaged `.tenet/manifest.local.json` is reported with recovery steps.
+- At the `verify` and `assure` levels a local approval counts only when its request allowed local proof.
+- `tenet next` suggests a fetch of the records that Git refuses when their history was rewritten.
 
 ### Migrations
 
 - None.
 
 ## 0.4.2
+
+> Never published to npm. Its changes ship in 0.4.3.
 
 > Careful changes are an early preview: they stop after shaping, because this version cannot create the Owner's approval request. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.
 

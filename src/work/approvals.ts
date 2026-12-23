@@ -8,6 +8,7 @@ import { makeRequest, type DecisionRequestInput } from "../verify/decisions.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import type { Event } from "../types/generated.js";
+import { loadPolicy } from "../policy/index.js";
 import type { WorkIdentity } from "./records.js";
 
 type Work = Pick<WorkIdentity, "cwd" | "directory" | "packet">;
@@ -145,6 +146,16 @@ function latest(answers: readonly Answer[]): Omit<Answer, "time"> | null {
   return approval ? { verdict: "approve", approval } : { verdict: "unproven" };
 }
 
+/**
+ * Whether a local approval may count. At `verify` and `assure`, `tenet decide` takes one only for a request that
+ * allows local proof, so an approval found without such a request is not one: the Owner answers on the forge.
+ */
+export async function localApprovalCounts(identity: Work, events: readonly Event[], approval: Event): Promise<boolean> {
+  const { level } = await loadPolicy({ cwd: identity.cwd });
+  return !["verify", "assure"].includes(level ?? "") || events.some((event) =>
+    event.type === "decision.requested" && event.id === approval.data?.request && event.data?.proof === "local");
+}
+
 export type DefinitionAnswer = { verdict: Verdict | null; approval?: Event };
 
 /**
@@ -160,7 +171,8 @@ export async function definitionAnswer(identity: Work, events: readonly Event[])
     item.data?.name === APPROVE_DEFINITION && item.data.definition_digest === definition &&
     item.data.criteria_digest === criteria);
   const option = event?.data?.option;
-  const local = !event || !definition || !criteria ? null :
+  const local = !event || !definition || !criteria ||
+      option === "approve" && !await localApprovalCounts(identity, events, event) ? null :
     option === "approve" ? { verdict: "approve" as const, approval: event } :
     { verdict: option === "stop" || option === "revise" ? option as "stop" | "revise" : "unproven" as const };
   const recorded = latest((await recordedAnswers(identity)).answers);

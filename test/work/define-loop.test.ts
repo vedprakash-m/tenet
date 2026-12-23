@@ -78,7 +78,7 @@ test("next offers review once shape is accepted, and a review appends one define
     assert.ok(gate!.data.snapshot && gate!.data.argument && gate!.data.evaluated_at);
     const action = await work.next();
     assert.equal(action.who, "recorder");
-    assert.equal(action.command, "git fetch --no-tags origin +refs/tenet/records:refs/tenet/records");
+    assert.equal(action.command, "git fetch --no-tags origin refs/tenet/records:refs/tenet/records");
     await assert.rejects(recordPinTests(work.work, work.options), { code: "TN-WORK-PIN" });
   } finally { await work.repo.cleanup(); }
 });

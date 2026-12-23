@@ -2,7 +2,7 @@
 
 This page names shipped behavior, advisory behavior and work that is not built yet. It does not count an open pull request or a draft packet as released behavior.
 
-Core and runner 0.4.3 are the current pair on npm; earlier releases remain available.
+Core and runner 0.4.3 are the current pair on npm; 0.4.1 and 0.4.0 remain available.
 
 ## Shipped by release
 
@@ -21,7 +21,7 @@ Core and runner 0.4.3 are the current pair on npm; earlier releases remain avail
 | Two-job sealed verification | Built. The test job and attest job keep test execution and signing separate. | 0.3.0 |
 | Work commands | Built on the 0.4.0 tag. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. | 0.4.0 |
 | Quick-pull-request work refusal | Built. Commands for `pr-<n>` refuse local work mutations except the allowed read and replay operations. | 0.4.0 |
-| Reference runner | In 0.4.3, the runner takes a careful change through shaping, the Owner's approval, tests, build and verify, and marks its pull request ready. In 0.4.2 it stopped after shaping. This was tried on packed packages with a stand-in forge, agent host and CI; the live real-sandbox proof is still pending. | 0.4.3 |
+| Reference runner | In 0.4.3, the runner takes a careful change through shaping, the Owner's approval, tests, build and verify, and marks its pull request ready. Until the Owner approves, it leaves its pull request in draft. In 0.4.1 the runner could not finish shaping. This was tried on packed packages with a stand-in forge, agent host and CI; the live real-sandbox proof is still pending. | 0.4.3 |
 | Core and runner release pair | Core and runner 0.4.3 are published on npm. The tag and matching-pair metadata are present. | 0.4.3 |
 | Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository. | 0.4.0 |
 | Post-0.4.0 base recovery fixes | PR [#266](https://github.com/vedprakash-m/tenet/pull/266) named `--base` and origin-head recovery in the `tenet new` error; PR [#267](https://github.com/vedprakash-m/tenet/pull/267) named the same options in runner creation output; PR [#268](https://github.com/vedprakash-m/tenet/pull/268) told first-run init users to commit before onboarding. These fixes are not in 0.4.0. | Post-release fixes |

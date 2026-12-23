@@ -31,7 +31,7 @@ tenet-runner --version
 | Option | Allowed value | Meaning |
 |---|---|---|
 | `--adapter` | `claude-code`, `copilot-cli`, `command` | Select one adapter. There is no fallback. |
-| `--until` | `approval`, `pull-request`, `done` | Stop at that settled point. Default: `done`. Careful work has no definition approval request yet. |
+| `--until` | `approval`, `pull-request`, `done` | Stop at that settled point. Default: `done`. Careful work also stops until the Owner answers the approval request on the pull request. |
 | `--wait-minutes` | zero or a positive integer | Wait at a person gate. Default: `0`. CI waiting uses `limits.ci_wait_minutes`. |
 | `--parallel` | positive integer | Number of work items to run at once. Default: `1`. |
 | `--allow-untested` | no value | Permit an installed named host whose exact version/platform is absent from `tested.json`. |
@@ -73,9 +73,11 @@ tenet-runner --json start CP-0001 --adapter command --until pull-request
 
 The fixture host changed the allowed definition and criteria files. The approval-target command accepted `shape` and `review` and published a fixture draft, then returned `waiting-human` with `TN-RUNNER-BUSY` and exit `1` until the recorder posted the approval request and the Owner answered it. An answer of stop or revise, an approval withdrawn later, or an edit to the approved definition keeps the tests from starting.
 
+To answer the approval request, comment on the pull request with `/tenet approve @<code>`, `/tenet pick 1 @<code>` to stop, or `/tenet pick 2 @<code>` to revise. The request shows the code. GitHub does not let you approve a pull request you opened yourself, so use a comment. At `verify` and `assure`, the person who opened the pull request cannot approve it.
+
 Before the approval, the pull-request target also returned `waiting-human` and exit `1`. The fixture forge created draft `#1` and left it in draft (`ready:false`); it did not mark the unapproved careful change ready. After the approval, the same command ran the tests, pinned them, built, verified and marked the draft ready.
 
-Before it builds, Tenet runs the new tests on the code without the change, and each one must fail there. This needs a Node project with its packages installed. In other projects the result is inconclusive and the build does not start. A test for something new must load it inside the test case: a test file that cannot load proves nothing. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
+Before it builds, Tenet runs the new tests on the code without the change, and each one must fail there. This needs a Node project with its packages installed in your main checkout, for the same dependencies as the code without the change. In other projects the result is inconclusive and the build does not start. A test for something new must load it inside the test case: a test file that cannot load proves nothing. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
 
 ## Configuration
 

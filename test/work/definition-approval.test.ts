@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { test } from "node:test";
 import { tmpRepo, type TemporaryRepository } from "../helpers/tmpRepo.ts";
 import { buildVerify, emptyDeps } from "../verify/build.ts";
@@ -298,6 +299,24 @@ test("a local answer counts only for what it says, and cannot be overridden from
       }
       await work.repo.write(localEvent, localAnswer(option));
       await notApproved(work, `${recorded} then local ${option}`);
+    } finally { await work.cleanup(); }
+  }
+});
+
+test("at verify and assure a local approval counts only when its request allowed local proof", async () => {
+  for (const level of ["observe", "verify", "assure"]) {
+    const work = await careful();
+    try {
+      await work.repo.write(localEvent, localAnswer("approve"));
+      const { definitionAnswer } = await import("../../dist/work/approvals.js");
+      const identity = { cwd: work.repo.path, directory: path.join(work.repo.path, folder), packet: { id: "CP-0001" } };
+      const approval = JSON.parse(localAnswer("approve"));
+      await work.repo.write("tenet.yaml", `standard: 0.1.0-alpha.0\nlevel: ${level}\n`);
+      const request = (proof?: string) => ({ id: approval.data.request, type: "decision.requested", data: { proof } });
+      const verdict = async (events: unknown[]) => (await definitionAnswer(identity as never, events as never)).verdict;
+      assert.equal(await verdict([approval]), level === "observe" ? "approve" : null, level);
+      assert.equal(await verdict([request(), approval]), level === "observe" ? "approve" : null, level);
+      assert.equal(await verdict([request("local"), approval]), "approve", level);
     } finally { await work.cleanup(); }
   }
 });

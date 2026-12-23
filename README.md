@@ -117,7 +117,7 @@ New in 0.4.3:
 - **Proof that tests failed first.** For careful changes, Tenet runs the new tests on the code without the change. For now this works for Node projects with their packages installed.
 - **Setup asks who approves.** `tenet init` asks which GitHub account may answer approval requests.
 
-Added in 0.4.2:
+Also new in 0.4.3 (version 0.4.2 was never published):
 
 - **Clearer errors and setup.** `tenet split`, `tenet init`, `tenet upgrade` and `tenet remove` say what is wrong and what to do next.
 - **Safer work numbers.** `tenet new` never gives two changes the same number, even when two commands run at the same moment.

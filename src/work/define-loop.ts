@@ -12,8 +12,9 @@ import type { WorkIdentity } from "./records.js";
 
 type Work = Pick<WorkIdentity, "cwd" | "directory" | "packet">;
 
-/** The recorder's ref is fetched by the person or the runner; the CLI never fetches on its own (R-080). */
-export const fetchRecordsCommand = "git fetch --no-tags origin +refs/tenet/records:refs/tenet/records";
+/** The recorder's ref is fetched by the person or the runner; the CLI never fetches on its own (R-080).
+ * Not forced: Git then refuses a history that does not continue the records kept here. */
+export const fetchRecordsCommand = "git fetch --no-tags origin refs/tenet/records:refs/tenet/records";
 
 function loops(identity: Work): boolean {
   const { stage, lane } = identity.packet;

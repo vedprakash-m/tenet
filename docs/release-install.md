@@ -4,7 +4,7 @@
 
 ## Release package pair
 
-Core and runner 0.4.3 are the current pair on npm; earlier releases remain available. The release process packs matching packages from the same tested source, pins the runner to the exact core version and verifies that both artifacts contain the applicable licence materials.
+Core and runner 0.4.3 are the current pair on npm; 0.4.1 and 0.4.0 remain available. The release process packs matching packages from the same tested source, pins the runner to the exact core version and verifies that both artifacts contain the applicable licence materials.
 
 The matching pair is validated together in an empty temporary project. The checks include:
 

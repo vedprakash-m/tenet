@@ -178,8 +178,11 @@ async function checkoutTested(tested: VerificationBundle["tested"], options: { c
 async function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, workflow: string, forge: ForgeAdapter): Promise<BundleData[]> {
   const shards = new Set<string>();
   const parsed = data.map((entry) => ({ entry, decoded: decodeBundle(entry.files) }));
-  const current = new Set(parsed.filter(({ decoded }) => decoded.bundle.run.attempt === run.attempt)
-    .map(({ decoded }) => `${decoded.bundle.run.job}/${decoded.bundle.run.index}`));
+  // The latest attempt that left a bundle for each shard, which need not be the run's last attempt.
+  const newest = new Map<string, number>();
+  for (const { decoded: { bundle: { run: { job, index, attempt } } } } of parsed) {
+    newest.set(`${job}/${index}`, Math.max(attempt, newest.get(`${job}/${index}`) ?? 0));
+  }
   const accepted: BundleData[] = [];
   for (const { entry, decoded } of parsed) {
     const parsed = decoded;
@@ -201,7 +204,7 @@ async function verifiedBundles(data: BundleData[], run: WorkflowRun, base: strin
       const reran = await forge.jobReran?.(run, bundle.run, entry.artifact_created_at);
       if (reran === null || reran === undefined) throw new Error("bundle job rerun cannot be proven");
       if (reran) {
-        if (current.has(shard)) continue;
+        if (bundle.run.attempt < newest.get(shard)!) continue;
         throw new Error("bundle job ran again after its attempt");
       }
     }

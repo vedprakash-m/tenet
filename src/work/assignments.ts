@@ -11,7 +11,7 @@ import { activeLeases } from "../kernel/leases.js";
 import { subject } from "../kernel/subjects.js";
 import { agentLoopSteps, loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
-import { definitionAnswer } from "./approvals.js";
+import { definitionAnswer, localApprovalCounts } from "./approvals.js";
 import { runBaseline } from "./baseline.js";
 import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
@@ -779,7 +779,7 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
     const approval = local?.id === pin.definition_approval
       ? local.data?.option === undefined || local.data.option === "approve" ? local : undefined
       : answer.approval?.id === pin.definition_approval ? answer.approval : undefined;
-    if (!approval) continue;
+    if (!approval || approval === local && !await localApprovalCounts(identity, events, local)) continue;
     if (approval.data?.definition_digest !== undefined &&
         approval.data?.definition_digest !== pin.definition_digest) continue;
     const definition = await readFile(path.join(identity.directory, "definition.md"));

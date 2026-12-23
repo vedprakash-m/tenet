@@ -162,7 +162,7 @@ console.log(JSON.stringify({ outputs: [], summary }));
 			const action = position === 0 ? { who: "agent", action: "run-loop", command: "tenet assign --step shape --work CP-A" }
 				: position === 1 ? initial === -1 ? { who: "Owner", action: "decide", command: "tenet decide --work CP-A" }
 					: { who: "agent", action: "run-loop", command: "tenet assign --step review --work CP-A" }
-				: position === 2 ? { who: "recorder", action: "wait-for-approval-request", command: "git fetch --no-tags origin +refs/tenet/records:refs/tenet/records" }
+				: position === 2 ? { who: "recorder", action: "wait-for-approval-request", command: "git fetch --no-tags origin refs/tenet/records:refs/tenet/records" }
 				: position === 3 ? { who: "agent", action: "run-loop", command: `tenet assign --step ${options.step ?? "tests"} --work CP-A` }
 				: position === -1 ? { who: "agent", action: "move", command: "tenet move --work CP-A --to define" }
 				: position === 5 ? { who: "agent", action: "run-loop", command: "tenet assign --step work --work CP-A" }

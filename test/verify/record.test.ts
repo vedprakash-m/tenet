@@ -517,6 +517,16 @@ test("A16: rerun, unknown forge evidence and future attempts refuse older or for
   }
 });
 
+test("a shard whose newest bundle is from a middle attempt is kept, and refused once it ran again", async (t) => {
+  for (const [lastRun, expected] of [[2, "passed"], [3, "not-run"]] as const) {
+    const { result } = await recordFixture(t, {
+      after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+      attempt: 3, bundleAttempts: [1, 2], jobReran: async (_run, job) => job.attempt < lastRun,
+    });
+    assert.equal(result.card.items[0]?.result, expected);
+  }
+});
+
 test("A16: a current bundle supersedes an old bundle when the same job reran", async (t) => {
   const result = await recordFixture(t, {
     after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },

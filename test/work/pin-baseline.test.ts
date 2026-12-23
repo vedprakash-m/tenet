@@ -8,6 +8,7 @@ import { buildVerify } from "../verify/build.ts";
 
 buildVerify();
 const { sha256 } = await import("../../dist/core/hash.js");
+const { runBaseline } = await import("../../dist/work/baseline.js");
 const { recordPinTests, workAssign, workResult } = await import("../../dist/work/assignments.js");
 
 const folder = "tenet/packets/CP-0001-greeting";
@@ -28,7 +29,7 @@ const failsOnBase = header +
 
 /** Pins `source` as the test writer's file, over a base without greet.js. */
 async function pinned(source: string, options: { evidence?: string; command?: string; base?: Record<string, string>;
-  installed?: Record<string, string>; linked?: Record<string, string>; minutes?: number; checks?: string;
+  installed?: Record<string, string>; linked?: Record<string, string>; minutes?: number; checks?: string; changed?: Record<string, string>;
   outside?: (external: string, root: string) => Promise<void> } = {}) {
   const repo = await tmpRepo("pin-baseline");
   await repo.write("tenet.yaml", policy(options.command ?? run) + (options.checks ?? "") +
@@ -58,6 +59,7 @@ async function pinned(source: string, options: { evidence?: string; command?: st
   const work = { cwd: repo.path };
   const { assignment, digest } = (await workAssign("CP-0001", { step: "tests" }, work)).result;
   await repo.write(testFile, source);
+  for (const [name, text] of Object.entries(options.changed ?? {})) await repo.write(name, text);
   await repo.write(".tenet/result.json", JSON.stringify({ work: "CP-0001", step: "tests", attempt: assignment.attempt,
     assignment_digest: digest, outputs: [`${testFile}@sha256:${sha256(Buffer.from(source))}`],
     evidence: [options.evidence ?? "AB-1 fails before the change"], proposed_events: [] }));
@@ -166,6 +168,55 @@ test("dependencies that are not installed, or are not Node's, are inconclusive",
     const { baseline, messages } = await pinned(failsOnBase, { base });
     assert.equal(baseline.result, "inconclusive");
     assert.match(messages, expected);
+  }
+});
+
+test("dependencies the change asks for differently prove nothing about the code without it", async () => {
+  const other = '{"name":"app","devDependencies":{"dep":"2.0.0"}}\n';
+  const lock = { "package-lock.json": '{"lockfileVersion":3}\n' };
+  const version = await pinned(usesDependency,
+    { base: manifest, installed: dependency, changed: { "package.json": other } });
+  const locked = await pinned(usesDependency, { base: manifest, installed: dependency, changed: lock });
+  const script = await pinned(usesDependency, { base: { ...manifest, ...lock }, installed: dependency,
+    changed: { "package.json": '{"name":"app","scripts":{"x":"y"},"devDependencies":{"dep":"1.0.0"}}\n' } });
+  assert.equal(version.baseline.result, "inconclusive");
+  assert.match(version.messages, /package\.json asks for other dependencies/);
+  assert.match(locked.messages, /package-lock\.json asks for other dependencies/);
+  assert.equal(script.baseline.result, "fail", script.messages);
+});
+
+test("a linked worktree uses the main checkout's packages, unless they lead back or belong to other code", async () => {
+  const context = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  const repo = await tmpRepo("pin-worktree");
+  try {
+    await repo.write("package.json", manifest["package.json"]);
+    await repo.write(".gitignore", ".tenet/\nnode_modules/\n");
+    await repo.write("packages/local/index.js", "module.exports = 1;\n");
+    repo.git(["add", "-A"]); repo.git(["commit", "-qm", "base"]);
+    const commit = repo.git(["rev-parse", "HEAD"]).trim();
+    const worktree = path.join(repo.path, ".tenet", "runs", "CP-0001", "worktree");
+    repo.git(["worktree", "add", "--quiet", "--detach", worktree]);
+    await mkdir(path.join(worktree, "tests"));
+    await writeFile(path.join(worktree, "tests", "greeting.test.js"), 'require("dep");\n' + header +
+      'test("[AB-1] returns a greeting", () => { require("../greet.js"); });\n');
+    const baseline = () => runBaseline({ cwd: worktree, commit, tests: ["tests/greeting.test.js"], cases: ["AB-1"],
+      policy: { specs: { id_prefix: "R" }, checks: { test: { run, report: "junit", report_from: "file" } } } as never });
+    assert.match(JSON.stringify(await baseline()), /dependencies are not installed/);
+    await repo.write("node_modules/dep/index.js", "module.exports = 1;\n");
+    assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
+    await repo.write("package.json", '{"devDependencies":{"dep":"2.0.0"}}\n');
+    assert.match(JSON.stringify(await baseline()), /asks for other dependencies/);
+    await repo.write("package.json", manifest["package.json"]);
+    for (const target of [path.join(repo.path, "packages", "local"), worktree]) {
+      const at = path.join(repo.path, "node_modules", "local");
+      await symlink(target, at, "junction");
+      assert.match(JSON.stringify(await baseline()), /dependency local /);
+      await rm(at, { recursive: true });
+    }
+  } finally {
+    if (context !== undefined) process.env.NODE_TEST_CONTEXT = context;
+    await repo.cleanup();
   }
 });
 

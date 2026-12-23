@@ -47,7 +47,7 @@ tenet init --offline
 
 Run `tenet upgrade` once online so CI can verify the package. If no checks appear on a pull request, check that GitHub Actions can run on the account.
 
-## Upgrade from 0.3.0
+## Upgrade from an earlier release
 
 Install the 0.4.3 package, then run the upgrade in the repository. If you use the runner, install `@vedprakash-m/tenet-runner@0.4.3` too, so core and runner stay on the same version.
 
@@ -57,7 +57,7 @@ tenet upgrade
 tenet doctor
 ~~~
 
-Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock and managed setup files for the installed package version. Commit the updated lock and workflows before opening a new pull request.
+Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock and managed setup files for the installed package version. Commit the updated lock and workflows before opening a new pull request. If you plan to make careful changes, also add `forge_accounts: [<your account>]` to your entry under `owners` in `tenet.yaml`.
 
 ### Configure signing
 
