@@ -1903,15 +1903,24 @@ test("independent pin uses the work's configured base and is idempotent", async 
       "tenet/packets/CP-1234-test/packet.yaml",
       (await readFile(packetPath, "utf8")) + `x-base: ${base}\nx-base-commit: ${base}\n`,
     );
+    // A real check, so that the pinned case runs on the base and fails there: the feature is not in it yet.
+    await repo.write("tenet.yaml", (await readFile(path.join(repo.path, "tenet.yaml"), "utf8")).replace("checks: {}",
+      "checks:\n  test:\n    setup: []\n    run: node --test --test-reporter=junit --test-reporter-destination=.tenet/reports/test.xml\n" +
+      "    report: junit\n    report_from: file"));
     await repo.write("src/feature.ts", "export const feature = 1;\n");
     repo.git(["add", "."]);
     repo.git(["commit", "-qm", "work change"]);
 
+    // A pinned case is one that a test proves; the shared fixture's item is proven by a check.
+    const criteriaPath = path.join(repo.path, "tenet/packets/CP-1234-test/criteria.json");
+    await repo.write("tenet/packets/CP-1234-test/criteria.json",
+      (await readFile(criteriaPath, "utf8")).replace('"check"', '"test"'));
     await approveDefinition(repo);
     const assigned = await workAssign("CP-1234", { step: "tests" }, {
       cwd: repo.path, now, actor: "Test writer",
     });
-    await repo.write("test/feature.test.ts", "assert.equal(feature, 1);\n");
+    await repo.write("test/feature.test.ts",
+      'const test = require("node:test");\ntest("[AB-1] a test result is accepted", () => require("node:assert").equal(require("../src/feature.ts").feature, 1));\n');
     const testBytes = await readFile(path.join(repo.path, "test/feature.test.ts"));
     await repo.write("writer-result.json", JSON.stringify({
       work: "CP-1234",
@@ -1927,11 +1936,14 @@ test("independent pin uses the work's configured base and is idempotent", async 
       now: () => new Date("2026-12-11T10:01:00Z"),
       actor: "Test writer",
     });
+    // Otherwise the nested `node --test` reports to this test run instead of writing its report file.
+    const context = process.env.NODE_TEST_CONTEXT;
+    delete process.env.NODE_TEST_CONTEXT;
     const pinned = await recordPinTests("CP-1234", {
       cwd: repo.path,
       now: () => new Date("2026-12-11T10:02:00Z"),
       actor: "Test writer",
-    });
+    }).finally(() => { if (context !== undefined) process.env.NODE_TEST_CONTEXT = context; });
     const pin = JSON.parse(await readFile(path.join(
       repo.path,
       "tenet/packets/CP-1234-test/pins",
