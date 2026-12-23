@@ -63,6 +63,24 @@ test("new skips aliases occupied by local and remote-tracking work branches", as
   assert.equal(result.result.branch, "tenet/CP-0003-fresh-alias");
 });
 
+test("new refuses a stray branch for the lowest free alias and matching slug without leaving intent", async (t) => {
+  const repo = await seed("new-stray-branch");
+  t.after(repo.cleanup);
+  repo.git(["branch", "tenet/CP-0001-stray-change"]);
+  await assert.rejects(workNew({
+    title: "Stray change", type: "feature", workType: "feature", lane: "careful", base: "main",
+  }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" }), (error: unknown) => {
+    const finding = error as { code?: string; message?: string; fix?: string };
+    assert.equal(finding.code, "TN-WORK-EXISTS");
+    assert.equal(finding.message, "Branch tenet/CP-0001-stray-change exists but holds no creation intent or packet for CP-0001.");
+    assert.equal(finding.fix, "Choose another title, or remove the stray branch.");
+    return true;
+  });
+  assert.equal(repo.git(["branch", "--show-current"]).trim(), "main");
+  const intents = await (await import("node:fs/promises")).readdir(path.join(repo.path, ".tenet", "runs", "new"));
+  assert.deepEqual(intents.filter((name) => name.endsWith(".json")), []);
+});
+
 test("new recovers empty and garbage lock files without waiting", async (t) => {
   const repo = await seed("new-lock-recovery");
   t.after(repo.cleanup);
@@ -111,4 +129,33 @@ test("new does not steal an empty lock while its owner publishes the PID", async
     await waiter;
   }
   assert.equal((await waiter).result.work?.alias, "CP-0001");
+});
+
+test("new recovers abandoned invalid and dead-owner stale claims", async (t) => {
+  for (const [index, owner] of ["garbage-owner", "2147483647"].entries()) {
+    const repo = await seed(`new-stale-claim-${index}`);
+    try {
+      const directory = path.join(repo.path, ".tenet", "runs", "new");
+      await mkdir(directory, { recursive: true });
+      const lock = path.join(directory, ".lock");
+      const claim = path.join(directory, index === 0 ? ".lock.stale-invalid" : `.lock.stale-${owner}`);
+      await writeFile(lock, owner);
+      await writeFile(claim, "");
+      const waiter = workNew({
+        title: `Claim recovery ${index}`, type: "feature", workType: "feature", lane: "careful", base: "main",
+      }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
+      const timeout = Symbol("timeout");
+      try {
+        const result = await Promise.race([waiter, new Promise<typeof timeout>((resolve) => setTimeout(() => resolve(timeout), 2_000))]);
+        assert.notEqual(result, timeout, `abandoned claim ${claim} blocked new`);
+        if (result !== timeout) assert.equal(result.result.work?.alias, "CP-0001");
+        await assert.rejects(readFile(claim), { code: "ENOENT" });
+      } finally {
+        await rm(claim, { force: true });
+        await waiter;
+      }
+    } finally {
+      await repo.cleanup();
+    }
+  }
 });
