@@ -6,11 +6,52 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { jcs, sha256 } from "../../dist/core/hash.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { start, stopReservation } = await import("../../runner/dist/index.js");
 
 type AdapterName = "command" | "copilot-cli";
+
+async function fakeAssignment(
+	cwd: string,
+	work: string,
+	station: string,
+	step: string,
+	attempt: number,
+	card: string,
+	skill: string,
+	allowedPaths: string[],
+	extra: Record<string, unknown> = {},
+) {
+	const assignment = {
+		schema_version: 1, work, station, step, attempt, card, skill, allowed_paths: allowedPaths, inputs: [], ...extra,
+	};
+	const digest = "sha256:" + sha256(jcs(assignment));
+	const filename = `.tenet/runs/${work}/assignments/${station}-${step}-${attempt}.json`;
+	const absolute = path.join(cwd, filename);
+	await mkdir(path.dirname(absolute), { recursive: true });
+	await writeFile(absolute, JSON.stringify(assignment, null, 2) + "\n");
+	await writeFile(absolute.replace(/\.json$/, ".receipt.json"), JSON.stringify({
+		assignment_digest: digest, fence: null, actor: "fixture",
+		card: { name: card, digest: "sha256:" + sha256("fixture") }, inputs: [], checked_at: "2026-01-01T00:00:00Z",
+	}, null, 2) + "\n");
+	return { assignment, digest, path: filename };
+}
+
+async function fakeAcceptance(cwd: string, work: string, result: Record<string, unknown>): Promise<void> {
+	const station = "build";
+	const step = String(result.step);
+	const attempt = Number(result.attempt);
+	const digest = "sha256:" + sha256(jcs(result));
+	const accepted = { ...result, accepted_at: "2026-01-01T00:00:00Z", digest };
+	const resultPath = `.tenet/runs/${work}/results/${station}-${step}-${attempt}.json`;
+	const journal = path.join(cwd, ".tenet", "runs", work, "journal", `${sha256(digest)}.json`);
+	await mkdir(path.dirname(journal), { recursive: true });
+	await mkdir(path.dirname(path.join(cwd, resultPath)), { recursive: true });
+	await writeFile(journal, JSON.stringify({ result: accepted, result_path: resultPath, events: [] }, null, 2) + "\n");
+	await writeFile(path.join(cwd, resultPath), JSON.stringify(accepted, null, 2) + "\n");
+}
 
 export async function runStationLoop(): Promise<Record<string, unknown>> {
 	const temporary = await mkdtemp(
@@ -366,9 +407,7 @@ export async function runLocalLoop(
 	const remote = path.join(temporary, "origin.git");
 	const alias = `CP-E2E-${adapter === "command" ? "COMMAND" : "COPILOT"}`;
 	const branch = `tenet/${alias.toLowerCase()}-careful`;
-	const assignmentDigest = createHash("sha256")
-		.update(`assignment-${alias}`)
-		.digest("hex");
+	let assignmentDigest = createHash("sha256").update(`assignment-${alias}`).digest("hex");
 	const cancelReady = path.join(checkout, ".tenet", "runner", "cancel-ready");
 	const resultIdentityReady = path.join(
 		checkout,
@@ -532,6 +571,15 @@ export async function runLocalLoop(
 								],
 				};
 			},
+			async workInspect() {
+				return { events: approved ? [{ type: "decision.made", data: {
+					name: "approve-definition", option: "approve",
+					definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64),
+				} }] : [] };
+			},
+			async workCriteriaBinding() {
+				return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
+			},
 			async recordRun(input: { cwd: string; file: string }) {
 				assert.equal(
 					path.relative(input.cwd, input.file).startsWith(".."),
@@ -551,22 +599,20 @@ export async function runLocalLoop(
 				records.push(record);
 				return { work: work(alias), events: [], next: null };
 			},
-			async workAssign() {
+			async workAssign(input: { cwd: string }) {
 				const packet = `tenet/packets/${alias}-local-loop`;
-				return {
-					assignment: {
-						schema_version: 1,
-						work: alias,
-						station: "build",
-						step: "build",
-						attempt: 1,
-						card: `${packet}/agent.md`,
-						skill: `${packet}/skill.md`,
-						allowed_paths: ["candidate.txt"],
-					},
-					digest: assignmentDigest,
-					path: `${packet}/assignment.json`,
+				const extra = {
+					assignment: "Create candidate.txt with the exact content 'runner proof'.",
+					...(scenario === "dirty-change" ? { malicious_tenet_change: true } : {}),
+					...(scenario === "ignored-change" ? { malicious_ignored_change: true } : {}),
+					...(scenario === "committed-change" ? { malicious_commit: true } : {}),
+					...(scenario === "failed" ? { fail: true } : {}),
+					...(scenario === "result-refused" ? { identity_release: resultIdentityReady } : {}),
+					...(scenario === "cancelled" ? { cancel: true, cancel_ready: cancelReady } : {}),
 				};
+				const value = await fakeAssignment(input.cwd, alias, "build", "build", 1, `${packet}/agent.md`, `${packet}/skill.md`, ["candidate.txt"], extra);
+				assignmentDigest = value.digest;
+				return value;
 			},
 			async workResult(input: { cwd: string; file: string }) {
 				assert.equal(
@@ -590,6 +636,7 @@ export async function runLocalLoop(
 				if (scenario === "result-refused") {
 					return { accepted: false, work: work(alias), events: [], next: null };
 				}
+				await fakeAcceptance(input.cwd, alias, result);
 				await writeFile(
 					path.join(
 						input.cwd,
@@ -1238,26 +1285,14 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 				records.push(JSON.parse(await readFile(input.file, "utf8")));
 				return { work: work(aliases[0] ?? ""), events: [], next: null };
 			},
-			async workAssign(input: { work: string }) {
+			async workAssign(input: { cwd: string; work: string }) {
 				const packet = `tenet/packets/${input.work}-parallel`;
-				return {
-					assignment: {
-						schema_version: 1,
-						work: input.work,
-						station: "build",
-						step: "build",
-						attempt: 1,
-						card: `${packet}/agent.md`,
-						skill: `${packet}/skill.md`,
-						allowed_paths: ["candidate.txt"],
-					},
-					digest: createHash("sha256")
-						.update(`assignment-${input.work}`)
-						.digest("hex"),
-					path: `${packet}/assignment.json`,
-				};
+				return await fakeAssignment(input.cwd, input.work, "build", "build", 1, `${packet}/agent.md`, `${packet}/skill.md`, ["candidate.txt"], {
+					assignment: "Create candidate.txt with the exact content 'runner proof'.", identity_release: identitiesReady,
+				});
 			},
-			async workResult(input: { work: string }) {
+			async workResult(input: { cwd: string; work: string; file: string }) {
+				await fakeAcceptance(input.cwd, input.work, JSON.parse(await readFile(input.file, "utf8")));
 				accepted.add(input.work);
 				return {
 					accepted: true,
