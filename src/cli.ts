@@ -9,12 +9,15 @@ import { errorFinding, exitCodeFor, fail, result, version, type Finding } from "
 import type { serveMcp as serveMcpImplementation } from "./mcp/index.js";
 
 export const serveMcp: typeof serveMcpImplementation = async (options) => {
-  const [{ serveMcp }, { withDefinitionRequest }, { defineNext }] = await Promise.all([
+  const [{ serveMcp }, { withDefinitionRequest }, { defineNext }, { readWork }] = await Promise.all([
     import("./mcp/index.js"), import("./work/approvals.js"), import("./work/define-loop.js"),
+    import("./work/records.js"),
   ]);
   return serveMcp({
-    refineNext: async (identity, events, projected) =>
-      withDefinitionRequest(identity, events, await defineNext(identity, events, projected)),
+    refineNext: async (cwd, work, projected) => {
+      const { identity, events } = await readWork(work, { cwd });
+      return withDefinitionRequest(identity, events, await defineNext(identity, events, projected));
+    },
     ...options,
   });
 };

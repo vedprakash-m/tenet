@@ -24,9 +24,7 @@ import { reconstructWork } from "../views/reconstruction.js";
 
 type Projected = { next_actions: NextAction[] };
 /** What the define loop adds to the next actions. The CLI supplies it: this module does not import `work`. */
-export type RefineNext = <T extends Projected>(
-  identity: { cwd: string; directory: string; packet: Packet }, events: readonly Event[], projected: T,
-) => Promise<T>;
+export type RefineNext = (cwd: string, work: string, projected: Projected) => Promise<Projected>;
 
 export type McpIo = {
   cwd?: string;
@@ -274,7 +272,7 @@ async function statusTool(cwd: string, args: JsonObject): Promise<JsonObject> {
   return result;
 }
 
-async function nextTool(cwd: string, args: JsonObject, refineNext?: RefineNext): Promise<JsonObject> {
+async function nextTool(cwd: string, args: JsonObject): Promise<JsonObject> {
   if (args.work !== undefined) {
     if (typeof args.work !== "string" || args.work.length === 0) throw new Error("work must be a string");
     const found = await packet(cwd, args.work);
@@ -300,8 +298,7 @@ async function nextTool(cwd: string, args: JsonObject, refineNext?: RefineNext):
       .then((value) => value.trim(), () => null);
     const policy = await loadPolicy({ cwd });
     const step = await firstLoopStep(policy, found.definition.stage, found.definition.lane);
-    const identity = { cwd, directory: found.directory, packet: found.definition };
-    const projected = projectWorkNext(
+    return projectWorkNext(
       found.definition,
       events,
       recordsRevision,
@@ -310,7 +307,6 @@ async function nextTool(cwd: string, args: JsonObject, refineNext?: RefineNext):
       policy.stop?.failing_evaluations ?? 3,
       step?.id,
     );
-    return refineNext ? refineNext(identity, events, projected) : projected;
   }
   for (const key of Object.keys(args)) {
     if (key !== "work") throw new Error(`unknown next argument: ${key}`);
@@ -425,7 +421,9 @@ async function callTool(
     return { text: textForResult(name, result), result };
   }
   if (name === "tenet_next") {
-    const result = await nextTool(cwd, args, refineNext);
+    const projected = await nextTool(cwd, args);
+    const result = refineNext && typeof args.work === "string"
+      ? { ...await refineNext(cwd, args.work, projected as JsonObject & Projected) } : projected;
     return { text: textForResult(name, result), result };
   }
   if (name === "tenet_reconstruct") {
