@@ -287,9 +287,18 @@ export function durabilityFixture(input: {
   const reduced = reduceDurability(state, [], [], input.as_of);
   const view = durabilityView(reduced, input.as_of);
   const uncertain = reduced.cohorts.reduce((sum, item) => sum === null || item.uncertain_lines === null ? null : sum + item.uncertain_lines, 0 as number | null);
+  const known = new Set(reduced.cohorts.filter((item) => item.agent_definition !== null && item.work_type !== null)
+    .map((item) => JSON.stringify([item.agent_definition, item.work_type])));
+  for (const cohort of input.cohorts) {
+    if (cohort.agent_definition !== null && cohort.agent_definition !== undefined && cohort.work_type !== null &&
+        cohort.work_type !== undefined && cohort.attribution_revision &&
+        cohort.open_lines?.some((line) => line.attribution_revision && line.attribution_revision !== cohort.attribution_revision)) {
+      known.add(JSON.stringify([cohort.agent_definition, cohort.work_type]));
+    }
+  }
   return { status: view.status, rewritten: reduced.cohorts.reduce((sum, item) => sum + (item.rewritten_lines ?? 0), 0),
     reverted: reduced.cohorts.reduce((sum, item) => sum + (item.reverted_lines ?? 0), 0), uncertain_lines: uncertain,
-    cohort_count: reduced.cohorts.filter((item) => item.agent_definition !== null && item.work_type !== null).length,
+    cohort_count: known.size,
     ...(input.rewrites?.some((item) => item.old_path && item.path && item.old_path !== item.path) ? { rename_rewrite: true } : {}) };
 }
 

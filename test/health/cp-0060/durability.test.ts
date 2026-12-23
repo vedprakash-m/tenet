@@ -215,6 +215,14 @@ test("CP0060-3: late attribution without supersession remains a competing fixtur
   assert.equal(value.cohort_count, 0);
 });
 
+test("CP0060-3: explicit line attribution conflict retains its declared fixture cohort", () => {
+  const value = durabilityFixture({ as_of: at, cohorts: [{ origin_commit: commit, work_id: "CP-1", integrated_at: origin,
+    agent_definition: "builder", work_type: "fix", attribution_revision: "human", path: file,
+    open_lines: [{ line: 1, origin_commit: commit, integrated_at: origin, attribution_revision: "agent" }] }] });
+  assert.equal(value.status, "incomplete");
+  assert.equal(value.cohort_count, 1);
+});
+
 test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reaches an old origin", async (t) => {
   const repo = await tmpRepo("durability-late-board");
   t.after(repo.cleanup);
