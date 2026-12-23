@@ -149,7 +149,15 @@ async function unchangedLocalKeys(
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
       throw error;
     }
-    if (isDeepStrictEqual(pointerValue(decodeJson(text), key.pointer), installed)) unchanged.add(id);
+    let current: unknown;
+    try {
+      current = pointerValue(decodeJson(text), key.pointer);
+    } catch (error) {
+      // Keep an unreadable candidate visible until the user authorizes editing it.
+      if (error instanceof SyntaxError) continue;
+      throw error;
+    }
+    if (isDeepStrictEqual(current, installed)) unchanged.add(id);
   }
   return unchanged;
 }
