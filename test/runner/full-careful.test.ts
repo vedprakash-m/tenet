@@ -21,6 +21,7 @@ const streams = (cwd: string) => ({ cwd, stdin: process.stdin, stdout: sink(), n
 const digest = (value: string | Buffer) => "sha256:" + createHash("sha256").update(value).digest("hex");
 
 async function approval(worktree: string, work: string): Promise<void> {
+	// The recorder owns this event; the fixture simulates it only when requested by the test.
 	const packets = path.join(worktree, "tenet", "packets");
 	const packet = (await readdir(packets)).find((name) => name.startsWith(`${work}-`));
 	assert.ok(packet);
@@ -41,7 +42,7 @@ async function approval(worktree: string, work: string): Promise<void> {
 	}, null, 2) + "\n");
 }
 
-test("a real careful start reaches the Owner approval after a valid agent result", async (t) => {
+async function runFullCareful(t: { after: (cleanup: () => Promise<void>) => void }, simulateApproval: boolean) {
 	const require = createRequire(path.join(process.cwd(), "runner", "dist", "core-api.js"));
 	assert.equal(await realpath(require.resolve("@vedprakash-m/tenet")), await realpath(path.join(process.cwd(), "dist", "sdk.js")));
 	const repo = await tmpRepo("full-careful");
@@ -81,6 +82,7 @@ for (const file of [definition, criteria]) {
   outputs.push(file.replaceAll("\\\\", "/")+"@sha256:"+hash);
 }
 await writeFile(${JSON.stringify(marker)}, "launched");
+await import("node:fs/promises").then((fs) => fs.appendFile(${JSON.stringify(marker + ".count")}, "1\\n"));
 console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 `);
 	await repo.write(".tenet/runner.yaml", JSON.stringify({
@@ -106,7 +108,7 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 				if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
 				throw error;
 			});
-			if (files.length > 0 && !requested) {
+			if (simulateApproval && files.length > 0 && !requested) {
 				await approval(input.cwd, work);
 				requested = true;
 			}
@@ -122,11 +124,27 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 		onError: (error) => errors.push(error),
 	});
 	assert.equal(await readFile(marker, "utf8"), "launched");
-	assert.equal(result.works[0]?.state, "reached", JSON.stringify({ result, errors }));
-	assert.equal(requested, true);
-	assert.deepEqual(errors, []);
-	const worktree = path.join(repo.path, ".tenet", "runs", work, "worktree");
-	const next = await core.workNext({ ...streams(worktree), work });
-	assert.equal(next.next_actions[0]?.who, "Owner");
-	assert.equal(next.next_actions[0]?.request?.name, "approve-definition");
+	assert.equal((await readFile(marker + ".count", "utf8")).trim().split("\n").length, 1);
+	if (simulateApproval) {
+		assert.equal(result.works[0]?.state, "reached", JSON.stringify({ result, errors }));
+		assert.equal(requested, true);
+		assert.deepEqual(errors, []);
+		const worktree = path.join(repo.path, ".tenet", "runs", work, "worktree");
+		const next = await core.workNext({ ...streams(worktree), work });
+		assert.equal(next.next_actions[0]?.who, "Owner");
+		assert.equal(next.next_actions[0]?.request?.name, "approve-definition");
+	} else {
+		assert.equal(result.works[0]?.state, "waiting-human", JSON.stringify({ result, errors }));
+		assert.equal(requested, false);
+		assert.equal(errors.length, 1);
+		assert.match(errors[0]?.message ?? "", /waiting for the recorder.*approval request/i);
+	}
+}
+
+test("a real careful start stops at a simulated Owner approval request", async (t) => {
+	await runFullCareful(t, true);
+});
+
+test("a real careful start waits for the recorder approval request without redispatch", async (t) => {
+	await runFullCareful(t, false);
 });
