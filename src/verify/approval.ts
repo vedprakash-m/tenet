@@ -5,6 +5,11 @@ import { parseDocument } from "yaml";
 
 export const APPROVE_DEFINITION = "approve-definition";
 
+/** The define loop's gate options in order, stop first; `/tenet pick <n>` answers by position. */
+export const definitionChoices = [
+  { id: "1", label: "stop" }, { id: "2", label: "revise" }, { id: "3", label: "approve" },
+] as const;
+
 /** `limits.rounds` of the define loop (kit/loops/define.yaml). */
 const reviewRounds = 5;
 

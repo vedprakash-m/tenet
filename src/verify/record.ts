@@ -15,7 +15,7 @@ import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { renderCard, SummaryOverflow } from "./card.js";
-import { APPROVE_DEFINITION, definitionAwaitingApproval, type DefinitionAwaitingApproval } from "./approval.js";
+import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type DefinitionAwaitingApproval } from "./approval.js";
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
 import { keepHealthBaseline, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
@@ -1091,11 +1091,12 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
   }
   if (definition && loaded && pr?.author && forge.postDecisionRequest) {
-    const handoff = await definitionRequest(definition, {
+    const asked = await definitionRequest(definition, {
       policy: loaded.policy, pr: { number: pr.number, head: pr.head, author: pr.author }, repository: event.repository,
       tested, evaluation, records: options.records, publish: forge.postDecisionRequest.bind(forge, pr.number),
     });
-    if (handoff) healthRequests.push(handoff);
+    if (asked.handoff) healthRequests.push(asked.handoff);
+    if (asked.note) notes.push(asked.note);
   }
   const reports = evidence.report;
   const requirements = touched.flatMap(({ id, why }) => {
@@ -1210,30 +1211,42 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
   policy: Policy; pr: { number: number; head: string; author: string }; repository: string;
   tested: { commit: string; base: string }; evaluation: string; records: RecordsStore;
   publish: GateDecisionHandoff["publish"];
-}): Promise<GateDecisionHandoff | null> {
+}): Promise<{ handoff?: GateDecisionHandoff; note?: string }> {
   const owner = input.policy.owners?.[0];
-  if (!owner || !input.records.readDecisions) return null;
+  if (!owner || !input.records.readDecisions) return {};
   const stored = await input.records.readDecisions(input.pr.number).catch(() => undefined);
-  if (!stored) return null;
+  if (!stored) return {};
   const work = `pr-${input.pr.number}`;
+  let malformed: string | undefined;
   const parsed = (prefix: string) => Object.entries(stored.files).filter(([filename]) => filename.startsWith(prefix))
-    .map(([, bytes]) => JSON.parse(bytes) as Record<string, string>);
+    .flatMap(([filename, bytes]) => {
+      try { return [JSON.parse(bytes) as Record<string, string>]; }
+      catch { malformed ??= filename; return []; }
+    });
   const shown = new Set(parsed("decisions/presentations/").map(({ request_id }) => request_id));
   const open = parsed("decisions/requests/").some((request) => request.decision_name === APPROVE_DEFINITION &&
     request.repository === input.repository && request.work === work && request.target === definition.work &&
     request.definition_digest === definition.definition_digest && request.criteria_digest === definition.criteria_digest &&
     request.evaluation_id === input.evaluation &&
     shown.has(request.request_id));
-  const approved = parsed(`observations/${work}/`).some((entry) => {
-    const answer = (entry as { data?: { repository?: unknown; decision?: Record<string, unknown> | null } }).data;
-    return answer?.repository === input.repository && answer.decision?.name === APPROVE_DEFINITION &&
+  const answered = parsed(`observations/${work}/`).map((entry) =>
+    (entry as { data?: { repository?: unknown; decision?: Record<string, unknown> | null } }).data)
+    .find((answer) => answer?.repository === input.repository && answer.decision?.name === APPROVE_DEFINITION &&
       answer.decision.target === definition.work && answer.decision["x-criteria-digest"] === definition.criteria_digest &&
-      (answer.decision.subject as { digest?: unknown }).digest === definition.definition_digest;
-  });
-  if (open || approved) return null;
+      (answer.decision.subject as { digest?: unknown }).digest === definition.definition_digest)?.decision;
+  if (malformed) return { note: message("TN-SCHEMA", { path: malformed, schema: "records", pointer: "" }).message };
+  if (answered) {
+    return answered.kind === "approve" && answered["x-assurance"] === "detected"
+      ? { note: `approve-definition by ${String(answered.actor)}: detected, not independently verified ` +
+          `(no host binding attests credential separation) · pull request opened by ${String(answered["x-opened-by"])}` }
+      : {};
+  }
+  if (open) return {};
+  // A bot, or the Owner's own account, opening the pull request means an agent session may hold the Owner's access.
+  const sessionAccounts = [...(owner.forge_accounts ?? []), ...(input.policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? [])];
   // The decision schema takes a commit only with its algorithm named.
   const revision = `${input.tested.base.length === 64 ? "sha256" : "sha1"}:${input.tested.base}`;
-  return {
+  return { handoff: {
     gate: { next: { action: "request-decision" } }, commit: input.pr.head, publish: input.publish,
     request: {
       repository: input.repository, work, target: definition.work,
@@ -1241,12 +1254,13 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
       decision_kind: "approve", decision_name: APPROVE_DEFINITION,
       definition_digest: definition.definition_digest, criteria_digest: definition.criteria_digest,
       question: `Approve the definition of ${definition.work} (${definition.title.replace(/[\r\n`<>@]+/g, " ")})?`,
-      choices: [], evaluation_id: input.evaluation, policy_revision: revision,
+      choices: [...definitionChoices], evaluation_id: input.evaluation, policy_revision: revision,
       allowed_actors: [owner.id],
     },
     proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [] }], level: input.policy.level,
-      pr_author: input.pr.author, minimum_strength: "forge-verified" },
-  };
+      pr_author: input.pr.author, minimum_strength: "forge-verified",
+      ...(sessionAccounts.includes(input.pr.author) ? { agent_session_owner: owner.id } : {}) },
+  } };
 }
 
 export type GateDecisionHandoff = {

@@ -7,7 +7,7 @@ import type { Event } from "../types/generated.js";
 import type { GateInput } from "../types/cp0050-local-types.js";
 import { definitionSubject, routedToApprove } from "../verify/approval.js";
 import { thresholdGate, type NextAction } from "../views/next.js";
-import { recordedDefinitionApprovals } from "./approvals.js";
+import { recordedDefinitionApprovals, recordedDefinitionRefusal } from "./approvals.js";
 import type { WorkIdentity } from "./records.js";
 
 type Work = Pick<WorkIdentity, "cwd" | "directory" | "packet">;
@@ -120,6 +120,15 @@ export async function defineNext<T extends { next_actions: NextAction[] }>(
       command: pins.length ? null : `tenet record --pin-tests --work ${id}` });
   }
   if (!bytes) return projected;
+  const refusal = await recordedDefinitionRefusal(identity);
+  if (refusal === "stop") {
+    return answer({ who: "agent", action: "escalate",
+      command: `tenet escalate --work ${id} --reason "The Owner answered stop to the definition"` });
+  }
+  if (refusal === "revise") {
+    const previous = await newestAttempt(identity, "shape");
+    return answer(step("shape", previous.accepted ? previous.attempt + 1 : undefined));
+  }
   const subject = definitionSubject(bytes.definition, bytes.criteria).digest;
   const gates = events.filter((event) => event.type === "gate" && event.data?.station === "define")
     .map((event) => ({ id: event.id, data: event.data! }));

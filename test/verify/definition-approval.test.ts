@@ -105,7 +105,7 @@ test("a reviewed definition gets one approve-definition request bound to both di
     assert.doesNotMatch(recorded.posted[0]!, /expires/);
     assert.match(recorded.posted[0]!, /\/tenet approve @/);
     assert.match(recorded.posted[0]!, new RegExp(request.definition_digest));
-    assert.doesNotMatch(recorded.posted[0]!, /tenet pick/);
+    assert.match(recorded.posted[0]!, /1\. stop\n- 2\. revise\n- 3\. approve[\s\S]*tenet pick <n>/);
     assert.ok(Object.keys(recorded.records.files).some((name) => name.startsWith("decisions/presentations/")));
   } finally { await repo.cleanup(); }
 });

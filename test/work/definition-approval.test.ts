@@ -38,7 +38,9 @@ async function careful() {
   await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
   await repo.write(".gitignore", ".tenet/\n");
   const base = commit(repo);
-  repo.git(["remote", "add", "origin", origin.path]);
+  // A forge-shaped address, so the reader can tell which repository it is in.
+  repo.git(["config", `url.${origin.path}.insteadOf`, "https://github.com/fixture/checkout.git"]);
+  repo.git(["remote", "add", "origin", "https://github.com/fixture/checkout.git"]);
   await repo.write(`${folder}/packet.yaml`,
     "id: CP-0001\ntitle: Greeting\ntype: feature\nlane: careful\nstage: define\nstatus: active\nhistory: []\n");
   await repo.write(`${folder}/definition.md`, definition);
@@ -46,11 +48,13 @@ async function careful() {
   await repo.write(`${folder}/events/01ARZ3NDEKTSV4RRFFQ69G5FA0.json`, gate);
   commit(repo);
   const posted: string[] = [];
+  let lastCard: { why: Array<{ text: string }> } = { why: [] };
+  const card = () => lastCard;
   const recordHead = async () => {
     const head = repo.git(["rev-parse", "HEAD"]).trim();
     const workflow = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at };
     const pull = { number: 1, head, base, body: definition, author: "agent-bot" };
-    await record({ kind: "workflow_run", repository, run: workflow, base },
+    lastCard = (await record({ kind: "workflow_run", repository, run: workflow, base },
       { ...emptyDeps, policy: async () => policy, verifyLock: async () => {} }, {
         cwd: repo.path, now: () => new Date(at), version: packageVersion, render: () => "card",
         checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
@@ -64,7 +68,7 @@ async function careful() {
             return { visible_source_id: String(posted.length), presented_at: at };
           },
         },
-      });
+      })).card;
     repo.git(["fetch", "-q", "--no-tags", "origin", "+refs/tenet/records:refs/tenet/records"]);
     return head;
   };
@@ -96,7 +100,7 @@ async function careful() {
   };
   const pin = () => recordPinTests("CP-0001", { cwd: repo.path });
   const cleanup = async () => { await repo.cleanup(); await origin.cleanup(); };
-  return { repo, posted, recordHead, next, reply, writeTests, pin, cleanup };
+  return { repo, posted, recordHead, next, reply, writeTests, pin, card, cleanup };
 }
 
 test("next shows the recorder's open approve-definition request", async () => {
@@ -111,7 +115,7 @@ test("next shows the recorder's open approve-definition request", async () => {
     assert.equal(action?.command, null);
     assert.equal(action?.request?.name, "approve-definition");
     assert.match(action?.request?.id ?? "", /^sha256:[a-f0-9]{64}$/);
-    assert.deepEqual(action?.request?.options, ["approve"]);
+    assert.deepEqual(action?.request?.options, ["stop", "revise", "approve"]);
     assert.match(work.posted[0]!, new RegExp("@" + action?.request?.evaluation));
   } finally { await work.cleanup(); }
 });
@@ -171,5 +175,70 @@ test("an approved definition is not asked about again under a new evaluation", a
     commit(work.repo);
     await work.recordHead();
     assert.equal(work.posted.length, 1);
+  } finally { await work.cleanup(); }
+});
+
+test("the three options are answered on the pull request by number, stop first", async () => {
+  for (const [body, kind, command] of [
+    ["/tenet pick 1", "choose", /^tenet escalate /],
+    ["/tenet pick 2", "choose", /^tenet assign --step shape /],
+    ["/tenet pick 3", "approve", /^tenet assign --step tests /],
+  ] as const) {
+    const work = await careful();
+    try {
+      const head = await work.recordHead();
+      assert.match(work.posted[0]!, /1\. stop\n- 2\. revise\n- 3\. approve/);
+      const { decision } = await work.reply(head, { kind: "issue_comment", body });
+      assert.equal(decision?.kind, kind, body);
+      const [action] = (await work.next()).next_actions;
+      assert.match(action?.command ?? "", command, body);
+      await work.repo.write("notes.txt", "unrelated\n");
+      commit(work.repo);
+      await work.recordHead();
+      assert.equal(work.posted.length, 1, "an answered definition is not asked about again");
+    } finally { await work.cleanup(); }
+  }
+});
+
+test("an approval with no attested credential separation is shown as detected, never as independent", async () => {
+  const work = await careful();
+  try {
+    const head = await work.recordHead();
+    const { decision } = await work.reply(head, { kind: "issue_comment", body: "/tenet approve" });
+    assert.equal((decision as Record<string, unknown>)["x-assurance"], "detected");
+    assert.equal((decision as Record<string, unknown>)["x-opened-by"], "agent-bot");
+    assert.deepEqual((await work.next()).next_actions.slice(1),
+      [{ who: "recorder", action: "approval-detected-only", command: null }]);
+    const card = await work.recordHead().then(() => work.card());
+    assert.ok(card.why.some(({ text }) => /approve-definition.*owner.*detected, not independently verified.*agent-bot/.test(text)),
+      JSON.stringify(card.why));
+  } finally { await work.cleanup(); }
+});
+
+test("a request or approval that belongs to another repository is ignored", async () => {
+  const work = await careful();
+  try {
+    await work.writeTests();
+    const head = await work.recordHead();
+    await work.reply(head, { kind: "issue_comment", body: "/tenet approve" });
+    work.repo.git(["config", "remote.origin.url", "https://github.com/fixture/another.git"]);
+    await assert.rejects(work.pin, { code: "TN-WORK-PIN" });
+    assert.notEqual((await work.next()).next_actions[0]?.action, "decide");
+  } finally { await work.cleanup(); }
+});
+
+test("a malformed decision record is reported by name, not skipped or thrown raw", async () => {
+  const work = await careful();
+  try {
+    await work.recordHead();
+    const records = new GitRecords(work.repo.path);
+    await records.write(await records.read([]), { "decisions/requests/broken.json": "{" }, "broken");
+    work.repo.git(["fetch", "-q", "--no-tags", "origin", "+refs/tenet/records:refs/tenet/records"]);
+    await assert.rejects(work.next, (error: { code?: string; message?: string }) =>
+      error.code === "TN-SCHEMA" && /decisions\/requests\/broken\.json/.test(error.message ?? ""));
+    await work.repo.write("notes.txt", "unrelated\n");
+    commit(work.repo);
+    await work.recordHead();
+    assert.ok((await work.card()).why.some(({ text }) => text.includes("decisions/requests/broken.json")));
   } finally { await work.cleanup(); }
 });

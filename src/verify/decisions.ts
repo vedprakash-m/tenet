@@ -57,7 +57,8 @@ export function renderRequest(request: DecisionRequest): string {
     "",
     request.decision_name === "approve-definition"
       ? [`Definition \`${request.definition_digest}\``, `Criteria \`${request.criteria_digest}\``, "",
-        `Approve this pull request, or reply \`/tenet approve @${evaluation}\`.`].join("\n")
+        `Approve this pull request, or reply \`/tenet approve @${evaluation}\`.`,
+        `To stop or revise, reply \`/tenet pick <n> @${evaluation}\`.`].join("\n")
       : request.decision_name === "accept-health-regression"
       ? `Reply \`/tenet waive ${request.target} @${evaluation} <reason>\` (expires ${request.expires_at}).`
       : `Reply \`/tenet approve @${evaluation}\` or \`/tenet pick <n> @${evaluation}\` (expires ${request.expires_at}).`,
@@ -272,7 +273,16 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     actor, target: request.target, subject: request.subject, request_id: request.request_id, evaluation_id: request.evaluation_id,
     proof: { strength: "forge-verified", via: review ? "review" : "reply", policy_revision: request.policy_revision },
   };
-  if (reply.kind === "pick") {
+  if (request.decision_name === "approve-definition") {
+    const choice = reply.kind === "approve" ? "3" : reply.kind === "pick" ? reply.choice_id : undefined;
+    if (!request.choices.some(({ id }) => id === choice)) return result;
+    result.decision = {
+      ...base, ...(choice === "3" ? { kind: "approve" as const } : { kind: "choose" as const, choice_id: choice! }),
+      name: request.decision_name, "x-criteria-digest": request.criteria_digest, "x-opened-by": proof.pr_author,
+      // Nothing attests that the agent cannot use this account, so the answer is detected, not independent (ci.md 6).
+      ...(proof.credential_separation_attested === true ? {} : { "x-assurance": "detected" }),
+    } as unknown as Decision;
+  } else if (reply.kind === "pick") {
     if ((request.decision_kind !== "choose" && request.decision_kind !== "approve") ||
         !request.choices.some(({ id }) => id === reply.choice_id)) return result;
     result.decision = { ...base, kind: "choose", choice_id: reply.choice_id };
@@ -291,9 +301,6 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     result.decision = { ...base, kind: "waive", scope: waiver.scope, expiry: waiver.expiry, reason,
       ...(request.decision_name ? { name: request.decision_name } : {}) };
     if (request.decision_name === "accept-health-regression") Object.assign(observation, { forge_actor: event.actor_login });
-  } else if (request.decision_name === "approve-definition") {
-    result.decision = { ...base, kind: "approve", name: request.decision_name,
-      "x-criteria-digest": request.criteria_digest } as Decision;
   } else if (request.decision_kind === "approve") {
     result.decision = { ...base, kind: "approve" };
   }
