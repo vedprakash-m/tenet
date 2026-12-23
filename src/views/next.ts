@@ -127,7 +127,21 @@ export function projectNextActions(
       command: `tenet decide --work ${work.alias}`,
     }];
   }
+  if (work.station === "intake") {
+    return [{
+      who: "agent",
+      action: "move",
+      command: `tenet move --work ${work.alias} --to define`,
+    }];
+  }
   const action = work.station ?? "intake";
+  if (action === "intake" && (work.lane === "careful" || work.lane === "deep")) {
+    return [{
+      who: "agent",
+      action: "move",
+      command: `tenet move --work ${work.alias} --to define`,
+    }];
+  }
   const hasAccepted = events.some((event) => event.type === "evidence.recorded" &&
     event.data?.kind === "step-result" && event.data?.station === action);
   if (card && typeof card.tested_revision === "string") {
