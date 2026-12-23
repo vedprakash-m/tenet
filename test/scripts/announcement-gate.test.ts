@@ -84,3 +84,72 @@ test("announcement gate finds squash and rebase outcomes at their recorded one-p
 	]);
 	assert.equal(result.counts.unsigned, 1);
 });
+
+test("announcement gate prefers a merge over a later subject marker for the same PR", async (t) => {
+	const repo = await tmpRepo("announcement-merge-precedence");
+	t.after(() => repo.cleanup());
+	await repo.write("README.md", "base\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "base"]);
+	repo.git(["branch", "-M", "main"]);
+	repo.git(["checkout", "-b", "feature"]);
+	await repo.write("feature.md", "feature\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "feature"]);
+	repo.git(["checkout", "main"]);
+	repo.git(["merge", "--no-ff", "feature", "-m", "Merge pull request #10 from test/feature", "-m", "Actual merged change"]);
+	const merge = repo.git(["rev-parse", "HEAD"]).trim();
+	await repo.write("followup.md", "followup\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "Follow up on the report (#10)"]);
+	repo.git(["checkout", "--orphan", "records"]);
+	repo.git(["rm", "-rf", "."]);
+	await repo.write("board/board.json", JSON.stringify({
+	  schema_version: 1,
+	  work_outcomes: [{
+	    work: "pr-10", pr: 10, lane: "quick", endpoint: "integrated", signed: true,
+	    claims: { all_satisfied: true, unsatisfied: [] }, verified_at: "2026-12-20T00:00:00Z",
+	    tested_commit: merge,
+	  }],
+	}));
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "records"]);
+	repo.git(["update-ref", "refs/tenet/records", "HEAD"]);
+	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-21T00:00:00Z", null);
+	assert.deepEqual(result.rows.map(({ pr, commit, title, status, signature }) => [pr, commit, title, status, signature]), [
+	  [10, merge, "Actual merged change", "verified", "signed"],
+	]);
+});
+
+test("announcement gate prefers a record-bound commit over a later subject marker", async (t) => {
+	const repo = await tmpRepo("announcement-bound-precedence");
+	t.after(() => repo.cleanup());
+	await repo.write("README.md", "base\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "base"]);
+	repo.git(["branch", "-M", "main"]);
+	await repo.write("change.md", "change\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "Recorded change without a PR marker"]);
+	const recorded = repo.git(["rev-parse", "HEAD"]).trim();
+	await repo.write("followup.md", "followup\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "Follow up on the report (#11)"]);
+	repo.git(["checkout", "--orphan", "records"]);
+	repo.git(["rm", "-rf", "."]);
+	await repo.write("board/board.json", JSON.stringify({
+	  schema_version: 1,
+	  work_outcomes: [{
+	    work: "pr-11", pr: 11, lane: "quick", endpoint: "integrated", signed: false,
+	    claims: { all_satisfied: true, unsatisfied: [] }, verified_at: "2026-12-20T00:00:00Z",
+	    tested_commit: recorded,
+	  }],
+	}));
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "records"]);
+	repo.git(["update-ref", "refs/tenet/records", "HEAD"]);
+	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-21T00:00:00Z", 1);
+	assert.deepEqual(result.rows.map(({ pr, commit, title, status, signature }) => [pr, commit, title, status, signature]), [
+	  [11, recorded, "Recorded change without a PR marker", "verified", "unsigned"],
+	]);
+});
