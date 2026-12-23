@@ -1,10 +1,9 @@
 # README first-screen draft
 
 The candidate first screen below uses the same quick-start copy as the
-`README.md` quick-start section. The careful-change and qualifying-host
-portions of the complete journey need a person and a qualified host. The
-automated proof reports them as pending; the reference runner itself ships in
-0.4.0.
+`README.md` quick-start section. [Careful changes are an early preview: they stop after shaping.](../status.md#shipped-by-release)
+The qualifying-host stage also needs a person and a qualified host. The
+automated proof reports these as pending; the reference runner is available.
 
 ## Quick start
 
@@ -39,8 +38,7 @@ The [quick-start journeys][quick-start] cover existing repositories, new
 projects, existing CI, local settings, agent prompts, and packed candidates.
 The candidate proof runs the shipped starter and all four temporary-repository
 fixtures on Linux, macOS, and Windows. The automated proof does not run the
-agent or the runner; those stages need a qualified host and a person. The live
-real-sandbox careful-lane proof is still pending.
+agent or the runner; those stages need a qualified host and a person.
 
 [quick-start]: https://github.com/vedprakash-m/tenet/blob/main/docs/quick-start/README.md
 [starter]: https://github.com/vedprakash-m/tenet/tree/main/examples/starter

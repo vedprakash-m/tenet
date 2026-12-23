@@ -1,10 +1,10 @@
 # Release and install
 
-> **0.4.0.** This page describes CP-0024 release and install behavior. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
+> This page describes CP-0024 release and install behavior. [Careful changes are an early preview: they stop after shaping.](status.md#shipped-by-release)
 
 ## Release package pair
 
-Tenet 0.4.0 publishes matching core and reference-runner packages. The release process packs both tarballs from the same tested source, pins the runner to the exact core version and verifies that both artifacts contain the applicable licence materials.
+Core and runner 0.4.1 are published on npm; 0.4.0 remains available. The release process packs matching packages from the same tested source, pins the runner to the exact core version and verifies that both artifacts contain the applicable licence materials.
 
 The matching pair is validated together in an empty temporary project. The checks include:
 
@@ -15,7 +15,7 @@ The matching pair is validated together in an empty temporary project. The check
 - reused registry publications are accepted only after npm provenance verification;
 - published registry digests match the tested tarballs.
 
-The core and runner are not a peer-bundle fallback: an unavailable match is a package mismatch, not a substitute install.
+Keep the core and runner on matching versions. An unavailable match is a package mismatch.
 
 ## Install the matching pair
 
@@ -38,6 +38,6 @@ The release process reconciles partial publication by version and digest. A part
 - compare registry digests with the tarballs and starter package/version/integrity pins;
 - do not promote a reused publication unless npm provenance is verified for the exact package and integrity;
 - do not promote stale or mismatched packages;
-- complete or withdraw the publication as a release operation.
+- finish or withdraw the publication as a release action.
 
 The package build gate is separate from the announcement and evidence. Pilot completion, a changed release criterion and a licensing decision do not complete a package build by themselves.
