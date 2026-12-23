@@ -54,8 +54,8 @@ Ask the coding agent to follow the installed `tenet-draft-specs` skill and ask
 only the questions that require your decision. Review every source citation,
 open conflict, and inferred statement. Commit the drafts, inspect
 `tenet onboard --card`, and bless the sections before setup becomes binding.
-`tenet onboard --card` requires a committed specification draft; it exits 2
-with `TN-USAGE-ONBOARD` if no draft has been committed.
+`tenet onboard --card` exits 2 with `TN-USAGE-ONBOARD` when no draft exists.
+It exits 1 with `TN-SUBJ-DIRTY` when a draft exists but is uncommitted.
 
 This stage is journey content, but the automated groundwork stops before agent
 drafting and human blessing. It is reported as pending because a qualifying
@@ -92,8 +92,8 @@ tenet check
 tenet board
 ```
 
-`tenet check` exits 1 with `TN-ONBOARD-REQUIRED` until a specification draft is
-committed. The board still works immediately after setup and shows what remains.
+`tenet check` exits 1 with `TN-ONBOARD-REQUIRED` until a specification draft
+exists. The board still works immediately after setup and shows what remains.
 
 The board is a view of what remains, not a replacement for review. In observe
 mode it reports findings and pending work without making advisory evidence into
