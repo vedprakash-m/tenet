@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
@@ -7,6 +7,7 @@ import { makeInitCommand } from "../../dist/commands/init.js";
 import { init } from "../../dist/install/init.js";
 import { localIntegrityWarning } from "../../dist/install/integrity.js";
 import { preflight } from "../../dist/install/preflight.js";
+import { remove } from "../../dist/install/remove.js";
 import { packageVersion } from "../helpers/packageVersion.ts";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
@@ -43,16 +44,19 @@ async function fixture(t: { after: (cleanup: () => Promise<void> | void) => void
   const command = makeInitCommand({
     terminal: true,
     integrity: fixtureIntegrity,
-    preflight: (options) => preflight({ ...options, environment }),
+    preflight: (options) => {
+      options.environment = environment;
+      return preflight(options);
+    },
     init: (options, integrity) => init({ ...options, environment }, integrity),
   });
-  const run = async (interactive = false, input = ["y\n", "y\n"]) => {
+  const run = async (interactive = false, input = ["y\n", "y\n"], localHosts = true) => {
     let stdout = "";
     let stderr = "";
     const outcome = await command.run?.({
       args: [],
       options: {
-        ...(interactive ? {} : { "--yes": true, "--local-hosts": true }),
+        ...(interactive ? {} : { "--yes": true, ...(localHosts ? { "--local-hosts": true } : {}) }),
         "--host": ["cursor", "vscode"],
       },
       cwd: repo.path,
@@ -71,7 +75,7 @@ async function fixture(t: { after: (cleanup: () => Promise<void> | void) => void
   const vscode = path.join(profile, "Code", "User", "mcp.json");
   const cursor = path.join(profile, "Cursor", "User", "mcp.json");
   const driftVscode = () => rm(vscode);
-  return { run, vscode, cursor, driftVscode };
+  return { run, vscode, cursor, driftVscode, repo, environment };
 }
 
 test("[AB-1] repeat init omits unchanged local MCP keys from its edit list", async (t) => {
@@ -108,4 +112,33 @@ test("[AB-3] interactive repeat init omits matching local MCP keys and skips an 
   assert.match(drifted.stdout, /vscode:/);
   assert.doesNotMatch(drifted.stdout, /cursor:/);
   assert.match(drifted.stdout, /Edit local host settings outside the repository\?/);
+});
+
+test("[AB-4] invalid local settings do not fail repeat init without consent to edit them", async (t) => {
+  const setup = await fixture(t);
+  await setup.run(false, undefined, false);
+  await mkdir(path.dirname(setup.vscode), { recursive: true });
+  await writeFile(setup.vscode, '{"servers": { // half edited\n');
+  const repeat = await setup.run(true, ["n\n", "y\n"]);
+  assert.match(repeat.stdout, /Edit local host settings outside the repository\?/);
+  assert.match(repeat.stdout, /No local host settings changed/);
+  assert.equal(await readFile(setup.vscode, "utf8"), '{"servers": { // half edited\n');
+});
+
+test("[AB-5] skipped unchanged local consent preserves ownership for remove", async (t) => {
+  const setup = await fixture(t);
+  await setup.run();
+  await setup.run(true);
+  const manifest = JSON.parse(await readFile(
+    path.join(setup.repo.path, ".tenet", "manifest.local.json"),
+    "utf8",
+  )) as { keys: Array<{ host: string }> };
+  assert.deepEqual(manifest.keys.map(({ host }) => host).sort(), ["cursor", "vscode"]);
+  const result = await remove({ cwd: setup.repo.path, environment: setup.environment });
+  assert.ok(result.removed.some(({ path: filename }) =>
+    filename.replaceAll("\\", "/") === setup.vscode.replaceAll("\\", "/")));
+  assert.ok(result.removed.some(({ path: filename }) =>
+    filename.replaceAll("\\", "/") === setup.cursor.replaceAll("\\", "/")));
+  await assert.rejects(readFile(setup.vscode), { code: "ENOENT" });
+  await assert.rejects(readFile(setup.cursor), { code: "ENOENT" });
 });
