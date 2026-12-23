@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { confine } from "../core/fs.js";
@@ -22,30 +22,46 @@ function inside(directory: string, target: string): boolean {
   return !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
-/** The first installed package under `modules` that leads back into the user's `root`, outside `dependencies`. */
-async function leadsBack(modules: string, root: string, dependencies: string, scope = ""): Promise<string | null> {
-  for (const entry of await readdir(modules, { withFileTypes: true }).catch(() => [])) {
-    const at = path.join(modules, entry.name);
-    const name = scope + entry.name;
-    if (entry.isSymbolicLink()) {
-      const target = await realpath(at).catch(() => null);
-      if (target === null || inside(root, target) && !inside(dependencies, target)) return name;
-    } else if (!entry.isDirectory() || entry.name === ".bin") continue;
-    else {
-      const found = entry.name.startsWith("@") ? await leadsBack(at, root, dependencies, name + "/")
-        : entry.name === ".pnpm" ? await inStore(at, root, dependencies)
-        : await leadsBack(path.join(at, "node_modules"), root, dependencies);
-      if (found) return found;
-    }
-  }
-  return null;
-}
+/** A path still to look at: the package it belongs to, and whether it holds packages. */
+type Look = { at: string; name: string; modules: boolean; scope?: string };
 
-async function inStore(store: string, root: string, dependencies: string): Promise<string | null> {
-  for (const entry of await readdir(store)) {
-    const found = entry === "node_modules" ? await leadsBack(path.join(store, entry), root, dependencies)
-      : await leadsBack(path.join(store, entry, "node_modules"), root, dependencies);
-    if (found) return found;
+/**
+ * The first installed package that can reach the user's `root` other than through `dependencies`, following
+ * every link, also out of the checkout and back. A path that cannot be resolved or read counts as reaching it.
+ */
+async function leadsBack(dependencies: string, root: string): Promise<string | null> {
+  const queue: Look[] = [{ at: dependencies, name: "node_modules", modules: true }];
+  const seen = new Set<string>();
+  for (let index = 0; index < queue.length; index += 1) {
+    const { at, name, modules, scope } = queue[index]!;
+    try {
+      const real = await realpath(at);
+      if (inside(real, root) || inside(root, real) && !inside(dependencies, real)) return name;
+      if (seen.has(real) || !(await stat(real)).isDirectory()) continue;
+      seen.add(real);
+      // A package outside the project also finds packages in the folders above it.
+      if (!inside(dependencies, real)) {
+        for (let above = path.dirname(real); above !== path.dirname(above); above = path.dirname(above)) {
+          const beside = path.join(above, "node_modules");
+          if (await lstat(beside).catch(() => null)) queue.push({ at: beside, name: "node_modules", modules: true });
+        }
+      }
+      // Packages first, so that the one named is a package and not an entry of `.bin`.
+      const entries = (await readdir(real, { withFileTypes: true }))
+        .sort((left, right) => Number(left.name.startsWith(".")) - Number(right.name.startsWith(".")));
+      for (const entry of entries) {
+        if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+        const child = path.join(real, entry.name);
+        if (modules && !scope && entry.name.startsWith("@")) {
+          queue.push({ at: child, name: entry.name, modules: true, scope: entry.name });
+        } else {
+          queue.push({ at: child, name: modules ? (scope ? `${scope}/` : "") + entry.name : name,
+            modules: entry.name === "node_modules" });
+        }
+      }
+    } catch {
+      return name;
+    }
   }
   return null;
 }
@@ -75,7 +91,7 @@ async function linkDependencies(cwd: string, checkout: string): Promise<{ link?:
   if (real === null || inside(root, real) && real !== path.join(root, "node_modules")) {
     return { reason: "dependency folder node_modules cannot be shown to be separate from the checkout" };
   }
-  const back = await leadsBack(real, root, real);
+  const back = await leadsBack(real, root);
   if (back) {
     return { reason: `dependency ${back} resolves back into the checkout, so it could carry the change into the baseline` };
   }

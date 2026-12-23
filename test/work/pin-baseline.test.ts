@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -28,7 +28,8 @@ const failsOnBase = header +
 
 /** Pins `source` as the test writer's file, over a base without greet.js. */
 async function pinned(source: string, options: { evidence?: string; command?: string; base?: Record<string, string>;
-  installed?: Record<string, string>; linked?: Record<string, string>; minutes?: number; checks?: string } = {}) {
+  installed?: Record<string, string>; linked?: Record<string, string>; minutes?: number; checks?: string;
+  outside?: (external: string, root: string) => Promise<void> } = {}) {
   const repo = await tmpRepo("pin-baseline");
   await repo.write("tenet.yaml", policy(options.command ?? run) + (options.checks ?? "") +
     (options.minutes === undefined ? "" : `    timeout_minutes: ${options.minutes}\n`));
@@ -40,6 +41,8 @@ async function pinned(source: string, options: { evidence?: string; command?: st
     await mkdir(path.join(repo.path, "node_modules"), { recursive: true });
     await symlink(path.join(repo.path, target), path.join(repo.path, "node_modules", name), "junction");
   }
+  const external = await mkdtemp(path.join(tmpdir(), "pin-external-"));
+  await options.outside?.(external, repo.path);
   const installed = async () => (await readdir(path.join(repo.path, "node_modules"), { recursive: true })
     .catch(() => [] as string[])).sort();
   const dependencies = await installed();
@@ -78,6 +81,7 @@ async function pinned(source: string, options: { evidence?: string; command?: st
   }
   const messages = outcome.findings.map((finding) => finding.message).join("\n");
   await repo.cleanup();
+  await rm(external, { recursive: true, force: true });
   return { baseline: pin.baseline, cases: pin.cases, messages };
 }
 
@@ -163,4 +167,43 @@ test("dependencies that are not installed, or are not Node's, are inconclusive",
     assert.equal(baseline.result, "inconclusive");
     assert.match(messages, expected);
   }
+});
+
+/** `node_modules/wrapper` is a link to a package outside the checkout, and `inner` adds what that package reaches. */
+function wrapped(inner: (external: string, root: string) => Promise<void>) {
+  return async (external: string, root: string) => {
+    await mkdir(path.join(external, "wrapper"), { recursive: true });
+    await writeFile(path.join(external, "wrapper", "index.js"), "module.exports = 1;\n");
+    await mkdir(path.join(root, "node_modules"), { recursive: true });
+    await symlink(path.join(external, "wrapper"), path.join(root, "node_modules", "wrapper"), "junction");
+    await inner(external, root);
+  };
+}
+const link = async (target: string, at: string) => {
+  await mkdir(path.dirname(at), { recursive: true });
+  await symlink(target, at, "junction");
+};
+
+test("a link outside the checkout that leads back into it is followed and named", async () => {
+  const base = { ...manifest, "packages/local/index.js": "module.exports = 1;\n" };
+  for (const [name, named, inner] of [
+    ["its own dependency", "local-pkg", (external: string, root: string) =>
+      link(path.join(root, "packages/local"), path.join(external, "wrapper/node_modules/local-pkg"))],
+    ["a folder inside it", "wrapper", (external: string, root: string) =>
+      link(path.join(root, "packages/local"), path.join(external, "wrapper/lib/local-pkg"))],
+    ["a dependency beside it", "local-pkg", (external: string, root: string) =>
+      link(path.join(root, "packages/local"), path.join(external, "node_modules/local-pkg"))],
+    ["a dependency that is gone", "local-pkg", (external: string) =>
+      link(path.join(external, "gone"), path.join(external, "wrapper/node_modules/local-pkg"))],
+  ] as const) {
+    const { baseline, messages } = await pinned(failsOnBase, { base, outside: wrapped(inner) });
+    assert.equal(baseline.result, "inconclusive", name);
+    assert.match(messages, new RegExp(`dependency ${named} `), name);
+  }
+});
+
+test("links outside the checkout that stay outside it, loops included, are fine", async () => {
+  const { baseline, messages } = await pinned(failsOnBase, { base: manifest,
+    outside: wrapped((external) => link(path.join(external, "wrapper"), path.join(external, "wrapper/node_modules/self"))) });
+  assert.equal(baseline.result, "fail", messages);
 });
