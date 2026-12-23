@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -17,6 +17,23 @@ async function seed(name: string) {
   return repo;
 }
 
+async function secondWorktree(repo: Awaited<ReturnType<typeof seed>>) {
+  const other = path.join(path.dirname(repo.path), `${path.basename(repo.path)}-linked`);
+  repo.git(["worktree", "add", "--detach", other, "HEAD"]);
+  return other;
+}
+
+function lockDirectory(cwd: string) {
+  const common = gitCommon(cwd);
+  return path.join(common, "tenet", "runs", "new");
+}
+
+function gitCommon(cwd: string) {
+  const result = spawnSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", shell: false, windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  return path.resolve(cwd, result.stdout.trim());
+}
+
 function invoke(cwd: string, title: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [
@@ -31,6 +48,50 @@ function invoke(cwd: string, title: string): Promise<{ code: number | null; stdo
     child.once("close", (code) => resolve({ code, stdout, stderr }));
   });
 }
+
+test("concurrent new commands in linked worktrees reserve distinct aliases", async (t) => {
+  const repo = await seed("new-linked-race");
+  const other = await secondWorktree(repo);
+  t.after(async () => {
+    await rm(other, { recursive: true, force: true });
+    repo.git(["worktree", "prune"]);
+    await repo.cleanup();
+  });
+  const results = await Promise.all([invoke(repo.path, "One"), invoke(other, "Two")]);
+  for (const result of results) assert.equal(result.code, 0, result.stderr || result.stdout);
+  const values = results.map(({ stdout }) => JSON.parse(stdout).result);
+  assert.deepEqual(values.map((value) => value.work.alias).sort(), ["CP-0001", "CP-0002"]);
+  assert.deepEqual(values.map((value) => value.branch).sort(), ["tenet/CP-0001-one", "tenet/CP-0002-two"]);
+});
+
+test("linked worktrees share the Git common-directory new lock", async (t) => {
+  const repo = await seed("new-linked-lock");
+  const other = await secondWorktree(repo);
+  t.after(async () => {
+    await rm(other, { recursive: true, force: true });
+    repo.git(["worktree", "prune"]);
+    await repo.cleanup();
+  });
+  const directory = lockDirectory(repo.path);
+  await mkdir(directory, { recursive: true });
+  const lock = path.join(directory, ".lock");
+  await writeFile(lock, String(process.pid));
+  const calls = [repo.path, other].map((cwd, index) => workNew({
+    title: `Linked ${index}`, type: "feature", workType: "feature", lane: "careful", base: "main",
+  }, { cwd, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" }));
+  let settled = false;
+  void Promise.allSettled(calls).then(() => { settled = true; });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(settled, false);
+    assert.equal(await readFile(lock, "utf8"), String(process.pid));
+  } finally {
+    await rm(lock, { force: true });
+    await Promise.allSettled(calls);
+  }
+  const results = await Promise.all(calls);
+  assert.deepEqual(results.map((result) => result.result.work?.alias).sort(), ["CP-0001", "CP-0002"]);
+});
 
 test("concurrent new commands reserve distinct aliases and report their own IDs", async (t) => {
   const repo = await seed("new-race");
