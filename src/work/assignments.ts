@@ -361,7 +361,7 @@ export async function workAssign(
       const choices = await agentLoopSteps(policy, "define", identity.packet.lane);
       if (choices.length) {
         throw problem("TN-USAGE-WORK", `Station intake has no loop to assign.`,
-          `Move to define, then choose an agent step: ${choices.join(", ")}.`);
+            `Run tenet move --to define, then tenet assign --step shape (shape, review, tests).`);
       }
     }
     throw error;
