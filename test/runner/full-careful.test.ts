@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { Writable } from "node:stream";
+import test from "node:test";
+import { tmpRepo } from "../helpers/tmpRepo.ts";
+
+const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const build = spawnSync(npm, ["run", "build", "--workspace", "runner"], {
+	cwd: process.cwd(), encoding: "utf8", shell: process.platform === "win32",
+});
+assert.equal(build.status, 0, build.stdout + build.stderr);
+const { loadCoreApi, start } = await import("../../runner/dist/index.js");
+
+const sink = () => new Writable({ write(_chunk, _encoding, done) { done(); } });
+const streams = (cwd: string) => ({ cwd, stdin: process.stdin, stdout: sink(), now: () => new Date() });
+const digest = (value: string | Buffer) => "sha256:" + createHash("sha256").update(value).digest("hex");
+
+async function approval(worktree: string, work: string): Promise<void> {
+	const packets = path.join(worktree, "tenet", "packets");
+	const packet = (await readdir(packets)).find((name) => name.startsWith(`${work}-`));
+	assert.ok(packet);
+	const directory = path.join(packets, packet);
+	const events = path.join(directory, "events");
+	const previous = await Promise.all((await readdir(events)).filter((name) => name.endsWith(".json")).map(async (name) =>
+		JSON.parse(await readFile(path.join(events, name), "utf8")) as { id: string; prev: string[] }));
+	const referenced = new Set(previous.flatMap((event) => event.prev));
+	const heads = previous.filter((event) => !referenced.has(event.id)).map((event) => event.id).sort();
+	const id = "01JDF000000000000000000999";
+	await writeFile(path.join(events, `${id}.json`), JSON.stringify({
+		id, prev: heads, type: "decision.requested", work, time: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"), by: "Recorder",
+		data: {
+			name: "approve-definition", kind: "approve", options: ["approve"],
+			definition_digest: digest(await readFile(path.join(directory, "definition.md"))),
+			criteria_digest: digest(await readFile(path.join(directory, "criteria.json"))),
+		},
+	}, null, 2) + "\n");
+}
+
+test("a real careful start reaches the Owner approval after a valid agent result", async (t) => {
+	const require = createRequire(path.join(process.cwd(), "runner", "dist", "core-api.js"));
+	assert.equal(await realpath(require.resolve("@vedprakash-m/tenet")), await realpath(path.join(process.cwd(), "dist", "sdk.js")));
+	const repo = await tmpRepo("full-careful");
+	t.after(repo.cleanup);
+	await cp(path.resolve("kit"), path.join(repo.path, "kit"), { recursive: true });
+	await repo.write("tenet.yaml", "standard: 0.4.1\nkit_path: kit\nlevel: observe\npaths: {records: tenet}\nchecks: {}\n");
+	await repo.write(".gitignore", ".tenet/\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-qm", "initial"]);
+	repo.git(["branch", "-m", "main"]);
+	const external = await mkdtemp(path.join(os.tmpdir(), "tenet-full-careful-"));
+	t.after(() => rm(external, { recursive: true, force: true }));
+	const remote = path.join(external, "origin.git");
+	assert.equal(spawnSync("git", ["init", "--bare", remote], { encoding: "utf8" }).status, 0);
+	assert.equal(spawnSync("git", [`--git-dir=${remote}`, "symbolic-ref", "HEAD", "refs/heads/main"], { encoding: "utf8" }).status, 0);
+	repo.git(["remote", "add", "origin", remote]);
+	repo.git(["push", "origin", "main"]);
+	repo.git(["remote", "set-head", "origin", "main"]);
+	const marker = path.join(external, "agent-launched");
+	const host = path.join(external, "host.mjs");
+	await writeFile(host, `
+import { createHash } from "node:crypto";
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+const assignmentPath = process.argv[4];
+const assignment = JSON.parse(await readFile(assignmentPath, "utf8"));
+const packets = "tenet/packets";
+const packet = (await readdir(packets)).find((name) => name.startsWith(assignment.work + "-"));
+if (!packet) throw new Error("packet missing");
+const definition = path.join(packets, packet, "definition.md");
+const criteria = path.join(packets, packet, "criteria.json");
+await writeFile(definition, "---\\nallowed_paths: [src/**, test/**]\\n---\\n# Definition\\n\\nImplements: R-1\\n\\n- AB-1 The careful change reaches approval.\\n");
+await writeFile(criteria, JSON.stringify({schema_version:1,work:assignment.work,implements:["R-1"],acceptance:[{id:"AB-1",text:"The careful change reaches approval.",class:"scope-bound",methods:["review"],pass_rule:"binary",test_ids:["tenet_AB_1"]}]},null,2)+"\\n");
+const outputs = [];
+for (const file of [definition, criteria]) {
+  const hash = createHash("sha256").update(await readFile(file)).digest("hex");
+  outputs.push(file.replaceAll("\\\\", "/")+"@sha256:"+hash);
+}
+await writeFile(${JSON.stringify(marker)}, "launched");
+console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
+`);
+	await repo.write(".tenet/runner.yaml", JSON.stringify({
+		schema_version: 1, default_adapter: "command",
+		adapters: { command: { argv: [process.execPath, host, "{card}", "{skill}", "{assignment}"] } },
+	}));
+	const core = await loadCoreApi();
+	const created = await core.workNew({
+		...streams(repo.path), title: "Complete careful run", type: "feature", work_type: "feature", lane: "careful", base: "main",
+	});
+	assert.ok(created.work?.alias);
+	assert.ok(created.branch);
+	const work = created.work.alias;
+	repo.git(["add", "tenet"]);
+	repo.git(["commit", "-qm", "packet"]);
+	repo.git(["push", "origin", created.branch]);
+	repo.git(["switch", "main"]);
+	let requested = false;
+	const forge = {
+		async findPullRequests(input: { cwd: string; head: string; base: string }) {
+			const journal = path.join(input.cwd, ".tenet", "runs", work, "journal");
+			const files = await readdir(journal).catch((error) => {
+				if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+				throw error;
+			});
+			if (files.length > 0 && !requested) {
+				await approval(input.cwd, work);
+				requested = true;
+			}
+			return [{ number: 1, head: input.head, base: input.base }];
+		},
+		async createDraft(input: { head: string; base: string }) { return { number: 1, head: input.head, base: input.base }; },
+		async ready() {},
+		async headForPullRequest() { return created.branch ?? ""; },
+	};
+	const errors: Array<{ code: string; message: string }> = [];
+	const result = await start({
+		cwd: repo.path, adapter: "command", works: [work], until: "approval", core, forge,
+		onError: (error) => errors.push(error),
+	});
+	assert.equal(await readFile(marker, "utf8"), "launched");
+	assert.equal(result.works[0]?.state, "reached", JSON.stringify({ result, errors }));
+	assert.equal(requested, true);
+	assert.deepEqual(errors, []);
+	const worktree = path.join(repo.path, ".tenet", "runs", work, "worktree");
+	const next = await core.workNext({ ...streams(worktree), work });
+	assert.equal(next.next_actions[0]?.who, "Owner");
+	assert.equal(next.next_actions[0]?.request?.name, "approve-definition");
+});
