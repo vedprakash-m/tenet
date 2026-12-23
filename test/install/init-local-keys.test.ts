@@ -42,7 +42,7 @@ async function fixture(t: { after: (cleanup: () => Promise<void> | void) => void
   repo.git(["commit", "-qm", "fixture"]);
   const environment = { platform: "win32", windowsCommandShimRequired: ["cursor", "vscode"] };
   // Runs after every prompt about local settings and before the final plan.
-  const during: { change?: () => Promise<void> } = {};
+  const during: { change?: () => Promise<void>; detectHosts?: boolean; localHostsFlag?: boolean } = {};
   const command = makeInitCommand({
     terminal: true,
     integrity: async () => {
@@ -62,7 +62,8 @@ async function fixture(t: { after: (cleanup: () => Promise<void> | void) => void
       args: [],
       options: {
         ...(interactive ? {} : { "--yes": true, ...(localHosts ? { "--local-hosts": true } : {}) }),
-        "--host": ["cursor", "vscode"],
+        ...(during.detectHosts ? {} : { "--host": ["cursor", "vscode"] }),
+        ...(during.localHostsFlag ? { "--local-hosts": true } : {}),
         ...(force ? { "--force": true } : {}),
       },
       cwd: repo.path,
@@ -172,4 +173,25 @@ test("[AB-7] with --force, consent to one listed local setting does not cover an
   assert.doesNotMatch(repeat.stdout, /cursor:/);
   assert.equal(await readFile(setup.cursor, "utf8"), theirs);
   await assert.rejects(readFile(setup.vscode), { code: "ENOENT" });
+});
+
+test("[AB-8] consent does not cover a host that appears after the preview", async (t) => {
+  const setup = await fixture(t);
+  setup.during.detectHosts = true;
+  await mkdir(path.join(setup.repo.path, ".cursor"));
+  setup.during.change = async () => { await mkdir(path.join(setup.repo.path, ".vscode")); };
+  const result = await setup.run(true, ["y\n", "y\n", "y\n", "y\n"], true, ["TN-INIT-EXISTS"]);
+  assert.match(result.stdout, /cursor:/);
+  assert.doesNotMatch(result.stdout, /vscode:/);
+  await assert.rejects(readFile(setup.vscode), { code: "ENOENT" });
+  await assert.rejects(readFile(setup.cursor), { code: "ENOENT" });
+});
+
+test("[AB-9] answering no wins over --local-hosts", async (t) => {
+  const setup = await fixture(t);
+  setup.during.localHostsFlag = true;
+  const result = await setup.run(true, ["n\n", "y\n"]);
+  assert.match(result.stdout, /No local host settings changed/);
+  await assert.rejects(readFile(setup.vscode), { code: "ENOENT" });
+  await assert.rejects(readFile(setup.cursor), { code: "ENOENT" });
 });

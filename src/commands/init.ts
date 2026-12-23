@@ -382,10 +382,8 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
           }
           const localPrompt = prepared.prompts.find(({ key }) => key === "localHosts");
           if (localPrompt) {
-            answers.unlistedLocalKeys = (localPrompt.local_keys ?? [])
-              .filter((key) => unchanged?.has(localKeyId(key)))
-              .map(({ path: file, pointer }) => `${file}:${pointer}`);
             const available = (localPrompt.local_keys ?? []).filter((key) => !unchanged?.has(localKeyId(key)));
+            answers.listedLocalKeys = available.map(({ path: file, pointer }) => `${file}:${pointer}`);
             if (available.length > 0) {
               context.stdout.write(`Will edit locally (outside repository): ${available
                 .map(({ host, path, pointer }) => `${host}: ${path}${pointer}`)
@@ -393,6 +391,7 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
               const answer = await ask(promptLabel(localPrompt));
               if (answer === null) return { findings: [noTty()] };
               answers.allowLocalHosts = answerBoolean(answer, false);
+              if (!answers.allowLocalHosts) options.localHosts = false;
               prepared = await inspect({ ...options, answers });
               if (prepared.diagnostics.length > 0) return { findings: prepared.diagnostics };
               if (!answers.allowLocalHosts) {
