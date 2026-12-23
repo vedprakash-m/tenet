@@ -9,6 +9,7 @@ import { readReport, type TestCase, type TestReport, type TestStatus } from "../
 import type { HealthFormat } from "../reports/health.js";
 import type { Policy } from "../policy/index.js";
 import type { Bundle, Finding, ProofCard } from "../types/generated.js";
+export { admitRunnerReceipt } from "./health-supervision.js";
 
 export const bundleLimit = 50 * 1024 * 1024;
 export type TestReportKind = "junit" | "ctrf" | "go-test-json" | "jest-json" | "none";

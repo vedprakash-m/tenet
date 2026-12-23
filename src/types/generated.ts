@@ -329,6 +329,35 @@ export type Bundle = {
   duration_ms: number | null;
   report: string;
   report_sha256: string;
+  runner_receipt?: {
+  schema_version: 1;
+  capability: "built-in-verifier";
+  repository: string;
+  run_id: string;
+  attempt: number;
+  check: string;
+  slot?: string;
+  tested_commit: string;
+  base_commit: string;
+  executable_sha256: string;
+  config_sha256: string;
+  report_sha256: string;
+  expected_scope_sha256: string;
+  edge_digest?: string;
+  files: Array<{
+  path: string;
+  source_sha256: string;
+}>;
+  modules: Array<{
+  id: string;
+  files_parsed: number;
+  edge_count: number;
+  units?: Array<{
+  id: string;
+  completed: boolean;
+}>;
+}>;
+};
   inputs: Array<unknown>;
   config_digest?: string;
   complete?: boolean | null;
