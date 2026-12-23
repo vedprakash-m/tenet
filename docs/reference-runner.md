@@ -77,7 +77,7 @@ To answer the approval request, comment on the pull request with `/tenet approve
 
 Before the approval, the pull-request target also returned `waiting-human` and exit `1`. The fixture forge created draft `#1` and left it in draft (`ready:false`); it did not mark the unapproved careful change ready. After the approval, the same command ran the tests, pinned them, built, verified and marked the draft ready.
 
-Before it builds, Tenet runs the new tests on the code without the change, and each one must fail there. This needs a Node project with its packages installed in your main checkout, for the same dependencies as the code without the change. In other projects the result is inconclusive and the build does not start. A test for something new must load it inside the test case: a test file that cannot load proves nothing. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
+Before it builds, Tenet runs the new tests on the code without the change, and each one must fail there. This needs a Node project with its packages installed in your main checkout, for the same dependencies as the code without the change. The proof does not run setup commands from `tenet.yaml`; put any build step inside the test command. The test check needs a report format other than `none`. In other projects the result is inconclusive and the build does not start. A test for something new must load it inside the test case: a test file that cannot load proves nothing. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
 
 ## Configuration
 
@@ -147,9 +147,11 @@ The runner keeps work, station, step, attempt, assignment digest, lease generati
 
 Another runner may take over only after the recorded process is confirmed absent or reused on the same host. A live, uncertain or inaccessible process keeps the work locked.
 
-When process identity is uncertain, `stop <work> --release-uncertain` records a person's confirmation that the old process is gone. It is a separate human confirmation, not an automatic takeover.
+When process identity is uncertain, `stop <work> --release-uncertain` records a person's confirmation that the old process is gone. It is a separate human confirmation, not an automatic takeover. See [If the runner says it is busy](troubleshooting.md#if-the-runner-says-it-is-busy) if it refuses to start.
 
 A refusal made before a host starts does not replace the prior reservation: its phase, attempt and stop state remain unchanged.
+
+After a stopped reservation, `status <work>` can show `step: null` even when the previous status showed `review`. If the recovery message still names the recorder approval request, wait for that request; the runner does not need to redispatch an accepted step.
 
 ## Results and records
 

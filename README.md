@@ -115,7 +115,7 @@ New in 0.4.3:
 
 - **Careful changes, start to finish.** The runner goes from a shaped change to your approval, the tests, the build and a pull request that is ready for review. This is an early preview: it has not run on a live project yet.
 - **Proof that tests failed first.** For careful changes, Tenet runs the new tests on the code without the change. For now this works for Node projects with their packages installed.
-- **Setup asks who approves.** `tenet init` asks which GitHub account may answer approval requests.
+- **Setup asks who approves.** On a first setup, `tenet init` asks which GitHub account may answer approval requests. The prompt is skipped with `--yes`.
 
 Also new in 0.4.3 (version 0.4.2 was never published):
 
