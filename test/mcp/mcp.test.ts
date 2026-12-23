@@ -319,6 +319,7 @@ test("lists every alpha.0 MCP tool and their schemas", async () => {
 test("returns status and next actions from the working policy and packet", async () => {
   const target = await repo();
   try {
+    await git(["init"], { cwd: target.cwd });
     const { responses } = await session(target.cwd, [
       {
         jsonrpc: "2.0",
@@ -358,6 +359,26 @@ test("returns status and next actions from the working policy and packet", async
       who: "agent",
       action: "run-loop",
       command: null,
+    }]);
+  } finally {
+    await rm(target.cwd, { recursive: true, force: true });
+  }
+});
+
+test("tenet_next names the legal careful move from intake", async () => {
+  const target = await repo();
+  try {
+    await git(["init"], { cwd: target.cwd });
+    const filename = "tenet/packets/CP-0045-agent-context/packet.yaml";
+    const packet = await readFile(path.join(target.cwd, filename), "utf8");
+    await target.write(filename, packet.replace("stage: triage", "stage: intake").replace("status: parked", "status: active"));
+    const { responses } = await session(target.cwd, [{
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "tenet_next", arguments: { work: "CP-0045" } },
+    }]);
+    const next = (responses[0]?.result as { structuredContent: { next_actions: unknown[] } }).structuredContent;
+    assert.deepEqual(next.next_actions, [{
+      who: "agent", action: "move", command: "tenet move --work CP-0045 --to define",
     }]);
   } finally {
     await rm(target.cwd, { recursive: true, force: true });

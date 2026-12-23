@@ -14,6 +14,8 @@ tenet next [--work <work>]
 
 Shows the next actions for a work item. With no `--work` value, Tenet resolves the current work from local context. This command is read-only.
 
+Careful and deep work created at `intake` first names `tenet move --work <work> --to define`. At `define`, `tenet next` names `shape`, the first agent step.
+
 ## `tenet assign`
 
 ~~~text
@@ -21,6 +23,8 @@ tenet assign --step <step> [--work <work>] [--attempt <n>]
 ~~~
 
 Creates or reads the assignment for one step of a work item. Use the step name from `tenet next`; `--attempt` selects a specific attempt when a work has recovered or been retried.
+
+At `intake`, there is no assignment step. Move to `define`; its careful and deep agent steps are `shape`, `review`, and `tests`.
 
 ## `tenet status`
 
@@ -43,6 +47,8 @@ tenet move --work <work> --to <station|status> [--reason <text>]
 ~~~
 
 Moves a work item to a station or holding status. A local move refuses a forge-owned edge while the work has a pull request. Move events and the reason are recorded for replay.
+
+If a move is illegal, the finding lists the legal stations and holding statuses for the current work.
 
 ## `tenet result`
 
