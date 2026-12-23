@@ -21,8 +21,13 @@ export const splitCommand: CommandSpec = {
       return { result: await split(document, section, context.cwd) };
     } catch (error) {
       if (error instanceof RangeError &&
-          (error.message.startsWith("Section ") || error.message.startsWith("Split document path"))) {
+          (error.message.startsWith("Section ") || error.message.startsWith("Split document path") ||
+            error.message.startsWith("document "))) {
         throw usage(error.message);
+      }
+      if (error && typeof error === "object" && "code" in error && error.code === "TN-PATH-ESCAPE" &&
+          error instanceof Error && error.message.endsWith(`: ${document}`)) {
+        throw usage(`document ${document} is outside the repository`);
       }
       if (error && typeof error === "object" && "code" in error && error.code === "ENOENT" &&
           "path" in error && typeof error.path === "string" &&
