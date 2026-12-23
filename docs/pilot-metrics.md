@@ -19,12 +19,12 @@ The script consumes only existing board records:
 - `decisions` and `cp0049_decisions` for V-M6; and
 - outcome `autonomy` or standard attribution for V-M9.
 
-It applies the board contract's UTC 30-day window (or `flow_window_days`), first
-verification per work, nearest-rank median and p85, and the board's attribution
-definition. Lead time is reported overall and by lane. V-M6 reports accepted
-human decisions per verified change and decision wait; V-M9 is omitted from a
-sample only when autonomy evidence is unavailable. Every metric includes its
-sample size.
+It applies the board contract's UTC 30-day window (or `flow_window_days`),
+first verification per work, nearest-rank median and p85, and the board's
+attribution definition. It reports lead time overall and by lane. V-M6 reports
+accepted human decisions per verified change and decision wait. V-M9 is omitted
+only when autonomy evidence is unavailable. Every metric includes its sample
+size.
 
 See `tenet/vision.md`, `tenet/specs/tech-spec.md` §8, and
 `tenet/specs/tech-spec/contracts.md` §5 for the definitions.

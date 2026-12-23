@@ -5,6 +5,7 @@ import { match, type Policy } from "../policy/index.js";
 import { healthAreaDefinitions } from "../policy/load.js";
 import { jcs, sha256 } from "../core/hash.js";
 import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
+import { decisionRevision } from "./decisions.js";
 import { evaluateHealth, reportSlots, type HealthResult, type Indicator } from "./health.js";
 import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
 import type { Observation } from "./health-tighten.js";
@@ -143,8 +144,8 @@ export function applyHealthDecisions(input: {
     const indicator = policy.health?.indicators[result.indicator];
     if (!indicator || result.status !== "regressed") continue;
     const eligible = records.filter(({ decision, account }) => account && decision.name === "accept-health-regression" &&
-      decision.kind === "waive" && decision.target === result.indicator && decision.proof.policy_revision === tested.base &&
-      decision.subject.digest === tested.commit && decision.subject.base === tested.base);
+      decision.kind === "waive" && decision.target === result.indicator && decision.proof.policy_revision === decisionRevision(tested.base) &&
+      decision.subject.digest === decisionRevision(tested.commit) && decision.subject.base === decisionRevision(tested.base));
     const different = new Set(eligible.filter(({ decision }) => decision.evaluation_id === evaluation)
       .map(({ decision }) => jcs({ scope: decision.scope ?? null, expiry: decision.expiry ?? null })));
     if (different.size > 1) continue;

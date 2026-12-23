@@ -32,6 +32,9 @@ export type CoreApi = {
 		},
 	): Promise<WorkNewResult>;
 	workNext(input: CoreStreams & { work: string }): Promise<WorkNextResult>;
+	workMove?(input: CoreStreams & { work: string; target: string }): Promise<MutationResult>;
+	workInspect?(input: CoreStreams & { work: string }): Promise<{ events?: Array<{ type: string; data?: Record<string, unknown> }> }>;
+	workCriteriaBinding?(input: CoreStreams & { work: string }): Promise<{ definition_digest: string; criteria_digest: string }>;
 	recordRun(
 		input: CoreStreams & { work: string; file: string },
 	): Promise<MutationResult>;
@@ -48,7 +51,7 @@ export type CoreApi = {
 		input: CoreStreams & { work: string; lease: string },
 	): Promise<MutationResult>;
 	workEscalate(
-		input: CoreStreams & { work: string; reason: string },
+		input: CoreStreams & { work: string; reason: string; trigger?: string },
 	): Promise<MutationResult & { report: string }>;
 };
 
@@ -88,6 +91,12 @@ export async function loadCoreApi(): Promise<CoreApi> {
 			)) as WorkNewResult,
 		workNext: async (input) =>
 			(await call("workNext", module, [input])) as WorkNextResult,
+		workMove: async (input) =>
+			(await call("workMove", module, [input.work, input.target, undefined, streams(input)], true)) as MutationResult,
+		workInspect: async (input) =>
+			(await call("workInspect", module, [input.work, streams(input)])) as { events?: Array<{ type: string; data?: Record<string, unknown> }> },
+		workCriteriaBinding: async (input) =>
+			(await call("workCriteriaBinding", module, [input.work, streams(input)])) as { definition_digest: string; criteria_digest: string },
 		recordRun: async (input) =>
 			(await call(
 				"recordRun",
@@ -141,7 +150,7 @@ export async function loadCoreApi(): Promise<CoreApi> {
 			(await call(
 				"workEscalate",
 				module,
-				[input.work, input.reason, undefined, streams(input)],
+				[input.work, input.reason, input.trigger, streams(input)],
 				true,
 			)) as MutationResult & { report: string },
 	};

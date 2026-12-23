@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { jcs, sha256 } from "../../../dist/core/hash.js";
 
 const checkout = process.argv[2];
 const fault = process.argv[3];
@@ -84,7 +85,7 @@ const core = {
 		};
 	},
 	async workAssign(input) {
-		const filename = `${packet}/assignment.json`;
+		const filename = `.tenet/runs/${alias}/assignments/build-build-1.json`;
 		const assignment = {
 			schema_version: 1,
 			work: alias,
@@ -93,17 +94,39 @@ const core = {
 			attempt: 1,
 			card: `${packet}/agent.md`,
 			allowed_paths: ["candidate.txt"],
+			hold: fault === "launching",
 		};
-		writeFileSync(
-			path.join(input.cwd, filename),
-			JSON.stringify({ ...assignment, hold: fault === "launching" }),
-		);
-		return { assignment, digest: "a".repeat(64), path: filename };
+		const digest = "sha256:" + sha256(jcs(assignment));
+		mkdirSync(path.dirname(path.join(input.cwd, filename)), { recursive: true });
+		writeFileSync(path.join(input.cwd, filename), JSON.stringify(assignment, null, 2) + "\n");
+		writeFileSync(path.join(input.cwd, filename.replace(/\.json$/, ".receipt.json")), JSON.stringify({
+			assignment_digest: digest, fence: null, actor: "fixture",
+			card: { name: assignment.card, digest: "sha256:" + sha256("fixture") }, inputs: [], checked_at: "2026-01-01T00:00:00Z",
+		}, null, 2) + "\n");
+		return { assignment, digest, path: filename };
 	},
-	async workResult() {
+	async workResult(input) {
+		const result = JSON.parse(readFileSync(input.file, "utf8"));
+		const digest = "sha256:" + sha256(jcs(result));
+		const resultPath = `.tenet/runs/${alias}/results/build-build-1.json`;
+		const journal = `.tenet/runs/${alias}/journal/${sha256(digest)}.json`;
+		const accepted = { ...result, accepted_at: "2026-01-01T00:00:00Z", digest };
+		mkdirSync(path.dirname(path.join(input.cwd, resultPath)), { recursive: true });
+		mkdirSync(path.dirname(path.join(input.cwd, journal)), { recursive: true });
+		writeFileSync(path.join(input.cwd, resultPath), JSON.stringify(accepted, null, 2) + "\n");
+		writeFileSync(path.join(input.cwd, journal), JSON.stringify({ result: accepted, result_path: resultPath, events: [] }, null, 2) + "\n");
 		state.completed = true;
 		save();
 		return { ...mutation(), accepted: true };
+	},
+	async workInspect() {
+		return { events: [{ type: "decision.made", data: {
+			name: "approve-definition", option: "approve",
+			definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64),
+		} }] };
+	},
+	async workCriteriaBinding() {
+		return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
 	},
 	async recordRun() {
 		return mutation();

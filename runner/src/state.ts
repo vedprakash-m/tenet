@@ -14,6 +14,8 @@ import type { AdapterName, AdapterStatus, ProcessIdentity } from "./types.js";
 export type Receipt = {
 	commit?: { commit: string; tree: string; paths: string[] };
 	push?: { remote: string; ref: string; sha: string };
+	/** The commit that holds the accepted build, and the definition it was built from. */
+	build_candidate?: { commit: string; definition_digest: string; criteria_digest: string };
 	pull_request?: { number: number; head: string; base: string };
 	transcript?: { path: string; sha256: string };
 };
@@ -30,6 +32,7 @@ export type Reservation = {
 	launched_at: string;
 	expires_at: string;
 	branch: string | null;
+	publication_base?: string;
 	worktree: string;
 	adapter: AdapterName | null;
 	run_id: string | null;
@@ -46,6 +49,8 @@ export type Reservation = {
 		attempt: number;
 		assignment_digest: string;
 	};
+	/** The definition the current build step started from. */
+	launch_binding?: { definition_digest: string; criteria_digest: string };
 	pending_acceptance?: {
 		actor: string;
 		result_file: string;
@@ -53,6 +58,12 @@ export type Reservation = {
 		output_paths: string[];
 		allowed_paths: string[];
 		core_paths: string[];
+		assignment_path?: string;
+		station?: string;
+		step?: string;
+		attempt?: number;
+		assignment_digest?: string;
+		recovery_events?: string[];
 		result_sha256: string;
 		before_core: StoredWorkingSnapshot;
 		before_result: StoredWorkingSnapshot;
@@ -69,6 +80,7 @@ export type Reservation = {
 	creation?: {
 		fingerprint: string;
 		base_head?: string;
+		base?: string;
 		target_work?: string;
 		target_branch?: string;
 		target_worktree?: string;
@@ -81,6 +93,17 @@ export type StoredWorkingSnapshot = {
 	files: Record<string, string>;
 	index: Record<string, string>;
 };
+
+async function readTransient<T>(operation: () => Promise<T>): Promise<T> {
+	for (let attempt = 0; ; attempt += 1) {
+		try {
+			return await operation();
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EPERM" || attempt === 2) throw error;
+			await new Promise((resolve) => setTimeout(resolve, 25));
+		}
+	}
+}
 
 export async function reservationPath(
 	checkout: string,
@@ -99,9 +122,31 @@ export async function readReservation(
 	checkout: string,
 	work: string,
 ): Promise<Reservation | null> {
+	return (await readReservationState(checkout, work)).reservation;
+}
+
+type ReservationRead = (filename: string) => Promise<Reservation>;
+
+async function readReservationState(
+	checkout: string,
+	work: string,
+	read: ReservationRead = readJson<Reservation>,
+	retryDisappearance = false,
+): Promise<{ observed: boolean; reservation: Reservation | null }> {
 	const filename = await reservationPath(checkout, work);
-	if (!(await pathExists(filename))) return null;
-	return await readJson<Reservation>(filename);
+	if (!(await readTransient(() => pathExists(filename)))) return { observed: false, reservation: null };
+	for (let attempt = 0; ; attempt += 1) {
+		try {
+			return { observed: true, reservation: await readTransient(() => read(filename)) };
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			if (retryDisappearance && attempt < 2) {
+				await new Promise<void>((resolve) => setTimeout(resolve, 25));
+				continue;
+			}
+			return { observed: true, reservation: null };
+		}
+	}
 }
 
 export async function saveReservation(
@@ -147,6 +192,7 @@ export async function reserve(
 			launched_at: new Date().toISOString(),
 			expires_at: leaseExpires.toISOString(),
 			branch,
+			...(existing?.publication_base ? { publication_base: existing.publication_base } : {}),
 			worktree,
 			adapter: recovery?.adapter ?? null,
 			run_id: recovery?.run_id ?? null,
@@ -162,6 +208,7 @@ export async function reserve(
 			...(recovery?.launch_intent
 				? { launch_intent: recovery.launch_intent }
 				: {}),
+			...(recovery?.launch_binding ? { launch_binding: recovery.launch_binding } : {}),
 			...(recovery?.pending_acceptance
 				? { pending_acceptance: recovery.pending_acceptance }
 				: {}),
@@ -188,7 +235,7 @@ export async function recoverCreationReservation(
 			const works = path.join(checkout, ".tenet", "runner", "works");
 			let entries: string[];
 			try {
-				entries = await readdir(works);
+				entries = await readTransient(() => readdir(works));
 			} catch (error) {
 				if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
 				throw error;
@@ -198,7 +245,7 @@ export async function recoverCreationReservation(
 				const filename = path.join(works, entry);
 				let reservation: Reservation;
 				try {
-					reservation = await readJson<Reservation>(filename);
+					reservation = await readTransient(() => readJson<Reservation>(filename));
 				} catch (error) {
 					if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
 					throw error;
@@ -220,7 +267,7 @@ export async function recoverCreationReservation(
 			): Promise<Reservation> => {
 				let current: Reservation;
 				try {
-					current = await readJson<Reservation>(final.filename);
+					current = await readTransient(() => readJson<Reservation>(final.filename));
 				} catch (error) {
 					if ((error as NodeJS.ErrnoException).code === "ENOENT") {
 						throw busyClaim(final.reservation.work, "reservation-changed");
@@ -231,6 +278,7 @@ export async function recoverCreationReservation(
 					throw busyClaim(current.work, "reservation-changed");
 				}
 				await assertCreationRecoverable(current, checkout);
+				refuseOlderPending(current);
 				current.identity = claimedIdentity;
 				current.host = claimedIdentity.host;
 				current.boot_id = claimedIdentity.boot_id;
@@ -256,6 +304,16 @@ export async function recoverCreationReservation(
 					);
 		},
 	);
+}
+
+/** Runners before 0.4.2 did not save which assignment a result answers, so this version cannot check it. */
+export function refuseOlderPending(reservation: Reservation): void {
+	const pending = reservation.pending_acceptance;
+	if (reservation.phase !== "accepting" || !pending || pending.quick || pending.assignment_path !== undefined) return;
+	throw new RunnerError("TN-RUNNER-CONFIG", `${reservation.work} was interrupted while an older tenet-runner was saving its result.`, {
+		exitCode: 2,
+		fix: "Nothing was changed. Finish it with the runner version that started it, for example @vedprakash-m/tenet-runner@0.4.1, then use this version again.",
+	});
 }
 
 async function assertCreationRecoverable(
@@ -284,7 +342,7 @@ export async function activeReservationLogPaths(
 	const works = path.join(checkout, ".tenet", "runner", "works");
 	let entries: string[];
 	try {
-		entries = await readdir(works);
+		entries = await readTransient(() => readdir(works));
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Set();
 		throw error;
@@ -294,7 +352,7 @@ export async function activeReservationLogPaths(
 		if (!entry.endsWith(".json")) continue;
 		let reservation: Reservation;
 		try {
-			reservation = await readJson<Reservation>(path.join(works, entry));
+			reservation = await readTransient(() => readJson<Reservation>(path.join(works, entry)));
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
 			throw error;
@@ -400,13 +458,14 @@ function conflictingClaim(left: string, right: string): boolean {
 	return left === right;
 }
 
-async function cleanStateClaims(
+export async function cleanStateClaims(
 	claims: string,
 	checkout: string,
+	readClaim: (filename: string) => Promise<StateClaim> = readJson<StateClaim>,
 ): Promise<StateClaim[]> {
 	let entries: string[];
 	try {
-		entries = await readdir(claims);
+		entries = await readTransient(() => readdir(claims));
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
 		throw error;
@@ -418,7 +477,7 @@ async function cleanStateClaims(
 		const filename = path.join(claims, entry);
 		let claim: StateClaim | null = null;
 		try {
-			claim = await readJson<StateClaim>(filename);
+			claim = await readTransient(() => readClaim(filename));
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		}
@@ -478,6 +537,7 @@ export async function stopReservation(
 	checkout: string,
 	work: string,
 	releaseUncertain = false,
+	options: { read?: ReservationRead } = {},
 ): Promise<{
 	stopped: boolean;
 	confirmed: boolean;
@@ -487,7 +547,7 @@ export async function stopReservation(
 	return await withReservationStateLock(
 		checkout,
 		work,
-		async () => await stopReservationUnlocked(checkout, work, releaseUncertain),
+		async () => await stopReservationUnlocked(checkout, work, releaseUncertain, options),
 	);
 }
 
@@ -495,20 +555,22 @@ async function stopReservationUnlocked(
 	checkout: string,
 	work: string,
 	releaseUncertain: boolean,
+	options: { read?: ReservationRead },
 ): Promise<{
 	stopped: boolean;
 	confirmed: boolean;
 	kept_files: string[];
 	stop_state: string;
 }> {
-	const reservation = await readReservation(checkout, work);
+	const { observed, reservation } = await readReservationState(checkout, work, options.read, true);
 	if (!reservation) {
-		return {
-			stopped: true,
-			confirmed: true,
-			kept_files: [],
-			stop_state: "stopped",
-		};
+		if (observed) {
+			throw new RunnerError("TN-RUNNER-BUSY", `${work}'s reservation disappeared while stop was reading it.`, {
+				exitCode: 4,
+				fix: `Run tenet-runner stop ${work} again; confirm the old host is gone before replacement.`,
+			});
+		}
+		return { stopped: true, confirmed: true, kept_files: [], stop_state: "stopped" };
 	}
 	if (releaseUncertain && reservation.stop_state === "uncertain") {
 		reservation.stop_state = "released";
@@ -599,9 +661,13 @@ export async function statusReservation(
 }
 
 async function readExisting(filename: string): Promise<Reservation | null> {
-	return (await pathExists(filename))
-		? await readJson<Reservation>(filename)
-		: null;
+	if (!(await readTransient(() => pathExists(filename)))) return null;
+	try {
+		return await readTransient(() => readJson<Reservation>(filename));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+		throw error;
+	}
 }
 
 function busy(

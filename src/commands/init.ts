@@ -3,18 +3,22 @@ import { createInterface } from "node:readline";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { parseDocument } from "yaml";
+import { renderMcpValue } from "../bindings/agents-md.js";
 import type { CommandContext, CommandSpec } from "../core/commands.js";
 import { message } from "../core/messages.js";
 import { errorFinding, fail, version, type Finding } from "../core/output.js";
+import { localProfileRoot, localProfileRoots } from "../install/environment.js";
 import { init as runInit } from "../install/init.js";
 import { preflight as runPreflight, preflightInitIntegrity } from "../install/preflight.js";
 import { localIntegrityWarning, releaseIntegrity, type ReleaseIntegrity } from "../install/integrity.js";
-import { manifestJson } from "../install/manifest.js";
-import { planWriteSet } from "../install/writes.js";
+import { decodeJson, manifestJson, pointerValue } from "../install/manifest.js";
+import { managedLocalManifest, planWriteSet, validateLocalPath } from "../install/writes.js";
 import type {
   InitOptions,
   InitResult,
+  PlannedLocalKey,
   PreflightAnswers,
   PreflightPrompt,
   PreflightResult,
@@ -116,6 +120,48 @@ function planRows(
   return [...unique.values()];
 }
 
+function localKeyId(key: Pick<PlannedLocalKey, "path" | "pointer">): string {
+  return `local:${path.resolve(key.path).replaceAll("\\", "/")}:${key.pointer}`;
+}
+
+async function unchangedLocalKeys(
+  result: PreflightResult,
+  packageName: string,
+  roots: Partial<Record<string, string>>,
+  fallbackRoot: string | undefined,
+): Promise<Set<string>> {
+  const candidates = new Map<string, PlannedLocalKey>();
+  for (const key of [
+    ...(result.plan?.local_keys ?? []),
+    ...result.prompts.flatMap((prompt) => prompt.local_keys ?? []),
+  ]) {
+    candidates.set(localKeyId(key), key);
+  }
+  const unchanged = new Set<string>();
+  const installed = renderMcpValue(version, packageName, true);
+  for (const [id, key] of candidates) {
+    const root = roots[key.host] ?? fallbackRoot;
+    if (!root || !existsSync(root)) continue;
+    let text: string;
+    try {
+      text = await readFile(await validateLocalPath(key.path, root), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    let current: unknown;
+    try {
+      current = pointerValue(decodeJson(text), key.pointer);
+    } catch (error) {
+      // Keep an unreadable candidate visible until the user authorizes editing it.
+      if (error instanceof SyntaxError) continue;
+      throw error;
+    }
+    if (isDeepStrictEqual(current, installed)) unchanged.add(id);
+  }
+  return unchanged;
+}
+
 async function unchangedPlanPaths(
   result: PreflightResult,
   options: InitOptions,
@@ -126,32 +172,42 @@ async function unchangedPlanPaths(
   let lock: unknown;
   try {
     const document = parseDocument(await readFile(path.join(cwd, "tenet.lock"), "utf8"), { uniqueKeys: true });
-    if (document.errors.length > 0) return undefined;
-    lock = document.toJS({ maxAliasCount: 100 });
+    if (document.errors.length === 0) lock = document.toJS({ maxAliasCount: 100 });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  if (!lock || typeof lock !== "object" || Array.isArray(lock)) return undefined;
-  const data = lock as Record<string, unknown>;
-  if (data.version !== version || typeof data.package !== "string" || typeof data.integrity !== "string") return undefined;
+  const data = lock && typeof lock === "object" && !Array.isArray(lock)
+    ? lock as Record<string, unknown>
+    : {};
+  const priorLocal = await managedLocalManifest(cwd);
+  const roots = { ...localProfileRoots(options.environment), ...priorLocal?.profile_roots };
+  const unchanged = await unchangedLocalKeys(
+    result,
+    typeof data.package === "string" ? data.package : "@vedprakash-m/tenet",
+    roots,
+    localProfileRoot(options.environment),
+  );
+  if (data.version !== version || typeof data.package !== "string" || typeof data.integrity !== "string") return unchanged.size > 0 ? unchanged : undefined;
   const local = data["x-integrity-source"] === "local";
-  if (local && options.offline !== true) return undefined;
-  if (!local && options.offline === true) return undefined;
+  if (local && options.offline !== true) return unchanged.size > 0 ? unchanged : undefined;
+  if (!local && options.offline === true) return unchanged.size > 0 ? unchanged : undefined;
   const preparedIntegrity: ReleaseIntegrity = {
     package: data.package, version, integrity: data.integrity,
     ...(local ? { warning: localIntegrityWarning(data.package, version, true) } : {}),
   };
   try {
     const planned = await planWriteSet(result, { ...options, command: "init", preparedIntegrity });
-    const unchanged = new Set(planned.writes.filter((write) =>
-      write.before_sha256 === write.after_sha256).map((write) => `${write.path}${write.pointer ?? ""}`));
+    for (const write of planned.writes) {
+      if (write.kind !== "local_key" && write.before_sha256 === write.after_sha256) {
+        unchanged.add(`${write.path}${write.pointer ?? ""}`);
+      }
+    }
     if (await readFile(path.join(cwd, ".tenet", "manifest.json"), "utf8") === manifestJson(planned.manifest)) {
       unchanged.add(".tenet/manifest.json");
     }
     return unchanged;
   } catch (error) {
-    if ((error as { code?: string }).code === "TN-INIT-EXISTS") return undefined;
+    if ((error as { code?: string }).code === "TN-INIT-EXISTS") return unchanged.size > 0 ? unchanged : undefined;
     throw error;
   }
 }
@@ -181,6 +237,7 @@ function preflightText(result: PreflightResult, unchanged?: Set<string>): string
   }
   const createRows = planRows(create);
   const editRows = planRows(edit);
+  const localKeys = plan.local_keys.filter((key) => !unchanged?.has(localKeyId(key)));
   const lines = [
     `Found: ${host} · ${runner} · ${plan.hosts.map(({ id, capability }) => `${id} (${capability})`).join(", ")}`,
     ...(plan.hosts.every(({ id }) => id === "agents")
@@ -190,9 +247,9 @@ function preflightText(result: PreflightResult, unchanged?: Set<string>): string
     ...(createRows.length > 0 ? createRows : ["- none"]),
     "Will edit:",
     ...(editRows.length > 0 ? editRows : ["- none"]),
-    ...(plan.local_keys.length > 0 ? [
+    ...(localKeys.length > 0 ? [
       "Will edit locally (outside repository):",
-      ...plan.local_keys.map(({ host, path: itemPath, pointer }) =>
+      ...localKeys.map(({ host, path: itemPath, pointer }) =>
         `- ${host}: ${itemPath}${pointer} — registers the Tenet MCP server locally for ${host}`),
     ] : []),
     `Level: observe (nothing blocks) · CI: ${plan.ci_mode} (${plan.ci_reason})`,
@@ -304,7 +361,8 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
             prepared = await inspect({ ...options, answers });
             if (prepared.diagnostics.length > 0) return { findings: prepared.diagnostics };
           }
-          context.stdout.write(`${preflightText(prepared, await unchangedPlanPaths(prepared, { ...options, answers }))}\n`);
+          const unchanged = await unchangedPlanPaths(prepared, { ...options, answers });
+          context.stdout.write(`${preflightText(prepared, unchanged)}\n`);
           for (const prompt of prepared.prompts.filter(({ key }) =>
             key !== "reporterEdit" && key !== "localHosts" && key !== "testCommand")) {
             const answer = await ask(promptLabel(prompt));
@@ -324,22 +382,26 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
           }
           const localPrompt = prepared.prompts.find(({ key }) => key === "localHosts");
           if (localPrompt) {
-            const available = localPrompt.local_keys ?? [];
+            const available = (localPrompt.local_keys ?? []).filter((key) => !unchanged?.has(localKeyId(key)));
+            answers.listedLocalKeys = available.map(({ path: file, pointer }) => `${file}:${pointer}`);
             if (available.length > 0) {
               context.stdout.write(`Will edit locally (outside repository): ${available
                 .map(({ host, path, pointer }) => `${host}: ${path}${pointer}`)
                 .join(", ")}\n`);
-            }
-            const answer = await ask(promptLabel(localPrompt));
-            if (answer === null) return { findings: [noTty()] };
-            answers.allowLocalHosts = answerBoolean(answer, false);
-            prepared = await inspect({ ...options, answers });
-            if (prepared.diagnostics.length > 0) return { findings: prepared.diagnostics };
-            if (!answers.allowLocalHosts) {
-              context.stdout.write(
-                `No local host settings changed. To add one manually, install the Tenet MCP entry with command ` +
-                `"cmd /c npx -y @vedprakash-m/tenet@${version} mcp".\n`,
-              );
+              const answer = await ask(promptLabel(localPrompt));
+              if (answer === null) return { findings: [noTty()] };
+              answers.allowLocalHosts = answerBoolean(answer, false);
+              if (!answers.allowLocalHosts) options.localHosts = false;
+              prepared = await inspect({ ...options, answers });
+              if (prepared.diagnostics.length > 0) return { findings: prepared.diagnostics };
+              if (!answers.allowLocalHosts) {
+                context.stdout.write(
+                  `No local host settings changed. To add one manually, install the Tenet MCP entry with command ` +
+                  `"cmd /c npx -y @vedprakash-m/tenet@${version} mcp".\n`,
+                );
+              }
+            } else if ((localPrompt.local_keys?.length ?? 0) > 0) {
+              answers.allowLocalHosts = true;
             }
           }
         } else {

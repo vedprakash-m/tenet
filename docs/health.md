@@ -73,7 +73,7 @@ A scalar indicator compares a current ratio or count with the baseline. Tenet us
 
 A finding-set indicator compares exact findings in scope. The baseline allows a fixed count for each fingerprint. `max_new` sets how many unallowed findings may appear.
 
-The baseline ratchet prevents an indicator from becoming weaker accidentally. Missing baselines, report configuration drift and incomplete coverage return a health or gate finding. A finding that falls below its previous allowance can be reported as `baseline stale`.
+The baseline prevents an indicator from becoming weaker accidentally. Missing baselines, report configuration drift and incomplete coverage return a health or gate finding. A result below its previous allowance can be reported as `baseline stale`.
 
 ## Modes
 
@@ -89,7 +89,7 @@ The effective mode is the least strict of the health ratchet rule, the indicator
 - finding indicators scoped to touched lines unless paired-hunk evidence is opted in;
 - raw LCOV and Cobertura reports.
 
-An enforce indicator is required when a lane requires it or it applies to the change. Missing, malformed or failed required checks become gate findings. `enforce` does not override repository branch protection; the repository decides whether a failed check blocks merge.
+An enforced indicator is required when a lane requires it or it applies to the change. Missing, malformed or failed required checks become gate findings. Enforcement does not override repository branch protection; the repository decides whether a failed check blocks merge.
 
 ## Changed-line coverage
 
@@ -129,7 +129,7 @@ At `verify` or `assure`, the change author or committer cannot waive their own r
 
 ## Tamper checks
 
-Tenet watches protected policy and baseline files, test and suppression changes, and health configuration. Changes to baseline, `tenet.yaml`, workflows, CODEOWNERS or `.gitattributes` can route to a protected-surface decision.
+Tenet watches policy and baseline files, test and suppression changes, and health configuration. Changes to baseline, `tenet.yaml`, workflows, CODEOWNERS or `.gitattributes` can need a protected-surface decision.
 
 The ratchet does not allow a check change or suppression pattern to hide a regression silently. A tamper watch appears when added lines look like disabling, ignoring or suppressing checks or when test mechanics change outside the allowed path.
 

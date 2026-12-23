@@ -9,7 +9,7 @@ import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
 import { activeLeases } from "../kernel/leases.js";
 import { subject } from "../kernel/subjects.js";
-import { loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
+import { agentLoopSteps, loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
@@ -352,7 +352,20 @@ export async function workAssign(
   const { identity } = await readWork(selector, options);
   refuseQuickPullRequestMutation(identity, "assign");
   const policy = await loadPolicy({ cwd: identity.cwd });
-  const step = await loopStep(policy, identity.packet.stage, input.step);
+  let step: LoopStep;
+  try {
+    step = await loopStep(policy, identity.packet.stage, input.step);
+  } catch (error) {
+    if (identity.packet.stage === "intake" && (identity.packet.lane === "careful" || identity.packet.lane === "deep") &&
+        error && typeof error === "object" && "code" in error && error.code === "TN-USAGE-WORK") {
+      const choices = await agentLoopSteps(policy, "define", identity.packet.lane);
+      if (choices.length) {
+        throw problem("TN-USAGE-WORK", `Station intake has no loop to assign.`,
+            `Run tenet move --to define, then tenet assign --step shape (shape, review, tests).`);
+      }
+    }
+    throw error;
+  }
   return withWorkLock(identity, async () => {
     const events = await packetEvents(identity);
     if (step.kind !== "agent" || !step.card) {

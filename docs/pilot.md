@@ -4,7 +4,7 @@ The step-by-step guide for a maintainer running the pilot is [pilot/outside-main
 
 The outside-pilot protocol is approved, but no pilot project has started. The Owner must name the project, contact, dates and publication boundary before work begins.
 
-Tenet keeps the pilot as a small test. It contributes 1 project to the 3-project goal, not the whole goal by itself.
+Tenet keeps the pilot small. It contributes 1 project to the 3-project goal, not the whole goal by itself.
 
 ## Before a maintainer joins
 
@@ -22,13 +22,13 @@ The project Owner and Tenet team record:
 - the 30-day follow-up owner and due date;
 - the independent checker.
 
-Do not recruit a project just because it is convenient. A project needs:
+Do not choose a project just because it is convenient. A project needs:
 
 - at least 1 decision maker;
 - a repeatable verification command;
 - 10 plausibly deliverable changes in the window;
 - no unresolved repository-use restriction;
-- a person willing to record review minutes and approve publication.
+- someone willing to record review minutes and approve publication.
 
 ## During the pilot
 

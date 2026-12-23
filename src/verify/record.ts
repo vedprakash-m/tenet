@@ -21,7 +21,7 @@ import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } fro
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
-import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
+import { decisionRevision, makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
@@ -1037,7 +1037,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       ? await options.records.readDecisions(pr.number).catch(() => undefined) : undefined;
     const decisionsForChange = pr && decisions ? recordedHealthDecisions(decisions.files, event.repository, pr.number) : [];
     approvedHealthPolicy = decisionsForChange.some(({ decision }) => decision.kind === "approve" && decision.name === "change-policy" &&
-      decision.evaluation_id === evaluation && decision.proof.policy_revision === tested.base && decision.subject.digest === tested.commit &&
+      decision.evaluation_id === evaluation && decision.proof.policy_revision === decisionRevision(tested.base) &&
+      decision.subject.digest === decisionRevision(tested.commit) &&
       (decision.proof.strength === "person-present" || policy.level !== "assure" && decision.proof.strength === "forge-verified"));
     if (pr?.author && decisions && forge.pullRequestCommitters) {
       const committers = await forge.pullRequestCommitters(pr.number).catch(() => undefined);
@@ -1074,9 +1075,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       healthRequests.push({
         gate: { next: { action: "request-decision" } }, commit: pr.head, publish: publishDecision,
         request: { repository: event.repository, work, target: result.indicator,
-          subject: { kind: "change", digest: tested.commit, base: tested.base }, decision_kind: "waive",
+          subject: { kind: "change", digest: decisionRevision(tested.commit), base: decisionRevision(tested.base) }, decision_kind: "waive",
           decision_name: "accept-health-regression", question: `Accept the ${result.indicator} regression for this evaluation?`,
-          choices: [], evaluation_id: evaluation, policy_revision: tested.base, allowed_actors: ownerIds, expires_at: expiry },
+          choices: [], evaluation_id: evaluation, policy_revision: decisionRevision(tested.base), allowed_actors: ownerIds, expires_at: expiry },
         proof: { owners: (policy.owners ?? []).filter(({ id }) => ownerIds.includes(id))
           .map(({ id, forge_accounts }) => ({ id, forge_accounts: forge_accounts ?? [] })), level: policy.level,
           pr_author: pr.author, minimum_strength: "forge-verified", waiver: { scope: { area: result.area, indicator: result.indicator }, expiry },

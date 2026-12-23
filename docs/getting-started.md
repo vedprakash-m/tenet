@@ -5,18 +5,18 @@ Use Node.js 22 or later and Git 2.40 or later. Set your Git name and email befor
 ## Install
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.1
+npm install --global @vedprakash-m/tenet@0.4.2
 tenet --version
 ~~~
 
-For a project-local 0.4.1 install:
+For a project-local 0.4.2 install:
 
 ~~~sh
-npm install --save-dev @vedprakash-m/tenet@0.4.1
+npm install --save-dev @vedprakash-m/tenet@0.4.2
 npx tenet --version
 ~~~
 
-npm and npx need registry access to fetch uncached packages. With Tenet already installed, `init` and `upgrade` normally get package integrity from npm. If Tenet reports `TN-ENV-REGISTRY` or you know the registry is blocked, use `tenet init --offline` or `tenet upgrade --offline`. These commands record local package integrity. The flag belongs to Tenet and works after the tool and its dependencies are installed. You can run `tenet doctor` to check the lock and available tools.
+npm and npx need registry access to fetch uncached packages. If Tenet reports `TN-ENV-REGISTRY` or you know the registry is blocked, use `tenet init --offline` or `tenet upgrade --offline`. These commands record local package integrity. The flag belongs to Tenet and works after the tool and its dependencies are installed. Run `tenet doctor` to check the lock and available tools.
 
 An unversioned npm install follows the registry's `latest` package. For a reproducible installation or upgrade, add an exact package version and keep the core and runner pair on the same version.
 
@@ -49,15 +49,15 @@ Run `tenet upgrade` once online so CI can verify the package. If no checks appea
 
 ## Upgrade from 0.3.0
 
-Install the 0.4.1 package, then run the upgrade in the repository. If you use the runner, install `@vedprakash-m/tenet-runner@0.4.1` too, so core and runner stay on the same version.
+Install the 0.4.2 package, then run the upgrade in the repository. If you use the runner, install `@vedprakash-m/tenet-runner@0.4.2` too, so core and runner stay on the same version.
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.1
+npm install --global @vedprakash-m/tenet@0.4.2
 tenet upgrade
 tenet doctor
 ~~~
 
-Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock and managed setup files for the installed package version. Commit the regenerated lock and workflows before opening a new pull request.
+Review the upgrade plan before accepting it. `tenet upgrade` refreshes the lock and managed setup files for the installed package version. Commit the updated lock and workflows before opening a new pull request.
 
 ### Configure signing
 

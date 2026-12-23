@@ -20,6 +20,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { jcs, sha256 } from "../../dist/core/hash.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
@@ -396,6 +397,11 @@ test("result acceptance resumes after a coordinator interruption", async () => {
 				output_paths: ["candidate.txt"],
 				allowed_paths: ["candidate.txt"],
 				core_paths: [],
+				assignment_path: ".tenet/runs/CP-A/assignments/build-build-1.json",
+				station: "build",
+				step: "build",
+				attempt: 1,
+				assignment_digest: "assignment",
 				result_sha256: createHash("sha256")
 					.update(resultContents)
 					.digest("hex"),
@@ -488,6 +494,15 @@ test("result acceptance resumes after a coordinator interruption", async () => {
 			/outside the durable result snapshot/,
 		);
 		await rm(unexpectedCorePath);
+		const parsedResult = JSON.parse(resultContents);
+		const resultDigest = "sha256:" + sha256(jcs(parsedResult));
+		const accepted = { ...parsedResult, accepted_at: "2026-01-01T00:00:00Z", digest: resultDigest };
+		const acceptedResultPath = ".tenet/runs/CP-A/results/build-build-1.json";
+		const journalPath = path.join(repo.path, ".tenet", "runs", "CP-A", "journal", `${sha256(resultDigest)}.json`);
+		await mkdir(path.dirname(journalPath), { recursive: true });
+		await mkdir(path.dirname(path.join(repo.path, acceptedResultPath)), { recursive: true });
+		await writeFile(journalPath, JSON.stringify({ result: accepted, result_path: acceptedResultPath, events: [] }, null, 2) + "\n");
+		await writeFile(path.join(repo.path, acceptedResultPath), JSON.stringify(accepted, null, 2) + "\n");
 		await assert.rejects(
 			completeAcceptedResult("CP-A", reservation, context, async () => {
 				terminalCalls += 1;

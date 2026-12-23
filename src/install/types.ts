@@ -72,6 +72,8 @@ export type PreflightAnswers = {
   testCommand?: string;
   allowReporterEdit?: boolean;
   allowLocalHosts?: boolean;
+  /** The local settings an interactive preview listed. Consent covers editing these and no others. */
+  listedLocalKeys?: string[];
   continue?: boolean;
 };
 
