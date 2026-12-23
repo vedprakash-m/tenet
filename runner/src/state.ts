@@ -14,6 +14,7 @@ import type { AdapterName, AdapterStatus, ProcessIdentity } from "./types.js";
 export type Receipt = {
 	commit?: { commit: string; tree: string; paths: string[] };
 	push?: { remote: string; ref: string; sha: string };
+	build_candidate?: string;
 	pull_request?: { number: number; head: string; base: string };
 	transcript?: { path: string; sha256: string };
 };

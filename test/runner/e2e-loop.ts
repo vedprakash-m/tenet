@@ -39,8 +39,7 @@ async function fakeAssignment(
 	return { assignment, digest, path: filename };
 }
 
-async function fakeAcceptance(cwd: string, work: string, result: Record<string, unknown>): Promise<void> {
-	const station = "build";
+async function fakeAcceptance(cwd: string, work: string, result: Record<string, unknown>, station = "build"): Promise<void> {
 	const step = String(result.step);
 	const attempt = Number(result.attempt);
 	const digest = "sha256:" + sha256(jcs(result));
@@ -203,38 +202,27 @@ export async function runStationLoop(): Promise<Record<string, unknown>> {
 					],
 				};
 			},
-			async workAssign(input: { cwd: string; step: string }) {
-				const filename = `${packet}/assignment-${input.step}.json`;
-				const file = path.join(input.cwd, filename);
-				const output = `station-${input.step}.txt`;
-				const assignment = {
-					schema_version: 1,
-					work: alias,
-					station: input.step,
-					step: input.step,
-					attempt: 1,
-					card: `${packet}/agent.md`,
-					allowed_paths: [output],
-				};
-				await writeFile(
-					file,
-					JSON.stringify({ ...assignment, station_output: output }),
-				);
-				return {
-					assignment,
-					digest: createHash("sha256")
-						.update(await readFile(file))
-						.digest("hex"),
-					path: filename,
-				};
+			async workInspect() {
+				return { events: approved ? [{ type: "decision.made", data: {
+					name: "approve-definition", option: "approve",
+					definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64),
+				} }] : [] };
 			},
-			async workResult(input: { file: string }) {
+			async workCriteriaBinding() {
+				return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
+			},
+			async workAssign(input: { cwd: string; step: string }) {
+				const output = `station-${input.step}.txt`;
+				return await fakeAssignment(input.cwd, alias, input.step, input.step, 1, `${packet}/agent.md`, "", [output], { station_output: output });
+			},
+			async workResult(input: { cwd: string; file: string }) {
 				const result = JSON.parse(await readFile(input.file, "utf8"));
 				assert.equal(result.step, stations[position]);
 				assert.match(
 					result.outputs[0],
 					new RegExp(`^station-${result.step}\\.txt@sha256:[0-9a-f]{64}$`),
 				);
+				await fakeAcceptance(input.cwd, alias, result, String(result.step));
 				position += 1;
 				return { ...mutation(), accepted: true };
 			},
@@ -1280,6 +1268,15 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 								},
 							],
 				};
+			},
+			async workInspect() {
+				return { events: [{ type: "decision.made", data: {
+					name: "approve-definition", option: "approve",
+					definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64),
+				} }] };
+			},
+			async workCriteriaBinding() {
+				return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
 			},
 			async recordRun(input: { file: string }) {
 				records.push(JSON.parse(await readFile(input.file, "utf8")));

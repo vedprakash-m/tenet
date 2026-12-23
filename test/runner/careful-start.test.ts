@@ -289,4 +289,8 @@ test("careful readiness requires approval for the current definition and criteri
 	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event("old", binding.criteria_digest)])), false);
 	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, "old")])), false);
 	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, binding.criteria_digest)])), true);
+	reservation.launch_intent.station = "verify";
+	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, binding.criteria_digest)])), false);
+	reservation.receipts.build_candidate = "same";
+	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, binding.criteria_digest)])), true);
 });

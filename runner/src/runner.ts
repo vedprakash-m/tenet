@@ -870,7 +870,9 @@ async function drive(
 					await readyPullRequest(reservation, context.forge);
 					return await reachedAndReleased(work, reservation, context);
 				}
-				return await waitingForApproval(work, reservation, context);
+				return isCarefulShape(next.work.lane, reservation)
+					? await waitingForApproval(work, reservation, context)
+					: await waitingForDraft(work, reservation, context);
 			}
 			return await waitingForCi(work, reservation, context);
 		}
@@ -898,7 +900,9 @@ async function drive(
 				await readyPullRequest(reservation, context.forge);
 				return await reachedAndReleased(work, reservation, context);
 			}
-			return await waitingForApproval(work, reservation, context);
+			return isCarefulShape(next.work.lane, reservation)
+				? await waitingForApproval(work, reservation, context)
+				: await waitingForDraft(work, reservation, context);
 		}
 		reservation.phase = "waiting-human";
 		reservation.recovery_action = action.command ?? action.action;
@@ -933,7 +937,8 @@ export async function readyEligible(
 	context: Pick<StartContext, "core" | "stdin" | "stdout" | "now">,
 ): Promise<boolean> {
 	if (lane === "quick" || /^pr-[1-9]\d*$/.test(work)) return true;
-	if ((lane !== "careful" && lane !== "deep") || reservation.launch_intent?.station !== "build" ||
+	if ((lane !== "careful" && lane !== "deep") ||
+		(reservation.launch_intent?.station !== "build" && !reservation.receipts.build_candidate) ||
 		!reservation.receipts.push || !reservation.receipts.commit ||
 		reservation.receipts.push.sha !== reservation.receipts.commit.commit || !context.core.workInspect || !context.core.workCriteriaBinding) return false;
 	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
@@ -951,6 +956,18 @@ async function waitingForApproval(work: string, reservation: Reservation, contex
 	context.onError?.(new RunnerError("TN-RUNNER-BUSY", message, {
 		exitCode: 4,
 		fix: "Careful changes stop here in this version.",
+	}));
+	return { work, state: "waiting-human", attempt: reservation.attempt };
+}
+
+async function waitingForDraft(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {
+	const message = "The pull request remains a draft until the current definition is approved and an accepted build candidate is pushed.";
+	reservation.phase = "waiting-human";
+	reservation.recovery_action = message;
+	await saveReservation(context.checkout, reservation);
+	context.onError?.(new RunnerError("TN-RUNNER-BUSY", message, {
+		exitCode: 4,
+		fix: "Approve the current definition and push an accepted build candidate.",
 	}));
 	return { work, state: "waiting-human", attempt: reservation.attempt };
 }
@@ -1972,6 +1989,7 @@ async function pushAndDraft(
 		tree: tree.stdout.trim(),
 		paths: await changedPaths(reservation.worktree),
 	};
+	if (reservation.launch_intent?.station === "build") reservation.receipts.build_candidate = sha;
 	await saveReservation(checkout, reservation);
 	void push;
 }
