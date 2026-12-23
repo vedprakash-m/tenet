@@ -164,3 +164,59 @@ test("runner stops successfully at an Owner approval request", async (t) => {
 	assert.equal(errors[0]?.code, "TN-RUNNER-BUSY");
 	assert.match(errors[0]?.fix ?? "", /tenet decide --work CP-A/);
 });
+
+test("runner refuses a repeated successful move instead of looping", async (t) => {
+	const repo = await repository(t, "careful-repeat-move");
+	const branch = "tenet/cp-a-test";
+	repo.git(["switch", "-c", branch]);
+	await repo.write("tenet/packets/CP-A-test/packet.yaml", "id: CP-A\n");
+	repo.git(["add", "tenet"]);
+	repo.git(["commit", "-qm", "packet"]);
+	repo.git(["push", "origin", branch]);
+	repo.git(["switch", "main"]);
+	let moves = 0;
+	const core = {
+		async workNext() {
+			return { records_revision: null, work: work("intake"), next_actions: [{
+				who: "agent", action: "move", command: "tenet move --work CP-A --to define",
+			}] };
+		},
+		async workMove() {
+			moves += 1;
+			if (moves > 1) throw new RunnerError("TN-TEST-LOOP", "move repeated", { exitCode: 1 });
+			return { work: work("define"), events: [], next: null };
+		},
+		async workLease() { return { work: work(), events: [], next: null, lease }; },
+		async workRelease() { return { work: work(), events: [], next: null }; },
+	};
+	const errors: Array<{ code: string; message: string }> = [];
+	const result = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], core, onError: (error) => errors.push(error) });
+	assert.equal(result.works[0]?.code, "TN-WORK-STALE", JSON.stringify(errors));
+	assert.equal(moves, 1);
+	assert.match(errors[0]?.message ?? "", /same move|did not advance/i);
+});
+
+test("runner never executes a move assigned to the Owner", async (t) => {
+	const repo = await repository(t, "careful-owner-move");
+	const branch = "tenet/cp-a-test";
+	repo.git(["switch", "-c", branch]);
+	await repo.write("tenet/packets/CP-A-test/packet.yaml", "id: CP-A\n");
+	repo.git(["add", "tenet"]);
+	repo.git(["commit", "-qm", "packet"]);
+	repo.git(["push", "origin", branch]);
+	repo.git(["switch", "main"]);
+	let moves = 0;
+	const core = {
+		async workNext() {
+			return { records_revision: null, work: work("intake"), next_actions: [{
+				who: "Owner", action: "move", command: "tenet move --work CP-A --to define",
+			}] };
+		},
+		async workMove() { moves += 1; throw new Error("Owner move must not run"); },
+		async workLease() { return { work: work(), events: [], next: null, lease }; },
+		async workRelease() { return { work: work(), events: [], next: null }; },
+	};
+	const result = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "done", core });
+	assert.equal(result.works[0]?.state, "waiting-human");
+	assert.equal(moves, 0);
+});
