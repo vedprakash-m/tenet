@@ -1,5 +1,7 @@
 import { createRequire } from "node:module";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { readYaml } from "@vedprakash-m/tenet";
 import type {
 	AssignResult,
 	LeaseResult,
@@ -35,6 +37,7 @@ export type CoreApi = {
 	workMove?(input: CoreStreams & { work: string; target: string }): Promise<MutationResult>;
 	workInspect?(input: CoreStreams & { work: string }): Promise<{ events?: Array<{ type: string; time?: string; data?: Record<string, unknown> }> }>;
 	workCriteriaBinding?(input: CoreStreams & { work: string }): Promise<{ definition_digest: string; criteria_digest: string }>;
+	definitionAnswer?(input: CoreStreams & { work: string; branch?: string | null; events: Array<{ type: string; time?: string; data?: Record<string, unknown> }> }): Promise<{ verdict: "approve" | "stop" | "revise" | "unproven" | null }>;
 	recordRun(
 		input: CoreStreams & { work: string; file: string },
 	): Promise<MutationResult>;
@@ -97,6 +100,11 @@ export async function loadCoreApi(): Promise<CoreApi> {
 			(await call("workInspect", module, [input.work, streams(input)])) as { events?: Array<{ type: string; time?: string; data?: Record<string, unknown> }> },
 		workCriteriaBinding: async (input) =>
 			(await call("workCriteriaBinding", module, [input.work, streams(input)])) as { definition_digest: string; criteria_digest: string },
+		definitionAnswer: async (input) => {
+			const directory = await packetDirectory(input.cwd, input.work, input.branch);
+			const packet = await readYaml(path.join(directory, "packet.yaml"));
+			return (await call("definitionAnswer", module, [{ cwd: input.cwd, directory, packet }, input.events])) as { verdict: "approve" | "stop" | "revise" | "unproven" | null };
+		},
 		recordRun: async (input) =>
 			(await call(
 				"recordRun",
@@ -223,6 +231,16 @@ function streams(input: CoreStreams): CoreStreams {
 
 function relative(input: CoreStreams & { file: string }): string {
 	return path.relative(input.cwd, input.file).replaceAll(path.sep, "/");
+}
+
+async function packetDirectory(cwd: string, work: string, branch?: string | null): Promise<string> {
+	const root = path.join(cwd, "tenet", "packets");
+	const entries = await readdir(root, { withFileTypes: true });
+	const candidates = entries.filter((entry) => entry.isDirectory() && entry.name.toLowerCase().startsWith(`${work.toLowerCase()}-`));
+	const segment = branch?.replace(/^tenet\//i, "").toLowerCase();
+	const selected = segment ? candidates.find((entry) => entry.name.toLowerCase() === segment) : candidates.length === 1 ? candidates[0] : undefined;
+	if (!selected) throw new CoreApiError("TN-WORK-STALE", `The active packet for ${work} could not be selected.`, 4);
+	return path.join(root, selected.name);
 }
 
 async function call(
