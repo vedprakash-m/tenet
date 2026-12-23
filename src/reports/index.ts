@@ -16,5 +16,6 @@ export type {
   TestReport,
   TestSkip,
   TestStatus,
+  TestSuite,
   Weakening,
 } from "./types.js";

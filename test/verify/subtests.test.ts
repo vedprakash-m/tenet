@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { itemResults, readReport } from "../../dist/reports/index.js";
 import type { DeclaredTag, TestReport } from "../../dist/reports/types.js";
@@ -70,9 +71,61 @@ test("A15: an empty tagged suite and an unrelated suite never pass", async () =>
   assert.equal(unrelated?.coverage, "not-confirmed");
 });
 
-test("A15: direct case matching still wins over a parent suite", async () => {
+test("A15: direct case matching still works without parent-suite children", async () => {
   const direct = `<testcase name="[AB-2] parent with children" classname="direct"/>`;
-  const actual = item(await report(junit([direct, child("one", "skip")], 2)));
+  const actual = item(await report(`<testsuites><testsuite name="unrelated" tests="1">${direct}</testsuite></testsuites>`));
   assert.equal(actual?.result, "passed");
   assert.deepEqual(actual?.names, ["direct > [AB-2] parent with children"]);
+});
+
+test("A15: a parent case cannot hide a skipped child in its matching suite", async () => {
+  const direct = `<testcase name="[AB-2] parent with children" classname="direct"/>`;
+  const actual = item(await report(junit([direct, child("one", "skip")], 1)));
+  assert.equal(actual?.result, "skipped");
+  assert.deepEqual(actual?.names, ["[AB-2] parent with children > one"]);
+});
+
+test("A15: nested children are counted under their tagged parent", async () => {
+  const nested = `<testsuite name="inner" tests="2">${child("one")}${child("two", "skip")}</testsuite>`;
+  const actual = item(await report(junit([nested], 2)));
+  assert.equal(actual?.result, "skipped");
+  assert.deepEqual(actual?.tests, { expected: 1, passed: 1, failed: 0, skipped: 1, not_run: 0 });
+});
+
+test("A15: matrix shards complete a suite without double-counting children", async () => {
+  const repo = await tmpRepo("subtest-matrix");
+  try {
+    await repo.write("a.xml", junit([child("one")], 2));
+    await repo.write("b.xml", junit([child("two")], 2));
+    const actual = item(readReport("junit", ["a.xml", "b.xml"], { cwd: repo.path }));
+    assert.equal(actual?.result, "passed");
+    assert.deepEqual(actual?.tests, { expected: 1, passed: 2, failed: 0, skipped: 0, not_run: 0 });
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("A15: real node:test JUnit reports only children under the tagged parent suite", async () => {
+  const repo = await tmpRepo("subtest-real-node");
+  try {
+    await repo.write("parent.test.mjs", [
+      'import test from "node:test";',
+      'test("[AB-2] parent with children", async (t) => {',
+      '  await t.test("one", () => {});',
+      '  await t.test("two", () => {});',
+      "});",
+    ].join("\n"));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const run = spawnSync(process.execPath, [
+      "--test", "--test-reporter=junit", "--test-reporter-destination=report.xml", "parent.test.mjs",
+    ], { cwd: repo.path, env, encoding: "utf8", windowsHide: true });
+    assert.equal(run.status, 0, run.stderr);
+    const actual = item(readReport("junit", "report.xml", { cwd: repo.path }));
+    assert.equal(actual?.names.length, 2);
+    assert.equal(actual?.result, "passed");
+    assert.deepEqual(actual?.tests, { expected: 1, passed: 2, failed: 0, skipped: 0, not_run: 0 });
+  } finally {
+    await repo.cleanup();
+  }
 });

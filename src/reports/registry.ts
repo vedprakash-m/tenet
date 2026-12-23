@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { XMLParser } from "fast-xml-parser";
 import { extractTags, extractTokenTags } from "./tags.js";
-import type { TestCase, TestStatus } from "./types.js";
+import type { TestCase, TestStatus, TestSuite } from "./types.js";
 import type { ReportReadOptions, ReportReader } from "./read-types.js";
 
 const parser = new XMLParser({
@@ -121,14 +121,26 @@ function parseJunit(text: string, options: ReportReadOptions) {
     throw new Error("expected a JUnit testsuites or testsuite document");
   }
   const collapsed = new Map<string, TestCase>();
+  const suites = new Map<XmlNode, TestSuite>();
   let rawCases = 0;
   let teardownFailed = false;
 
-  function visit(nodes: XmlNode[], inheritedFile: string): void {
+  function visit(nodes: XmlNode[], inheritedFile: string, active: TestSuite[] = []): void {
     for (const node of nodes) {
       if (node.name !== "testcase") {
         const file = node.name === "testsuite" ? xmlAttr(node, "file") || inheritedFile : inheritedFile;
-        visit(node.children, file);
+        const name = node.name === "testsuite" ? xmlAttr(node, "name") : "";
+        if (!name) {
+          visit(node.children, file, active);
+          continue;
+        }
+        const suite: TestSuite = { name, cases: [] };
+        for (const attr of ["tests", "failures", "errors", "skipped"] as const) {
+          const raw = xmlAttr(node, attr);
+          if (/^\d+$/.test(raw) && Number.isSafeInteger(Number(raw))) suite[attr] = Number(raw);
+        }
+        suites.set(node, suite);
+        visit(node.children, file, [...active, suite]);
         continue;
       }
       rawCases += 1;
@@ -136,6 +148,7 @@ function parseJunit(text: string, options: ReportReadOptions) {
       const parsed = junitCase(node, options, inheritedFile);
       teardownFailed ||= parsed.teardown;
       const testCase = parsed.testCase;
+      for (const suite of active) suite.cases.push(testCase.full_name);
       const existing = collapsed.get(testCase.full_name);
       if (!existing) {
         collapsed.set(testCase.full_name, testCase);
@@ -151,7 +164,7 @@ function parseJunit(text: string, options: ReportReadOptions) {
 
   visit(roots, "");
   const cases = [...collapsed.values()];
-  return { cases, teardown_failed: teardownFailed, inconclusive: cases.length === 0 };
+  return { cases, ...(suites.size ? { suites: [...suites.values()] } : {}), teardown_failed: teardownFailed, inconclusive: cases.length === 0 };
 }
 
 function junitCase(node: XmlNode, options: ReportReadOptions, inheritedFile: string) {

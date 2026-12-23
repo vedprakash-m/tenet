@@ -16,9 +16,50 @@ export function itemResults(
     const matchedKeys = new Set<string>();
     const matched: Array<{ reportIndex: number; caseIndex: number; testCase: TestCase }> = [];
     let unmatched = 0;
+    let suiteSkipped = false;
     for (const declaration of expected) {
       const found = cases.filter(({ testCase }) => titleMatches(testCase.full_name, declaration.name));
-      if (found.length === 0) unmatched += 1;
+      const suites = allReports.flatMap((report, reportIndex) => (report.suites ?? [])
+        .filter((suite) => titleMatches(suite.name, declaration.name))
+        .map((suite) => ({ reportIndex, suite })));
+      const suiteHasChildren = suites.some(({ suite }) => suite.cases.some((name) =>
+        !titleMatches(name, declaration.name)));
+      if (found.length === 0 || suiteHasChildren) {
+        const names = new Set(suites.map(({ suite }) => suite.name));
+        if (suites.length === 0 || names.size !== 1) {
+          unmatched += 1;
+          continue;
+        }
+        const observed = new Set<string>();
+        const children: typeof found = [];
+        for (const { reportIndex, suite } of suites) {
+          for (const candidate of cases.filter((entry) => entry.reportIndex === reportIndex &&
+            suite.cases.includes(entry.testCase.full_name) &&
+            (!suiteHasChildren || !titleMatches(entry.testCase.full_name, declaration.name)))) {
+            const key = `${reportIndex}\0${candidate.caseIndex}`;
+            if (observed.has(key)) continue;
+            observed.add(key);
+            children.push(candidate);
+          }
+        }
+        const expectedChildren = Math.max(...suites.map(({ suite }) => suite.tests ??
+          suite.cases.filter((name) => !titleMatches(name, declaration.name)).length));
+        const observedChildren = new Set(suites.flatMap(({ suite }) => suite.cases
+          .filter((name) => !suiteHasChildren || !titleMatches(name, declaration.name)))).size;
+        const failures = children.filter(({ testCase }) => ["fail", "error"].includes(testCase.status)).length;
+        const skipped = children.filter(({ testCase }) => testCase.status === "skip").length;
+        if (children.length === 0 || observedChildren < expectedChildren ||
+          suites.some(({ suite }) => (suite.failures ?? 0) + (suite.errors ?? 0) > failures ||
+            (suite.skipped ?? 0) > skipped)) unmatched += 1;
+        if (skipped > 0) suiteSkipped = true;
+        for (const candidate of children) {
+          const key = `${String(candidate.reportIndex)}\0${String(candidate.caseIndex)}`;
+          if (matchedKeys.has(key)) continue;
+          matchedKeys.add(key);
+          matched.push(candidate);
+        }
+        continue;
+      }
       for (const candidate of found) {
         const key = `${String(candidate.reportIndex)}\0${String(candidate.caseIndex)}`;
         if (matchedKeys.has(key)) continue;
@@ -35,7 +76,7 @@ export function itemResults(
     if (expected.length === 0) result = "no-test";
     else if (failed > 0) result = "failed";
     else if (matched.length === 0 || unmatched > 0) result = "not-run";
-    else if (skipped === matched.length) result = "skipped";
+    else if (skipped === matched.length || suiteSkipped) result = "skipped";
     else result = "passed";
     const firstFailure = matched.find(({ testCase }) => testCase.status === "fail" || testCase.status === "error");
     return {
