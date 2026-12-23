@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "package": "@vedprakash-m/tenet",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "integrity": "sha512-fPMoLaLl0k5ntvFFij7GwoWApGhryH1VFMrdM3ii4z1DkmdXFb0TmdaujuDopA6uTFCpu0KpLmNaa8QyQT/kiA==",
-  "kit_sha256": "b2fa0d64c1b2b0f5d517e5b9ec672b8e7afcaffaf74d3c5a3d5137b8bcd5e563"
+  "kit_sha256": "fc3947c320b7a0b34892c0ff16cc80415b48cf9c5a28571e3b81ad2d2f2a06c2"
 }
