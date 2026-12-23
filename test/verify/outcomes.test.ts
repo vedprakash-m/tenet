@@ -257,8 +257,8 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
       return gitRecords.write(snapshot, files, message);
     },
   };
-  async function merge(number: number, packet = false) {
-    const previous = repo.git(["rev-parse", "HEAD"]).trim();
+  async function merge(number: number, packet = false, strategy: "merge" | "squash" | "rebase" = "merge") {
+    let previous = repo.git(["rev-parse", "HEAD"]).trim();
     const branch = `feature-${number}`;
     repo.git(["checkout", "-qb", branch]);
     await repo.write(`test/quick-${number}.test.ts`, 'test("[AB-2] The fixture passes", () => {});\n');
@@ -267,7 +267,19 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
     repo.git(["commit", "-qm", "Add acceptance test"]);
     const feature = repo.git(["rev-parse", "HEAD"]).trim();
     repo.git(["checkout", "-q", "main"]);
-    repo.git(["merge", "--no-ff", "-m", `Merge pull request #${number} from fixture/${branch}`, branch]);
+    if (strategy === "squash") {
+      repo.git(["merge", "--squash", branch]);
+      repo.git(["commit", "-qm", `Squash greeting change (#${number})`]);
+    } else if (strategy === "rebase") {
+      repo.git(["commit", "--allow-empty", "-qm", "Advance default branch"]);
+      previous = repo.git(["rev-parse", "HEAD"]).trim();
+      repo.git(["checkout", "-q", branch]);
+      repo.git(["rebase", "main"]);
+      repo.git(["checkout", "-q", "main"]);
+      repo.git(["merge", "--ff-only", branch]);
+    } else {
+      repo.git(["merge", "--no-ff", "-m", `Merge pull request #${number} from fixture/${branch}`, branch]);
+    }
     repo.git(["push", "origin", "main"]);
     const tested = repo.git(["rev-parse", "HEAD"]).trim();
     return { ...pull, body, number, head: feature, base: previous, mergeCommit: tested };
@@ -392,6 +404,24 @@ test("[AB-8] recorder retries a rejected records push and later completes unavai
   assert.equal(pilot.records.tip, multiPush.tip);
   assert.equal(pilot.v_h1.verified_changes.value, 0);
   assert.equal(pilot.v_m3.lead_time_hours.by_lane.quick.median.sample_size, 3);
+
+  for (const [number, strategy] of [[7, "squash"], [8, "rebase"]] as const) {
+    await t.test(`records a ${strategy}-merged pull request at its resulting commit`, async () => {
+      const change = await merge(number, false, strategy);
+      assert.notEqual(change.mergeCommit, change.head);
+      const parents = repo.git(["rev-list", "--parents", "-n", "1", change.mergeCommit]).trim().split(" ");
+      assert.deepEqual(parents, [change.mergeCommit, change.base]);
+      const [result] = await deliver([change], String(100 + number));
+      assert.equal(result?.wrote, true);
+      assert.equal(result?.card.tested.commit, change.mergeCommit);
+      const snapshot = await gitRecords.read(["board/board.json", "works/"]);
+      const rows = JSON.parse(snapshot.files["board/board.json"] ?? "null").work_outcomes;
+      const row = rows.find(({ work }) => work === `pr-${number}`);
+      assert.equal(row?.endpoint, "integrated");
+      assert.equal(row?.tested_commit, change.mergeCommit);
+      assert.equal(Object.keys(snapshot.files).filter((file) => file.startsWith(`works/pr-${number}/events/`)).length, 2);
+    });
+  }
 });
 
 test("[AB-9] an invalid board keeps proof and events and rerun rebuilds after repair", async () => {
