@@ -175,27 +175,41 @@ async function checkoutTested(tested: VerificationBundle["tested"], options: { c
   return { cwd: worktree, stale, close };
 }
 
-function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, workflow: string): BundleData[] {
+async function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, workflow: string, forge: ForgeAdapter): Promise<BundleData[]> {
   const shards = new Set<string>();
-  return data.map(({ files }) => {
-    const parsed = decodeBundle(files);
+  const parsed = data.map((entry) => ({ entry, decoded: decodeBundle(entry.files) }));
+  const current = new Set(parsed.filter(({ decoded }) => decoded.bundle.run.attempt === run.attempt)
+    .map(({ decoded }) => `${decoded.bundle.run.job}/${decoded.bundle.run.index}`));
+  const accepted: BundleData[] = [];
+  for (const { entry, decoded } of parsed) {
+    const parsed = decoded;
     const bundle = parsed.bundle;
     const shard = `${bundle.run.job}/${bundle.run.index}`;
     const candidateMetadata = ["x-candidate-id", "x-candidate-ref", "x-member-work"]
       .some((key) => Reflect.get(bundle, key) !== undefined);
     const fixedCandidate = typeof Reflect.get(bundle, "x-candidate-id") === "string";
-    if (bundle["x-repository"] !== run.repository || bundle.run.id !== run.id || bundle.run.attempt !== run.attempt ||
+    if (bundle["x-repository"] !== run.repository || bundle.run.id !== run.id || bundle.run.attempt > run.attempt ||
         !matchesWorkflow(run, workflow) || bundle.run.workflow !== run.workflow || bundle.tested.head !== run.head ||
         candidateMetadata && bundle.tested.kind !== "merge-candidate" ||
         (bundle.tested.kind === "head" || fixedCandidate) && bundle.tested.commit !== run.head ||
-        bundle.tested.base !== base || shards.has(shard)) {
+        bundle.tested.base !== base) {
       throw new Error("bundle provenance or shard differs");
     }
-    shards.add(shard);
     commit(bundle.tested.commit);
     if (bundle.tested.kind === "head" && bundle.tested.commit !== bundle.tested.head) throw new Error("tested head differs");
-    return parsed;
-  }).sort((a, b) => a.bundle.run.job.localeCompare(b.bundle.run.job) || a.bundle.run.index - b.bundle.run.index);
+    if (bundle.run.attempt < run.attempt) {
+      const reran = await forge.jobReran?.(run, bundle.run, entry.artifact_created_at);
+      if (reran === null || reran === undefined) throw new Error("bundle job rerun cannot be proven");
+      if (reran) {
+        if (current.has(shard)) continue;
+        throw new Error("bundle job ran again after its attempt");
+      }
+    }
+    if (shards.has(shard)) throw new Error("bundle provenance or shard differs");
+    shards.add(shard);
+    accepted.push(parsed);
+  }
+  return accepted.sort((a, b) => a.bundle.run.job.localeCompare(b.bundle.run.job) || a.bundle.run.index - b.bundle.run.index);
 }
 
 async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Policy["checks"]) {
@@ -813,7 +827,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           }
           return undefined;
         });
-        data = verifiedBundles(downloaded.bundles, run, base, loaded?.policy.ci?.test_workflow ?? "Tenet tests");
+        data = await verifiedBundles(downloaded.bundles, run, base, loaded?.policy.ci?.test_workflow ?? "Tenet tests", forge);
         if (!pr && data.some(({ bundle }) => bundle.tested.commit !== run?.head)) {
           throw new Error("non-PR tested revision differs from workflow run");
         }

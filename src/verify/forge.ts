@@ -29,11 +29,13 @@ export type WorkflowRun = {
 };
 export type Conclusion = "success" | "neutral" | "failure";
 export type Downloaded = { total: number; missing: number; bundles: BundleData[]; expiredAt?: string };
+export type BundleJob = { job: string; index: number; attempt: number };
 export interface ForgeAdapter {
   findPullRequests(head: string): Promise<PullRequest[]>;
   getPullRequest(number: number): Promise<PullRequest>;
   upsertCheckRun(check: { head: string; conclusion: Conclusion; summary: string }): Promise<void>;
   downloadBundles(run: WorkflowRun): Promise<Downloaded>;
+  jobReran?(run: WorkflowRun, job: BundleJob, artifactCreatedAt?: string): Promise<boolean | null>;
   latestRun(head: string, workflow: string): Promise<WorkflowRun | null>;
   pullRequestCommitters?(number: number): Promise<string[]>;
   postDecisionRequest?(number: number, markdown: string): Promise<{ visible_source_id: string; presented_at: string }>;
@@ -295,9 +297,41 @@ export class GitHubForge implements ForgeAdapter {
         }
       }
       if (!buffer) { result.missing += 1; continue; }
-      result.bundles.push(readArtifact(buffer));
+      const data = readArtifact(buffer);
+      const created = text(artifact.created_at);
+      result.bundles.push(Number.isFinite(Date.parse(created)) ? { ...data, artifact_created_at: created } : data);
     }
     return result;
+  }
+
+  async jobReran(run: WorkflowRun, job: BundleJob, _artifactCreatedAt?: string): Promise<boolean | null> {
+    if (run.repository !== this.repository || !/^\d+$/.test(run.id) || job.attempt < 1 || job.attempt > run.attempt) return null;
+    if (job.attempt === run.attempt) return false;
+    const jobs = async (attempt: number) => (await this.pages(`/actions/runs/${run.id}/attempts/${attempt}/jobs`, "jobs"))
+      .map(object);
+    const matching = (rows: Record<string, unknown>[]) => rows.filter((row) => {
+      const name = text(row.name);
+      return name === job.job || name.startsWith(`${job.job} (`);
+    });
+    const exact = (rows: Record<string, unknown>[]) => rows.filter((row) => text(row.name) === job.job);
+    for (let attempt = job.attempt + 1; attempt <= run.attempt; attempt += 1) {
+      const rows = await jobs(attempt);
+      const exactRows = exact(rows);
+      const selected = exactRows.length ? exactRows : matching(rows);
+      if (selected.length === 0 || exactRows.length > 1) return null;
+      // Matrix names and upload timing do not bind the bundle to a shard; every matching row must agree.
+      const states = selected.map((row): boolean | null => {
+        if (row.head_sha !== undefined && text(row.head_sha) !== run.head) return null;
+        if (row.run_attempt !== undefined && row.run_attempt !== attempt) return null;
+        const created = Date.parse(text(row.created_at));
+        const started = Date.parse(text(row.started_at));
+        return Number.isFinite(created) && Number.isFinite(started) ? started >= created : null;
+      });
+      if (states.includes(null)) return null;
+      if (new Set(states).size !== 1) return null;
+      if (states[0] === true) return true;
+    }
+    return false;
   }
 }
 

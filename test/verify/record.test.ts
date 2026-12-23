@@ -25,12 +25,12 @@ const body = "## Acceptance\nImplements: C-1\n- [AB-1] retry once\n";
 const policy = { level: "observe", specs: { id_prefix: "C" }, checks: { unit: { report: "junit" } } };
 const signingPair = generateKeyPairSync("ed25519");
 
-function bundle(head: string, base: string, state = "pass", xml?: string) {
+function bundle(head: string, base: string, state = "pass", xml?: string, attempt = 1) {
   const report = Buffer.from(xml ?? (state === "malformed" ? "broken" :
     `<testsuite><testcase name="[AB-1] retry once">${state === "skip" ? "<skipped/>" : ""}</testcase></testsuite>`));
   const model = {
     schema_version: 1, "x-repository": repository,
-    run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+    run: { id: "42", attempt, workflow: "Tenet tests", job: "test", index: 0 },
     tested: { commit: head, head, base, kind: "head" },
     checks: [{ name: "unit", exit_code: state === "exit" ? 3 : 0, outcome: state === "timeout" ? "timeout" : "success",
       duration_ms: 2, report: state === "missing" ? "none" : "report.xml",
@@ -38,6 +38,19 @@ function bundle(head: string, base: string, state = "pass", xml?: string) {
   };
   const files = new Map([["bundle.json", Buffer.from(JSON.stringify(model))]]);
   if (state !== "missing") files.set("report.xml", report);
+  return decodeBundle(files);
+}
+
+function changedBundle(head: string, base: string, change: "repository" | "run" | "commit") {
+  const data = bundle(head, base);
+  const bytes = data.files.get("bundle.json");
+  assert.ok(bytes);
+  const manifest = JSON.parse(bytes.toString("utf8"));
+  if (change === "repository") manifest["x-repository"] = "other/repo";
+  if (change === "run") manifest.run.id = "99";
+  if (change === "commit") manifest.tested.commit = "c".repeat(40);
+  const files = new Map(data.files);
+  files.set("bundle.json", Buffer.from(JSON.stringify(manifest)));
   return decodeBundle(files);
 }
 
@@ -117,7 +130,7 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
     if (method === "POST" || method === "PATCH") { prior = true; return result({}); }
     if (resource.includes("/actions/runs?")) return result({ workflow_runs: [model] });
     if (resource.includes("/artifacts?")) return result({ artifacts: [
-      { id: 2, name: "tenet-bundle-test-0", size_in_bytes: archive.length },
+      { id: 2, name: "tenet-bundle-test-0", size_in_bytes: archive.length, created_at: at },
       { id: 3, name: "tenet-bundle-test-1", expired: true, created_at: at },
       { id: 4, name: "not-a-bundle", expired: true },
     ] });
@@ -141,6 +154,7 @@ test("GitHub adapter uses the fake forge for pagination, shared heads, upsert, r
   assert.equal(downloads, 3);
   assert.equal(downloaded.total, 2);
   assert.equal(downloaded.bundles.length, 1);
+  assert.equal(downloaded.bundles[0]?.artifact_created_at, at);
   assert.equal(downloaded.missing, 1);
   assert.equal(downloaded.expiredAt, "2026-11-23");
   assert.throws(() => readArtifact(zip(new Map([["../outside", Buffer.from("fixture")]]))), /unsafe/);
@@ -386,6 +400,9 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   xml?: string; level?: string; realSpecs?: boolean; bareDigest?: boolean; loseRecords?: boolean;
   publishCheck?: boolean; finalPrHead?: string;
   stalePrBase?: boolean;
+  attempt?: number; bundleAttempts?: number[];
+  bundleChange?: "repository" | "run" | "commit";
+  jobReran?: (run: { id: string; attempt: number }, job: { job: string; index: number; attempt: number }) => Promise<boolean | null>;
   check?: import("../../src/verify/bundle.ts").VerifyDeps["check"];
 }) {
   const repo = await tmpRepo("verify-regression");
@@ -416,7 +433,7 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   repo.git(["add", "-A"]);
   repo.git(["commit", "-qm", "test subject"]);
   const head = repo.git(["rev-parse", "HEAD"]).trim();
-  const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at,
+  const run = { id: "42", attempt: options.attempt ?? 1, workflow: "Tenet tests", head, repository, startedAt: at,
     ...(options.stalePrBase ? { event: "push", branch: "main", default_branch: "main" } : {}) };
   const pull = {
     number: 1,
@@ -456,7 +473,10 @@ async function recordFixture(t: import("node:test").TestContext, options: {
     },
     forge: {
       getPullRequest: async () => pull, findPullRequests: async () => [pull], latestRun: async () => run,
-      downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, pushBase, "pass", options.xml)] }),
+      downloadBundles: async () => ({ total: options.bundleAttempts?.length ?? 1, missing: 0,
+        bundles: options.bundleChange ? [changedBundle(head, pushBase, options.bundleChange)] :
+          (options.bundleAttempts ?? [1]).map((attempt) => bundle(head, pushBase, "pass", options.xml, attempt)) }),
+      ...(options.jobReran ? { jobReran: options.jobReran } : {}),
       upsertCheckRun: async (request) => { order.push("publish"); checkRuns.push(request); },
     },
     records: {
@@ -470,6 +490,131 @@ async function recordFixture(t: import("node:test").TestContext, options: {
   });
   return { result, order, store, checkRuns, head };
 }
+
+test("A16: an older bundle is accepted only when the forge proves its job did not rerun", async (t) => {
+  const accepted = await recordFixture(t, {
+    after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+    attempt: 3, bundleAttempts: [1], jobReran: async (run, job) => {
+      assert.deepEqual([run.id, run.attempt, job.job, job.index, job.attempt], ["42", 3, "test", 0, 1]);
+      return false;
+    },
+  });
+  assert.equal(accepted.result.card.items[0]?.result, "passed");
+  assert.equal(accepted.result.wrote, true);
+});
+
+test("A16: rerun, unknown forge evidence and future attempts refuse older or foreign bundles", async (t) => {
+  for (const [attempts, reran] of [
+    [[1], true], [[1], null], [[1], undefined], [[4], false],
+  ] as const) {
+    const result = await recordFixture(t, {
+      after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+      attempt: 3, bundleAttempts: [...attempts],
+      ...(reran === undefined ? {} : { jobReran: async () => reran }),
+    });
+    assert.equal(result.result.card.items[0]?.result, "not-run");
+    assert.ok(result.result.card.degraded.some((text) => text.includes("bundle refused")));
+  }
+});
+
+test("A16: a current bundle supersedes an old bundle when the same job reran", async (t) => {
+  const result = await recordFixture(t, {
+    after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+    attempt: 3, bundleAttempts: [1, 3], jobReran: async () => true,
+  });
+  assert.equal(result.result.card.items[0]?.result, "passed");
+  assert.equal(result.result.wrote, true);
+});
+
+test("A16: old attempts still refuse another repository, run or commit", async (t) => {
+  for (const change of ["repository", "run", "commit"] as const) {
+    const result = await recordFixture(t, {
+      after: { "test/retry.test.ts": 'test("[AB-1] retry once", () => {});\n' },
+      attempt: 3, bundleChange: change, jobReran: async () => false,
+    });
+    assert.equal(result.result.card.items[0]?.result, "not-run", change);
+    assert.ok(result.result.card.degraded.some((text) => text.includes("bundle refused")), change);
+  }
+});
+
+test("A16: GitHub distinguishes copied jobs from jobs that actually ran again", async () => {
+  const run = { id: "42", attempt: 3, workflow: "Tenet tests", head: "a".repeat(40), repository, startedAt: at };
+  const job = (name: string, created: string, started: string, completed = started, steps: unknown[] = []) =>
+    ({ name, created_at: created, started_at: started, completed_at: completed, steps, head_sha: run.head });
+  const old = "2026-11-23T10:00:00Z", attempt2 = "2026-11-23T11:00:00Z", attempt3 = "2026-11-23T12:00:00Z";
+  const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
+    if (resource.includes("/attempts/2/jobs?")) return { status: 200, data: { jobs: [job("test", attempt2, old)] } };
+    if (resource.includes("/attempts/3/jobs?")) return { status: 200, data: { jobs: [job("test", attempt3, attempt3)] } };
+    return assert.fail(resource);
+  });
+  assert.equal(await adapter.jobReran(run, { job: "test", index: 0, attempt: 1 }), true);
+  assert.equal(await adapter.jobReran({ ...run, attempt: 2 }, { job: "test", index: 0, attempt: 1 }), false);
+  assert.equal(await adapter.jobReran(run, { job: "missing", index: 0, attempt: 1 }), null);
+});
+
+test("A16: GitHub refuses an ambiguous matrix even when upload timing points to a copied shard", async () => {
+  const run = { id: "42", attempt: 3, workflow: "CI", head: "a".repeat(40), repository, startedAt: at };
+  const old = "2026-11-23T10:00:00Z", end = "2026-11-23T11:00:00Z", attempt3 = "2026-11-23T12:00:00Z";
+  const upload = "2026-11-23T10:30:00Z";
+  const row = (name: string, created: string, started: string, completed: string, steps: unknown[] = []) =>
+    ({ name, created_at: created, started_at: started, completed_at: completed, steps, head_sha: run.head });
+  const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
+    if (resource.includes("/attempts/1/jobs?")) return { status: 200, data: { jobs: [
+      row("verify (windows-latest)", old, old, end),
+      row("verify (ubuntu-latest)", old, old, end, [{ name: "Upload Tenet verification bundle", completed_at: upload }]),
+    ] } };
+    if (resource.includes("/attempts/2/jobs?")) return { status: 200, data: { jobs: [
+      row("verify (windows-latest)", attempt3, old, end),
+      row("verify (ubuntu-latest)", attempt3, old, end),
+    ] } };
+    if (resource.includes("/attempts/3/jobs?")) return { status: 200, data: { jobs: [
+      row("verify (windows-latest)", attempt3, attempt3, attempt3),
+      row("verify (ubuntu-latest)", attempt3, old, end),
+    ] } };
+    return assert.fail(resource);
+  });
+  assert.equal(await adapter.jobReran(run, { job: "verify", index: 0, attempt: 1 }, upload), null);
+  assert.equal(await adapter.jobReran(run, { job: "verify", index: 0, attempt: 1 }), null);
+});
+
+test("A16: ambiguous matrix timing never attributes a rerun to a copied sibling", async () => {
+  const run = { id: "42", attempt: 2, workflow: "CI", head: "a".repeat(40), repository, startedAt: at };
+  const old = "2026-11-23T10:00:00Z", next = "2026-11-23T11:00:00Z";
+  const row = (name: string, created: string, started: string, completed: string, steps: unknown[] = []) =>
+    ({ name, created_at: created, started_at: started, completed_at: completed, steps, head_sha: run.head });
+  for (const scenario of ["lag", "upload"] as const) {
+    const ubuntuEnd = scenario === "lag" ? "2026-11-23T10:05:00Z" : "2026-11-23T10:15:00Z";
+    const windowsEnd = "2026-11-23T10:15:00Z";
+    const artifact = scenario === "lag" ? "2026-11-23T10:05:01Z" : "2026-11-23T10:09:50Z";
+    const ubuntuSteps = scenario === "upload" ? [{ name: "Save proof", completed_at: "2026-11-23T10:09:49Z" }] : [];
+    const windowsSteps = scenario === "upload" ? [{ name: "Upload artifact", completed_at: "2026-11-23T10:09:52Z" }] : [];
+    const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
+      if (resource.includes("/attempts/1/jobs?")) return { status: 200, data: { jobs: [
+        row("test (ubuntu)", old, old, ubuntuEnd, ubuntuSteps),
+        row("test (windows)", old, old, windowsEnd, windowsSteps),
+      ] } };
+      if (resource.includes("/attempts/2/jobs?")) return { status: 200, data: { jobs: [
+        row("test (ubuntu)", next, next, next),
+        row("test (windows)", next, old, windowsEnd),
+      ] } };
+      return assert.fail(resource);
+    });
+    assert.equal(await adapter.jobReran(run, { job: "test", index: 0, attempt: 1 }, artifact), null, scenario);
+  }
+});
+
+test("A16: matrix copies may be reused only when every matching job was copied", async () => {
+  const run = { id: "42", attempt: 2, workflow: "CI", head: "a".repeat(40), repository, startedAt: at };
+  const old = "2026-11-23T10:00:00Z", next = "2026-11-23T11:00:00Z";
+  const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
+    if (resource.includes("/attempts/2/jobs?")) return { status: 200, data: { jobs: [
+      { name: "test (ubuntu)", created_at: next, started_at: old },
+      { name: "test (windows)", created_at: next, started_at: old },
+    ] } };
+    return assert.fail(resource);
+  });
+  assert.equal(await adapter.jobReran(run, { job: "test", index: 0, attempt: 1 }), false);
+});
 
 test("merged default-branch runs bind to the associated pull request without publishing a check", async (t) => {
   const { result, store, checkRuns, head } = await recordFixture(t, {
