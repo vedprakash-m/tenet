@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { errorFinding, exitCodeFor, fail, result } from "../../dist/core/output.js";
 
-test("output gives incompatible policy exit 1 in every mode", () => {
+test("[AB-1] output gives incompatible policy exit 1 in every mode", () => {
 	assert.equal(exitCodeFor([fail("TN-POLICY-INCOMPATIBLE", "conflict", "align")]), 1);
 	assert.equal(exitCodeFor([fail("TN-POLICY-LOOSEN", "loosened", "fix")]), 4);
 });
