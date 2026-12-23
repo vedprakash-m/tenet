@@ -98,7 +98,7 @@ test("CP-0060: board durability returns JSON and writes rebuildable cache", asyn
   assert.equal(value.status, "holding");
   assert.equal(value.complete, true);
   const cache = JSON.parse(await (await import("node:fs/promises")).readFile(`${repo.path}/.tenet/durability-state.json`, "utf8"));
-  assert.equal(cache.schema_version, 2);
+  assert.equal(cache.schema_version, 1);
   assert.equal(cache.processed_head, repo.git(["rev-parse", "HEAD"]).trim());
 });
 

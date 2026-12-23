@@ -64,7 +64,7 @@ export type DurabilityHistory = {
 };
 
 export type DurabilityState = {
-  schema_version: 2;
+  schema_version: 1;
   processed_head: string | null;
   as_of: string | null;
   commits: Record<string, DurabilityCommit>;
@@ -114,7 +114,7 @@ const day = 86_400_000;
 const originHistory = new WeakMap<DurabilityState, Map<string, DurabilityHistory>>();
 
 export function emptyDurabilityState(): DurabilityState {
-  return { schema_version: 2, processed_head: null, as_of: null, commits: {}, open_lines: {}, outcomes: [], gaps: [] };
+  return { schema_version: 1, processed_head: null, as_of: null, commits: {}, open_lines: {}, outcomes: [], gaps: [] };
 }
 
 function ascii(left: string, right: string): number {

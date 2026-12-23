@@ -64,6 +64,7 @@ test("CP0060-6: two works for one Git commit replay identically after the board 
 	assert.equal(canonicalDurability(warm), canonicalDurability(cold));
 	assert.deepEqual(cold.cohorts, [{ agent_definition: null, work_type: null, eligible_lines: 1, rewritten_lines: 0, reverted_lines: 0, uncertain_lines: 2 }]);
 	assert.equal(cold.gaps.some((gap) => gap.reason === "lineage-unavailable"), true);
+	assert.equal(cache.schema_version, 1);
 	assert.equal(cache.commits[sha]?.work_id, null);
 	assert.equal(cache.commits[sha]?.integrated_at, new Date(gitTime).toISOString());
 	assert.equal(cache.commits[sha]?.time_source, "git");
@@ -81,18 +82,18 @@ test("CP0060-6: an older board cache is rebuilt, never half-read", async (t) => 
 	await board(repo);
 	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
 	const old = JSON.parse(await readFile(cachePath, "utf8"));
-	old.schema_version = 1;
-	old.processed_head = "0".repeat(40);
 	old.commits[sha].work_id = "CP-OLD";
 	old.commits[sha].integrated_at = "2026-11-18T12:00:00Z";
 	old.commits[sha].time_source = "receipt";
-	await repo.write(".tenet/durability-state.json", JSON.stringify(old));
-	const value = await board(repo);
-	const cache = JSON.parse(await readFile(cachePath, "utf8"));
-	assert.equal(cache.schema_version, 2);
-	assert.equal(cache.processed_head, sha);
-	assert.equal(cache.commits[sha]?.work_id, null);
-	assert.equal(cache.commits[sha]?.integrated_at, new Date(gitTime).toISOString());
-	assert.equal(cache.commits[sha]?.time_source, "git");
-	assert.equal(value.cohorts[0]?.eligible_lines, 1);
+	for (const version of [0, 2]) {
+		await repo.write(".tenet/durability-state.json", JSON.stringify({ ...old, schema_version: version }));
+		const value = await board(repo);
+		const cache = JSON.parse(await readFile(cachePath, "utf8"));
+		assert.equal(cache.schema_version, 1);
+		assert.equal(cache.processed_head, sha);
+		assert.equal(cache.commits[sha]?.work_id, null);
+		assert.equal(cache.commits[sha]?.integrated_at, new Date(gitTime).toISOString());
+		assert.equal(cache.commits[sha]?.time_source, "git");
+		assert.equal(value.cohorts[0]?.eligible_lines, 1);
+	}
 });

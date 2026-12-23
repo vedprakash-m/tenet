@@ -522,7 +522,7 @@ export const boardCommand = {
 			const filename = path.join(context.cwd, ".tenet", "durability-state.json");
 			const cache = await readFile(filename, "utf8").then((raw) => {
 				const value: unknown = JSON.parse(raw);
-				if (!record(value) || value.schema_version !== 2) return emptyDurabilityState();
+				if (!record(value) || value.schema_version !== 1) return emptyDurabilityState();
 				const checked = validate("durability-state", value);
 				if (!checked.ok) throw new Error(`invalid durability cache: ${checked.errors.map((item) => `${item.pointer}: ${item.message}`).join("; ")}`);
 				return value as DurabilityState;
