@@ -186,12 +186,31 @@ async function branchHasPacket(cwd: string, branch: string, alias: string, recor
   return false;
 }
 
-function strayBranch(branch: string, alias: string): Finding {
+async function linkedWorktree(cwd: string, branch: string): Promise<string | undefined> {
+  const output = await git(["worktree", "list", "--porcelain", "-z"], { cwd });
+  let worktree: string | undefined;
+  for (const field of output.split("\0")) {
+    if (field.startsWith("worktree ")) worktree = field.slice("worktree ".length);
+    else if (field === `branch refs/heads/${branch}` && worktree &&
+      path.resolve(worktree) !== path.resolve(cwd)) return path.normalize(worktree);
+  }
+  return undefined;
+}
+
+async function strayBranch(cwd: string, branch: string, alias: string, title: string): Promise<Finding> {
+  const linked = await linkedWorktree(cwd, branch);
+  if (linked) {
+    return issue(
+      "TN-WORK-EXISTS",
+      `Branch ${branch} for "${title}" is already checked out in linked worktree ${linked}; it may hold uncommitted work.`,
+      `Use that worktree for ${alias}, or choose another title.`,
+    );
+  }
   const words = message("TN-WORK-EXISTS", { branch, alias });
   return issue("TN-WORK-EXISTS", words.message, words.fix);
 }
 
-async function nextAlias(cwd: string, records: string, slug: string): Promise<string> {
+async function nextAlias(cwd: string, records: string, slug: string, title: string): Promise<string> {
   const occupied = new Set<string>();
   const branches = new Set<string>();
   const localBranches = new Set<string>();
@@ -225,7 +244,7 @@ async function nextAlias(cwd: string, records: string, slug: string): Promise<st
     const alias = `CP-${String(index).padStart(4, "0")}`;
     if (occupied.has(alias)) continue;
     const branch = `tenet/${alias}-${slug}`;
-    if (localBranches.has(branch) && !await branchHasPacket(cwd, branch, alias, records)) throw strayBranch(branch, alias);
+    if (localBranches.has(branch) && !await branchHasPacket(cwd, branch, alias, records)) throw await strayBranch(cwd, branch, alias, title);
     if (!branches.has(alias)) return alias;
   }
   throw issue("TN-WORK-EXISTS", "No CP-xxxx work alias is available.", "Compact or retire completed packets.");
@@ -275,7 +294,8 @@ async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
   try {
     while (true) {
       if (Date.now() >= deadline) {
-        throw issue("TN-WORK-ATTEMPT", "Another Tenet command holds the new-work lock.", "Wait, then retry.");
+        throw issue("TN-WORK-ATTEMPT", "Another Tenet command holds the new-work lock.",
+          `Wait, then retry. If no Tenet command is running, remove ${filename}.`);
       }
       const acquired = await link(ownerFile, filename).then(() => true, (error: NodeJS.ErrnoException) => {
         if (error.code === "EEXIST") return false;
@@ -341,7 +361,8 @@ async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
         }
       }
       if (Date.now() >= deadline) {
-        throw issue("TN-WORK-ATTEMPT", "Another Tenet command holds the new-work lock.", "Wait, then retry.");
+        throw issue("TN-WORK-ATTEMPT", "Another Tenet command holds the new-work lock.",
+          `Wait, then retry. If no Tenet command is running, remove ${filename}.`);
       }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -498,12 +519,12 @@ async function createWork(
     );
   }
   const slug = recovery?.value.slug ?? slugFor(input.title);
-  let alias = recovery?.value.alias ?? await nextAlias(cwd, records, slug);
+  let alias = recovery?.value.alias ?? await nextAlias(cwd, records, slug, input.title);
   let branch = recovery?.value.branch ?? `tenet/${alias}-${slug}`;
   let branchExists = await optionalGit(["show-ref", "--verify", `refs/heads/${branch}`], cwd);
   while (branchExists && !recovery) {
-    if (!await branchHasPacket(cwd, branch, alias, records)) throw strayBranch(branch, alias);
-    alias = await nextAlias(cwd, records, slug);
+    if (!await branchHasPacket(cwd, branch, alias, records)) throw await strayBranch(cwd, branch, alias, input.title);
+    alias = await nextAlias(cwd, records, slug, input.title);
     branch = `tenet/${alias}-${slug}`;
     branchExists = await optionalGit(["show-ref", "--verify", `refs/heads/${branch}`], cwd);
   }
