@@ -173,7 +173,7 @@ async function historicalStarter(t: TestContext, unmerged = false, annotated = f
 	return { root, checkout, destination, artifact, release, run };
 }
 
-test("post-publish starter comes from the release run commit, not the current main checkout", async (t) => {
+test("[AB-1] post-publish starter comes from the release run commit, not the current main checkout", async (t) => {
 	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
 	const { checkout, destination, artifact, run } = await historicalStarter(t);
 	const calls: string[][] = [];
@@ -194,7 +194,7 @@ test("post-publish starter comes from the release run commit, not the current ma
 	}), /commit SHA/);
 });
 
-test("post-publish starter refuses each invalid release run attribute", async (t) => {
+test("[AB-2] post-publish starter refuses each invalid release run attribute", async (t) => {
 	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
 	const { root, checkout, artifact, run } = await historicalStarter(t);
 	const cases = [
@@ -215,7 +215,7 @@ test("post-publish starter refuses each invalid release run attribute", async (t
 	}
 });
 
-test("post-publish starter refuses a moved release tag", async (t) => {
+test("[AB-3] post-publish starter refuses a moved release tag", async (t) => {
 	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
 	const { root, checkout, artifact, run } = await historicalStarter(t);
 	const current = execFileSync("git", ["rev-parse", "HEAD"], { cwd: checkout, encoding: "utf8" }).trim();
@@ -225,7 +225,7 @@ test("post-publish starter refuses a moved release tag", async (t) => {
 	}), /tag.*v0\.2\.0.*commit/i);
 });
 
-test("post-publish starter accepts an annotated tag that points to the release commit", async (t) => {
+test("[AB-3] post-publish starter accepts an annotated tag that points to the release commit", async (t) => {
 	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
 	const { checkout, destination, artifact, run, release } = await historicalStarter(t, false, true);
 	const result = await starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
@@ -234,7 +234,7 @@ test("post-publish starter accepts an annotated tag that points to the release c
 	assert.equal(result.commit, release);
 });
 
-test("post-publish starter refuses a release commit outside origin main history", async (t) => {
+test("[AB-4] post-publish starter refuses a release commit outside origin main history", async (t) => {
 	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
 	const { root, checkout, artifact, run } = await historicalStarter(t, true);
 	const destination = path.join(root, "unmerged");
