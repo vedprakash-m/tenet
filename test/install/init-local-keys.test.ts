@@ -55,7 +55,7 @@ async function fixture(t: { after: (cleanup: () => Promise<void> | void) => void
     },
     init: (options, integrity) => init({ ...options, environment }, integrity),
   });
-  const run = async (interactive = false, input = ["y\n", "y\n"], localHosts = true, codes: string[] = []) => {
+  const run = async (interactive = false, input = ["y\n", "y\n"], localHosts = true, codes: string[] = [], force = false) => {
     let stdout = "";
     let stderr = "";
     const outcome = await command.run?.({
@@ -63,6 +63,7 @@ async function fixture(t: { after: (cleanup: () => Promise<void> | void) => void
       options: {
         ...(interactive ? {} : { "--yes": true, ...(localHosts ? { "--local-hosts": true } : {}) }),
         "--host": ["cursor", "vscode"],
+        ...(force ? { "--force": true } : {}),
       },
       cwd: repo.path,
       stdin: Readable.from(input),
@@ -148,25 +149,25 @@ test("[AB-5] skipped unchanged local consent preserves ownership for remove", as
   await assert.rejects(readFile(setup.cursor), { code: "ENOENT" });
 });
 
-test("[AB-6] init refuses to edit a matching local setting that changed after its unlisted preview", async (t) => {
+test("[AB-6] forced init refuses to edit a matching local setting that changed after its unlisted preview", async (t) => {
   const setup = await fixture(t);
   await setup.run();
   const lock = await readFile(path.join(setup.repo.path, "tenet.lock"), "utf8");
   const theirs = '{"servers":{"tenet":{"command":"their-own"}}}\n';
   setup.during.change = () => writeFile(setup.vscode, theirs);
-  const repeat = await setup.run(true, ["y\n"], true, ["TN-INIT-EXISTS"]);
+  const repeat = await setup.run(true, ["y\n"], true, ["TN-INIT-EXISTS"], true);
   assert.doesNotMatch(repeat.stdout, /Will edit locally \(outside repository\):/);
   assert.equal(await readFile(setup.vscode, "utf8"), theirs);
   assert.equal(await readFile(path.join(setup.repo.path, "tenet.lock"), "utf8"), lock);
 });
 
-test("[AB-7] consent to one listed local setting does not cover an unlisted one that changed", async (t) => {
+test("[AB-7] with --force, consent to one listed local setting does not cover an unlisted one that changed", async (t) => {
   const setup = await fixture(t);
   await setup.run();
   await setup.driftVscode();
   const theirs = '{"mcpServers":{"tenet":{"command":"their-own"}}}\n';
   setup.during.change = () => writeFile(setup.cursor, theirs);
-  const repeat = await setup.run(true, ["y\n", "y\n"], true, ["TN-INIT-EXISTS"]);
+  const repeat = await setup.run(true, ["y\n", "y\n"], true, ["TN-INIT-EXISTS"], true);
   assert.match(repeat.stdout, /vscode:/);
   assert.doesNotMatch(repeat.stdout, /cursor:/);
   assert.equal(await readFile(setup.cursor, "utf8"), theirs);

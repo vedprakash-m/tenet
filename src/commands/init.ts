@@ -382,6 +382,9 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
           }
           const localPrompt = prepared.prompts.find(({ key }) => key === "localHosts");
           if (localPrompt) {
+            answers.unlistedLocalKeys = (localPrompt.local_keys ?? [])
+              .filter((key) => unchanged?.has(localKeyId(key)))
+              .map(({ path: file, pointer }) => `${file}:${pointer}`);
             const available = (localPrompt.local_keys ?? []).filter((key) => !unchanged?.has(localKeyId(key)));
             if (available.length > 0) {
               context.stdout.write(`Will edit locally (outside repository): ${available
