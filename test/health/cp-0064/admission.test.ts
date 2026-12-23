@@ -136,7 +136,7 @@ test("CP0064-4: matching false report and receipt edges cannot pin themselves", 
   assert.match(result.supervision_reason ?? "", /x-expected-edge-digest/);
 });
 
-async function twoIndicators(t: import("node:test").TestContext, different: boolean, order: string[]) {
+async function twoIndicators(t: import("node:test").TestContext, different: boolean, order: string[], protectedCheck = true) {
   const repo = await tmpRepo("supervision-scopes");
   t.after(repo.cleanup);
   const required = { ...indicator, scope_globs: ["src/a.ts"] };
@@ -146,7 +146,8 @@ async function twoIndicators(t: import("node:test").TestContext, different: bool
   const requiredScope = healthScopeDigest(required, area);
   const advisoryScope = healthScopeDigest(advisory, area);
   const fullPolicy = { ...policy, areas: { code: { paths: ["src/**"], owners: ["owner"] } },
-    checks: { health: { ...policy.checks.health, "x-executable-sha256": digest("executable"), "x-health-scope-sha256": requiredScope } },
+    checks: { health: { ...policy.checks.health, tool: { ...policy.checks.health.tool, name: protectedCheck ? "tenet" : "third-party" },
+      ...(protectedCheck ? { "x-executable-sha256": digest("executable"), "x-health-scope-sha256": requiredScope } : {}) } },
     health: { indicators } };
   const floor = { schema_version: 1, entries: Object.fromEntries(Object.entries(indicators).map(([name, value]) => [
     `code::${name}`, { area: "code", indicator: name, kind: "finding_set", tool: "tenet", tool_version: "1",
@@ -168,7 +169,7 @@ async function twoIndicators(t: import("node:test").TestContext, different: bool
     expected_scope_sha256: requiredScope, files: observed };
   const bundle = { schema_version: 1, "x-repository": "owner/repo", run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
     tested: { kind: "head", commit: tested, head: tested, base }, checks: [{ name: "health", exit_code: 0, outcome: "success",
-      duration_ms: 1, report: "health.json", report_sha256: sha256(bytes), inputs: [], runner_receipt: value }] };
+      duration_ms: 1, report: "health.json", report_sha256: sha256(bytes), inputs: [], ...(protectedCheck ? { runner_receipt: value } : {}) }] };
   const loaded = await loadPolicy({ cwd: repo.path });
   const result = await collectHealth(bundle.tested, loaded, [{ bundle, files: new Map([["health.json", bytes]]) }], repo.path, []);
   return { subject: healthSupervisionSubject(loaded, result.results), results: Object.fromEntries(result.results.map((item) => [item.indicator, {
@@ -215,6 +216,16 @@ test("CP0064-5: a scope conflict is unverified even without a report", () => {
     ["advisory", "unknown", false, true, "Check health has different scopes; give each scope its own check."],
     ["required", "unknown", true, true, "Check health has different scopes; give each scope its own check."],
   ]);
+});
+
+test("CP0064-6: ordinary checks retain their results in either key order", async (t) => {
+  const first = await twoIndicators(t, true, ["required", "advisory"], false);
+  const second = await twoIndicators(t, true, ["advisory", "required"], false);
+  assert.equal(jcs(first.results), jcs(second.results));
+  assert.deepEqual(first.results, {
+    advisory: { status: "unknown", blocks: false, coverage_unverified: false, reason: "", code: "TN-HEALTH-CONFIG-CHANGED" },
+    required: { status: "holding", blocks: false, coverage_unverified: false, reason: "", code: "" },
+  });
 });
 
 test("CP0064: admitted receipt facts are included in the signed evaluation subject", async (t) => {
