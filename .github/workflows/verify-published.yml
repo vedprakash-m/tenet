@@ -40,6 +40,9 @@ jobs:
           path: ${{ runner.temp }}/tenet-package
       - name: Verify the tested package pair, starter, and schema site
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          node scripts/release/verify-post-publish.mjs --directory "$RUNNER_TEMP/tenet-package" --starter examples/starter/tenet.lock
+          node scripts/release/starter-from-run.mjs --run-id "$RELEASE_RUN_ID" --destination "$RUNNER_TEMP/tenet-starter"
+          node scripts/release/verify-post-publish.mjs --directory "$RUNNER_TEMP/tenet-package" --starter "$RUNNER_TEMP/tenet-starter/tenet.lock"
           node scripts/release/verify-publication.mjs --directory "$RUNNER_TEMP/tenet-package" --schemas

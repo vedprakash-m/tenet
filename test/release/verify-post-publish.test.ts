@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { expectedTarballIntegrity, kitDigest, writePair } from "../../scripts/release/pair.mjs";
 import { verifyPostPublish } from "../../scripts/release/verify-post-publish.mjs";
@@ -132,9 +133,11 @@ test("post-publish starter comes from the release run commit, not the current ma
 	const git = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 	await mkdir(writer);
 	git(root, ["init", "--bare", origin]);
+	git(root, [`--git-dir=${origin}`, "symbolic-ref", "HEAD", "refs/heads/main"]);
 	git(writer, ["init", "--initial-branch=main"]);
 	git(writer, ["config", "user.name", "Tenet Test"]);
 	git(writer, ["config", "user.email", "tenet@example.invalid"]);
+	git(writer, ["config", "core.autocrlf", "false"]);
 	await mkdir(path.join(writer, "examples/starter/.tenet"), { recursive: true });
 	await writeFile(path.join(writer, "examples/starter/tenet.lock"), "historical lock\n");
 	await writeFile(path.join(writer, "examples/starter/.tenet/manifest.json"), "historical manifest\n");
@@ -147,7 +150,7 @@ test("post-publish starter comes from the release run commit, not the current ma
 	git(writer, ["commit", "-qm", "later starter"]);
 	git(writer, ["remote", "add", "origin", origin]);
 	git(writer, ["push", "origin", "main"]);
-	git(root, ["clone", "--depth", "1", `file://${origin}`, checkout]);
+	git(root, ["clone", "--depth", "1", pathToFileURL(origin).href, checkout]);
 	const calls: string[][] = [];
 	await starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination }, {
 		github: async (runId: string, repository: string) => {
