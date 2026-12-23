@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { advanceDurability, durabilityView, emptyDurabilityState, reduceDurability, trimDurabilityLineage } from "../../../dist/verify/durability.js";
-import { readDurabilityHistory } from "../../../dist/verify/durability-history.js";
+import { advanceDurability, durabilityFixture, durabilityView, emptyDurabilityState, reduceDurability, trimDurabilityLineage } from "../../../dist/verify/durability.js";
+import { durabilityInputs, readDurabilityHistory } from "../../../dist/verify/durability-history.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 import { boardCommand } from "../../../dist/commands/board.js";
 
@@ -143,4 +144,100 @@ test("CP0060-3: competing revert declarations never classify a rewrite as revert
     message: `This reverts commit ${commit}.\nThis reverts commit ${"c".repeat(40)}.`,
     paths: { [file]: { old: "alpha\n", current: "unrelated\n", hunks: [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 1 }] } } }]);
   assert.equal(changed.outcomes[0]?.kind, "rewritten");
+});
+
+test("CP0060-3: a unique revert declaration still needs inverse origin hunks", () => {
+  const state = advanceDurability(null, [{ commit, parent: null, integrated_at: origin,
+    paths: { [file]: { old: "base\n", current: "alpha\n", hunks: [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 1 }] } } }]);
+  const changed = advanceDurability(state, [{ commit: change, parent: commit, integrated_at: "2026-10-25T12:00:00Z",
+    message: `This reverts commit ${commit}.`,
+    paths: { [file]: { old: "alpha\n", current: "unrelated\n", hunks: [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 1 }] } } }]);
+  assert.equal(changed.outcomes[0]?.kind, "rewritten");
+});
+
+test("CP0060-3: attribution supersession cycles remain visible and unset the selected revision", () => {
+  const state = advanceDurability(null, [{ commit, parent: null, integrated_at: origin, work_id: "CP-1",
+    agent_definition: "builder", work_type: "fix", attribution_revision: "old", paths: { [file]: { current: "one\n" } } }]);
+  const conflict = reduceDurability(state, [], [
+    { commit, work_id: "CP-1", agent_definition: "builder", revision: "a", supersedes: "b" },
+    { commit, work_id: "CP-1", agent_definition: "human", revision: "b", supersedes: "a" },
+  ], at);
+  assert.equal(conflict.gaps.some((gap) => gap.reason === "attribution-conflict"), true);
+  assert.equal(conflict.state.commits[commit]?.attribution_revision, null);
+  assert.equal(conflict.cohorts.reduce((sum, item) => sum + (item.eligible_lines ?? 0), 0), 1);
+});
+
+test("CP0060-3: receipt supersession must name a prior receipt and competing receipts stay visible", () => {
+  const state = advanceDurability(null, [{ commit, parent: null, integrated_at: origin, work_id: "CP-1",
+    paths: { [file]: { current: "one\n" } } }]);
+  const initial = { commit, work_id: "CP-1", integrated_at: "2026-10-22T12:00:00Z", revision: "r1", accepted: true };
+  const bogus = { commit, work_id: "CP-1", integrated_at: "2026-10-01T12:00:00Z", revision: "r2", supersedes: "bogus", accepted: true };
+  const first = reduceDurability(state, [initial], [], at);
+  const invalid = reduceDurability(first.state, [bogus], [], at);
+  assert.equal(invalid.state.commits[commit]?.integrated_at, initial.integrated_at);
+  assert.equal(invalid.gaps.some((gap) => gap.reason === "lineage-unavailable"), true);
+  const competing = reduceDurability(state, [initial, { ...bogus, supersedes: null }], [], at);
+  assert.equal(competing.gaps.some((gap) => gap.reason === "lineage-unavailable"), true);
+});
+
+test("CP0060-3: raw records without accepted replay authority are not integration or attribution facts", async (t) => {
+  const repo = await tmpRepo("durability-records");
+  t.after(repo.cleanup);
+  await repo.write("initial", "one"); repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  const id = "01JDF000000000000000000099";
+  const event = { id, prev: [], type: "work.integrated", work: "CP-0001", data: { commit, integrated_at: origin } };
+  await repo.write(`works/CP-0001/events/${id}.json`, JSON.stringify(event));
+  repo.git(["add", "works"]); repo.git(["commit", "-qm", "records"]);
+  repo.git(["update-ref", "refs/tenet/records", "HEAD"]);
+  const inputs = await durabilityInputs(repo.path);
+  assert.deepEqual(inputs.integrations, []);
+  assert.deepEqual(inputs.attribution, []);
+});
+
+test("CP0060-3: late attribution without supersession remains a competing fixture head", () => {
+  const value = durabilityFixture({ as_of: at, cohorts: [{ origin_commit: commit, work_id: "CP-1", integrated_at: origin,
+    agent_definition: "builder", work_type: "fix", attribution_revision: "human", path: file,
+    open_lines: [{ line: 1, origin_commit: commit, integrated_at: origin }],
+    late_attribution: { agent_definition: "human", attribution_revision: "late", effective_at: "2026-11-01T12:00:00Z" } }] });
+  assert.equal(value.status, "incomplete");
+  assert.equal(value.uncertain_lines, 1);
+});
+
+test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reaches an old origin", async (t) => {
+  const repo = await tmpRepo("durability-late-board");
+  t.after(repo.cleanup);
+  await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+  await repo.write(file, "one\n"); repo.git(["add", "."]);
+  const old = "2026-10-20T12:00:00Z";
+  assert.equal(spawnSync("git", ["commit", "-qm", "base"], { cwd: repo.path, env: { ...process.env,
+    GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old } }).status, 0);
+  const originCommit = repo.git(["rev-parse", "HEAD"]).trim();
+  const context = { args: [], options: { "--durability": true }, cwd: repo.path, json: true, quiet: false, verbose: false,
+    offline: false, stdin: process.stdin, stdout: { write: () => undefined }, stderr: { write: () => undefined },
+    now: () => new Date(at) };
+  await boardCommand.run(context);
+  const cachePath = `${repo.path}/.tenet/durability-state.json`;
+  const fs = await import("node:fs/promises");
+  assert.equal(JSON.parse(await fs.readFile(cachePath, "utf8")).open_lines[file], undefined);
+  const creation = "01JDF000000000000000000098";
+  const integration = "01JDF000000000000000000099";
+  const events = [
+    { id: creation, prev: [], type: "work.created", work: "CP-0001", data: { station: "build" } },
+    { id: integration, prev: [creation], type: "work.integrated", work: "CP-0001",
+      data: { commit: originCommit, integrated_at: "2026-11-10T12:00:00Z", accepted: true } },
+  ];
+  const blob = (value: unknown) => repo.git(["hash-object", "-w", "--stdin"], JSON.stringify(value)).trim();
+  const tree = (entries: Array<[string, string, string, string]>) =>
+    repo.git(["mktree"], entries.map(([mode, kind, object, name]) => `${mode} ${kind} ${object}\t${name}`).join("\n") + "\n").trim();
+  const eventTree = tree(events.map((event) => ["100644", "blob", blob(event), `${event.id}.json`]));
+  const work = tree([["040000", "tree", eventTree, "events"]]);
+  const works = tree([["040000", "tree", work, "CP-0001"]]);
+  const root = tree([["040000", "tree", works, "works"]]);
+  const tip = repo.git(["commit-tree", root, "-m", "records"]).trim();
+  repo.git(["update-ref", "refs/tenet/records", tip]);
+  await boardCommand.run(context);
+  const cached = JSON.parse(await fs.readFile(cachePath, "utf8"));
+  assert.equal(cached.open_lines[file]?.length, 1);
+  assert.equal(cached.open_lines[file]?.[0]?.integrated_at, "2026-11-10T12:00:00Z");
+  assert.equal(cached.as_of, at);
 });
