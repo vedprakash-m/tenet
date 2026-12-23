@@ -21,6 +21,7 @@ Careful changes now run from start to finish, as an early preview. Version 0.4.2
 
 - Careful changes were tried on the released packages with a stand-in for GitHub, the agent host and CI. No live project has completed one yet.
 - The proof that tests failed first works only for Node projects with their packages installed in your main checkout. In other projects, and in Node projects that also have a Python or similar manifest, the result is inconclusive and a careful change stops before the build. It is also inconclusive when the project's dependencies already differ from the code without the change.
+- Setup commands from `tenet.yaml` are not run for this proof. If your tests need a build, put it inside the test command; otherwise a test can fail first for the wrong reason. The check needs a test report: `junit`, `ctrf`, `go-test-json` or `jest-json`.
 - A pin and its test result are records in your own branch. They keep an agent on track; they are not proof against someone who edits those files by hand. The checks on the pull request are.
 - Answer the approval request with a comment, as it shows; GitHub does not let you approve a pull request you opened. At the `verify` and `assure` levels, the person who opened the pull request cannot approve it, so someone working alone can finish careful changes only at `observe` or `protect`.
 - No Claude Code or Copilot CLI version is listed as tested yet. Start the runner with `--adapter <name> --allow-untested`.
