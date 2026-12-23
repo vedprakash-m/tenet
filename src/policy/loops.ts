@@ -79,3 +79,22 @@ export async function firstLoopStep(
     entry.kind === "agent" &&
     (!Array.isArray(entry.lanes) || entry.lanes.includes(lane ?? ""))) as LoopStep | undefined;
 }
+
+export async function agentLoopSteps(
+  policy: Policy,
+  station: string,
+  lane: string | null | undefined,
+): Promise<string[]> {
+  let loop: JsonObject;
+  try {
+    loop = await stationLoop(policy, station);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error &&
+        error.code === "TN-USAGE-WORK") return [];
+    throw error;
+  }
+  return (Array.isArray(loop.steps) ? loop.steps : []).flatMap((entry) =>
+    isObject(entry) && typeof entry.id === "string" && entry.kind === "agent" &&
+      (!Array.isArray(entry.lanes) || entry.lanes.includes(lane ?? ""))
+      ? [entry.id] : []);
+}
