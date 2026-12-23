@@ -1,5 +1,8 @@
 import { git, readBlobsById, readRawTree } from "../core/git.js";
-import { advanceDurability, emptyDurabilityState, type DurabilityHistory, type DurabilityState } from "./durability.js";
+import { validate } from "../core/schema.js";
+import { replayWorkGraph } from "../kernel/reduce.js";
+import type { Event } from "../types/generated.js";
+import { advanceDurability, emptyDurabilityState, inverseDurabilityPatch, type DurabilityHistory, type DurabilityState } from "./durability.js";
 
 export type DurabilityHistoryOptions = { cwd?: string; head?: string; state?: DurabilityState | null; pageSize?: number };
 
@@ -95,7 +98,22 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
       if (!Number.isFinite(time)) throw new Error("invalid Git commit time");
       const integrated_at = new Date(time * 1000).toISOString();
       const paths = await pathChanges(cwd, parent, commit);
-      next = advanceDurability(next, [{ commit, parent, integrated_at, message: info.slice(2).join("\n"), paths }]);
+      const message = info.slice(2).join("\n");
+      const declarations = [...message.matchAll(/^This reverts commit ([a-f0-9]{40,64})\.$/gm)];
+      let inverse: DurabilityHistory["inverse"];
+      if (declarations.length === 1 && declarations[0]?.[1]) {
+        const origin = declarations[0][1];
+        const originParents = await git(["rev-list", "-n", "1", "--parents", origin], { cwd }).then((value) => value.trim().split(" "), () => []);
+        if (originParents[0] === origin) {
+          const original = await pathChanges(cwd, originParents[1] ?? null, origin);
+          const matched = Object.entries(paths).filter(([name, change]) => {
+            const before = original[name] ?? original[change.renamed_from ?? ""];
+            return before && inverseDurabilityPatch(before, change);
+          }).map(([name]) => name);
+          if (matched.length) inverse = { commit: origin, paths: matched };
+        }
+      }
+      next = advanceDurability(next, [{ commit, parent, integrated_at, message, paths, ...(inverse ? { inverse } : {}) }]);
     }
   }
   next.processed_head = head;
@@ -103,7 +121,7 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
 }
 
 export async function durabilityInputs(cwd: string): Promise<{
-  integrations: Array<{ commit: string; work_id?: string | null; integrated_at: string; accepted?: boolean; supersedes?: string | null }>;
+  integrations: Array<{ commit: string; work_id?: string | null; integrated_at: string; revision?: string; accepted?: boolean; supersedes?: string | null }>;
   attribution: Array<{ commit: string; work_id?: string | null; agent_definition: string | null; work_type?: string | null; revision: string; supersedes?: string | null; accepted?: boolean }>;
 }> {
   const tip = await git(["rev-parse", "--verify", "--quiet", "refs/tenet/records"], { cwd }).then((value) => value.trim(), () => "");
@@ -112,19 +130,36 @@ export async function durabilityInputs(cwd: string): Promise<{
     /^works\/[^/]+\/events\/[^/]+\.json$/.test(name));
   const integrations: Awaited<ReturnType<typeof durabilityInputs>>["integrations"] = [];
   const attribution: Awaited<ReturnType<typeof durabilityInputs>>["attribution"] = [];
+  const groups = new Map<string, Event[]>();
   for (const name of names) {
     const raw = await git(["show", `${tip}:${name}`], { cwd });
-    let event: { type?: string; data?: Record<string, unknown>; work?: string; id?: string; time?: string };
+    let event: unknown;
     try { event = JSON.parse(raw); } catch { continue; }
+    if (!validate("event", event).ok) continue;
+    const valid = event as Event;
+    const work = name.split("/")[1];
+    if (!work || valid.work !== work || name !== `works/${work}/events/${valid.id}.json`) continue;
+    const list = groups.get(work) ?? [];
+    list.push(valid);
+    groups.set(work, list);
+  }
+  for (const [work, events] of groups) {
+    const replayed = replayWorkGraph(events, work, {}, new Date().toISOString());
+    const applied = new Set(replayed.applied);
+    for (const event of events) {
     const data = event.data ?? {};
+    if (!applied.has(event.id) || data.accepted !== true) continue;
     const commit = typeof data.commit === "string" ? data.commit : typeof data.integration_commit === "string" ? data.integration_commit : null;
     if (!commit) continue;
     if (event.type === "work.integrated" && typeof data.integrated_at === "string") {
-      integrations.push({ commit, ...(event.work ? { work_id: event.work } : {}), integrated_at: data.integrated_at, accepted: true });
-    } else if (event.type === "attribution" && typeof data.agent_definition === "string" && typeof data.revision === "string") {
+      integrations.push({ commit, work_id: event.work, integrated_at: data.integrated_at, revision: event.id,
+        ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
+    } else if (event.type === "attribution" && (typeof data.agent_definition === "string" || data.agent_definition === null) &&
+        typeof data.revision === "string") {
       attribution.push({ commit, ...(event.work ? { work_id: event.work } : {}), agent_definition: data.agent_definition,
         ...(typeof data.work_type === "string" ? { work_type: data.work_type } : {}), revision: data.revision,
-        ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: true });
+        ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
+    }
     }
   }
   return { integrations, attribution };

@@ -59,6 +59,7 @@ export type DurabilityHistory = {
   work_type?: string | null;
   attribution_revision?: string | null;
   message?: string;
+  inverse?: { commit: string; paths: string[] };
   paths?: Record<string, { old?: string | null; current?: string | null; hunks?: Array<{ oldStart: number; oldCount: number; newStart: number; newCount: number }>; renamed_from?: string; binary?: boolean; oversized?: boolean }>;
 };
 
@@ -94,6 +95,7 @@ export type DurabilityIntegration = {
   commit: string;
   work_id?: string | null;
   integrated_at: string;
+  revision?: string;
   accepted?: boolean;
   supersedes?: string | null;
 };
@@ -109,6 +111,7 @@ export type DurabilityAttribution = {
 };
 
 const day = 86_400_000;
+const originHistory = new WeakMap<DurabilityState, Map<string, DurabilityHistory>>();
 
 export function emptyDurabilityState(): DurabilityState {
   return { schema_version: 1, processed_head: null, as_of: null, commits: {}, open_lines: {}, outcomes: [], gaps: [] };
@@ -159,21 +162,59 @@ function outcomeSeen(state: DurabilityState, item: DurabilityOutcome): boolean {
   return state.outcomes.some((outcome) => lineKey(outcome) === lineKey(item));
 }
 
-function inverseHunks(change: NonNullable<DurabilityHistory["paths"]>[string], line: DurabilityLine): boolean {
-  if (!change.hunks?.length || typeof change.old !== "string" || typeof change.current !== "string") return false;
-  const old = change.old.replaceAll("\r\n", "\n").split("\n");
-  const current = change.current.replaceAll("\r\n", "\n").split("\n");
-  return change.hunks.some((hunk) => hunk.oldStart <= line.line && line.line < hunk.oldStart + hunk.oldCount &&
-    hunk.newCount === hunk.oldCount && old[hunk.oldStart - 1] !== current[hunk.newStart - 1]);
+type PathChange = NonNullable<DurabilityHistory["paths"]>[string];
+
+function logicalParts(text: string | null | undefined): string[] {
+  if (text === null || text === undefined || text.length === 0) return [];
+  const parts = text.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
+  if (parts.at(-1) === "") parts.pop();
+  return parts;
 }
 
-function inverseOfCurrent(change: NonNullable<DurabilityHistory["paths"]>[string]): boolean {
-  if (!change.hunks?.length || typeof change.old !== "string" || typeof change.current !== "string") return false;
-  return change.hunks.every((hunk) => hunk.oldCount === hunk.newCount);
+function hunks(change: PathChange): NonNullable<PathChange["hunks"]> {
+  if (change.hunks?.length) return change.hunks;
+  const old = logicalParts(change.old), current = logicalParts(change.current);
+  if (!old.length && current.length) return [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: current.length }];
+  if (old.length && !current.length) return [{ oldStart: 1, oldCount: old.length, newStart: 0, newCount: 0 }];
+  return [];
+}
+
+export function inverseDurabilityPatch(origin: PathChange, current: PathChange): boolean {
+  const before = hunks(origin), after = hunks(current);
+  if (!before.length || before.length !== after.length) return false;
+  const originOld = logicalParts(origin.old), originNew = logicalParts(origin.current);
+  const currentOld = logicalParts(current.old), currentNew = logicalParts(current.current);
+  return before.every((hunk, index) => {
+    const inverse = after[index]!;
+    const oldStart = hunk.oldCount ? hunk.oldStart - 1 : hunk.oldStart;
+    const newStart = hunk.newCount ? hunk.newStart - 1 : hunk.newStart;
+    const inverseOld = inverse.oldCount ? inverse.oldStart - 1 : inverse.oldStart;
+    const inverseNew = inverse.newCount ? inverse.newStart - 1 : inverse.newStart;
+    return hunk.oldStart === inverse.newStart && hunk.newStart === inverse.oldStart &&
+      hunk.oldCount === inverse.newCount && hunk.newCount === inverse.oldCount &&
+      jcs(originOld.slice(oldStart, oldStart + hunk.oldCount)) === jcs(currentNew.slice(inverseNew, inverseNew + inverse.newCount)) &&
+      jcs(originNew.slice(newStart, newStart + hunk.newCount)) === jcs(currentOld.slice(inverseOld, inverseOld + inverse.oldCount));
+  });
+}
+
+function inverseHunks(step: DurabilityHistory, path: string, change: PathChange, line: DurabilityLine,
+  origin: string, known: Map<string, DurabilityHistory>): boolean {
+  const touched = hunks(change).some((hunk) => hunk.oldCount > 0 && hunk.oldStart <= line.line && line.line < hunk.oldStart + hunk.oldCount);
+  if (!touched) return false;
+  if (step.inverse?.commit === origin && step.inverse.paths.includes(path)) return true;
+  const previous = known.get(origin)?.paths;
+  const original = previous?.[path] ?? previous?.[change.renamed_from ?? ""] ?? previous?.[line.origin_path ?? ""];
+  return !!original && inverseDurabilityPatch(original, change);
 }
 
 function supersedes(heads: DurabilityAttribution[], previous: string | null): boolean {
   return previous !== null && heads.some((item) => item.supersedes === previous);
+}
+
+function integrationGap(state: DurabilityState, commit: string): void {
+  if (state.gaps.some((gap) => gap.reason === "lineage-unavailable" && gap.from_commit === commit && gap.to_commit === commit && gap.path === null)) return;
+  state.gaps.push({ from_commit: commit, to_commit: commit, path: null, reason: "lineage-unavailable",
+    uncertain_lines: state.commits[commit]?.added_lines ?? null });
 }
 
 export function retainDurability(state: DurabilityState, asOf: string): DurabilityState {
@@ -201,9 +242,16 @@ export function durabilityFixture(input: {
       time_source: cohort.late_receipt_at ? "receipt" : "git", work_id: cohort.work_id ?? null,
       agent_definition: cohort.agent_definition ?? null, work_type: cohort.work_type ?? null,
       attribution_revision: cohort.attribution_revision ?? null, added_lines: cohort.open_lines?.length ?? 0 };
-    if (cohort.late_attribution?.supersedes) {
-      state.commits[commit]!.agent_definition = cohort.late_attribution.agent_definition;
-      state.commits[commit]!.attribution_revision = cohort.late_attribution.attribution_revision;
+    if (cohort.late_attribution) {
+      const prior = cohort.attribution_revision ?? cohort.open_lines?.find((line) => line.attribution_revision)?.attribution_revision ?? null;
+      if (prior && prior !== cohort.late_attribution.attribution_revision && cohort.late_attribution.supersedes !== prior) {
+        state.commits[commit]!.attribution_revision = null;
+        state.gaps.push({ from_commit: commit, to_commit: commit, path: null, reason: "attribution-conflict",
+          uncertain_lines: cohort.open_lines?.length ?? null });
+      } else {
+        state.commits[commit]!.agent_definition = cohort.late_attribution.agent_definition;
+        state.commits[commit]!.attribution_revision = cohort.late_attribution.attribution_revision;
+      }
     }
     const path = cohort.path ?? `fixture/${commit}`;
     state.open_lines[path] = (cohort.open_lines ?? []).map((line) => ({ ...line, origin_path: path, origin_line: line.line }));
@@ -253,7 +301,9 @@ function logicalLines(text: string | null | undefined): number {
 
 export function advanceDurability(state: DurabilityState | null, history: readonly DurabilityHistory[]): DurabilityState {
   const next = structuredClone(state ?? emptyDurabilityState());
+  const known = new Map(state ? originHistory.get(state) : undefined);
   for (const step of history) {
+    known.set(step.commit, step);
     if (next.processed_head && step.parent !== next.processed_head) {
       if (next.commits[step.commit]) continue;
       if (step.parent) next.gaps.push({ from_commit: next.processed_head, to_commit: step.commit, path: null, reason: "lineage-unavailable", uncertain_lines: null });
@@ -282,7 +332,8 @@ export function advanceDurability(state: DurabilityState | null, history: readon
       if (change.current === null) {
         for (const line of old) {
           const outcome: DurabilityOutcome = { origin_commit: line.origin_commit, origin_path: originPath(line, source),
-            origin_line: line.origin_line ?? line.line, changed_in: step.commit,                         kind: reverts === line.origin_commit && inverseHunks(change, line) && inverseOfCurrent(change) ? "reverted" : "rewritten" };
+                origin_line: line.origin_line ?? line.line, changed_in: step.commit,
+                kind: reverts === line.origin_commit && inverseHunks(step, path, change, line, line.origin_commit, known) ? "reverted" : "rewritten" };
           if (!outcomeSeen(next, outcome)) next.outcomes.push(outcome);
         }
         delete next.open_lines[path];
@@ -309,7 +360,8 @@ export function advanceDurability(state: DurabilityState | null, history: readon
       for (const line of old) {
         if (removed.has(line.line)) {
           const outcome: DurabilityOutcome = { origin_commit: line.origin_commit, origin_path: originPath(line, source),
-            origin_line: line.origin_line ?? line.line, changed_in: step.commit, kind: reverts === line.origin_commit && inverseHunks(change, line) ? "reverted" : "rewritten" };
+            origin_line: line.origin_line ?? line.line, changed_in: step.commit,
+            kind: reverts === line.origin_commit && inverseHunks(step, path, change, line, line.origin_commit, known) ? "reverted" : "rewritten" };
           if (!outcomeSeen(next, outcome)) next.outcomes.push(outcome);
           continue;
         }
@@ -338,6 +390,7 @@ export function advanceDurability(state: DurabilityState | null, history: readon
     }
     next.processed_head = step.commit;
   }
+  originHistory.set(next, known);
   return next;
 }
 
@@ -352,15 +405,42 @@ export function reduceDurability(
   if (!Number.isFinite(cutoff)) throw new Error("invalid durability as_of");
   const next = structuredClone(state ?? emptyDurabilityState());
   next.as_of = now;
-  for (const receipt of ordered(integrations.filter((item) => item.accepted !== false), (item) => item.commit)) {
-    const commit = next.commits[receipt.commit];
-    if (!commit || receipt.work_id !== undefined && receipt.work_id !== null && commit.work_id !== receipt.work_id) continue;
-    const time = Date.parse(receipt.integrated_at);
-    if (!Number.isFinite(time)) continue;
-    if (commit.time_source !== "receipt" || (receipt.supersedes && commit.integrated_at !== receipt.integrated_at)) {
-      commit.integrated_at = receipt.integrated_at;
-      commit.time_source = "receipt";
+  const receipts = new Map<string, DurabilityIntegration[]>();
+  for (const receipt of integrations.filter((item) => item.accepted !== false)) {
+    const group = receipts.get(receipt.commit) ?? [];
+    group.push(receipt);
+    receipts.set(receipt.commit, group);
+  }
+  for (const [sha, group] of receipts) {
+    const commit = next.commits[sha];
+    if (!commit) continue;
+    const applicable = group.filter((receipt) => {
+      if (receipt.work_id !== undefined && receipt.work_id !== null && commit.work_id !== null && commit.work_id !== receipt.work_id) {
+        integrationGap(next, sha);
+        return false;
+      }
+      if (!Number.isFinite(Date.parse(receipt.integrated_at))) { integrationGap(next, sha); return false; }
+      return true;
+    });
+    const byId = new Map<string, DurabilityIntegration>();
+    for (const receipt of ordered(applicable, (item) => item.revision ?? item.integrated_at)) {
+      const id = receipt.revision ?? receipt.integrated_at;
+      if (byId.has(id) && jcs(byId.get(id)) !== jcs(receipt)) { integrationGap(next, sha); continue; }
+      byId.set(id, receipt);
     }
+    const superseded = new Set(applicable.map((item) => item.supersedes).filter((value): value is string => typeof value === "string"));
+    const heads = [...byId.values()].filter((item) => !superseded.has(item.revision ?? item.integrated_at));
+    if (heads.length !== 1 || heads[0]?.supersedes && !byId.has(heads[0].supersedes)) {
+      integrationGap(next, sha);
+      continue;
+    }
+    const head = heads[0]!;
+    if (commit.time_source === "receipt" && commit.integrated_at !== head.integrated_at && !head.supersedes) {
+      integrationGap(next, sha);
+      continue;
+    }
+    commit.integrated_at = head.integrated_at;
+    commit.time_source = "receipt";
   }
   const attributionGroups = new Map<string, DurabilityAttribution[]>();
   for (const item of attribution.filter((item) => item.accepted !== false)) {
@@ -372,14 +452,27 @@ export function reduceDurability(
     const commit = next.commits[sha];
     if (!commit) continue;
     const applicable = revisions.filter((item) => item.work_id === undefined || item.work_id === null || item.work_id === commit.work_id);
-    if (!applicable.length) continue;
+    if (!applicable.length) {
+      if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
+        next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
+      }
+      continue;
+    }
     const byId = new Map(applicable.map((item) => [item.revision, item]));
     const superseded = new Set(applicable.map((item) => item.supersedes).filter((value): value is string => typeof value === "string"));
     const heads = [...byId.values()].filter((item) => !superseded.has(item.revision));
     if (heads.length === 1) {
-      const remaining = next.gaps.filter((gap) => gap.reason !== "attribution-conflict" || gap.from_commit !== sha);
-      next.gaps = remaining;
       const head = heads[0]!;
+      const prior = commit.attribution_revision;
+      if (head.supersedes && !byId.has(head.supersedes) && head.supersedes !== prior ||
+          !head.supersedes && prior && prior !== head.revision && !byId.has(prior)) {
+        commit.attribution_revision = null;
+        if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
+          next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
+        }
+        continue;
+      }
+      next.gaps = next.gaps.filter((gap) => gap.reason !== "attribution-conflict" || gap.from_commit !== sha);
       commit.agent_definition = head.agent_definition;
       if (head.work_type !== undefined) commit.work_type = head.work_type;
       commit.attribution_revision = head.revision;
@@ -389,6 +482,7 @@ export function reduceDurability(
         next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
       }
     } else if (heads.length === 0) {
+      commit.attribution_revision = null;
       if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
         next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
       }

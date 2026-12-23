@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { advanceDurability, durabilityFixture, durabilityView, emptyDurabilityState, reduceDurability, trimDurabilityLineage } from "../../../dist/verify/durability.js";
+import { advanceDurability, canonicalDurability, durabilityFixture, durabilityView, emptyDurabilityState, reduceDurability, trimDurabilityLineage } from "../../../dist/verify/durability.js";
 import { durabilityInputs, readDurabilityHistory } from "../../../dist/verify/durability-history.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 import { boardCommand } from "../../../dist/commands/board.js";
@@ -155,6 +155,17 @@ test("CP0060-3: a unique revert declaration still needs inverse origin hunks", (
   assert.equal(changed.outcomes[0]?.kind, "rewritten");
 });
 
+test("CP0060-3: Git history supplies inverse proof for a real revert", async (t) => {
+  const repo = await tmpRepo("durability-inverse");
+  t.after(repo.cleanup);
+  await repo.write(file, "alpha\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  await repo.write(file, "beta\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "change"]);
+  const origin = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write(file, "alpha\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", `This reverts commit ${origin}.`]);
+  const state = await readDurabilityHistory({ cwd: repo.path });
+  assert.equal(state.outcomes.some((item) => item.origin_commit === origin && item.kind === "reverted"), true);
+});
+
 test("CP0060-3: attribution supersession cycles remain visible and unset the selected revision", () => {
   const state = advanceDurability(null, [{ commit, parent: null, integrated_at: origin, work_id: "CP-1",
     agent_definition: "builder", work_type: "fix", attribution_revision: "old", paths: { [file]: { current: "one\n" } } }]);
@@ -239,5 +250,32 @@ test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reach
   const cached = JSON.parse(await fs.readFile(cachePath, "utf8"));
   assert.equal(cached.open_lines[file]?.length, 1);
   assert.equal(cached.open_lines[file]?.[0]?.integrated_at, "2026-11-10T12:00:00Z");
-  assert.equal(cached.as_of, at);
+  assert.equal(cached.as_of, new Date(at).toISOString());
+});
+
+test("CP0060-3: randomized full and incremental replay have identical canonical bytes", () => {
+  let seed = 12345;
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0);
+  const history = [];
+  let previous: string | null = null;
+  let text = "a\nb\nc\n";
+  for (let index = 0; index < 12; index++) {
+    const sha = index.toString(16).padStart(40, "0");
+    const lines = text.trimEnd().split("\n");
+    const selected = random() % lines.length;
+    const before = text;
+    lines[selected] = `value-${random() % 100}`;
+    text = `${lines.join("\n")}\n`;
+    history.push({ commit: sha, parent: previous, integrated_at: `2026-10-${String(20 + index).padStart(2, "0")}T12:00:00Z`,
+      work_id: "CP-1", agent_definition: "builder", work_type: "fix",
+      paths: { [file]: { old: index ? before : null, current: text,
+        hunks: index ? [{ oldStart: selected + 1, oldCount: 1, newStart: selected + 1, newCount: 1 }] : [] } } });
+    previous = sha;
+  }
+  const full = advanceDurability(null, history);
+  let incremental = emptyDurabilityState();
+  for (const step of history) incremental = advanceDurability(incremental, [step]);
+  const facts = [{ commit: history[0]!.commit, work_id: "CP-1", integrated_at: "2026-11-01T12:00:00Z", revision: "r1" }];
+  assert.equal(canonicalDurability(reduceDurability(full, facts, [], at)),
+    canonicalDurability(reduceDurability(incremental, facts, [], at)));
 });
