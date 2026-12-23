@@ -11,3 +11,6 @@
 {"fp_key":"sha256:8fe51bbe4367f6befa35ed95392f5816f8ea3f00921005becaeb8773839da480","indicator":"cognitive-complexity","surfaced_at":"2026-12-23T04:02:35.452Z","waived":false,"work_id":"pr-277"}
 {"fp_key":"sha256:e3bc67a8fc205ff1330ccdfab9c0b26b4fe82c463f37a92ad4a1670542129c5f","indicator":"cognitive-complexity","surfaced_at":"2026-12-23T04:02:35.452Z","waived":false,"work_id":"pr-277"}
 {"fp_key":"sha256:ed7d904c72c9db9a41662d740c5d57611e975dc1a011871f7a0620c7e71f286c","indicator":"cognitive-complexity","surfaced_at":"2026-12-23T04:02:35.452Z","waived":false,"work_id":"pr-277"}
+{"indicator":"architecture-cycles","surfaced_at":"2026-12-23T04:33:53.785Z","waived":false,"work_id":"pr-251"}
+{"indicator":"changed-line-coverage","surfaced_at":"2026-12-23T04:33:53.785Z","waived":false,"work_id":"pr-251"}
+{"indicator":"cognitive-complexity","surfaced_at":"2026-12-23T04:33:53.785Z","waived":false,"work_id":"pr-251"}
