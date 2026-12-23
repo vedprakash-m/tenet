@@ -510,6 +510,46 @@ test("A16: a current bundle supersedes an old bundle when the same job reran", a
   assert.equal(result.result.wrote, true);
 });
 
+test("A16: GitHub distinguishes copied jobs from jobs that actually ran again", async () => {
+  const run = { id: "42", attempt: 3, workflow: "Tenet tests", head: "a".repeat(40), repository, startedAt: at };
+  const job = (name: string, created: string, started: string, completed = started, steps: unknown[] = []) =>
+    ({ name, created_at: created, started_at: started, completed_at: completed, steps, head_sha: run.head });
+  const old = "2026-11-23T10:00:00Z", attempt2 = "2026-11-23T11:00:00Z", attempt3 = "2026-11-23T12:00:00Z";
+  const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
+    if (resource.includes("/attempts/2/jobs?")) return { status: 200, data: { jobs: [job("test", attempt2, old)] } };
+    if (resource.includes("/attempts/3/jobs?")) return { status: 200, data: { jobs: [job("test", attempt3, attempt3)] } };
+    return assert.fail(resource);
+  });
+  assert.equal(await adapter.jobReran(run, { job: "test", index: 0, attempt: 1 }), true);
+  assert.equal(await adapter.jobReran({ ...run, attempt: 2 }, { job: "test", index: 0, attempt: 1 }), false);
+  assert.equal(await adapter.jobReran(run, { job: "missing", index: 0, attempt: 1 }), null);
+});
+
+test("A16: GitHub identifies a matrix bundle by its artifact upload, not another shard", async () => {
+  const run = { id: "42", attempt: 3, workflow: "CI", head: "a".repeat(40), repository, startedAt: at };
+  const old = "2026-11-23T10:00:00Z", end = "2026-11-23T11:00:00Z", attempt3 = "2026-11-23T12:00:00Z";
+  const upload = "2026-11-23T10:30:00Z";
+  const row = (name: string, created: string, started: string, completed: string, steps: unknown[] = []) =>
+    ({ name, created_at: created, started_at: started, completed_at: completed, steps, head_sha: run.head });
+  const adapter = new GitHubForge(repository, async (_method: string, resource: string) => {
+    if (resource.includes("/attempts/1/jobs?")) return { status: 200, data: { jobs: [
+      row("verify (windows-latest)", old, old, end),
+      row("verify (ubuntu-latest)", old, old, end, [{ name: "Upload Tenet verification bundle", completed_at: upload }]),
+    ] } };
+    if (resource.includes("/attempts/2/jobs?")) return { status: 200, data: { jobs: [
+      row("verify (windows-latest)", attempt3, old, end),
+      row("verify (ubuntu-latest)", attempt3, old, end),
+    ] } };
+    if (resource.includes("/attempts/3/jobs?")) return { status: 200, data: { jobs: [
+      row("verify (windows-latest)", attempt3, attempt3, attempt3),
+      row("verify (ubuntu-latest)", attempt3, old, end),
+    ] } };
+    return assert.fail(resource);
+  });
+  assert.equal(await adapter.jobReran(run, { job: "verify", index: 0, attempt: 1 }, upload), false);
+  assert.equal(await adapter.jobReran(run, { job: "verify", index: 0, attempt: 1 }), null);
+});
+
 test("merged default-branch runs bind to the associated pull request without publishing a check", async (t) => {
   const { result, store, checkRuns, head } = await recordFixture(t, {
     after: { "test/retry.test.ts": "test('[R-1] retry once', () => {});\n" },
