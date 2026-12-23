@@ -133,6 +133,20 @@ export function canonicalDurability(value: { cohorts: DurabilityCohort[]; gaps: 
   return jcs({ cohorts: value.cohorts, gaps: value.gaps });
 }
 
+export function trimDurabilityLineage(state: DurabilityState, asOf: string): DurabilityState {
+  const cutoff = Date.parse(asOf) - 45 * day;
+  const next = structuredClone(state);
+  for (const [path, lines] of Object.entries(next.open_lines)) {
+    const retained = lines.filter((line) => {
+      const time = next.commits[line.origin_commit]?.integrated_at ?? line.integrated_at;
+      return time !== null && Date.parse(time) >= cutoff;
+    });
+    if (retained.length) next.open_lines[path] = retained;
+    else delete next.open_lines[path];
+  }
+  return next;
+}
+
 function lineKey(line: { origin_commit: string; origin_path?: string | null; origin_line?: number | null }): string {
   return JSON.stringify([line.origin_commit, line.origin_path ?? null, line.origin_line ?? null]);
 }
@@ -143,6 +157,19 @@ function originPath(line: DurabilityLine, fallback: string): string {
 
 function outcomeSeen(state: DurabilityState, item: DurabilityOutcome): boolean {
   return state.outcomes.some((outcome) => lineKey(outcome) === lineKey(item));
+}
+
+export function retainDurability(state: DurabilityState, asOf: string): DurabilityState {
+  const cutoff = Date.parse(asOf) - 60 * day;
+  const next = structuredClone(state);
+  for (const [sha, commit] of Object.entries(next.commits)) {
+    const time = commit.integrated_at ? Date.parse(commit.integrated_at) : Number.NaN;
+    if (Number.isFinite(time) && time < cutoff && !Object.values(next.open_lines).some((lines) =>
+      lines.some((line) => line.origin_commit === sha))) {
+      if (!next.outcomes.some((outcome) => outcome.origin_commit === sha)) delete next.commits[sha];
+    }
+  }
+  return next;
 }
 
 export function durabilityFixture(input: {
@@ -307,6 +334,8 @@ export function reduceDurability(
   if (!Number.isFinite(cutoff)) throw new Error("invalid durability as_of");
   const next = structuredClone(state ?? emptyDurabilityState());
   next.as_of = now;
+  next.gaps = next.gaps.filter((gap) => gap.reason !== "attribution-conflict" ||
+    !attribution.some((entry) => entry.commit === gap.from_commit && entry.accepted !== false));
   for (const receipt of ordered(integrations.filter((item) => item.accepted !== false), (item) => item.commit)) {
     const commit = next.commits[receipt.commit];
     if (!commit || receipt.work_id !== undefined && receipt.work_id !== null && commit.work_id !== receipt.work_id) continue;
@@ -415,6 +444,9 @@ export function reduceDurability(
       if (!eligible.has(sha)) target.eligible_lines = (target.eligible_lines ?? 0) + commit.added_lines;
     }
   }
+  const uniqueGaps = new Map<string, DurabilityGap>();
+  for (const gap of next.gaps) uniqueGaps.set(JSON.stringify([gap.from_commit, gap.to_commit, gap.path, gap.reason]), gap);
+  next.gaps = [...uniqueGaps.values()];
   for (const gap of next.gaps) {
     if (gap.reason === "attribution-conflict" || gap.reason === "lineage-unavailable") {
       const target = get(null, null);
@@ -431,6 +463,8 @@ export function reduceDurability(
       target.uncertain_lines = null;
     }
   }
+  next.gaps.sort((left, right) => ascii(left.from_commit ?? "", right.from_commit ?? "") ||
+    ascii(left.to_commit ?? "", right.to_commit ?? "") || ascii(left.path ?? "", right.path ?? "") || ascii(left.reason, right.reason));
   const groups = [...cohorts.values()].sort((left, right) =>
     nullableText(left.agent_definition, right.agent_definition) || nullableText(left.work_type, right.work_type));
   return { state: next, cohorts: groups, gaps: next.gaps };

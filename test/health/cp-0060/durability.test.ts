@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { advanceDurability, durabilityView, emptyDurabilityState, reduceDurability } from "../../../dist/verify/durability.js";
+import { advanceDurability, durabilityView, emptyDurabilityState, reduceDurability, trimDurabilityLineage } from "../../../dist/verify/durability.js";
 import { readDurabilityHistory } from "../../../dist/verify/durability-history.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 import { boardCommand } from "../../../dist/commands/board.js";
@@ -99,4 +99,15 @@ test("CP-0060: board durability returns JSON and writes rebuildable cache", asyn
   const cache = JSON.parse(await (await import("node:fs/promises")).readFile(`${repo.path}/.tenet/durability-state.json`, "utf8"));
   assert.equal(cache.schema_version, 1);
   assert.equal(cache.processed_head, repo.git(["rev-parse", "HEAD"]).trim());
+});
+
+test("CP-0060: only 45-day open-line lineage is retained in the cache", () => {
+  const state = advanceDurability(null, [
+    { commit, parent: null, integrated_at: "2026-10-01T12:00:00Z", paths: { [file]: { current: "old\n" } } },
+    { commit: change, parent: commit, integrated_at: "2026-11-01T12:00:00Z", paths: { "src/new.ts": { current: "new\n" } } },
+  ]);
+  const trimmed = trimDurabilityLineage(state, at);
+  assert.equal(trimmed.open_lines[file], undefined);
+  assert.equal(trimmed.open_lines["src/new.ts"]?.length, 1);
+  assert.equal(state.open_lines[file]?.length, 1);
 });

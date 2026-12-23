@@ -9,7 +9,7 @@ import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import { loadPolicy } from "../policy/index.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
-import { durabilityView, emptyDurabilityState, reduceDurability } from "../verify/durability.js";
+import { durabilityView, emptyDurabilityState, reduceDurability, trimDurabilityLineage } from "../verify/durability.js";
 import { durabilityInputs, readDurabilityHistory } from "../verify/durability-history.js";
 import type { Board } from "../types/generated.js";
 import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
@@ -527,7 +527,7 @@ export const boardCommand = {
 			const state = await readDurabilityHistory({ cwd: context.cwd, state: cache });
 			const inputs = await durabilityInputs(context.cwd);
 			const value = durabilityView(reduceDurability(state, inputs.integrations, inputs.attribution, now), now);
-			await writeAtomic(filename, `${JSON.stringify(state, null, 2)}\n`);
+			await writeAtomic(filename, `${JSON.stringify(trimDurabilityLineage(state, now), null, 2)}\n`);
 			if (context.json) return { result: value };
 			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n`);
 			return { value: null };
