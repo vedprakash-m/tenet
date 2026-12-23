@@ -7,6 +7,7 @@ import { catFileBatch, git } from "../core/git.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import { loadPolicy } from "../policy/index.js";
+import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
 import type { Board } from "../types/generated.js";
 import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
 import type {
@@ -60,20 +61,12 @@ async function recordsTip(cwd: string): Promise<string | null> {
 
 async function fetchRecords(cwd: string): Promise<void> {
 	try {
-		await git(
-			[
-				"fetch",
-				"--no-tags",
-				"origin",
-				"+refs/tenet/records:refs/tenet/records",
-			],
-			{ cwd },
-		);
+		await fetchRecordsWithContinuity(cwd);
 	} catch (error) {
 		const detail =
 			error instanceof Error ? error.message.trim() : String(error);
 		const words = message("TN-ENV-GIT-FAILED", {
-			command: "git fetch origin +refs/tenet/records:refs/tenet/records",
+			command: "git fetch origin refs/tenet/records",
 			detail: detail || "unknown error",
 		});
 		throw fail("TN-ENV-GIT-FAILED", words.message, words.fix);
@@ -152,7 +145,7 @@ async function readRecordsSnapshot(
 	expectedTip: string,
 ): Promise<BoardSnapshot> {
 	const names = (
-		await git(["ls-tree", "-r", "--name-only", expectedTip], { cwd })
+		await git(["ls-tree", "-r", "--name-only", expectedTip], { cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } })
 	)
 		.split(/\r?\n/)
 		.filter(Boolean)
@@ -165,7 +158,7 @@ async function readRecordsSnapshot(
 				filename.startsWith("proof/") ||
 				filename.startsWith("rules/"),
 		);
-	const files = await catFileBatch(expectedTip, names, { cwd });
+	const files = await catFileBatch(expectedTip, names, { cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } });
 	const snapshot = snapshotSpecBoard(specification);
 	const works = new Map<string, BoardWorkSnapshot>();
 	const events: BoardEventSnapshot[] = [];
@@ -281,7 +274,34 @@ async function readRecordsSnapshot(
 			events: [...(work.events ?? []), event],
 		});
 	}
-	snapshot.works = [...works.values()];
+	const pullRequest = (work: string) => /^pr-[1-9]\d*$/.test(work);
+	for (const filename of Object.keys(alpha0Records)) {
+		const id = /^proof\/(pr-[1-9]\d*)\/.+\.json$/.exec(filename)?.[1];
+		if (id && !works.has(id)) works.set(id, { id });
+	}
+	if ([...works.keys()].some(pullRequest)) {
+		snapshot.findings = [{
+			code: "TN-GATE-UNKNOWN", severity: "warning", rule: null, file: null, line: null,
+			message: "Current pull-request proof is unknown. Stored proof is history without a trusted expected head.",
+			fix: "Use a verification result bound to the repository, pull request and tested head.",
+		}];
+	}
+	// The board has no independent current subject for an arbitrary pull request.
+	// A prior card may identify historical work, but cannot establish current credit.
+	snapshot.works = [...works.values()].map((work) => {
+		if (!pullRequest(work.id)) return work;
+		if (work.station === "close" && work.status === "done") {
+			return { ...work, guarantee: "unavailable", next_actions: [] };
+		}
+		const { claims, ...history } = work;
+		return {
+			...history,
+			guarantee: "unavailable",
+			...(claims ? { claims: {
+				applicable: claims.applicable, satisfied: [], waived: [], unsatisfied: claims.applicable,
+			} } : {}),
+		};
+	});
 	snapshot.events = events;
 	if (decisionQueue.length > 0 || snapshot.decision_queue === undefined)
 		snapshot.decision_queue = decisionQueue;

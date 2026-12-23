@@ -20,7 +20,7 @@ sections:
     flags: []
   4-records-ref:
     state: draft
-    digest: sha256:0d97a06b04316db81a236125e2c6b65ca448220a265670d532dc7ef5de92739e
+    digest: sha256:5c5d47c039fe2d3d9911d0cb1e33dae748c3c6adb71052dddee7a06dbe5cb71b
     flags: []
   5-verify-sealed-tests-and-signed-records-alpha2-on:
     state: draft
@@ -194,11 +194,15 @@ Alpha.0 closed-unmerged PRs stop at their last evaluation. **Merge queues** (L-0
 - `proof/<pr or main>/<evaluation_id>/<run_id>-<attempt>.json` (immutable)
 - `proof/<pr or main>/latest` (forward-only by run start time)
 - `rules/<yyyy-mm>.jsonl` (`{evaluation_id, run, pr, rule, mode, would_block, at}` per run/rule)
-- alpha.1+: `works/pr-<n>/events/<id>.json`, `decisions/<id>.json`, `board/board.json`
+- alpha.1+: `works/pr-<n>/events/<id>.json`, `decisions/<id>.json`, `board/board.json`. **Proposed, needs Owner approval:** [verified outcomes](ci/verified-outcomes.md#verified-outcomes) says who writes the work events and the board
 - alpha.1+: `observations/pr-<n>/<id>.json`, where `<id>` is the SHA-256 hex of RFC 8785 `{repository, pr, action, head_sha, at}` from CI §3. The record is `{kind: "forge-observation", schema_version: 1, data: {reason: "no-work-stream"|"stale-forge-event"|"illegal-destination", forge}}`, with `forge` equal to CP-0007's `data.forge` object. `readProofRecord` reads it. The board shows these observations (CP-0008), and proof retention applies: 30 days unless referenced by `works/` or `decisions/`.
 - alpha.1+: immutable decision requests at `decisions/requests/<request_id>.json`, presentations at `decisions/presentations/<id>.json`, and decision observations (including not-useful replies) at `observations/pr-<n>/<id>.json` with `kind: "decision-observation"`. Presentations pin the request, work, evaluation, commit, visible source ID and presentation time. Decision observations follow forge observation retention.
 
 **Writing:** idempotent by path (identical content no-op, conflict refused); git plumbing (`hash-object`, `mktree`, `commit-tree`, `update-ref`, committer `tenet-recorder`, message `tenet: <kind> <id>`, no working tree touch); retries rejected pushes up to 8 times with 0.5–3 s jitter (final failure shows "results not kept", `failure` at `verify` per §10). **Retention:** alpha.0 keeps all runs; alpha.1+ on each new month `rules/` file prunes `proof/<work>/<evaluation_id>/<run>-<attempt>.json` older than 30 days unless referenced by `latest`, `decisions/`, or `works/`. Not fetched by default (`tenet board --fetch`).
+
+**Records reader authority.** `board --fetch` stages the incoming records tip and advances the locally kept tip only if it is unchanged or a descendant of the previously kept tip. If continuity cannot be proved, refuse the update and keep the previous tip. A first fetch provides records history but grants no publisher authority.
+
+**Current proof.** `board` reports current proof as unknown unless trusted inputs supply the expected repository, pull request and head and authenticated evidence binds all three to the exact card. Receipt, card, subject, evaluation and signing authority must agree. A fork may be the tested source, but it cannot establish publisher authority. A valid card for an older head remains history and carries no current verification or authorization credit. A board without an independent current subject shows the stored card as history. Readers use locally available evidence and already authorized inputs. They make no additional network reads under R-080. The same check in `verify` is not built yet. Until it is, a decision recorded there is not authenticated against the card.
 
 ## 5. Verify: sealed tests and signed records (alpha.2 on)
 
