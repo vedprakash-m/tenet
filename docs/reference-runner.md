@@ -1,6 +1,6 @@
 # Reference runner
 
-> **0.4.2 (pending release).** This page describes the reference runner and the careful-lane behavior in that release. The packed core and runner report `0.4.2`; no live real-sandbox careful-lane proof is claimed.
+> **0.4.2.** This page describes the reference runner and how it handles careful changes. The packed core and runner report `0.4.2`; no live real-sandbox careful-lane proof is claimed.
 
 > **Early preview:** the runner moves careful work to `define`, starts `shape`, and accepts its result. The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here. No approval is claimed.
 

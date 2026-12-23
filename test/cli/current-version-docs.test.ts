@@ -27,13 +27,13 @@ test("current documentation separates release history from current availability"
   assert.doesNotMatch(commands ?? "", /Work commands \(0\.4\.0\)/);
   assert.match(runner ?? "", /"version":"0\.4\.2"/);
   assert.doesNotMatch(runner ?? "", /ships in 0\.4\.0/);
-  assert.match(release ?? "", /0\.4\.1 are published on npm; 0\.4\.0 remains available/);
-  assert.match(release ?? "", /0\.4\.2 release is pending/);
-  assert.match(status ?? "", /0\.4\.1 are published on npm; 0\.4\.0 remains available/);
-  assert.match(status ?? "", /0\.4\.2 release is pending/);
+  assert.match(release ?? "", /0\.4\.2 are the current pair on npm; 0\.4\.1 and 0\.4\.0 remain available/);
+  assert.doesNotMatch(release ?? "", /pending release|release is pending/);
+  assert.match(status ?? "", /0\.4\.2 are the current pair on npm; 0\.4\.1 and 0\.4\.0 remain available/);
+  assert.doesNotMatch(status ?? "", /pending release|release is pending/);
   assert.match(status ?? "", /\| 0\.4\.0 \|/);
   assert.match(status ?? "", /\| Reference runner \|[^\n]*In 0\.4\.2, the runner saves the shaped change and leaves its pull request in draft/);
-  assert.match(status ?? "", /\| Reference runner \|[^\n]*Published 0\.4\.1 did not complete shape through the runner/);
+  assert.match(status ?? "", /\| Reference runner \|[^\n]*In 0\.4\.1 the runner could not finish shaping/);
   assert.match(status ?? "", /\| Reference runner \|[^\n]*leaves its pull request in draft/);
   assert.doesNotMatch(status ?? "", /0\.4\.2 branch/);
   assert.doesNotMatch(work ?? "", /\*\*0\.4\.0\.\*\*/);

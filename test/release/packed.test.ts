@@ -219,7 +219,7 @@ test("the npm tarball has the release layout and runs the installed CLI", { time
     "personPresentPayload", "projectBoard", "readYaml", "recordCandidate", "recordPinTests", "recordRun",
     "registerCommand", "renderBoard", "renderSpecsBoard", "result", "ruleMode", "rules", "run", "sha256",
     "signReceipt", "skillList", "taskDone", "ulid", "utcSeconds", "verifyPersonPresent", "verifyReceipt",
-    "workAssign", "workClose", "workDecide", "workEscalate", "workInspect", "workLease", "workMove", "workNew",
+    "workAssign", "workClose", "workCriteriaBinding", "workDecide", "workEscalate", "workInspect", "workLease", "workMove", "workNew",
     "workNext", "workRelease", "workResolve", "workResult", "workResume", "workStatus", "writeAtomic",
     "writeRefFiles"]);
 });
