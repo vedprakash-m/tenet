@@ -273,3 +273,60 @@ test("CP73-A2: judge checks commit, tree and assignment revision", async (t) => 
   assert.equal(event.data.builder_result_event, eventId("30"));
   assert.equal(event.data.judged_tree, tree);
 });
+
+test("CP73-VOID: a newer unrecorded writer voids its older result and retry is idempotent", async (t) => {
+  const repo = await fixture(t);
+  await sharedApproval(repo);
+  const assignment = (await workAssign("CP-0001", { step: "tests" }, { cwd: repo.path, actor: "writer" })).result;
+  const body = (attempt: number, assignmentDigest: string) => ({ work: "CP-0001", step: "tests", attempt,
+    assignment_digest: assignmentDigest, outputs: [], proposed_events: [] });
+  const first = await send(repo, "writer", body(1, assignment.digest));
+  assert.equal(first.result.events.length, 1);
+  const next = (await workAssign("CP-0001", { step: "tests", attempt: 2 }, { cwd: repo.path, actor: "writer" })).result;
+  repo.git(["update-ref", "-d", "refs/tenet/records"]);
+  const value = body(2, next.digest);
+  const accepted = await send(repo, "writer", value);
+  assert.equal(accepted.result.accepted, true);
+  assert.equal(accepted.result.events.length, 1);
+  const id = accepted.result.events[0]!;
+  const event = JSON.parse(await readFile(path.join(repo.path, packetDirectory, "events", `${id}.json`), "utf8"));
+  assert.deepEqual(event.data, { kind: "careful-result-void", role: "test-writer", station: "define", step: "tests",
+    attempt: 2, assignment_digest: next.digest, result_digest: hash(jcs(value)), replaces: first.result.events[0],
+    reason: "no shared approval reference is recorded" });
+  const retry = await send(repo, "writer", value);
+  assert.deepEqual(retry.result.events, accepted.result.events);
+});
+
+test("CP73-VOID: builder and legacy judge void their own older result, not another role", async (t) => {
+  for (const role of ["builder", "judge"] as const) {
+    const { repo, event, result, commit, tree } = await roleFixture(t, role, { judgeAsked: false });
+    const base = { kind: "careful-result", role, station: role === "judge" ? "verify" : "build",
+      step: role === "judge" ? "inspect" : "work", attempt: 1, assignment_digest: hash("old"), card_digest: hash("old"),
+      actor: role, result_digest: hash("old"), approval_ref: { request_id: hash("approval"), decision_key: "d".repeat(64) },
+      definition_digest: hash("definition"), criteria_digest: hash("criteria") };
+    await event(eventId("20"), "evidence.recorded", role === "builder" ? { ...base, pin_event: eventId("70"), pin_id: "new",
+      pin_digest: hash("new"), writer_result_event: eventId("50"), outputs: [] } : { ...base, pin_event: eventId("70"),
+      pin_id: "new", pin_digest: hash("new"), writer_result_event: eventId("50"), builder_result_event: eventId("30"),
+      judged_commit: commit, judged_tree: tree, verdict: "accept", findings: [], findings_digest: hash(jcs([])), blocking_count: 0 });
+    if (role === "builder") repo.git(["update-ref", "-d", "refs/tenet/records"]);
+    const value = result();
+    const accepted = await send(repo, role, value);
+    assert.equal(accepted.result.events.length, 1);
+    const id = accepted.result.events[0]!;
+    const written = JSON.parse(await readFile(path.join(repo.path, packetDirectory, "events", `${id}.json`), "utf8"));
+    assert.equal(written.data.kind, "careful-result-void");
+    assert.equal(written.data.role, role);
+    assert.equal(written.data.replaces, eventId("20"));
+    assert.equal(written.data.result_digest, hash(jcs(value)));
+    assert.match(written.data.reason, role === "builder" ? /shared approval/ : /x-judge/);
+    assert.deepEqual((await send(repo, role, value)).result.events, accepted.result.events);
+  }
+});
+
+test("CP73-VOID: agents cannot propose a careful-result-void", async (t) => {
+  const repo = await fixture(t);
+  const assignment = (await workAssign("CP-0001", { step: "tests" }, { cwd: repo.path, actor: "writer" })).result;
+  const value = { work: "CP-0001", step: "tests", attempt: assignment.assignment.attempt, assignment_digest: assignment.digest,
+    outputs: [], proposed_events: [{ type: "evidence.recorded", data: { kind: "careful-result-void" } }] };
+  await assert.rejects(send(repo, "writer", value), (error: { code?: string }) => error.code === "TN-WORK-AUTHORITY");
+});
