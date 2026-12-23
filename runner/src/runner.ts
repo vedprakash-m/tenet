@@ -948,8 +948,10 @@ export async function readyEligible(
 	context: Pick<StartContext, "core" | "stdin" | "stdout" | "now">,
 ): Promise<boolean> {
 	if (lane === "quick" || /^pr-[1-9]\d*$/.test(work)) return true;
-	if ((lane !== "careful" && lane !== "deep") ||
-		(reservation.launch_intent?.station !== "build" && !reservation.receipts.build_candidate) ||
+	const station = reservation.launch_intent?.station;
+	// A build counts at its own station and after it, never once the work is back at define.
+	const built = station === "build" || (station !== undefined && station !== "define" && reservation.receipts.build_candidate !== undefined);
+	if ((lane !== "careful" && lane !== "deep") || !built ||
 		!reservation.receipts.push || !reservation.receipts.commit ||
 		reservation.receipts.push.sha !== reservation.receipts.commit.commit || !context.core.workInspect || !context.core.workCriteriaBinding) return false;
 	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
