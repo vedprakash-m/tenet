@@ -41,16 +41,21 @@ async function fixture(t: { after: (cleanup: () => Promise<void> | void) => void
   repo.git(["add", "package.json"]);
   repo.git(["commit", "-qm", "fixture"]);
   const environment = { platform: "win32", windowsCommandShimRequired: ["cursor", "vscode"] };
+  // Runs after every prompt about local settings and before the final plan.
+  const during: { change?: () => Promise<void> } = {};
   const command = makeInitCommand({
     terminal: true,
-    integrity: fixtureIntegrity,
+    integrity: async () => {
+      await during.change?.();
+      return fixtureIntegrity();
+    },
     preflight: (options) => {
       options.environment = environment;
       return preflight(options);
     },
     init: (options, integrity) => init({ ...options, environment }, integrity),
   });
-  const run = async (interactive = false, input = ["y\n", "y\n"], localHosts = true) => {
+  const run = async (interactive = false, input = ["y\n", "y\n"], localHosts = true, codes: string[] = []) => {
     let stdout = "";
     let stderr = "";
     const outcome = await command.run?.({
@@ -69,13 +74,13 @@ async function fixture(t: { after: (cleanup: () => Promise<void> | void) => void
       verbose: false,
       offline: true,
     });
-    assert.deepEqual(outcome?.findings, []);
+    assert.deepEqual(outcome?.findings.map(({ code }) => code), codes);
     return { stdout, stderr };
   };
   const vscode = path.join(profile, "Code", "User", "mcp.json");
   const cursor = path.join(profile, "Cursor", "User", "mcp.json");
   const driftVscode = () => rm(vscode);
-  return { run, vscode, cursor, driftVscode, repo, environment };
+  return { run, during, vscode, cursor, driftVscode, repo, environment };
 }
 
 test("[AB-1] repeat init omits unchanged local MCP keys from its edit list", async (t) => {
@@ -141,4 +146,29 @@ test("[AB-5] skipped unchanged local consent preserves ownership for remove", as
     filename.replaceAll("\\", "/") === setup.cursor.replaceAll("\\", "/")));
   await assert.rejects(readFile(setup.vscode), { code: "ENOENT" });
   await assert.rejects(readFile(setup.cursor), { code: "ENOENT" });
+});
+
+test("[AB-6] init refuses to edit a matching local setting that changed after its unlisted preview", async (t) => {
+  const setup = await fixture(t);
+  await setup.run();
+  const lock = await readFile(path.join(setup.repo.path, "tenet.lock"), "utf8");
+  const theirs = '{"servers":{"tenet":{"command":"their-own"}}}\n';
+  setup.during.change = () => writeFile(setup.vscode, theirs);
+  const repeat = await setup.run(true, ["y\n"], true, ["TN-INIT-EXISTS"]);
+  assert.doesNotMatch(repeat.stdout, /Will edit locally \(outside repository\):/);
+  assert.equal(await readFile(setup.vscode, "utf8"), theirs);
+  assert.equal(await readFile(path.join(setup.repo.path, "tenet.lock"), "utf8"), lock);
+});
+
+test("[AB-7] consent to one listed local setting does not cover an unlisted one that changed", async (t) => {
+  const setup = await fixture(t);
+  await setup.run();
+  await setup.driftVscode();
+  const theirs = '{"mcpServers":{"tenet":{"command":"their-own"}}}\n';
+  setup.during.change = () => writeFile(setup.cursor, theirs);
+  const repeat = await setup.run(true, ["y\n", "y\n"], true, ["TN-INIT-EXISTS"]);
+  assert.match(repeat.stdout, /vscode:/);
+  assert.doesNotMatch(repeat.stdout, /cursor:/);
+  assert.equal(await readFile(setup.cursor, "utf8"), theirs);
+  await assert.rejects(readFile(setup.vscode), { code: "ENOENT" });
 });
