@@ -111,6 +111,39 @@ function installError(code: "TN-INIT-EXISTS" | "TN-PATH-ESCAPE", itemPath: strin
   return Object.assign(new Error(words.message), { code, finding });
 }
 
+function parsedVersion(value: string): { core: bigint[]; prerelease: string[] } | undefined {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(value);
+  if (!match) return undefined;
+  const prerelease = match[4]?.split(".") ?? [];
+  if (prerelease.some((entry) => /^\d+$/.test(entry) && entry.length > 1 && entry.startsWith("0"))) return undefined;
+  return { core: [BigInt(match[1] ?? "0"), BigInt(match[2] ?? "0"), BigInt(match[3] ?? "0")], prerelease };
+}
+
+function olderVersion(prior: string, running: string): boolean {
+  const left = parsedVersion(prior);
+  const right = parsedVersion(running);
+  if (!left || !right) return false;
+  for (let index = 0; index < left.core.length; index += 1) {
+    const a = left.core[index] ?? 0n;
+    const b = right.core[index] ?? 0n;
+    if (a !== b) return a < b;
+  }
+  if (left.prerelease.length === 0 || right.prerelease.length === 0) {
+    return left.prerelease.length > 0 && right.prerelease.length === 0;
+  }
+  for (let index = 0; index < Math.min(left.prerelease.length, right.prerelease.length); index += 1) {
+    const a = left.prerelease[index] ?? "";
+    const b = right.prerelease[index] ?? "";
+    if (a === b) continue;
+    const aNumber = /^\d+$/.test(a);
+    const bNumber = /^\d+$/.test(b);
+    if (aNumber && bNumber) return BigInt(a) < BigInt(b);
+    if (aNumber !== bNumber) return aNumber;
+    return compareUtf16(a, b) < 0;
+  }
+  return left.prerelease.length < right.prerelease.length;
+}
+
 function pathError(itemPath: string): never {
   throw installError("TN-PATH-ESCAPE", itemPath);
 }
@@ -662,7 +695,7 @@ export async function planWriteSet(
   const priorManifest = await managedManifest(cwd);
   const priorLocalManifest = await managedLocalManifest(cwd);
   const olderInstall = options.command === "init" && priorManifest !== null &&
-    priorManifest.version !== releaseInfo.version;
+    olderVersion(priorManifest.version, releaseInfo.version);
   const files = new Map<string, PlannedFile>();
   files.set("tenet.lock", {
     path: "tenet.lock",
