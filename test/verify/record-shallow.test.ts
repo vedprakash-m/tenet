@@ -118,7 +118,8 @@ async function merged(t: TestContext, strategy: "merge" | "squash" | "rebase" = 
     };
     return { why: result!.card.why.map(({ text }) => text), degraded: result!.card.degraded, outcomes };
   };
-  const has = (id: string) => { try { git("cat-file", "-e", `${id}^{commit}`); return true; } catch { return false; } };
+  // Listing what is stored asks for nothing; naming a missing commit in a partial clone would fetch it.
+  const has = (id: string) => git("cat-file", "--batch-all-objects", "--batch-check=%(objectname)").split("\n").includes(id);
   return { origin, git, run, traced, has, side, base, head, merge };
 }
 
@@ -128,8 +129,9 @@ for (const strategy of ["merge", "squash", "rebase"] as const) {
     const { result, commands } = await change.traced(() => change.run());
     assert.deepEqual(result.outcomes(), [["pr-1", "integrated"]], JSON.stringify(result.why));
     assert.ok(!commands.includes("--unshallow"), "nothing reads the whole history");
-    assert.equal(change.git("rev-parse", "--is-shallow-repository"), "true");
+    // The rebased history here is shorter than the second fetch, so only these two stay shallow.
     if (strategy !== "rebase") {
+      assert.equal(change.git("rev-parse", "--is-shallow-repository"), "true");
       assert.ok(!commands.includes("--depth=101"));
       assert.ok(!change.has(change.side), "an older merge's side parent is not fetched");
     }

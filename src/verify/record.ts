@@ -808,6 +808,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const host: string[] = [];
   let unavailable = false;
   let data: BundleData[] = [];
+  let historyMissing = false;
   if (!run) { unavailable = true; host.push("waiting for tests"); }
   else {
     try {
@@ -825,10 +826,21 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
             (await git(["rev-list", "--first-parent", run.head], { cwd })).trim().split("\n");
           let ancestors = await firstParents();
           // The record job checks out one commit deep, so the base may only be missing from local history.
-          if (!ancestors.includes(base) &&
-              (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true") {
-            await git(["fetch", "--unshallow", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin",
-              commit(run.head)], { cwd });
+          // The pull request's own head comes in the same bounded fetch, so nothing later fetches it without a bound.
+          // Two commits join a merge or a squash of one commit; a rebase merge holds at most 100.
+          const wanted = base;
+          const joined = async () => ancestors.includes(wanted) && (!pr ||
+            await git(["merge-base", commit(pr.base), commit(pr.head)], { cwd }).then(() => true, () => false));
+          for (const depth of [2, 101]) {
+            if (await joined() ||
+                (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() !== "true") break;
+            try {
+              await git(["fetch", `--depth=${depth}`, "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin",
+                commit(run.head), ...pr ? [`refs/pull/${pr.number}/head`] : []], { cwd });
+            } catch (error) {
+              historyMissing = true;
+              throw error;
+            }
             ancestors = await firstParents();
           }
           if (!ancestors.includes(base)) throw new Error("bundle base is not a first-parent ancestor of the merged head");
@@ -861,11 +873,15 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       unavailable = true;
       data = [];
       const refused = refusedBundle(run.id, error instanceof Error ? error.message : "bundle unavailable");
-      host.push(`not checked: bundle refused (${refused.code})`);
+      host.push(historyMissing
+        ? "not checked: the history of the merged change could not be fetched · re-run the recorder job"
+        : `not checked: bundle refused (${refused.code})`);
     }
   }
 
-  const tested = data[0]?.bundle.tested ?? { commit: head, kind: "head", head, base: base ?? head } as const;
+  // With no history there is nothing to compare, so the head stands alone and nothing more is fetched for it.
+  const tested = data[0]?.bundle.tested ??
+    { commit: head, kind: "head", head, base: historyMissing ? head : base ?? head } as const;
   const candidateId = data[0] ? Reflect.get(data[0].bundle, "x-candidate-id") : undefined;
   const candidateRef = data[0] ? Reflect.get(data[0].bundle, "x-candidate-ref") : undefined;
   const candidateMembers = data[0] ? Reflect.get(data[0].bundle, "x-member-work") : undefined;
@@ -974,7 +990,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     if (evidence.timedOut) { unavailable = true; host.push("not checked: check timed out"); }
     let snapshot: Subjects | undefined;
     try {
-      snapshot = await (options.checkout ?? checkoutTested)(tested, { cwd, ...(pr ? { number: pr.number } : {}) });
+      snapshot = await (options.checkout ?? checkoutTested)(tested,
+        { cwd, ...(pr && !historyMissing ? { number: pr.number } : {}) });
       candidateStale = snapshot.stale;
       if (snapshot.stale) host.push("merge-candidate-stale");
       if (validCandidateBinding && typeof candidateRef === "string") {
