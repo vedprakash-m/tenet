@@ -92,9 +92,10 @@ test("a withdrawn approval no longer makes a careful change ready", async (t) =>
 	};
 	const core = await loadCoreApi();
 	const binding = { definition_digest: `sha256:${"d".repeat(64)}`, criteria_digest: `sha256:${"c".repeat(64)}` };
+	reservation.receipts.build_candidate = { commit: "same", ...binding };
 	const decided = (option: string) => ({ type: "decision.made", data: { name: "approve-definition", option, ...binding } });
 	const other = { type: "decision.made", data: { name: "resolve-conflict", option: "revise" } };
-	const ready = (events: unknown[]) => readyEligible("CP-A", "careful", reservation, {
+	const ready = (events: unknown[]) => readyEligible("CP-A", "careful", "build", reservation, {
 		core: { ...core, workInspect: async () => ({ events }), workCriteriaBinding: async () => binding },
 		stdin: process.stdin, stdout: process.stdout, now: () => new Date(),
 	});

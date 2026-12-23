@@ -14,7 +14,8 @@ import type { AdapterName, AdapterStatus, ProcessIdentity } from "./types.js";
 export type Receipt = {
 	commit?: { commit: string; tree: string; paths: string[] };
 	push?: { remote: string; ref: string; sha: string };
-	build_candidate?: string;
+	/** The commit that holds the accepted build, and the definition it was built from. */
+	build_candidate?: { commit: string; definition_digest: string; criteria_digest: string };
 	pull_request?: { number: number; head: string; base: string };
 	transcript?: { path: string; sha256: string };
 };
@@ -48,6 +49,8 @@ export type Reservation = {
 		attempt: number;
 		assignment_digest: string;
 	};
+	/** The definition the current build step started from. */
+	launch_binding?: { definition_digest: string; criteria_digest: string };
 	pending_acceptance?: {
 		actor: string;
 		result_file: string;
@@ -205,6 +208,7 @@ export async function reserve(
 			...(recovery?.launch_intent
 				? { launch_intent: recovery.launch_intent }
 				: {}),
+			...(recovery?.launch_binding ? { launch_binding: recovery.launch_binding } : {}),
 			...(recovery?.pending_acceptance
 				? { pending_acceptance: recovery.pending_acceptance }
 				: {}),

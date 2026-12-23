@@ -856,6 +856,7 @@ async function drive(
 			continue;
 		}
 		if (actionRunsHost(action)) {
+			if (next.work.lane === "careful" || next.work.lane === "deep") await bindBuild(work, next.work.station, reservation, context);
 			const terminal = await executeAgentStep(
 				work,
 				reservation,
@@ -877,7 +878,7 @@ async function drive(
 				context.until === "pull-request" &&
 				reservation.receipts.pull_request
 			) {
-				if (await readyEligible(work, next.work.lane, reservation, context)) {
+				if (await readyEligible(work, next.work.lane, next.work.station, reservation, context)) {
 					await readyPullRequest(reservation, context.forge);
 					return await reachedAndReleased(work, reservation, context);
 				}
@@ -907,7 +908,7 @@ async function drive(
 			continue;
 		}
 		if (context.until === "pull-request" && reservation.receipts.pull_request) {
-			if (await readyEligible(work, next.work.lane, reservation, context)) {
+			if (await readyEligible(work, next.work.lane, next.work.station, reservation, context)) {
 				await readyPullRequest(reservation, context.forge);
 				return await reachedAndReleased(work, reservation, context);
 			}
@@ -941,25 +942,43 @@ function isCarefulShape(lane: string | null, reservation: Reservation): boolean 
 		(reservation.launch_intent?.station === "define" || reservation.step === "shape");
 }
 
+/** Drops a build that no longer describes the branch, and notes which definition a new build starts from. */
+async function bindBuild(work: string, station: string | null, reservation: Reservation, context: StartContext): Promise<void> {
+	delete reservation.launch_binding;
+	const candidate = reservation.receipts.build_candidate;
+	const head = (await git(reservation.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+	if (candidate && (candidate.commit !== head || isDefining(station))) delete reservation.receipts.build_candidate;
+	if (station === "build" && context.core.workCriteriaBinding) {
+		const { definition_digest, criteria_digest } = await context.core.workCriteriaBinding({ ...coreStreams(context, reservation.worktree), work });
+		reservation.launch_binding = { definition_digest, criteria_digest };
+	}
+	await saveReservation(context.checkout, reservation);
+}
+
+function isDefining(station: string | null): boolean {
+	return station === null || station === "intake" || station === "define";
+}
+
 export async function readyEligible(
 	work: string,
 	lane: string | null,
+	workStation: string | null,
 	reservation: Reservation,
 	context: Pick<StartContext, "core" | "stdin" | "stdout" | "now">,
 ): Promise<boolean> {
 	if (lane === "quick" || /^pr-[1-9]\d*$/.test(work)) return true;
-	const station = reservation.launch_intent?.station;
-	// A build counts at its own station and after it, never once the work is back at define.
-	const built = station === "build" || (station !== undefined && station !== "define" && reservation.receipts.build_candidate !== undefined);
-	if ((lane !== "careful" && lane !== "deep") || !built ||
-		!reservation.receipts.push || !reservation.receipts.commit ||
-		reservation.receipts.push.sha !== reservation.receipts.commit.commit || !context.core.workInspect || !context.core.workCriteriaBinding) return false;
+	const candidate = reservation.receipts.build_candidate;
+	const pushed = reservation.receipts.push?.sha;
+	if ((lane !== "careful" && lane !== "deep") || isDefining(workStation) || !candidate ||
+		!pushed || pushed !== reservation.receipts.commit?.commit || pushed !== candidate.commit ||
+		!context.core.workInspect || !context.core.workCriteriaBinding) return false;
 	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
 	const binding = await context.core.workCriteriaBinding({ ...coreStreams(context, reservation.worktree), work });
 	// Only the latest answer counts, so a withdrawn approval never makes the change ready.
 	const latest = [...(inspected.events ?? [])].reverse().find((event) =>
 		event.type === "decision.made" && event.data?.name === "approve-definition");
-	return latest?.data?.option === "approve" &&
+	return candidate.definition_digest === binding.definition_digest && candidate.criteria_digest === binding.criteria_digest &&
+		latest?.data?.option === "approve" &&
 		latest.data.definition_digest === binding.definition_digest && latest.data.criteria_digest === binding.criteria_digest;
 }
 
@@ -2033,7 +2052,15 @@ async function pushAndDraft(
 		tree: tree.stdout.trim(),
 		paths: await changedPaths(reservation.worktree),
 	};
-	if (reservation.launch_intent?.station === "build") reservation.receipts.build_candidate = sha;
+	const launched = reservation.launch_intent?.station;
+	if (launched === "build") {
+		if (reservation.launch_binding) reservation.receipts.build_candidate = { commit: sha, ...reservation.launch_binding };
+		else delete reservation.receipts.build_candidate;
+	} else if (launched && reservation.receipts.build_candidate) {
+		// An accepted later step may add its own commit; bindBuild checked that it started from this build.
+		if (isDefining(launched)) delete reservation.receipts.build_candidate;
+		else reservation.receipts.build_candidate.commit = sha;
+	}
 	await saveReservation(checkout, reservation);
 	void push;
 }

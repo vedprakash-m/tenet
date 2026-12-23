@@ -279,6 +279,8 @@ test("careful readiness requires approval for the current definition and criteri
 	};
 	const core = await loadCoreApi();
 	const binding = { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
+	let station: string | null = "build";
+	reservation.receipts.build_candidate = { commit: "same", ...binding };
 	const event = (definition: string, criteria: string) => ({
 		type: "decision.made", data: { name: "approve-definition", option: "approve", definition_digest: definition, criteria_digest: criteria },
 	});
@@ -286,14 +288,23 @@ test("careful readiness requires approval for the current definition and criteri
 		core: { ...core, workInspect: async () => ({ events }), workCriteriaBinding: async () => binding },
 		stdin: process.stdin, stdout: process.stdout, now: () => new Date(),
 	});
-	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event("old", binding.criteria_digest)])), false);
-	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, "old")])), false);
-	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, binding.criteria_digest)])), true);
-	reservation.launch_intent.station = "verify";
-	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, binding.criteria_digest)])), false);
-	reservation.receipts.build_candidate = "same";
-	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, binding.criteria_digest)])), true);
-	// Back at define, an earlier build says nothing about the new definition.
-	reservation.launch_intent.station = "define";
-	assert.equal(await readyEligible("CP-A", "careful", reservation, context([event(binding.definition_digest, binding.criteria_digest)])), false);
+	assert.equal(await readyEligible("CP-A", "careful", station, reservation, context([event("old", binding.criteria_digest)])), false);
+	assert.equal(await readyEligible("CP-A", "careful", station, reservation, context([event(binding.definition_digest, "old")])), false);
+	assert.equal(await readyEligible("CP-A", "careful", station, reservation, context([event(binding.definition_digest, binding.criteria_digest)])), true);
+	const ready = () => readyEligible("CP-A", "careful", station, reservation, context([event(binding.definition_digest, binding.criteria_digest)]));
+	station = "verify";
+	assert.equal(await ready(), true);
+	for (const early of ["define", "intake", null]) {
+		station = early;
+		assert.equal(await ready(), false, `ready at ${early}`);
+	}
+	station = "verify";
+	reservation.receipts.build_candidate = { commit: "an earlier build", ...binding };
+	assert.equal(await ready(), false);
+	reservation.receipts.build_candidate = { commit: "same", ...binding, criteria_digest: "an earlier definition" };
+	assert.equal(await ready(), false);
+	delete reservation.receipts.build_candidate;
+	assert.equal(await ready(), false);
+	station = "build";
+	assert.equal(await ready(), false);
 });
