@@ -19,12 +19,13 @@ const { RunnerError } = await import("../../runner/dist/errors.js");
 const sink = () => new Writable({ write(_chunk, _encoding, done) { done(); } });
 const streams = (cwd: string) => ({ cwd, stdin: process.stdin, stdout: sink(), now: () => new Date() });
 
-async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
+async function fixture(t: { after: (cleanup: () => Promise<void>) => void }, initialFiles: Record<string, string> = {}) {
 	const repo = await tmpRepo("first-start-real");
 	t.after(repo.cleanup);
 	await cp(path.resolve("kit"), path.join(repo.path, "kit"), { recursive: true });
 	await repo.write("tenet.yaml", "standard: 0.4.1\nkit_path: kit\nlevel: observe\npaths: {records: tenet}\nchecks: {}\n");
 	await repo.write(".gitignore", ".tenet/\n");
+	for (const [filename, contents] of Object.entries(initialFiles)) await repo.write(filename, contents);
 	repo.git(["add", "."]);
 	repo.git(["commit", "-qm", "initial"]);
 	repo.git(["branch", "-m", "main"]);
@@ -35,6 +36,7 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
 	assert.equal(spawnSync("git", [`--git-dir=${remote}`, "symbolic-ref", "HEAD", "refs/heads/main"], { encoding: "utf8" }).status, 0);
 	repo.git(["remote", "add", "origin", remote]);
 	repo.git(["push", "origin", "main"]);
+	repo.git(["remote", "set-head", "origin", "main"]);
 	const marker = path.join(external, "agent-launched");
 	const host = path.join(external, "host.mjs");
 	await writeFile(host, `import { writeFile } from "node:fs/promises";\nawait writeFile(${JSON.stringify(marker)}, "launched");\nconsole.log(JSON.stringify({outputs: []}));\n`);
@@ -136,8 +138,9 @@ test("real assign refuses a companion receipt with another assignment digest", a
 async function assignmentAttack(
 	t: { after: (cleanup: () => Promise<void>) => void },
 	change: (input: Parameters<Awaited<ReturnType<typeof loadCoreApi>>["workAssign"]>[0], result: Awaited<ReturnType<Awaited<ReturnType<typeof loadCoreApi>>["workAssign"]>>) => Promise<void>,
+	initialFiles: Record<string, string> = {},
 ): Promise<{ code: string | undefined; message: string | undefined }> {
-	const { repo, core, work, marker } = await fixture(t);
+	const { repo, core, work, marker } = await fixture(t, initialFiles);
 	const wrapped = {
 		...core,
 		async workAssign(input: Parameters<typeof core.workAssign>[0]) {
@@ -205,6 +208,43 @@ test("real assign refuses a deleted assignment file", async (t) => {
 		await rm(path.join(input.cwd, assignment.path));
 	});
 	assert.match(result.message ?? "", /missing/);
+});
+
+for (const filename of [
+	"tenet/vision.md",
+	"tenet/ledger/existing.md",
+	"tenet/holdout/attack.txt",
+	"tenet/evil.txt",
+	"tenet/packets/CP-OTHER-test/file.txt",
+]) {
+	test(`real assign refuses protected or foreign tenet path: ${filename}`, async (t) => {
+		const result = await assignmentAttack(t, async (input) => {
+			const target = path.join(input.cwd, ...filename.split("/"));
+			await mkdir(path.dirname(target), { recursive: true });
+			await writeFile(target, "changed");
+		}, filename === "tenet/ledger/existing.md" ? { [filename]: "existing\n" } : {});
+		assert.match(result.message ?? "", /non-packet path/);
+	});
+}
+
+test("existing careful start refuses an unknown publication base before launching", async (t) => {
+	const { repo, core, work, marker } = await fixture(t);
+	repo.git(["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"]);
+	const errors: Array<{ code: string; message: string; fix: string }> = [];
+	const result = await start({
+		cwd: repo.path, adapter: "command", works: [work], until: "approval", core,
+		onError: (error) => errors.push({ code: error.code, message: error.message, fix: error.fix }),
+	});
+	assert.equal(result.works[0]?.code, "TN-USAGE-WORK", JSON.stringify(errors));
+	assert.match(errors[0]?.message ?? "", /base branch is unknown/i);
+	assert.match(errors[0]?.fix ?? "", /--base <branch>/);
+	await assert.rejects(stat(marker), /ENOENT/);
+	const explicit = await start({
+		cwd: repo.path, adapter: "command", works: [work], until: "approval", base: "main", core,
+		beforeHostPoll: () => launched(marker),
+	});
+	assert.equal(explicit.works[0]?.code, "TN-TEST-LAUNCHED");
+	assert.equal(await readFile(marker, "utf8"), "launched");
 });
 
 async function acceptanceAttack(

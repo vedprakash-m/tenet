@@ -137,7 +137,8 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 		assert.equal(result.works[0]?.state, "waiting-human", JSON.stringify({ result, errors }));
 		assert.equal(requested, false);
 		assert.equal(errors.length, 1);
-		assert.match(errors[0]?.message ?? "", /waiting for the recorder.*approval request/i);
+		assert.match(errors[0]?.message ?? "", /shaped change is saved.*cannot create.*approval request.*careful changes stop here/i);
+		assert.doesNotMatch(errors[0]?.message ?? "", /wait|retry/i);
 	}
 }
 
