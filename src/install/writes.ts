@@ -103,10 +103,46 @@ type PlannedFile = {
   content: string;
 };
 
-function installError(code: "TN-INIT-EXISTS" | "TN-PATH-ESCAPE", itemPath: string): Error & { code: string; finding: unknown } {
+function installError(code: "TN-INIT-EXISTS" | "TN-PATH-ESCAPE", itemPath: string, upgrade = false): Error & { code: string; finding: unknown } {
   const words = message(code, { path: itemPath });
-  const finding = { ...fail(code, words.message, words.fix), file: itemPath };
+  const fix = upgrade
+    ? `${words.fix} Or run \`tenet upgrade\` to refresh the existing installation.`
+    : words.fix;
+  const finding = { ...fail(code, words.message, fix), file: itemPath };
   return Object.assign(new Error(words.message), { code, finding });
+}
+
+function parsedVersion(value: string): { core: bigint[]; prerelease: string[] } | undefined {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(value);
+  if (!match) return undefined;
+  const prerelease = match[4]?.split(".") ?? [];
+  if (prerelease.some((entry) => /^\d+$/.test(entry) && entry.length > 1 && entry.startsWith("0"))) return undefined;
+  return { core: [BigInt(match[1] ?? "0"), BigInt(match[2] ?? "0"), BigInt(match[3] ?? "0")], prerelease };
+}
+
+function olderVersion(prior: string, running: string): boolean {
+  const left = parsedVersion(prior);
+  const right = parsedVersion(running);
+  if (!left || !right) return false;
+  for (let index = 0; index < left.core.length; index += 1) {
+    const a = left.core[index] ?? 0n;
+    const b = right.core[index] ?? 0n;
+    if (a !== b) return a < b;
+  }
+  if (left.prerelease.length === 0 || right.prerelease.length === 0) {
+    return left.prerelease.length > 0 && right.prerelease.length === 0;
+  }
+  for (let index = 0; index < Math.min(left.prerelease.length, right.prerelease.length); index += 1) {
+    const a = left.prerelease[index] ?? "";
+    const b = right.prerelease[index] ?? "";
+    if (a === b) continue;
+    const aNumber = /^\d+$/.test(a);
+    const bNumber = /^\d+$/.test(b);
+    if (aNumber && bNumber) return BigInt(a) < BigInt(b);
+    if (aNumber !== bNumber) return aNumber;
+    return compareUtf16(a, b) < 0;
+  }
+  return left.prerelease.length < right.prerelease.length;
 }
 
 function pathError(itemPath: string): never {
@@ -659,6 +695,8 @@ export async function planWriteSet(
     compareUtf16(left.path, right.path) || compareUtf16(left.pointer, right.pointer) || compareUtf16(left.host, right.host));
   const priorManifest = await managedManifest(cwd);
   const priorLocalManifest = await managedLocalManifest(cwd);
+  const olderInstall = options.command === "init" && priorManifest !== null &&
+    olderVersion(priorManifest.version, releaseInfo.version);
   const files = new Map<string, PlannedFile>();
   files.set("tenet.lock", {
     path: "tenet.lock",
@@ -879,7 +917,7 @@ export async function planWriteSet(
       unownedKitPaths.add(itemPath);
     }
     const after = sha256Bytes(Buffer.from(planned.content, "utf8"));
-    if (state.exists && state.sha256 !== after && !options.force) throw installError("TN-INIT-EXISTS", itemPath);
+    if (state.exists && state.sha256 !== after && !options.force) throw installError("TN-INIT-EXISTS", itemPath, olderInstall);
     writes.push({
       id: `file:${String(++writeIndex).padStart(3, "0")}:${itemPath}`,
       kind: "file",
@@ -1102,7 +1140,7 @@ export async function planWriteSet(
     if (!existing ||
       existing.version !== manifest.version ||
       manifestState.text !== manifestJson(existing)) {
-      throw installError("TN-INIT-EXISTS", ".tenet/manifest.json");
+      throw installError("TN-INIT-EXISTS", ".tenet/manifest.json", olderInstall);
     }
   }
   return {
