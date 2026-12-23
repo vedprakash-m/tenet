@@ -1445,7 +1445,7 @@ test("n03 remove rejects a recorded parent path before every write", async (t) =
     "Keep this fixture sentinel.\n");
 });
 
-test("pending manifest checks replacement bytes for every write kind", () => {
+test("[AB-1] pending manifest checks replacement bytes for every write kind", () => {
   for (const kind of ["file", "block", "key", "local_key"] as const) {
     const content = "Current café content\r\n";
     const write = {
@@ -1471,7 +1471,7 @@ test("pending manifest checks replacement bytes for every write kind", () => {
   }
 });
 
-test("pending manifest rejects supplied pointers without a leading slash", () => {
+test("[AB-2] pending manifest rejects supplied pointers without a leading slash", () => {
   const content = "{}\n";
   const fixture = {
     schema_version: 1,
@@ -1492,7 +1492,7 @@ test("pending manifest rejects supplied pointers without a leading slash", () =>
   });
 });
 
-test("resume validates every pending path before applying an earlier write", async (t) => {
+test("[AB-3] resume validates every pending path before applying an earlier write", async (t) => {
   const setup = await makeCase("p11-interrupted-install-resumes");
   t.after(() => dispose(setup));
   await assert.rejects(
