@@ -1,4 +1,5 @@
-import { mkdir, open, readFile, readdir, rename, rm, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, parseDocument, stringify } from "yaml";
 import { confine, writeAtomic } from "../core/fs.js";
@@ -208,37 +209,48 @@ async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
   const directory = path.join(cwd, ".tenet", "runs", "new");
   await mkdir(directory, { recursive: true });
   const filename = path.join(directory, ".lock");
+  const ownerFile = path.join(directory, `.lock.owner-${process.pid}-${randomUUID()}`);
   const deadline = Date.now() + 60_000;
-  while (true) {
-    const handle = await open(filename, "wx").catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "EEXIST") return null;
-      throw error;
-    });
-    if (handle) {
-      try {
-        await handle.writeFile(String(process.pid));
-        await handle.close();
-        return await work();
-      } finally {
-        await handle.close().catch(() => undefined);
-        await rm(filename, { force: true });
+  // Publish a complete PID atomically; an empty lock can only be a legacy interrupted creation.
+  await writeFile(ownerFile, String(process.pid), { flag: "wx" });
+  try {
+    while (true) {
+      if (Date.now() >= deadline) {
+        throw issue("TN-WORK-ATTEMPT", "Another Tenet command holds the new-work lock.", "Wait, then retry.");
       }
-    }
-    const owner = await readFile(filename, "utf8").catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return "";
-      throw error;
-    });
-    const pid = Number(owner);
-    if (Number.isSafeInteger(pid) && pid > 0) {
-      let live = true;
-      try { process.kill(pid, 0); }
-      catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code === "ESRCH") live = false;
-        else if (code !== "EPERM") throw error;
+      const acquired = await link(ownerFile, filename).then(() => true, (error: NodeJS.ErrnoException) => {
+        if (error.code === "EEXIST") return false;
+        throw error;
+      });
+      if (acquired) {
+        try {
+          return await work();
+        } finally {
+          await rm(filename, { force: true });
+        }
       }
-      if (!live) {
-        const claimPath = `${filename}.stale-${pid}`;
+      const owner = await readFile(filename, "utf8").catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      });
+      if (owner === undefined) continue;
+      const rawOwner = owner.trim();
+      const pid = Number(rawOwner);
+      const invalidOwner = rawOwner === "" || !Number.isSafeInteger(pid) || pid <= 0;
+      if (invalidOwner) {
+        if (rawOwner === "") {
+          const current = await stat(filename).catch((error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") return undefined;
+            throw error;
+          });
+          if (!current) continue;
+          // Give an older process that created an empty lock time to publish its owner.
+          if (Date.now() - current.mtimeMs < 500) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            continue;
+          }
+        }
+        const claimPath = `${filename}.stale-invalid`;
         const claim = await open(claimPath, "wx").catch((error: NodeJS.ErrnoException) => {
           if (error.code === "EEXIST") return null;
           throw error;
@@ -246,7 +258,7 @@ async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
         if (claim) {
           try {
             const current = await readFile(filename, "utf8").catch((error: NodeJS.ErrnoException) => {
-              if (error.code === "ENOENT") return "";
+              if (error.code === "ENOENT") return undefined;
               throw error;
             });
             if (current === owner) await rm(filename, { force: true });
@@ -257,11 +269,42 @@ async function withNewLock<T>(cwd: string, work: () => Promise<T>): Promise<T> {
         }
         continue;
       }
+      if (Number.isSafeInteger(pid) && pid > 0) {
+        let live = true;
+        try { process.kill(pid, 0); }
+        catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code === "ESRCH") live = false;
+          else if (code !== "EPERM") throw error;
+        }
+        if (!live) {
+          const claimPath = `${filename}.stale-${pid}`;
+          const claim = await open(claimPath, "wx").catch((error: NodeJS.ErrnoException) => {
+            if (error.code === "EEXIST") return null;
+            throw error;
+          });
+          if (claim) {
+            try {
+              const current = await readFile(filename, "utf8").catch((error: NodeJS.ErrnoException) => {
+                if (error.code === "ENOENT") return undefined;
+                throw error;
+              });
+              if (current === owner) await rm(filename, { force: true });
+            } finally {
+              await claim.close();
+              await rm(claimPath, { force: true });
+            }
+          }
+          continue;
+        }
+      }
+      if (Date.now() >= deadline) {
+        throw issue("TN-WORK-ATTEMPT", "Another Tenet command holds the new-work lock.", "Wait, then retry.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    if (Date.now() >= deadline) {
-      throw issue("TN-WORK-ATTEMPT", "Another Tenet command holds the new-work lock.", "Wait, then retry.");
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+  } finally {
+    await rm(ownerFile, { force: true });
   }
 }
 
@@ -391,7 +434,8 @@ async function createWork(
   const knownPackets = new Map<string, Promise<boolean>>();
   const unexpectedDirty: string[] = [];
   for (const entry of dirty) {
-    if (entry.path === ".tenet/runs/new/.lock" || entry.path.startsWith(".tenet/runs/new/.lock.stale-")) continue;
+    if (entry.path === ".tenet/runs/new/.lock" || entry.path.startsWith(".tenet/runs/new/.lock.stale-") ||
+        entry.path.startsWith(".tenet/runs/new/.lock.owner-")) continue;
     if (entry.path === recoveryRelative || (recoveryStaging && entry.path.startsWith(recoveryStaging + "/"))) continue;
     const folder = entry.path.split("/").slice(0, records.split("/").length + 2).join("/");
     if (entry.untracked) {
