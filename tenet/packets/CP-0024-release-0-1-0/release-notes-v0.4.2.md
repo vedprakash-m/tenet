@@ -15,5 +15,7 @@ A small release: clearer errors, safer setup, and a careful-change preview that 
 **Known problems**
 
 - Careful changes stop after shaping. This version cannot create the Owner's approval request, so a careful change cannot be finished with the runner yet. The live sandbox proof is still pending.
+- The pull request template still shows its Acceptance example inside a hidden comment, and this version ignores hidden comments. Write a visible `## Acceptance` heading with your items outside the comment; otherwise Tenet reports `no acceptance items` and the change isn't counted.
+- The `Tenet tests` check fails on the pull request that first sets up Tenet, and once more when it merges, because the base branch has no `tenet.lock` yet. Later pull requests are not affected.
 - `tenet board` always ends with `TN-GATE-UNKNOWN` when it has pull requests to show, because it cannot confirm current proof by itself yet. The recorded results above that line are still right.
 - Verified outcomes are unsigned unless your project runs at the `verify` level.
