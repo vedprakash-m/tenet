@@ -20,6 +20,8 @@ test("[AB-1] careful docs keep the observed core and runner commands aligned", a
   assert.ok(work.includes("(reference-runner.md#careful-work-and-the-pull-request-target)"));
   assert.ok(runner.includes("(work-commands.md#careful-work-from-intake-to-a-draft-pull-request)"));
   assert.ok(work.includes("Station intake has no loop to assign."));
+  assert.ok(work.includes("Move to define, then choose an agent step: shape, review, tests."));
+  assert.ok(work.includes("A separate packed local fix returned `CP-0002`"));
   assert.ok(runner.includes("TN-RUNNER-CONFIG"));
   assert.ok(runner.includes("TN-WORK-STALE"));
 });

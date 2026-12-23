@@ -65,7 +65,7 @@ tenet-runner --json start CP-0001 --adapter command --until pull-request
 
 The first start exited `4` with `TN-RUNNER-CONFIG`: `.tenet/runs/CP-0001/assignments/define-shape-1.json: the core changed a non-packet path without a validated output receipt.` The status command then returned `phase: not-running` and `No local reservation exists.` The second start, for the pull-request target, also exited `4`; it returned `TN-WORK-STALE`: `Assignment fence 01MAG95CJF4C5A1YX2YS0PW4JX is no longer current.` The runner did not open a pull request; these are observed failures, not a claim that the careful lane completes.
 
-At intake, `tenet next` returns `run-loop` with no command. The manual move to `define` shown in the work guide is a workaround for that observation; it does not bypass definition approval. The manual GitHub draft command in that guide is separate from the runner and does not establish that approval.
+At intake on `origin/main`, `tenet next` returns `run-loop` with no command. The manual move to `define` shown in the work guide is a workaround for that observation; it does not bypass definition approval. Packed local core and runner fixes both named that move, and fresh runner starts at intake moved the packet to `define` automatically. The packed runner fix still refused at the same assignment-path boundary with `TN-RUNNER-CONFIG`; the host was not started. The manual GitHub draft command in that guide is separate from the runner and does not establish that approval.
 
 ## Configuration
 

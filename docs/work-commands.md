@@ -29,6 +29,10 @@ tenet --json assign --work CP-0001 --step shape
 
 The intake assignment exited `2` with `TN-USAGE-WORK`: `Station intake has no loop to assign.` The explicit move succeeded, and `next` then returned `tenet assign --step shape --work CP-0001`. The shape assignment succeeded, returned card `shaper`, and allowed `tenet/packets/CP-0001-add-greeting-helper/**`. The move is a manual workaround for intake; it does not approve the definition.
 
+The same commands were rerun against a packed local core fix that was not yet on `origin/main`. At intake, `next` then returned action `move` and command `tenet move --work CP-0001 --to define`. The intake assignment still exited `2`, but its fix now read `Move to define, then choose an agent step: shape, review, tests.` An illegal move to `shape` exited `4` with `TN-WORK-EDGE` and listed `define, blocked, waiting-owner, parked, cancelled, superseded`. The legal move and shape assignment still succeeded.
+
+A separate packed local fix returned `CP-0002` when `origin` already had a `CP-0001` work branch; the `origin/main` package reused `CP-0001` in that scratch setup. Use the alias returned by `new` rather than assuming the next number.
+
 Before running the reference runner, commit the packet on its branch and return to `main`:
 
 ```sh
