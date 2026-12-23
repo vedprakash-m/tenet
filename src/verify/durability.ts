@@ -211,10 +211,41 @@ function supersedes(heads: DurabilityAttribution[], previous: string | null): bo
   return previous !== null && heads.some((item) => item.supersedes === previous);
 }
 
+function revisionCycle(items: ReadonlyArray<{ id: string; supersedes: string | null | undefined }>): boolean {
+  const byId = new Map(items.map((item) => [item.id, item.supersedes]));
+  const done = new Set<string>();
+  for (const start of byId.keys()) {
+    if (done.has(start)) continue;
+    const path = new Set<string>();
+    let current: string | null | undefined = start;
+    while (current && byId.has(current)) {
+      if (path.has(current)) return true;
+      if (done.has(current)) break;
+      path.add(current);
+      current = byId.get(current);
+    }
+    for (const id of path) done.add(id);
+  }
+  return false;
+}
+
 function integrationGap(state: DurabilityState, commit: string): void {
   if (state.gaps.some((gap) => gap.reason === "lineage-unavailable" && gap.from_commit === commit && gap.to_commit === commit && gap.path === null)) return;
   state.gaps.push({ from_commit: commit, to_commit: commit, path: null, reason: "lineage-unavailable",
     uncertain_lines: state.commits[commit]?.added_lines ?? null });
+}
+
+function receiptChain(head: DurabilityIntegration, byId: Map<string, DurabilityIntegration>): boolean {
+  const visited = new Set<string>();
+  let current: DurabilityIntegration | undefined = head;
+  while (current) {
+    const id = current.revision ?? current.integrated_at;
+    if (visited.has(id)) return false;
+    visited.add(id);
+    if (!current.supersedes) return true;
+    current = byId.get(current.supersedes);
+  }
+  return false;
 }
 
 export function retainDurability(state: DurabilityState, asOf: string): DurabilityState {
@@ -423,33 +454,43 @@ export function reduceDurability(
   for (const [sha, group] of receipts) {
     const commit = next.commits[sha];
     if (!commit) continue;
+    let invalid = false;
     const applicable = group.filter((receipt) => {
       if (receipt.work_id !== undefined && receipt.work_id !== null && commit.work_id !== null && commit.work_id !== receipt.work_id) {
         integrationGap(next, sha);
+        invalid = true;
         return false;
       }
-      if (!Number.isFinite(Date.parse(receipt.integrated_at))) { integrationGap(next, sha); return false; }
+      if (!Number.isFinite(Date.parse(receipt.integrated_at))) { integrationGap(next, sha); invalid = true; return false; }
       return true;
     });
     const byId = new Map<string, DurabilityIntegration>();
     for (const receipt of ordered(applicable, (item) => item.revision ?? item.integrated_at)) {
       const id = receipt.revision ?? receipt.integrated_at;
-      if (byId.has(id) && jcs(byId.get(id)) !== jcs(receipt)) { integrationGap(next, sha); continue; }
+      if (byId.has(id) && jcs(byId.get(id)) !== jcs(receipt)) { integrationGap(next, sha); invalid = true; continue; }
       byId.set(id, receipt);
     }
     const superseded = new Set(applicable.map((item) => item.supersedes).filter((value): value is string => typeof value === "string"));
     const heads = [...byId.values()].filter((item) => !superseded.has(item.revision ?? item.integrated_at));
-    if (heads.length !== 1 || heads[0]?.supersedes && !byId.has(heads[0].supersedes)) {
+    const workIds = new Set(applicable.map((item) => item.work_id).filter((value): value is string => typeof value === "string"));
+    if (commit.work_id === null && workIds.size > 1) { integrationGap(next, sha); continue; }
+    const head = heads[0];
+    if (heads.length !== 1 || !head || !receiptChain(head, byId) ||
+      revisionCycle(applicable.map((item) => ({ id: item.revision ?? item.integrated_at, supersedes: item.supersedes })))) {
       integrationGap(next, sha);
       continue;
     }
-    const head = heads[0]!;
     if (commit.time_source === "receipt" && commit.integrated_at !== head.integrated_at && !head.supersedes) {
       integrationGap(next, sha);
       continue;
     }
+    const workId = workIds.values().next().value;
+    if (commit.work_id === null && workIds.size === 1 && workId !== undefined) commit.work_id = workId;
     commit.integrated_at = head.integrated_at;
     commit.time_source = "receipt";
+    if (!invalid && head.supersedes) {
+      next.gaps = next.gaps.filter((gap) => gap.reason !== "lineage-unavailable" || gap.from_commit !== sha || gap.to_commit !== sha || gap.path !== null);
+    }
   }
   const attributionGroups = new Map<string, DurabilityAttribution[]>();
   for (const item of attribution.filter((item) => item.accepted !== false)) {
@@ -470,11 +511,13 @@ export function reduceDurability(
     const byId = new Map(applicable.map((item) => [item.revision, item]));
     const superseded = new Set(applicable.map((item) => item.supersedes).filter((value): value is string => typeof value === "string"));
     const heads = [...byId.values()].filter((item) => !superseded.has(item.revision));
-    if (heads.length === 1) {
-      const head = heads[0]!;
+    const conflict = next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha);
+    const head = heads[0];
+    if (heads.length === 1 && head && !revisionCycle(applicable.map((item) => ({ id: item.revision, supersedes: item.supersedes })))) {
       const prior = commit.attribution_revision;
       if (head.supersedes && !byId.has(head.supersedes) && head.supersedes !== prior ||
-          !head.supersedes && prior && prior !== head.revision && !byId.has(prior)) {
+          !head.supersedes && prior && prior !== head.revision && !byId.has(prior) ||
+          conflict && !head.supersedes && prior !== head.revision) {
         commit.attribution_revision = null;
         if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
           next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
@@ -485,12 +528,7 @@ export function reduceDurability(
       commit.agent_definition = head.agent_definition;
       if (head.work_type !== undefined) commit.work_type = head.work_type;
       commit.attribution_revision = head.revision;
-    } else if (heads.length > 1) {
-      commit.attribution_revision = null;
-      if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
-        next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
-      }
-    } else if (heads.length === 0) {
+    } else {
       commit.attribution_revision = null;
       if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
         next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });

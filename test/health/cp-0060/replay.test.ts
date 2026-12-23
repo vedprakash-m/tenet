@@ -3,7 +3,8 @@ import { spawnSync } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { advanceDurability, canonicalDurability, durabilityView, emptyDurabilityState, reduceDurability } from "../../../dist/verify/durability.js";
+import { advanceDurability, canonicalDurability, durabilityView, emptyDurabilityState, reduceDurability,
+	type DurabilityAttribution, type DurabilityCohortInput, type DurabilityIntegration } from "../../../dist/verify/durability.js";
 import { readDurabilityHistory } from "../../../dist/verify/durability-history.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
@@ -59,7 +60,11 @@ test("CP0060-4: final receipts clear a warm replay gap exactly like cold replay"
 	assert.deepEqual(finalWarm.gaps, []);
 	assert.equal(finalWarm.state.commits[commit]?.integrated_at, r2.integrated_at);
 	assert.equal(canonicalDurability(finalWarm), canonicalDurability(cold));
+	assert.equal(canonicalDurability(reduceDurability(finalWarm.state, [r1, r2], [], at)), canonicalDurability(cold));
 	assert.equal(durabilityView(finalWarm, at).status, "holding");
+	const competing = { ...r1, revision: "r3" };
+	const unresolved = reduceDurability(warm.state, [r1, r2, competing], [], at);
+	assert.equal(unresolved.gaps.some((gap) => gap.reason === "lineage-unavailable"), true);
 });
 
 test("CP0060-4: all existing durability fixture cases have identical warm and cold canonical replay", async () => {
@@ -67,26 +72,53 @@ test("CP0060-4: all existing durability fixture cases have identical warm and co
 	const folders = (await readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
 	assert.ok(folders.length >= 13);
 	for (const folder of folders) {
-		const input = JSON.parse(await readFile(path.join(root, folder, "input.json"), "utf8"));
+		const input: { as_of: string; cohorts: DurabilityCohortInput[];
+			rewrites?: Array<{ line: number; origin_commit: string; rewritten_at: string; old_path?: string; path?: string }>;
+			reverts?: Array<{ line: number; origin_commit: string; reverted_at: string }>;
+		} = JSON.parse(await readFile(path.join(root, folder, "input.json"), "utf8"));
 		const state = emptyDurabilityState();
-		const integrations = [];
-		const attribution = [];
+		const integrations: DurabilityIntegration[] = [];
+		const attribution: DurabilityAttribution[] = [];
 		for (const cohort of input.cohorts ?? []) {
 			const sha = cohort.origin_commit;
 			state.commits[sha] = { integrated_at: cohort.integrated_at ?? null, time_source: cohort.integrated_at ? "git" : null,
 				work_id: cohort.work_id ?? null, agent_definition: cohort.agent_definition ?? null, work_type: cohort.work_type ?? null,
 				attribution_revision: cohort.attribution_revision ?? null, added_lines: cohort.open_lines?.length ?? 0 };
-			if (cohort.open_lines?.length) state.open_lines[cohort.path ?? `fixture/${sha}`] = cohort.open_lines.map((line: Record<string, unknown>) => ({ ...line, origin_commit: sha }));
-			if (cohort.late_receipt_at) integrations.push({ commit: sha, work_id: cohort.work_id, integrated_at: cohort.late_receipt_at, revision: `receipt-${sha}`, accepted: true });
-			if (cohort.late_attribution) attribution.push({ commit: sha, work_id: cohort.work_id, agent_definition: cohort.late_attribution.agent_definition,
-				work_type: cohort.work_type, revision: cohort.late_attribution.attribution_revision, supersedes: cohort.late_attribution.supersedes, accepted: true });
-			if (cohort.open_lines?.some((line: { attribution_revision?: string }) => line.attribution_revision && cohort.attribution_revision && line.attribution_revision !== cohort.attribution_revision)) {
+			if (cohort.open_lines?.length) state.open_lines[cohort.path ?? `fixture/${sha}`] = cohort.open_lines.map((line) => ({ ...line, origin_commit: sha }));
+			if (cohort.late_receipt_at) integrations.push({ commit: sha, work_id: cohort.work_id ?? null, integrated_at: cohort.late_receipt_at, revision: `receipt-${sha}`, accepted: true });
+			if (cohort.late_attribution) attribution.push({ commit: sha, work_id: cohort.work_id ?? null, agent_definition: cohort.late_attribution.agent_definition,
+				work_type: cohort.work_type ?? null, revision: cohort.late_attribution.attribution_revision, supersedes: cohort.late_attribution.supersedes ?? null, accepted: true });
+			if (cohort.changed_lines && cohort.changed_lines > 20_000) {
+				state.gaps.push({ from_commit: sha, to_commit: sha, path: cohort.path ?? `fixture/${sha}`, reason: "oversize-path", uncertain_lines: cohort.changed_lines });
+			}
+			if (cohort.commit_count && cohort.commit_count > 250) {
+				state.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "lineage-unavailable", uncertain_lines: null });
+			}
+			if (cohort.open_lines?.some((line) => line.attribution_revision && cohort.attribution_revision && line.attribution_revision !== cohort.attribution_revision)) {
 				state.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: cohort.open_lines.length });
 			}
+		}
+		for (const rewrite of input.rewrites ?? []) {
+			const target = rewrite.origin_commit;
+			const line = (input.cohorts.find((cohort) => cohort.origin_commit === target)?.open_lines ?? [])
+				.find((entry) => entry.line === rewrite.line);
+			if (!line) continue;
+			const sha = `${target}-rewrite`;
+			state.commits[sha] = { integrated_at: rewrite.rewritten_at, time_source: "git", work_id: null, agent_definition: null,
+				work_type: null, attribution_revision: null, added_lines: 0 };
+			state.outcomes.push({ origin_commit: target, origin_path: line.origin_path ?? `fixture/${target}`, origin_line: line.line, changed_in: sha, kind: "rewritten" });
+		}
+		for (const revert of input.reverts ?? []) {
+			const target = revert.origin_commit;
+			const sha = `${target}-revert`;
+			state.commits[sha] = { integrated_at: revert.reverted_at, time_source: "git", work_id: null, agent_definition: null,
+				work_type: null, attribution_revision: null, added_lines: 0 };
+			state.outcomes.push({ origin_commit: target, origin_path: `fixture/${target}`, origin_line: revert.line, changed_in: sha, kind: "reverted" });
 		}
 		const warm = reduceDurability(state, [], [], input.as_of);
 		const finalWarm = reduceDurability(JSON.parse(JSON.stringify(warm.state)), integrations, attribution, input.as_of);
 		const cold = reduceDurability(state, integrations, attribution, input.as_of);
 		assert.equal(canonicalDurability(finalWarm), canonicalDurability(cold), folder);
+		assert.equal(canonicalDurability(reduceDurability(finalWarm.state, integrations, attribution, input.as_of)), canonicalDurability(cold), folder);
 	}
 });
