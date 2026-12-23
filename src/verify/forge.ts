@@ -8,6 +8,10 @@ export type PullRequest = {
   head: string;
   base: string;
   updatedAt?: string;
+  title?: string;
+  createdAt?: string;
+  /** Null means the forge confirms the description has never been edited. */
+  lastEditedAt?: string | null;
   author?: string;
   mergedAt?: string;
   mergedBy?: string;
@@ -21,6 +25,7 @@ export type WorkflowRun = {
   branch?: string;
   default_branch?: string;
   event?: string;
+  conclusion?: string;
 };
 export type Conclusion = "success" | "neutral" | "failure";
 export type Downloaded = { total: number; missing: number; bundles: BundleData[]; expiredAt?: string };
@@ -58,9 +63,10 @@ export function workflowRun(value: unknown): WorkflowRun {
   const branch = text(raw.head_branch);
   const defaultBranch = text(repo.default_branch);
   const event = text(raw.event);
+  const conclusion = text(raw.conclusion);
   return { id: String(id), attempt, workflow, head, repository, startedAt, ...(path ? { path } : {}),
     ...(branch ? { branch } : {}), ...(defaultBranch ? { default_branch: defaultBranch } : {}),
-    ...(event ? { event } : {}) };
+    ...(event ? { event } : {}), ...(conclusion ? { conclusion } : {}) };
 }
 
 /** The workflow file a forge path names, without any `@ref` suffix. */
@@ -93,12 +99,16 @@ function pullRequest(value: unknown): PullRequest {
   if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1 ||
       !/^[a-f0-9]{40,64}$/.test(head) || !/^[a-f0-9]{40,64}$/.test(base)) throw new Error("invalid pull request metadata");
   const updatedAt = text(raw.updated_at);
+  const title = text(raw.title);
+  const createdAt = text(raw.created_at);
   const author = text(object(raw.user).login);
   const mergedAt = text(raw.merged_at);
   const mergedBy = text(object(raw.merged_by).login);
   const mergeCommit = text(raw.merge_commit_sha);
   return { number, head, base, body: text(raw.body), ...(author ? { author } : {}),
     ...(Number.isFinite(Date.parse(updatedAt)) ? { updatedAt } : {}),
+    ...(title ? { title } : {}),
+    ...(Number.isFinite(Date.parse(createdAt)) ? { createdAt } : {}),
     ...(Number.isFinite(Date.parse(mergedAt)) ? { mergedAt } : {}),
     ...(mergedBy ? { mergedBy } : {}),
     ...(/^[a-f0-9]{40,64}$/.test(mergeCommit) ? { mergeCommit } : {}) };
@@ -195,12 +205,39 @@ export class GitHubForge implements ForgeAdapter {
   }
 
   async findPullRequests(head: string): Promise<PullRequest[]> {
-    return (await this.pages(`/commits/${encodeURIComponent(head)}/pulls`)).map(pullRequest);
+    return Promise.all((await this.pages(`/commits/${encodeURIComponent(head)}/pulls`)).map((value) => this.readPull(value)));
   }
 
   async getPullRequest(number: number): Promise<PullRequest> {
     if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid pull request number");
-    return pullRequest(await this.call("GET", `/pulls/${number}`));
+    return this.readPull(await this.call("GET", `/pulls/${number}`));
+  }
+
+  private async readPull(value: unknown): Promise<PullRequest> {
+    const pull: PullRequest = { ...pullRequest(value), lastEditedAt: "unknown" };
+    const id = text(object(value).node_id);
+    if (!pull.mergedAt || !id) return pull;
+    // Read the body and edit time together so an edit between requests cannot authenticate a different body.
+    const response = await this.request("POST", "/graphql", {
+      query: `query TenetPullDescription($id: ID!) {
+        node(id: $id) {
+          ... on PullRequest { id body lastEditedAt userContentEdits(first: 1) { totalCount } }
+        }
+      }`,
+      variables: { id },
+    }).catch(() => null);
+    if (response?.status !== 200) return pull;
+    const payload = object(response.data);
+    const node = object(object(payload.data).node);
+    if (payload.errors || node.id !== id || typeof node.body !== "string") return pull;
+    const edit = node.lastEditedAt;
+    if (typeof edit === "string" && Number.isFinite(Date.parse(edit))) {
+      return { ...pull, body: node.body, lastEditedAt: edit };
+    }
+    if (edit === null && object(node.userContentEdits).totalCount === 0) {
+      return { ...pull, body: node.body, lastEditedAt: null };
+    }
+    return pull;
   }
 
   async pullRequestCommitters(number: number): Promise<string[]> {
@@ -268,7 +305,8 @@ export function githubRequest(token: string, server = "https://api.github.com", 
   const root = new URL(server);
   if (root.protocol !== "https:" || root.username || root.password) throw new Error("invalid GitHub API endpoint");
   return async (method, resource, body) => {
-    const url = new URL(root.href.replace(/\/$/, "") + resource);
+    const apiRoot = root.href.replace(/\/$/, "");
+    const url = new URL((resource === "/graphql" ? apiRoot.replace(/\/api\/v3$/, "/api") : apiRoot) + resource);
     const headers = { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "content-type": "application/json" };
     let response = await fetcher(url, { method, headers, redirect: "manual",
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
