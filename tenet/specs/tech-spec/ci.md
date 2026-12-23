@@ -157,7 +157,7 @@ jobs:
       - run: npx -y @vedprakash-m/tenet@<locked> verify --record
 ```
 
-Both read `tenet.lock` from target (`base.sha`, else `event.before` or default-branch `HEAD`), install with `npm install --no-save --ignore-scripts` (for `x-integrity-source: "local"`, via registry, workspace `node_modules`, or repo/release `.tgz`), verify tarball `sha512` (registry) or installed-file `sha512` (local), and mark local locks advisory (`verify`/`assure` refuse).
+Both read `tenet.lock` from target (`base.sha`, else `event.before` or default-branch `HEAD`), install with `npm install --no-save --ignore-scripts` (for `x-integrity-source: "local"`, via registry, workspace `node_modules`, or repo/release `.tgz`), verify tarball `sha512` (registry) or installed-file `sha512` (local), and mark local locks advisory (`verify`/`assure` refuse). When the base branch commit was read and has no `tenet.lock`, `tenet.yaml` or `.tenet/`, the test workflow passes with a message, checks nothing and uploads no bundle, so nothing is recorded; any other missing lock fails.
 
 **Forge event triggers (alpha.1, L-0043 OD-8).** The recorder runs from the trusted workflow. Capture jobs have no secrets and neither check out nor execute pull-request code. The recorder reads the tested revision as data. CP-0019 verifies each lifecycle and decision trigger and its trusted token in the sandbox.
 
