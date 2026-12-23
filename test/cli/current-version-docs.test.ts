@@ -20,14 +20,20 @@ test("current documentation separates release history from current availability"
     paths.map((filename) => readFile(filename, "utf8")),
   );
   assert.match(readme ?? "", /Added in 0\.4\.0, the careful lane/);
+  assert.match(readme ?? "", /New in 0\.4\.2:/);
+  assert.match(readme ?? "", /Clearer errors and setup/);
+  assert.match(readme ?? "", /Safer work numbers/);
   assert.doesNotMatch(index ?? "", /Version 0\.4\.0/);
   assert.doesNotMatch(commands ?? "", /Work commands \(0\.4\.0\)/);
-  assert.match(runner ?? "", /"version":"0\.4\.1"/);
+  assert.match(runner ?? "", /"version":"0\.4\.2"/);
   assert.doesNotMatch(runner ?? "", /ships in 0\.4\.0/);
   assert.match(release ?? "", /0\.4\.1 are published on npm; 0\.4\.0 remains available/);
+  assert.match(release ?? "", /0\.4\.2 release is pending/);
   assert.match(status ?? "", /0\.4\.1 are published on npm; 0\.4\.0 remains available/);
+  assert.match(status ?? "", /0\.4\.2 release is pending/);
   assert.match(status ?? "", /\| 0\.4\.0 \|/);
-  assert.match(status ?? "", /\| Reference runner \|[^\n]*In 0\.4\.1, a careful change stops after shaping because this version cannot create the definition approval request/);
+  assert.match(status ?? "", /\| Reference runner \|[^\n]*In 0\.4\.2, the runner saves the shaped change and leaves its pull request in draft/);
+  assert.match(status ?? "", /\| Reference runner \|[^\n]*Published 0\.4\.1 did not complete shape through the runner/);
   assert.match(status ?? "", /\| Reference runner \|[^\n]*leaves its pull request in draft/);
   assert.doesNotMatch(status ?? "", /0\.4\.2 branch/);
   assert.doesNotMatch(work ?? "", /\*\*0\.4\.0\.\*\*/);

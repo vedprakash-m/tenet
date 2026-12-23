@@ -1,6 +1,6 @@
 # Work commands
 
-> This page describes the shipped CP-0020 work commands and the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
+> **0.4.2 (pending release).** This page describes the CP-0020 work commands and the careful-lane proof for that release. The packed core and runner report `0.4.2`; no live real-sandbox careful-lane proof is claimed.
 
 > [Careful changes are an early preview: they stop after shaping.](reference-runner.md#careful-work-and-the-pull-request-target)
 
