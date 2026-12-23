@@ -2,9 +2,15 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { buildVerify } from "../verify/build.ts";
+
+// Other test files make baseline checkouts at the same time. A temporary folder of its own means every
+// leftover the checks below find was made by this file.
+const temporaryRoot = await mkdtemp(path.join(tmpdir(), "pin-baseline-tmp-"));
+for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = temporaryRoot;
+after(() => rm(temporaryRoot, { recursive: true, force: true, maxRetries: 5 }));
 
 buildVerify();
 const { sha256 } = await import("../../dist/core/hash.js");
