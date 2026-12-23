@@ -22,11 +22,11 @@ An unversioned npm install follows the registry's `latest` package. For a reprod
 
 ### Install from a release tarball
 
-A mirror that has not synced Tenet can return 404 for both `npm install --global @vedprakash-m/tenet` and `npx`. Download a release tarball and its `SHA256SUMS` file from GitHub:
+A mirror that has not synced Tenet can return 404 for both `npm install --global @vedprakash-m/tenet` and `npx`. Download a release tarball and its `SHA256SUMS` file from GitHub. Tags start with `v`; package and tarball versions do not. The repository flag targets Tenet from your own project:
 
 ~~~sh
-gh release download <version> --pattern "vedprakash-m-tenet-<version>.tgz"
-gh release download <version> --pattern "SHA256SUMS"
+gh release download v<version> --repo vedprakash-m/tenet --pattern "vedprakash-m-tenet-<version>.tgz"
+gh release download v<version> --repo vedprakash-m/tenet --pattern "SHA256SUMS"
 sha256sum -c SHA256SUMS
 npm install --global ./vedprakash-m-tenet-<version>.tgz
 ~~~
@@ -67,7 +67,7 @@ The recorder workflow reads these GitHub Actions values:
 - `TENET_SIGNING_KEY`: a protected repository secret containing an Ed25519 private key in PEM form.
 - `TENET_SIGNING_KEY_ID`: an optional repository variable. If set, it becomes the receipt's explicit key ID.
 
-Generate a key outside the repository and keep the private PEM out of `tenet.yaml`, Git, logs and pull-request text. One example:
+Generate a key outside the repository and keep the private PEM out of `tenet.yaml`, Git, logs and pull-request text. OpenSSL must be installed and on `PATH` for this example:
 
 ~~~sh
 openssl genpkey -algorithm Ed25519 -out tenet-signing-key.pem
@@ -93,7 +93,7 @@ To move a project to `verify`:
 tenet level verify
 ~~~
 
-The level command checks whether a stricter rule mode needs an approved `change-policy` decision. If it reports `TN-POLICY-RULE-DECISION`, record that decision through the repository's approved workflow before running `tenet level verify` again. See [Troubleshooting](troubleshooting.md) for recorder and signing diagnostics.
+The level command checks whether a stricter rule mode needs an approved `change-policy` decision. If it refuses, it exits `4` and names the rule in human output; `tenet --json level verify` includes `TN-POLICY-RULE-DECISION`. Record that decision through the repository's approved workflow before running `tenet level verify` again. See [Troubleshooting](troubleshooting.md) for recorder and signing diagnostics.
 
 ## Use Tenet in an existing repository
 
@@ -219,7 +219,7 @@ On GitHub, do this work on a branch so you can open a setup pull request. You ca
 
 1. Ask your coding agent to run `tenet onboard`, open `.tenet/onboard/assignment.json` and follow the installed `tenet-draft-specs` skill. Tell it to ask you about unclear intent and cite the sources it uses. Your agent or its provider may receive project content.
 2. Read the drafts and commit the setup and draft files. Run `tenet onboard --card` to check that citations resolve and print the onboarding summary. Commit the files it lists. If you have opened a setup pull request, rerun with `--pr <number>` and paste the card into its description.
-3. Run `tenet bless` in your terminal. Review the vision first, then bless the requirements in the PRD or the Requirements section of `tenet/intent.md`. Link each vision item to a requirement or include it in a section called `Not yet in scope` and bless that section. Review design, experience and plan after the requirements. Open conflicts and questions block only the sections they apply to. Answer a question, mark it as not a blocker, or skip its section and come back later. Run `tenet check` and `tenet board` to see structural issues and what still needs review. Board history and fetch options are available in 0.2.0 and later releases. Use `tenet level` and `tenet rules` after the approved policy decision required for stricter rule modes. Commit the blessing changes. On GitHub, push your changes and merge the setup pull request after review.
+3. Run `tenet bless` in your terminal. Review the vision first, then bless the requirements in the PRD or the Requirements section of `tenet/intent.md`. Link each vision item to a requirement or include it in a section called `Not yet in scope` and bless that section. Review design, experience and plan after the requirements. Open conflicts and questions block only the sections they apply to. Answer a question, mark it as not a blocker, or skip its section and come back later. Run `tenet check` and `tenet board` to see structural issues and what still needs review. Board history and fetch options are available in 0.2.0 and later releases. Use `tenet level <target>` and `tenet rules` after the approved policy decision required for stricter rule modes. Commit the blessing changes. On GitHub, push your changes and merge the setup pull request after review.
 
 For the setup pull request, keep the acceptance block independent of any implementation:
 

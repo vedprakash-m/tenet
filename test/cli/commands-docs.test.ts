@@ -40,6 +40,15 @@ test("[AB-1] command docs show the exact onboarding and level usage gates", asyn
   const level = run(repo.path, ["level"]);
   assert.equal(level.code, 2);
   assert.equal(level.envelope.errors[0].code, "TN-USAGE-LEVEL");
+  const policy = run(repo.path, ["level", "verify"]);
+  assert.equal(policy.code, 4);
+  assert.equal(policy.envelope.errors[0].code, "TN-POLICY-RULE-DECISION");
+  const humanPolicy = spawnSync(process.execPath, [cli, "--cwd", repo.path, "level", "verify"], {
+    cwd: process.cwd(), encoding: "utf8", windowsHide: true,
+  });
+  assert.equal(humanPolicy.status, 4);
+  assert.match(humanPolicy.stdout + humanPolicy.stderr, /requires an approved change-policy decision/);
+  assert.doesNotMatch(humanPolicy.stdout + humanPolicy.stderr, /TN-POLICY-RULE-DECISION/);
   const agent = run(repo.path, ["agent", "check", "builder"]);
   assert.equal(agent.code, 0, JSON.stringify(agent.envelope));
   assert.equal(agent.envelope.result.cards[0].name, "builder");
@@ -59,8 +68,12 @@ test("[AB-1] command docs show the exact onboarding and level usage gates", asyn
   assert.equal(split.code, 0, JSON.stringify(split.envelope));
   assert.equal(split.envelope.result.moved, "tenet/intent/requirements.md");
   const text = await readFile("docs/commands.md", "utf8");
+  const gettingStarted = await readFile("docs/getting-started.md", "utf8");
   assert.match(text, /`tenet check` exits 1 with `TN-ONBOARD-REQUIRED` until a specification draft exists/i);
   assert.match(text, /`tenet level` without a target exits 2/i);
+  assert.match(gettingStarted, /exits `4` and names the rule in human output; `tenet --json level verify` includes `TN-POLICY-RULE-DECISION`/);
+  assert.match(gettingStarted, /OpenSSL must be installed and on `PATH`/);
+  assert.match(gettingStarted, /`tenet level <target>`/);
   assert.match(text, /section slug \(for example `vision`, not `Vision`\)/i);
   assert.match(text, /`tenet agent check \[card\]`/);
   assert.match(text, /`tenet build --target agents-md \[--check\]`/);
