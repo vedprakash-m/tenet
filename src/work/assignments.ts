@@ -433,6 +433,10 @@ export async function workAssign(
       budget_tokens: 20_000,
       deadline: new Date(now.getTime() + 60 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
     };
+    if (step.card === "judge") {
+      assignment["x-judge"] = { required: true,
+        instruction: "Return x-judge with judged_commit, judged_tree, verdict (accept or reject), and ordered findings [{code,message,blocking}]." };
+    }
     if (!validate("step-assignment", assignment).ok) {
       throw problem("TN-SCHEMA", "The generated assignment is invalid.", "Repair the loop and input records.");
     }
@@ -517,6 +521,9 @@ async function finalEvent(
     throw problem("TN-WORK-AUTHORITY", `Result may not propose event ${String(type)}.`, "Return only claim.stated, work.changed, or evidence.recorded.");
   }
   const data = isObject(partial.data) ? partial.data : {};
+  if (type === "evidence.recorded" && data.kind === "careful-result") {
+    throw problem("TN-WORK-AUTHORITY", "Agents may not propose careful-result evidence.", "Let result acceptance record this event.");
+  }
   if (type === "work.changed") {
     const tasks = parse(await readFile(path.join(identity.directory, "tasks.yaml"), "utf8")) as {
       tasks?: Array<{ id?: unknown }>;
@@ -564,6 +571,67 @@ async function finalEvent(
   };
   if (!validate("event", event).ok) throw problem("TN-SCHEMA", "A proposed event is invalid.", "Correct the event data.");
   return event;
+}
+
+async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssignment, receipt: Receipt, result: StepResult,
+  digest: string, now: Date, previous: string[]): Promise<Event | null> {
+  if (identity.packet.lane !== "careful" || !["test-writer", "builder", "judge"].includes(assignment.card)) return null;
+  const binding = await criteriaBinding(identity);
+  const approval = await definitionAnswer(identity, await packetEvents(identity));
+  const role = assignment.card === "test-writer" ? "test-writer" : assignment.card;
+  const data: JsonObject = {
+    kind: "careful-result", role, station: assignment.station, step: assignment.step, attempt: assignment.attempt,
+    assignment_digest: result.assignment_digest, card_digest: receipt.card.digest, actor: receipt.actor, result_digest: digest,
+    approval_ref: approval.approval?.id ?? null, definition_digest: binding.definition_digest, criteria_digest: binding.criteria_digest,
+  };
+  if (role === "test-writer") {
+    data.cases = binding.criteria.acceptance.filter((item) => item.methods.includes("test")).map((item) => item.id).sort();
+    data.outputs = result.outputs.map((item) => {
+      const parsed = parseOutput(item);
+      if (!parsed) throw problem("TN-WORK-STALE", `Output ${item} is not path@sha256:<hex>.`, "Write each output with its content digest.");
+      return { path: parsed.path, digest: parsed.hash };
+    });
+  } else if (role === "judge") {
+    const judge = result["x-judge"] as { judged_commit?: string; judged_tree?: string; verdict?: string; findings?: Array<{ code: string; message: string; blocking: boolean }> } | undefined;
+    if (!judge) throw problem("TN-SCHEMA", "The judge result needs x-judge.", "Return judged_commit, judged_tree, verdict and ordered findings in x-judge.");
+    data.judged_commit = judge.judged_commit;
+    data.judged_tree = judge.judged_tree;
+    data.verdict = judge.verdict;
+    data.findings = judge.findings;
+    data.findings_digest = "sha256:" + sha256(jcs(judge.findings));
+    data.blocking_count = judge.findings?.filter((finding) => finding.blocking).length ?? 0;
+  }
+  if (role === "judge") {
+    const verdict = data.verdict;
+    if (verdict === "accept" && Number(data.blocking_count) > 0) {
+      throw problem("TN-WORK-AUTHORITY", "An accepting judge cannot have blocking findings.", "Reject the result or clear the blocking findings.");
+    }
+  }
+  if (role === "builder" || role === "judge") {
+    const events = await packetEvents(identity);
+    const pin = [...events].reverse().find((event) => event.type === "evidence.recorded" && event.data?.kind === "pin");
+    const writer = [...events].reverse().find((event) => event.type === "evidence.recorded" && event.data?.kind === "careful-result" && event.data.role === "test-writer");
+    if (pin) {     data.pin_event = pin.id; data.pin_id = pin.data?.pin; data.pin_digest = pin.data?.digest; }
+    if (writer) data.writer_result_event = writer.id;
+    if (role === "builder") data.outputs = result.outputs.map((item) => {
+      const parsed = parseOutput(item);
+      return parsed ? { path: parsed.path, digest: parsed.hash } : null;
+    }).filter(Boolean);
+    if (role === "judge") {
+      const builder = [...events].reverse().find((event) => event.type === "evidence.recorded" && event.data?.kind === "careful-result" && event.data.role === "builder");
+      if (builder) data.builder_result_event = builder.id;
+    }
+  }
+  if (role === "builder" || role === "judge") {
+    if (!data.pin_event || !data.pin_id || !data.pin_digest || !data.writer_result_event) {
+      throw problem("TN-WORK-PIN", "The careful result has no current pin and writer receipt.", "Record the current pin before accepting this role.");
+    }
+    if (role === "judge" && !data.builder_result_event) {
+      throw problem("TN-WORK-STALE", "The judge result has no accepted builder receipt.", "Accept the builder result before judging.");
+    }
+  }
+  return { id: ulid(now), prev: previous, type: "evidence.recorded", work: identity.packet.id,
+    time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: receipt.actor, data };
 }
 
 export async function workResult(
@@ -662,6 +730,10 @@ export async function workResult(
         findings: [duplicate("TN-WORK-DUPLICATE", resultDigest)],
       };
     }
+    const role = bound.assignment.card;
+    if (identity.packet.lane === "careful" && role === "judge" && !result["x-judge"]) {
+      throw problem("TN-SCHEMA", "The judge result needs x-judge.", "Return judged_commit, judged_tree, verdict and ordered findings in x-judge.");
+    }
     const allEvents = await packetEvents(identity);
     const heads = allEvents
       .filter((event) => !allEvents.some((other) => other.prev.includes(event.id)))
@@ -669,6 +741,8 @@ export async function workResult(
     const actor = bound.receipt.actor;
     const acceptedEvents: Event[] = [];
     let prev = heads.sort();
+    const careful = await carefulResultEvent(identity, bound.assignment, bound.receipt, result, resultDigest, now, prev);
+    if (careful) { acceptedEvents.push(careful); prev = [careful.id]; }
     for (const proposed of result.proposed_events) {
       const event = await finalEvent(
         proposed,

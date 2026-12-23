@@ -56,10 +56,29 @@ test("CP73-A: agents cannot propose reserved careful-result events", async (t) =
 
 test("CP73-A: judge assignment tells the judge to return typed x-judge", async (t) => {
   const repo = await fixture(t, "verify");
-  await repo.write(".tenet/runs/CP-0001/results/verify-work-1.json", "{}");
+  const assignment = { work: "CP-0001", step: "work", attempt: 1, assignment_digest: `sha256:${"a".repeat(64)}`, outputs: [], proposed_events: [] };
+  const digest = `sha256:${sha256(jcs(assignment))}`;
+  const accepted = { ...assignment, accepted_at: "2026-12-23T10:00:00Z", digest };
+  await repo.write(".tenet/runs/CP-0001/results/verify-work-1.json", JSON.stringify(accepted, null, 2) + "\n");
+  await repo.write(`.tenet/runs/CP-0001/journal/${sha256(digest)}.json`, JSON.stringify({ result: accepted,
+    result_path: ".tenet/runs/CP-0001/results/verify-work-1.json", events: [] }, null, 2) + "\n");
+  await repo.write(".tenet/runs/CP-0001/card.json", JSON.stringify({ work: "CP-0001", result: { digest },
+    tested_revision: repo.git(["rev-parse", "HEAD"]).trim() }));
   await repo.write("tenet/packets/CP-0001-test/criteria.json", JSON.stringify({
     schema_version: 1, work: "CP-0001", implements: ["R-1"], acceptance: [],
   }));
-  const assignment = (await workAssign("CP-0001", { step: "inspect" }, { cwd: repo.path, actor: "judge" })).result.assignment;
-  assert.ok(JSON.stringify(assignment).includes("x-judge"));
+  const definition = await readFile(path.join(repo.path, "tenet/packets/CP-0001-test/definition.md"));
+  const criteria = await readFile(path.join(repo.path, "tenet/packets/CP-0001-test/criteria.json"));
+  await repo.write("tenet/packets/CP-0001-test/events/01JDF000000000000000000071.json", JSON.stringify({
+    id: "01JDF000000000000000000071", prev: [], type: "decision.made", work: "CP-0001",
+    time: "2026-12-23T10:00:00Z", by: "Owner", data: { kind: "approve", name: "approve-definition", option: "approve",
+      request: "01JDF000000000000000000070", definition_digest: `sha256:${sha256(definition)}`, criteria_digest: `sha256:${sha256(criteria)}` },
+  }));
+  await repo.write("tenet/packets/CP-0001-test/events/01JDF000000000000000000070.json", JSON.stringify({
+    id: "01JDF000000000000000000070", prev: [], type: "decision.requested", work: "CP-0001",
+    time: "2026-12-23T09:00:00Z", by: "Owner", data: { name: "approve-definition", proof: "local",
+      definition_digest: `sha256:${sha256(definition)}`, criteria_digest: `sha256:${sha256(criteria)}` },
+  }));
+  const judge = (await workAssign("CP-0001", { step: "inspect" }, { cwd: repo.path, actor: "judge" })).result.assignment;
+  assert.ok(JSON.stringify(judge).includes("x-judge"));
 });

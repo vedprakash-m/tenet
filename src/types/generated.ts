@@ -1003,6 +1003,10 @@ export type SpecFrontMatter = {
 };
 
 export type StepAssignment = {
+  "x-judge"?: {
+  required: boolean;
+  instruction: string;
+};
   work: string;
   station: string;
   step: string;
@@ -1020,6 +1024,16 @@ export type StepAssignment = {
 };
 
 export type StepResult = {
+  "x-judge"?: {
+  judged_commit: string;
+  judged_tree: string;
+  verdict: "accept" | "reject";
+  findings: Array<{
+  code: string;
+  message: string;
+  blocking: boolean;
+}>;
+};
   work: string;
   step: string;
   attempt: number;

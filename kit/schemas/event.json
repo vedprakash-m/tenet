@@ -50,5 +50,23 @@
     "prev",
     "type",
     "work"
-  ]
+  ],
+  "allOf": [{
+    "if": { "properties": { "type": { "const": "evidence.recorded" }, "data": { "type": "object", "properties": { "kind": { "const": "careful-result" } }, "required": ["kind"] } }, "required": ["type", "data"] },
+    "then": { "properties": { "data": { "type": "object", "required": ["kind", "role", "station", "step", "attempt", "assignment_digest", "card_digest", "actor", "result_digest", "approval_ref", "definition_digest", "criteria_digest"],
+      "properties": { "kind": { "const": "careful-result" }, "role": { "enum": ["test-writer", "builder", "judge"] },
+        "station": { "type": "string" }, "step": { "type": "string" }, "attempt": { "type": "integer", "minimum": 1 },
+        "assignment_digest": { "type": "string" }, "card_digest": { "type": "string" }, "actor": { "type": "string" },
+        "result_digest": { "type": "string" }, "definition_digest": { "type": "string" }, "criteria_digest": { "type": "string" },
+        "approval_ref": { "type": ["object", "null"] },
+        "cases": { "type": "array", "items": { "type": "string" } },
+        "outputs": { "type": "array", "items": { "type": "object", "required": ["path", "digest"], "properties": {
+          "path": { "type": "string" }, "digest": { "type": "string" } } } },
+        "pin_event": { "type": "string" }, "pin_id": { "type": "string" }, "pin_digest": { "type": "string" },
+        "writer_result_event": { "type": "string" }, "builder_result_event": { "type": "string" },
+        "judged_commit": { "type": "string" }, "judged_tree": { "type": "string" },
+        "verdict": { "enum": ["accept", "reject"] }, "findings": { "type": "array" },
+        "findings_digest": { "type": "string" }, "blocking_count": { "type": "integer", "minimum": 0 }
+      } } } }
+  }]
 }
