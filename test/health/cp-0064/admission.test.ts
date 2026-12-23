@@ -5,6 +5,8 @@ import path from "node:path";
 import test from "node:test";
 import { jcs, sha256 } from "../../../dist/core/hash.js";
 import { evaluateHealth, healthScopeDigest } from "../../../dist/verify/health.js";
+import { collectHealth } from "../../../dist/verify/health-record.js";
+import { loadPolicy } from "../../../dist/policy/index.js";
 import { record } from "../../../dist/verify/record.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
@@ -67,11 +69,79 @@ test("CP0064: conflicting duplicate receipts never grant coverage", () => {
   assert.equal(result.blocks, true);
 });
 
+test("CP0064-4: a made-up executable cannot pin itself", async (t) => {
+  const repo = await tmpRepo("supervision-unpinned");
+  t.after(repo.cleanup);
+  const fullPolicy = { ...policy, areas: { code: { paths: ["src/**"], owners: ["owner"] } } };
+  await repo.write("tenet.yaml", JSON.stringify(fullPolicy));
+  await repo.write(".tenet/health-baseline.json", JSON.stringify(baseline));
+  await repo.write("src/a.ts", "before\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("src/a.ts", "after\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "tested"]);
+  const tested = repo.git(["rev-parse", "HEAD"]).trim();
+  const source = await readFile(path.join(repo.path, "src/a.ts"));
+  const value = { ...receipt, run_id: "42", tested_commit: tested, base_commit: base, executable_sha256: digest("made-up"),
+    files: [{ path: "src/a.ts", source_sha256: raw(source) }] };
+  const bundle = { schema_version: 1, "x-repository": "owner/repo", run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+    tested: { kind: "head", commit: tested, head: tested, base }, checks: [{ name: "health", exit_code: 0, outcome: "success",
+      duration_ms: 1, report: "health.json", report_sha256: sha256(report), inputs: [], runner_receipt: value }] };
+  const loaded = await loadPolicy({ cwd: repo.path });
+  const result = await collectHealth(bundle.tested, loaded, [{ bundle, files: new Map([["health.json", report]]) }], repo.path, []);
+  assert.equal(result.results[0]?.coverage_unverified, true);
+  assert.match(result.results[0]?.supervision_reason ?? "", /x-executable-sha256/);
+});
+
+test("CP0064-4: a made-up scope digest cannot replace the policy digest", async (t) => {
+  const repo = await tmpRepo("supervision-scope");
+  t.after(repo.cleanup);
+  const fullPolicy = { ...policy, areas: { code: { paths: ["src/**"], owners: ["owner"] } },
+    checks: { health: { ...policy.checks.health, "x-executable-sha256": digest("executable") } } };
+  await repo.write("tenet.yaml", JSON.stringify(fullPolicy));
+  await repo.write(".tenet/health-baseline.json", JSON.stringify(baseline));
+  await repo.write("src/a.ts", "before\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("src/a.ts", "after\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "tested"]);
+  const tested = repo.git(["rev-parse", "HEAD"]).trim();
+  const source = await readFile(path.join(repo.path, "src/a.ts"));
+  const value = { ...receipt, run_id: "42", tested_commit: tested, base_commit: base, expected_scope_sha256: digest("made-up"),
+    files: [{ path: "src/a.ts", source_sha256: raw(source) }] };
+  const bundle = { schema_version: 1, "x-repository": "owner/repo", run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+    tested: { kind: "head", commit: tested, head: tested, base }, checks: [{ name: "health", exit_code: 0, outcome: "success",
+      duration_ms: 1, report: "health.json", report_sha256: sha256(report), inputs: [], runner_receipt: value }] };
+  const loaded = await loadPolicy({ cwd: repo.path });
+  const result = await collectHealth(bundle.tested, loaded, [{ bundle, files: new Map([["health.json", report]]) }], repo.path, []);
+  assert.equal(result.results[0]?.coverage_unverified, true);
+  assert.match(result.results[0]?.supervision_reason ?? "", /expected_scope_sha256/);
+});
+
+test("CP0064-4: matching false report and receipt edges cannot pin themselves", () => {
+  const graph = { modules: ["A", "B"], edges: [{ from_module: "A", to_module: "B" }] };
+  const architecture = { ...indicator, rule_scope: "architecture" as const };
+  const architectureScope = healthScopeDigest(architecture, area);
+  const graphReport = Buffer.from(JSON.stringify({ schema_version: 1, coverage: { complete: true, analyzed_paths: ["src/a.ts"], analyzed_modules: ["A", "B"] },
+    scope_digest: architectureScope, entries: [{ kind: "finding_set", area: "code", indicator: "quality", findings: [], architecture_graph: graph }] }));
+  const edgeDigest = digest([["A", "B"]]);
+  const graphBinding = { ...binding, expected_scope: { ...binding.expected_scope, digest: architectureScope,
+    modules: [{ id: "A", units: ["edges", "parser"] }, { id: "B", units: ["edges", "parser"] }] } };
+  const graphReceipt = { ...receipt, report_sha256: raw(graphReport), edge_digest: edgeDigest, modules: [
+    { id: "A", files_parsed: 1, edge_count: 1, units: [{ id: "edges", completed: true }, { id: "parser", completed: true }] },
+    { id: "B", files_parsed: 1, edge_count: 0, units: [{ id: "edges", completed: true }, { id: "parser", completed: true }] },
+  ], expected_scope_sha256: architectureScope };
+  const result = evaluateHealth({ policy: { ...policy, health: { indicators: { quality: architecture }, architecture: { modules: { A: { paths: ["src/**"], area: "code" }, B: { paths: ["src/**"], area: "code" } } } } },
+    areas: new Map([["code", area]]), changes: [{ status: "M", before: "src/a.ts", after: "src/a.ts", hunks: [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 1 }] }],
+    baseline: { ...baseline, entries: { "code::quality": { ...baseline.entries["code::quality"], scope_digest: architectureScope } } },
+    expectedPaths: () => ["src/a.ts"], reports: [{ check: "health", format: "tenet-health-json", exitCode: 0, bytes: graphReport,
+      supervision: graphBinding, runnerReceipt: graphReceipt }] })[0]!;
+  assert.equal(result.coverage_unverified, true);
+  assert.match(result.supervision_reason ?? "", /x-expected-edge-digest/);
+});
+
 test("CP0064: admitted receipt facts are included in the signed evaluation subject", async (t) => {
   const repo = await tmpRepo("supervision-signed");
   t.after(repo.cleanup);
   const fullPolicy = { ...policy, specs: { id_prefix: "R", documents: [] },
-    areas: { code: { paths: ["src/**"], owners: ["owner"] } }, checks: { ...policy.checks,
+    areas: { code: { paths: ["src/**"], owners: ["owner"] } }, checks: { health: { ...policy.checks.health,
+      "x-executable-sha256": digest("executable"), "x-health-scope-sha256": scope },
       unit: { run: "npm test", report: "junit" } } };
   await repo.write("tenet.yaml", JSON.stringify(fullPolicy));
   await repo.write(".tenet/health-baseline.json", JSON.stringify(baseline));
