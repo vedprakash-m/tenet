@@ -20,7 +20,7 @@ sections:
     flags: []
   4-records-ref:
     state: draft
-    digest: sha256:8b28099040a5ec04a61805a6cd93e167de3b8e4724a4f42dc91f5061b10352a9
+    digest: sha256:5c5d47c039fe2d3d9911d0cb1e33dae748c3c6adb71052dddee7a06dbe5cb71b
     flags: []
   5-verify-sealed-tests-and-signed-records-alpha2-on:
     state: draft
