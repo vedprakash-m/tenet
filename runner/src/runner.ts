@@ -1027,11 +1027,16 @@ async function executeAgentStep(
 		throw configError(command ?? "next action", "agent action has no --step");
 	const streams = coreStreams(context, reservation.worktree);
 	await renewReservationLeaseIfNeeded(work, reservation, context);
-	const beforeCore = await workingSnapshot(reservation.worktree);
+	const beforeAssignment = await workingSnapshot(reservation.worktree);
 	const quick = /^pr-[1-9]\d*$/.test(work);
 	const assignment = quick
 		? await quickAssignment(work, reservation, step, context)
 		: await context.core.workAssign({ ...streams, work, step });
+	const beforeCore = await workingSnapshot(reservation.worktree);
+	const assignmentChanges = await workingDelta(reservation.worktree, beforeAssignment, beforeCore);
+	const assignmentArtifacts = await assignmentLocalPaths(reservation.worktree, work, assignment, assignmentChanges);
+	assertCorePaths(assignmentChanges, assignmentArtifacts);
+	const assignmentCorePaths = assignmentChanges.filter((filename) => !assignmentArtifacts.has(filename));
 	const actor = assignment.assignment.card;
 	const runId = randomUUID();
 	const subruns = [
@@ -1100,11 +1105,11 @@ async function executeAgentStep(
 	};
 	try {
 		const beforeHost = await workingSnapshot(reservation.worktree);
-		const corePaths = await workingDelta(
+		const corePaths = [...new Set([...assignmentCorePaths, ...await workingDelta(
 			reservation.worktree,
 			beforeCore,
 			beforeHost,
-		);
+		)])].sort();
 		assertCorePaths(corePaths);
 		const keep =
 			context.keepTranscripts ?? context.config.transcripts === "keep";
@@ -2067,9 +2072,48 @@ async function workingDelta(
 	return [...changed].sort();
 }
 
-function assertCorePaths(paths: string[]): void {
+async function assignmentLocalPaths(
+	worktree: string,
+	work: string,
+	assignment: Awaited<ReturnType<CoreApi["workAssign"]>>,
+	changed: string[],
+): Promise<Set<string>> {
+	const allowed = new Set<string>();
+	const { station, step, attempt } = assignment.assignment;
+	if (assignment.assignment.work !== work || !Number.isInteger(attempt) || attempt < 1) return allowed;
+	const expected = `.tenet/runs/${safeSegment(work)}/assignments/${safeSegment(station)}-${safeSegment(step)}-${attempt}.json`;
+	if (assignment.path.replaceAll("\\", "/") !== expected) return allowed;
+	allowed.add(expected);
+	const receipt = expected.replace(/\.json$/, ".receipt.json");
+	for (const filename of [expected, receipt]) {
+		if (!changed.includes(filename)) continue;
+		const metadata = await lstat(path.resolve(worktree, filename)).catch((error) => {
+			throw configError(filename, `the assignment artifact could not be inspected: ${commandErrorDetail(error)}`);
+		});
+		if (!metadata.isFile()) throw configError(filename, "the assignment artifact is not a regular file");
+	}
+	if (changed.includes(receipt)) {
+		const raw = await readFile(path.resolve(worktree, receipt), "utf8").catch((error) => {
+			throw configError(receipt, `the assignment receipt could not be read: ${commandErrorDetail(error)}`);
+		});
+		let value: unknown;
+		try {
+			value = JSON.parse(raw);
+		} catch (error) {
+			throw configError(receipt, `the assignment receipt is invalid: ${commandErrorDetail(error)}`);
+		}
+		if (typeof value !== "object" || value === null || !("assignment_digest" in value) ||
+			value.assignment_digest !== assignment.digest) {
+			throw configError(receipt, "the assignment receipt does not match the returned assignment digest");
+		}
+		allowed.add(receipt);
+	}
+	return allowed;
+}
+
+function assertCorePaths(paths: string[], allowed = new Set<string>()): void {
 	for (const filename of paths) {
-		if (!filename.startsWith("tenet/")) {
+		if (!allowed.has(filename) && !filename.startsWith("tenet/")) {
 			throw configError(
 				filename,
 				"the core changed a non-packet path without a validated output receipt",
