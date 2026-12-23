@@ -6,6 +6,7 @@ import {
 	fail,
 	kitDigest,
 	publicationPlan,
+	publicationWait,
 	readPair,
 	readSchemas,
 	registryState,
@@ -28,7 +29,10 @@ function argumentsFrom(arguments_) {
 const options = argumentsFrom(process.argv.slice(2));
 const directory = path.resolve(options.directory);
 const pair = await readPair(directory);
-const state = await registryState(pair, fetch, 12);
+const state = await registryState(pair, fetch, {
+	...publicationWait,
+	log: ({ attempt, elapsed, status }) => console.error(`Registry publication try ${attempt} (${Math.floor(elapsed / 1_000)}s): ${status}.`),
+});
 const plan = publicationPlan(pair, state);
 if (plan.status !== "ready") {
 	fail(

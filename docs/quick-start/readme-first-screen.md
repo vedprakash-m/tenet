@@ -10,7 +10,7 @@ automated proof reports these as pending; the reference runner is available.
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.1
+npm install --global @vedprakash-m/tenet@0.4.2
 tenet --version
 ~~~
 

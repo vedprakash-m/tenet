@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -17,6 +17,23 @@ async function seed(name: string) {
   return repo;
 }
 
+async function secondWorktree(repo: Awaited<ReturnType<typeof seed>>) {
+  const other = path.join(path.dirname(repo.path), `${path.basename(repo.path)}-linked`);
+  repo.git(["worktree", "add", "--detach", other, "HEAD"]);
+  return other;
+}
+
+function lockDirectory(cwd: string) {
+  const common = gitCommon(cwd);
+  return path.join(common, "tenet", "runs", "new");
+}
+
+function gitCommon(cwd: string) {
+  const result = spawnSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", shell: false, windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  return path.resolve(cwd, result.stdout.trim());
+}
+
 function invoke(cwd: string, title: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [
@@ -31,6 +48,51 @@ function invoke(cwd: string, title: string): Promise<{ code: number | null; stdo
     child.once("close", (code) => resolve({ code, stdout, stderr }));
   });
 }
+
+test("concurrent new commands in linked worktrees reserve distinct aliases", async (t) => {
+  const repo = await seed("new-linked-race");
+  const other = await secondWorktree(repo);
+  t.after(async () => {
+    await rm(other, { recursive: true, force: true });
+    repo.git(["worktree", "prune"]);
+    await repo.cleanup();
+  });
+  const results = await Promise.all([invoke(repo.path, "One"), invoke(other, "Two")]);
+  for (const result of results) assert.equal(result.code, 0, result.stderr || result.stdout);
+  const values = results.map(({ stdout }) => JSON.parse(stdout).result);
+  assert.deepEqual(values.map((value) => value.work.alias).sort(), ["CP-0001", "CP-0002"]);
+  assert.equal(values[0].branch, `tenet/${values[0].work.alias}-one`);
+  assert.equal(values[1].branch, `tenet/${values[1].work.alias}-two`);
+});
+
+test("linked worktrees share the Git common-directory new lock", async (t) => {
+  const repo = await seed("new-linked-lock");
+  const other = await secondWorktree(repo);
+  t.after(async () => {
+    await rm(other, { recursive: true, force: true });
+    repo.git(["worktree", "prune"]);
+    await repo.cleanup();
+  });
+  const directory = lockDirectory(repo.path);
+  await mkdir(directory, { recursive: true });
+  const lock = path.join(directory, ".lock");
+  await writeFile(lock, String(process.pid));
+  const calls = [repo.path, other].map((cwd, index) => workNew({
+    title: `Linked ${index}`, type: "feature", workType: "feature", lane: "careful", base: "main",
+  }, { cwd, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" }));
+  let settled = false;
+  void Promise.allSettled(calls).then(() => { settled = true; });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(settled, false);
+    assert.equal(await readFile(lock, "utf8"), String(process.pid));
+  } finally {
+    await rm(lock, { force: true });
+    await Promise.allSettled(calls);
+  }
+  const results = await Promise.all(calls);
+  assert.deepEqual(results.map((result) => result.result.work?.alias).sort(), ["CP-0001", "CP-0002"]);
+});
 
 test("concurrent new commands reserve distinct aliases and report their own IDs", async (t) => {
   const repo = await seed("new-race");
@@ -77,7 +139,11 @@ test("new refuses a stray branch for the lowest free alias and matching slug wit
     return true;
   });
   assert.equal(repo.git(["branch", "--show-current"]).trim(), "main");
-  const intents = await (await import("node:fs/promises")).readdir(path.join(repo.path, ".tenet", "runs", "new"));
+  const intents = await (await import("node:fs/promises")).readdir(path.join(repo.path, ".tenet", "runs", "new"))
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
   assert.deepEqual(intents.filter((name) => name.endsWith(".json")), []);
 });
 
@@ -99,9 +165,9 @@ test("new skips a matching branch that already holds a packet for its alias", as
 test("new recovers empty and garbage lock files without waiting", async (t) => {
   const repo = await seed("new-lock-recovery");
   t.after(repo.cleanup);
-  const lockDirectory = path.join(repo.path, ".tenet", "runs", "new");
-  await mkdir(lockDirectory, { recursive: true });
-  const lock = path.join(lockDirectory, ".lock");
+  const directory = lockDirectory(repo.path);
+  await mkdir(directory, { recursive: true });
+  const lock = path.join(directory, ".lock");
 
   await writeFile(lock, "", "utf8");
   const empty = await workNew({
@@ -121,9 +187,9 @@ test("new recovers empty and garbage lock files without waiting", async (t) => {
 test("new does not steal an empty lock while its owner publishes the PID", async (t) => {
   const repo = await seed("new-lock-publication");
   t.after(repo.cleanup);
-  const lockDirectory = path.join(repo.path, ".tenet", "runs", "new");
-  await mkdir(lockDirectory, { recursive: true });
-  const lock = path.join(lockDirectory, ".lock");
+  const directory = lockDirectory(repo.path);
+  await mkdir(directory, { recursive: true });
+  const lock = path.join(directory, ".lock");
   const owner = await open(lock, "wx");
   const waiter = workNew({
     title: "Waiting change", type: "feature", workType: "feature", lane: "careful", base: "main",
@@ -152,7 +218,7 @@ test("new recovers abandoned invalid and dead-owner stale claims", async (t) => 
   ].entries()) {
     const repo = await seed(`new-stale-claim-${index}`);
     try {
-      const directory = path.join(repo.path, ".tenet", "runs", "new");
+      const directory = lockDirectory(repo.path);
       await mkdir(directory, { recursive: true });
       const lock = path.join(directory, ".lock");
       const claim = path.join(directory, index === 1 ? `.lock.stale-${owner}` : ".lock.stale-invalid");
@@ -180,7 +246,7 @@ test("new recovers abandoned invalid and dead-owner stale claims", async (t) => 
 test("new waits for a stale claim owned by a live process", async (t) => {
   const repo = await seed("new-live-stale-claim");
   t.after(repo.cleanup);
-  const directory = path.join(repo.path, ".tenet", "runs", "new");
+  const directory = lockDirectory(repo.path);
   await mkdir(directory, { recursive: true });
   const lock = path.join(directory, ".lock");
   const claim = path.join(directory, ".lock.stale-invalid");
@@ -199,4 +265,50 @@ test("new waits for a stale claim owned by a live process", async (t) => {
     await rm(claim, { force: true });
     await waiter;
   }
+});
+
+test("new names the common lock file when a reused PID blocks creation", async (t) => {
+  const repo = await seed("new-reused-pid-message");
+  t.after(repo.cleanup);
+  const directory = lockDirectory(repo.path);
+  await mkdir(directory, { recursive: true });
+  const lock = path.join(directory, ".lock");
+  await writeFile(lock, String(process.pid));
+  const start = Date.now();
+  let calls = 0;
+  t.mock.method(Date, "now", () => start + (++calls > 1 ? 60_001 : 0));
+  try {
+    await assert.rejects(workNew({
+      title: "Reused pid", type: "feature", workType: "feature", lane: "careful", base: "main",
+    }, { cwd: repo.path, now: () => new Date(start), actor: "Owner" }), (error: unknown) => {
+      const finding = error as { code?: string; fix?: string };
+      assert.equal(finding.code, "TN-WORK-ATTEMPT");
+      assert.ok(finding.fix?.includes(lock), finding.fix);
+      assert.match(finding.fix ?? "", /wait/i);
+      return true;
+    });
+  } finally {
+    await rm(lock, { force: true });
+  }
+});
+
+test("new names the linked worktree holding the same uncommitted title", async (t) => {
+  const repo = await seed("new-linked-title");
+  const other = await secondWorktree(repo);
+  t.after(async () => {
+    await rm(other, { recursive: true, force: true });
+    repo.git(["worktree", "prune"]);
+    await repo.cleanup();
+  });
+  const input = { title: "Linked title", type: "feature", workType: "feature", lane: "careful", base: "main" };
+  await workNew(input, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
+  await assert.rejects(workNew(input, { cwd: other, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" }), (error: unknown) => {
+    const finding = error as { code?: string; message?: string; fix?: string };
+    assert.equal(finding.code, "TN-WORK-EXISTS");
+    assert.match(finding.message ?? "", /linked worktree/i);
+    assert.ok(finding.message?.includes(repo.path), finding.message);
+    assert.match(finding.fix ?? "", /use that worktree/i);
+    assert.doesNotMatch(finding.fix ?? "", /remove the stray branch/i);
+    return true;
+  });
 });

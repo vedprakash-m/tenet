@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { expectedTarballIntegrity, kitDigest, writePair } from "../../scripts/release/pair.mjs";
 import { verifyPostPublish } from "../../scripts/release/verify-post-publish.mjs";
@@ -114,6 +115,130 @@ test("[AB-1] manual workflow validates the release run ID before downloading and
 	const artifact = steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/download-artifact@"));
 	assert.equal(artifact.with["run-id"], "${{ env.RELEASE_RUN_ID }}");
 	assert.equal(artifact.with.name, "tenet-release-package");
-	assert.match(steps.at(-1).run, /verify-post-publish\.mjs --directory "\$RUNNER_TEMP\/tenet-package" --starter examples\/starter\/tenet\.lock/);
+	assert.match(steps.at(-1).run, /starter-from-run\.mjs --run-id "\$RELEASE_RUN_ID" --directory "\$RUNNER_TEMP\/tenet-package" --destination "\$RUNNER_TEMP\/tenet-starter"/);
+	assert.match(steps.at(-1).run, /verify-post-publish\.mjs --directory "\$RUNNER_TEMP\/tenet-package" --starter "\$RUNNER_TEMP\/tenet-starter\/tenet\.lock"/);
 	assert.match(steps.at(-1).run, /verify-publication\.mjs --directory .* --schemas/);
+	assert.doesNotMatch(steps.at(-1).run, /--starter examples\/starter/);
+	assert.equal(steps.at(-1).env.GH_TOKEN, "${{ github.token }}");
+});
+
+async function historicalStarter(t: TestContext, unmerged = false, annotated = false) {
+	const root = await mkdtemp(path.join(os.tmpdir(), "tenet-release-starter-"));
+	t.after(() => rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }));
+	const origin = path.join(root, "origin.git");
+	const writer = path.join(root, "writer");
+	const checkout = path.join(root, "checkout");
+	const destination = path.join(root, "starter");
+	const artifact = path.join(root, "artifact");
+	const git = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+	await mkdir(writer);
+	await mkdir(artifact);
+	await writeFile(path.join(artifact, "pair.json"), await readFile(new URL("./matching-pair/pair.json", import.meta.url)));
+	git(root, ["init", "--bare", origin]);
+	git(root, [`--git-dir=${origin}`, "symbolic-ref", "HEAD", "refs/heads/main"]);
+	git(writer, ["init", "--initial-branch=main"]);
+	git(writer, ["config", "user.name", "Tenet Test"]);
+	git(writer, ["config", "user.email", "tenet@example.invalid"]);
+	git(writer, ["config", "core.autocrlf", "false"]);
+	await mkdir(path.join(writer, "examples/starter/.tenet"), { recursive: true });
+	await writeFile(path.join(writer, "examples/starter/tenet.lock"), "historical lock\n");
+	await writeFile(path.join(writer, "examples/starter/.tenet/manifest.json"), "historical manifest\n");
+	git(writer, ["add", "."]);
+	git(writer, ["commit", "-qm", "release"]);
+	let release = git(writer, ["rev-parse", "HEAD"]);
+	if (unmerged) {
+		git(writer, ["switch", "-c", "unmerged"]);
+		await writeFile(path.join(writer, "unmerged.md"), "unmerged\n");
+		git(writer, ["add", "."]);
+		git(writer, ["commit", "-qm", "unmerged"]);
+		release = git(writer, ["rev-parse", "HEAD"]);
+		git(writer, ["switch", "main"]);
+	}
+	await writeFile(path.join(writer, "examples/starter/tenet.lock"), "main lock\n");
+	await writeFile(path.join(writer, "examples/starter/.tenet/manifest.json"), "main manifest\n");
+	git(writer, ["add", "."]);
+	git(writer, ["commit", "-qm", "later starter"]);
+	git(writer, annotated ? ["tag", "-a", "v0.2.0", release, "-m", "release"] : ["tag", "v0.2.0", release]);
+	git(writer, ["remote", "add", "origin", origin]);
+	git(writer, ["push", "origin", "main"]);
+	git(writer, ["push", "origin", "refs/tags/v0.2.0"]);
+	if (unmerged) git(writer, ["push", "origin", "unmerged"]);
+	git(root, ["clone", "--depth", "1", pathToFileURL(origin).href, checkout]);
+	const run = (overrides = {}) => ({
+		path: ".github/workflows/release.yml", event: "push", conclusion: "success", status: "completed",
+		head_branch: "v0.2.0", head_sha: release, repository: { full_name: "owner/repo" },
+		...overrides,
+		trim() { return this.head_sha; },
+	});
+	return { root, checkout, destination, artifact, release, run };
+}
+
+test("[AB-1] post-publish starter comes from the release run commit, not the current main checkout", async (t) => {
+	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
+	const { checkout, destination, artifact, run } = await historicalStarter(t);
+	const calls: string[][] = [];
+	await starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
+		github: async (runId: string, repository: string) => {
+			calls.push([runId, repository]);
+			return run();
+		},
+	});
+	assert.deepEqual(calls, [["123", "owner/repo"]]);
+	assert.equal(await readFile(path.join(destination, "tenet.lock"), "utf8"), "historical lock\n");
+	assert.equal(await readFile(path.join(destination, ".tenet/manifest.json"), "utf8"), "historical manifest\n");
+	await assert.rejects(starterFromRun({ runId: "bad", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
+		github: async () => run(),
+	}), /run ID/);
+	await assert.rejects(starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
+		github: async () => run({ head_sha: "main" }),
+	}), /commit SHA/);
+});
+
+test("[AB-2] post-publish starter refuses each invalid release run attribute", async (t) => {
+	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
+	const { root, checkout, artifact, run } = await historicalStarter(t);
+	const cases = [
+		["workflow", { path: ".github/workflows/other.yml" }, /workflow.*release\.yml/i],
+		["repository", { repository: { full_name: "another/repo" } }, /repository.*owner\/repo/i],
+		["event", { event: "workflow_dispatch" }, /event.*push/i],
+		["conclusion", { conclusion: "failure" }, /conclusion.*success/i],
+		["ref", { head_branch: "v0.2.1" }, /ref.*v0\.2\.0/i],
+		["branch-ref", { ref: "refs/heads/v0.2.0" }, /ref.*v0\.2\.0/i],
+	] as const;
+	for (const [name, overrides, expected] of cases) {
+		await t.test(name, async () => {
+			const destination = path.join(root, name);
+			await assert.rejects(starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
+				github: async () => run(overrides),
+			}), expected);
+		});
+	}
+});
+
+test("[AB-3] post-publish starter refuses a moved release tag", async (t) => {
+	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
+	const { root, checkout, artifact, run } = await historicalStarter(t);
+	const current = execFileSync("git", ["rev-parse", "HEAD"], { cwd: checkout, encoding: "utf8" }).trim();
+	const destination = path.join(root, "moved-tag");
+	await assert.rejects(starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
+		github: async () => run({ head_sha: current }),
+	}), /tag.*v0\.2\.0.*commit/i);
+});
+
+test("[AB-3] post-publish starter accepts an annotated tag that points to the release commit", async (t) => {
+	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
+	const { checkout, destination, artifact, run, release } = await historicalStarter(t, false, true);
+	const result = await starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
+		github: async () => run({ ref: "refs/tags/v0.2.0" }),
+	});
+	assert.equal(result.commit, release);
+});
+
+test("[AB-4] post-publish starter refuses a release commit outside origin main history", async (t) => {
+	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
+	const { root, checkout, artifact, run } = await historicalStarter(t, true);
+	const destination = path.join(root, "unmerged");
+	await assert.rejects(starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
+		github: async () => run(),
+	}), /commit.*origin\/main/i);
 });

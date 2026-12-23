@@ -16,7 +16,7 @@ sections:
     flags: []
   2-pull-request-acceptance-block:
     state: draft
-    digest: sha256:076c1e3d2d208c25c3fa7f8de10151b4bdf065e139c4a5b8713a0727ecaa9355
+    digest: sha256:0f604e502997e19df59ccfc8518ff5cb34560fad80c0e0c9481731217bd5dd30
     flags: []
   4-onboarding-files:
     state: draft
@@ -97,7 +97,7 @@ Implements: R-12, R-14
 - [AB-1] one retry after a timeout
 ```
 
-Parsing: exact `## Acceptance`/`### Acceptance`; optional `Implements:` (blessed IDs); one item per line (`- [ ] ` allowed). Missing heading returns `{implements: [], items: [], digest, problems: []}`. The block ends at the next heading or EOF; code fences are ignored. `Implements:` matches `^Implements:\s*(.+)$`, splits commas, and deduplicates/sorts in the digest. Items match `^\s*[-*]\s*(\[[ xX]\]\s*)?\[(AB-\d+)\]\s+(.+)$`; `item.text` is trimmed and digest text collapses whitespace. Missing `[AB-n]` emits `TN-ACC-MISSING-ID`; duplicate IDs emit `TN-ACC-DUP-ID` and skip repeats. `problems[]` uses `severity: "error", rule: null, file: null, line`. **Acceptance digest:** SHA-256 over RFC 8785 `{implements, items: [{id, text}]}`, with items sorted by ASCII `id`.
+Parsing: exact `## Acceptance`/`### Acceptance`; optional `Implements:` (blessed IDs); one item per line (`- [ ] ` allowed). Missing heading returns `{implements: [], items: [], digest, problems: []}`. The block ends at the next heading or EOF; code fences are ignored. HTML comments are ignored, as code fences are. `Implements:` matches `^Implements:\s*(.+)$`, splits commas, and deduplicates/sorts in the digest. Items match `^\s*[-*]\s*(\[[ xX]\]\s*)?\[(AB-\d+)\]\s+(.+)$`; `item.text` is trimmed and digest text collapses whitespace. Missing `[AB-n]` emits `TN-ACC-MISSING-ID`; duplicate IDs emit `TN-ACC-DUP-ID` and skip repeats. `problems[]` uses `severity: "error", rule: null, file: null, line`. **Acceptance digest:** SHA-256 over RFC 8785 `{implements, items: [{id, text}]}`, with items sorted by ASCII `id`.
 
 ## 3. Specification documents
 

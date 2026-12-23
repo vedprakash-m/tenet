@@ -45,7 +45,7 @@ You see at a glance what the change promised, what was proven on the exact commi
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.1
+npm install --global @vedprakash-m/tenet@0.4.2
 tenet --version
 ~~~
 
@@ -102,7 +102,7 @@ flowchart LR
 - **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.4.1
+## What you get in 0.4.2
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
@@ -111,10 +111,14 @@ flowchart LR
 - **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
-New in 0.4.1:
+New in 0.4.2:
+
+- **Clearer errors and setup.** `tenet split`, `tenet init`, `tenet upgrade` and `tenet remove` say what is wrong and what to do next.
+- **Safer work numbers.** `tenet new` never gives two changes the same number, even when two commands run at the same moment.
+
+Added in 0.4.1:
 
 - **Verified quick changes.** After a pull request merges and the test workflow passes on the default branch, the recorder writes whether the change proved its acceptance items. `tenet board` counts the ones that did and says how many are unsigned.
-- **Clearer first runs** and safer `upgrade` and `remove` when a saved install file is damaged.
 
 Added in 0.4.0, the careful lane:
 
