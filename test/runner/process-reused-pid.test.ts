@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -10,7 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const build = spawnSync(npm, ["run", "build", "--workspace", "runner"], { cwd: root, encoding: "utf8", shell: process.platform === "win32" });
 assert.equal(build.status, 0, build.stdout + build.stderr);
-const { probeProcessIdentity } = await import("../../runner/dist/process.js");
+const { captureProcessIdentity, probeProcessIdentity } = await import("../../runner/dist/process.js");
 const { assertReservationReplaceable, reserve, saveReservation } = await import("../../runner/dist/state.js");
 const checkout = root;
 const absent = () => Object.assign(new Error("process absent"), { code: "ENOENT" });
@@ -21,12 +22,99 @@ const child = (pid: number, started_at = "old") => ({ pid, started_at });
 const queries = (answers: Record<number, string | Error>, platform: NodeJS.Platform = "win32") => ({
 	platform,
 	boot: async () => "boot",
+	processes: async () => [],
 	started: async (pid: number) => {
 		const answer = answers[pid];
 		if (answer instanceof Error) throw answer;
 		if (answer === undefined) throw absent();
 		return answer;
 	},
+});
+
+const instant = (minute: number) => `2026-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
+
+test("Windows keeps a leftover child when its recorded parent PID was reused", async () => {
+	const identity = { ...base, started_at: instant(1), owned_processes: [child(99999992, instant(2))] };
+	const fixture = queries({ 99999992: instant(5) });
+	assert.equal(await probeProcessIdentity(identity, checkout, { ...fixture, processes: async () => [
+		{ pid: 99999993, parent: 99999992, started: instant(4) },
+	] }), "ambiguous");
+});
+
+test("Windows keeps a leftover child when its leader PID is free and follows a recorded child", async () => {
+	const identity = { ...base, started_at: instant(1), owned_processes: [child(99999992, instant(2))] };
+	const fixture = queries({});
+	assert.equal(await probeProcessIdentity(identity, checkout, { ...fixture, processes: async () => [
+		{ pid: 99999993, parent: base.pid, started: instant(3) },
+	] }), "ambiguous");
+	assert.equal(await probeProcessIdentity(identity, checkout, { ...fixture, processes: async () => [
+		{ pid: 99999993, parent: 99999992, started: instant(4) },
+		{ pid: 99999994, parent: 99999993, started: instant(5) },
+	] }), "ambiguous");
+});
+
+test("Windows ignores children of a replacement program and older children of an unrelated PID use", async () => {
+	const identity = { ...base, started_at: instant(1), owned_processes: [child(99999992, instant(2))] };
+	const fixture = queries({ 99999992: instant(5) });
+	assert.equal(await probeProcessIdentity(identity, checkout, { ...fixture, processes: async () => [
+		{ pid: 99999993, parent: 99999992, started: instant(5) },
+		{ pid: 99999994, parent: 99999992, started: instant(6) },
+		{ pid: 99999995, parent: 99999992, started: instant(1) },
+	] }), "absent");
+});
+
+test("Windows refuses an unreadable child start or failed process listing", async () => {
+	const identity = { ...base, started_at: instant(1), owned_processes: [child(99999992, instant(2))] };
+	const fixture = queries({ 99999992: instant(5) });
+	assert.equal(await probeProcessIdentity(identity, checkout, { ...fixture, processes: async () => [
+		{ pid: 99999993, parent: 99999992, started: null },
+	] }), "ambiguous");
+	assert.equal(await probeProcessIdentity(identity, checkout, { ...fixture, processes: async () => { throw denied(); } }), "ambiguous");
+});
+
+async function waitForFile(filename: string): Promise<string> {
+	const end = Date.now() + 15_000;
+	while (Date.now() < end) {
+		try { return await readFile(filename, "utf8"); }
+		catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+		await new Promise<void>((resolve) => setTimeout(resolve, 25));
+	}
+	throw new Error(`timed out waiting for ${filename}`);
+}
+
+test("Windows sees a real child started after the snapshot when its parent exits", { skip: process.platform !== "win32" }, async (t) => {
+	const temporary = await mkdtemp(path.join(os.tmpdir(), "tenet-post-snapshot-"));
+	t.after(() => rm(temporary, { recursive: true, force: true }));
+	const script = path.join(temporary, "parent.mjs");
+	const ready = path.join(temporary, "ready");
+	const launch = path.join(temporary, "launch");
+	const childFile = path.join(temporary, "child");
+	await writeFile(script, `
+import { spawn } from "node:child_process";
+import { writeFile, access } from "node:fs/promises";
+await writeFile(process.argv[2], "ready");
+while (true) {
+  try { await access(process.argv[3]); break; } catch {}
+  await new Promise((resolve) => setTimeout(resolve, 25));
+}
+const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
+child.unref();
+await writeFile(process.argv[4], String(child.pid));
+process.exit(0);
+`);
+	const parent = spawn(process.execPath, [script, ready, launch, childFile], { stdio: "ignore" });
+	assert.ok(parent.pid);
+	const parentClosed = new Promise<void>((resolve, reject) => { parent.once("exit", () => resolve()); parent.once("error", reject); });
+	let childPid: number | undefined;
+	t.after(() => { if (childPid) { try { process.kill(childPid); } catch {} } });
+	await waitForFile(ready);
+	const identity = await captureProcessIdentity(parent.pid, process.execPath, temporary);
+	assert.equal(identity.owned_processes?.some((owned) => owned.pid !== parent.pid), false);
+	await writeFile(launch, "go");
+	childPid = Number(await waitForFile(childFile));
+	assert.ok(childPid > 0);
+	await parentClosed;
+	assert.equal(await probeProcessIdentity(identity, temporary), "ambiguous");
 });
 
 test("a reused Windows child PID does not hold a missing or changed leader", async () => {
