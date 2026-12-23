@@ -45,7 +45,7 @@ You see at a glance what the change promised, what was proven on the exact commi
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.0
+npm install --global @vedprakash-m/tenet@0.4.1
 tenet --version
 ~~~
 
@@ -102,7 +102,7 @@ flowchart LR
 - **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.4.0
+## What you get in 0.4.1
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
@@ -111,7 +111,12 @@ flowchart LR
 - **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
-New in 0.4.0, the careful lane:
+New in 0.4.1:
+
+- **Verified quick changes.** After a pull request merges and the test workflow passes on the default branch, the recorder writes whether the change proved its acceptance items. `tenet board` counts the ones that did and says how many are unsigned.
+- **Clearer first runs** and safer `upgrade` and `remove` when a saved install file is damaged.
+
+Added in 0.4.0, the careful lane:
 
 - **Work commands.** Sixteen commands (`new`, `status`, `next`, `move`, `result`, `decide`, `escalate`, `resume` and more) manage a work item. See [work commands](docs/work-commands.md).
 - **The reference runner.** `@vedprakash-m/tenet-runner` runs work items in their own worktrees. See the [reference runner](docs/reference-runner.md). The live real-sandbox careful-lane proof is still pending.
@@ -178,7 +183,7 @@ tenet upgrade --offline
 
 - **0.2.0 · Protect:** rules you turn on, decisions on pull requests, the full board.
 - **0.3.0 · Verify (shipped):** signed evidence and a hardened CI verifier. An unavailable required control fails its check.
-- **0.4.0 · Careful lane (current):** work commands, the reference runner, and the quick start. The live real-sandbox careful-lane proof is still pending.
+- **0.4.x · Careful lane (current):** work commands, the reference runner, and the quick start. The live real-sandbox careful-lane proof is still pending.
 - **Parked:** live override, live decision replay, a second-identity fork, branch protection with `neutral` and `failure`, public Sigstore, and merge-queue observations. No release is planned for them; they return if users need them.
 
 Standard milestone names and npm versions are distinct: standard `0.1.0-alpha.1` ships as npm `0.2.0`; alpha.2 ships as npm `0.3.0`; standard `0.1.0` ships as npm `0.4.0`; standard `0.1.x` point releases map to npm `0.4.x` and later point releases.

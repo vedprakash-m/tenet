@@ -2,6 +2,26 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.4.1
+
+> Careful changes are not ready for everyday use: from the documentation alone, a new careful change can stop at its first station. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.
+
+### Added
+
+- **CP-0072 · Verified quick changes:** the default-branch recorder writes one outcome for each merged quick pull request, with a reason for every claim that was not satisfied. `tenet board` counts verified outcomes and shows how many are unsigned. Careful and deep changes get no outcome yet.
+
+### Changed
+
+- `tenet init` leaves files that will not change out of its plan and, in a repository without a commit, says to commit the setup files before `tenet onboard`.
+- `tenet verify` warns when the preview includes uncommitted changes, and `tenet doctor` no longer claims a package is missing from the registry when it only used the local copy.
+- Work commands and the runner name both ways to recover when the base branch is unknown.
+- `tenet upgrade` and `tenet remove` refuse a damaged `.tenet/manifest.pending.json` with recovery steps and change nothing.
+- Health decides whether a check with several reports is required from the report each indicator uses.
+
+### Migrations
+
+- None.
+
 ## 0.4.0
 
 > The live real-sandbox careful-lane proof remains pending under L-0061 decision 4. It is not claimed as observed or passed.
