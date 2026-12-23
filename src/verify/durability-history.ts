@@ -32,7 +32,7 @@ async function pathChanges(cwd: string, parent: string | null, commit: string): 
   const blobs = await readBlobsById([...old, ...current].filter((entry) => entry.type === "blob" && entry.mode !== "160000")
     .map((entry) => entry.oid), { cwd });
   const diff = parent ? (await git(["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--text", "-M50%", "--unified=0",
-    "--no-renames", parent, commit, "--"], { cwd })) : "";
+    parent, commit, "--"], { cwd })) : "";
   const hunks = new Map<string, Array<{ oldStart: number; oldCount: number; newStart: number; newCount: number }>>();
   let file = "";
   for (const line of diff.split("\n")) {

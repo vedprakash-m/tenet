@@ -111,3 +111,36 @@ test("CP-0060: only 45-day open-line lineage is retained in the cache", () => {
   assert.equal(trimmed.open_lines["src/new.ts"]?.length, 1);
   assert.equal(state.open_lines[file]?.length, 1);
 });
+
+test("CP0060-3: competing receipts and wrong-work attribution never clear a conflict", () => {
+  const state = advanceDurability(null, [{ commit, parent: null, integrated_at: origin, work_id: "CP-1",
+    agent_definition: "builder", work_type: "fix", paths: { [file]: { current: "one\n" } } }]);
+  const conflict = reduceDurability(state, [], [
+    { commit, work_id: "CP-1", agent_definition: "builder", revision: "a" },
+    { commit, work_id: "CP-1", agent_definition: "human", revision: "b" },
+  ], at);
+  const wrong = reduceDurability(conflict.state, [], [{ commit, work_id: "OTHER", agent_definition: "human", revision: "c" }], at);
+  assert.equal(wrong.gaps.some((gap) => gap.reason === "attribution-conflict"), true);
+  assert.equal(wrong.cohorts.reduce((sum, item) => sum + (item.eligible_lines ?? 0), 0), 1);
+});
+
+test("CP0060-3: a pure Git rename creates no origins or false rewrites", async (t) => {
+  const repo = await tmpRepo("durability-pure-rename");
+  t.after(repo.cleanup);
+  await repo.write("src/a.ts", "one\ntwo\nthree\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  repo.git(["mv", "src/a.ts", "src/b.ts"]); repo.git(["commit", "-qm", "rename"]);
+  const state = await readDurabilityHistory({ cwd: repo.path });
+  assert.equal(Object.values(state.commits).at(-1)?.added_lines, 0);
+  assert.equal(state.open_lines["src/b.ts"]?.length, 3);
+  assert.equal(state.outcomes.length, 0);
+});
+
+test("CP0060-3: competing revert declarations never classify a rewrite as reverted", () => {
+  const state = advanceDurability(null, [{ commit, parent: null, integrated_at: origin,
+    paths: { [file]: { current: "alpha\n" } } }]);
+  const changed = advanceDurability(state, [{ commit: change, parent: commit, integrated_at: "2026-10-25T12:00:00Z",
+    message: `This reverts commit ${commit}.\nThis reverts commit ${"c".repeat(40)}.`,
+    paths: { [file]: { old: "alpha\n", current: "unrelated\n", hunks: [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 1 }] } } }]);
+  assert.equal(changed.outcomes[0]?.kind, "rewritten");
+});

@@ -159,6 +159,23 @@ function outcomeSeen(state: DurabilityState, item: DurabilityOutcome): boolean {
   return state.outcomes.some((outcome) => lineKey(outcome) === lineKey(item));
 }
 
+function inverseHunks(change: NonNullable<DurabilityHistory["paths"]>[string], line: DurabilityLine): boolean {
+  if (!change.hunks?.length || typeof change.old !== "string" || typeof change.current !== "string") return false;
+  const old = change.old.replaceAll("\r\n", "\n").split("\n");
+  const current = change.current.replaceAll("\r\n", "\n").split("\n");
+  return change.hunks.some((hunk) => hunk.oldStart <= line.line && line.line < hunk.oldStart + hunk.oldCount &&
+    hunk.newCount === hunk.oldCount && old[hunk.oldStart - 1] !== current[hunk.newStart - 1]);
+}
+
+function inverseOfCurrent(change: NonNullable<DurabilityHistory["paths"]>[string]): boolean {
+  if (!change.hunks?.length || typeof change.old !== "string" || typeof change.current !== "string") return false;
+  return change.hunks.every((hunk) => hunk.oldCount === hunk.newCount);
+}
+
+function supersedes(heads: DurabilityAttribution[], previous: string | null): boolean {
+  return previous !== null && heads.some((item) => item.supersedes === previous);
+}
+
 export function retainDurability(state: DurabilityState, asOf: string): DurabilityState {
   const cutoff = Date.parse(asOf) - 60 * day;
   const next = structuredClone(state);
@@ -248,7 +265,8 @@ export function advanceDurability(state: DurabilityState | null, history: readon
       attribution_revision: step.attribution_revision ?? null, added_lines: 0,
     };
     next.commits[step.commit] = commit;
-    const reverts = /^This reverts commit ([a-f0-9]{40,64})\.$/gm.exec(step.message ?? "")?.[1];
+    const revertMatches = [...(step.message ?? "").matchAll(/^This reverts commit ([a-f0-9]{40,64})\.$/gm)];
+    const reverts = revertMatches.length === 1 ? revertMatches[0]?.[1] : undefined;
     for (const [path, change] of Object.entries(step.paths ?? {})) {
       const source = change.renamed_from ?? path;
       const old = next.open_lines[source] ?? [];
@@ -264,7 +282,7 @@ export function advanceDurability(state: DurabilityState | null, history: readon
       if (change.current === null) {
         for (const line of old) {
           const outcome: DurabilityOutcome = { origin_commit: line.origin_commit, origin_path: originPath(line, source),
-            origin_line: line.origin_line ?? line.line, changed_in: step.commit, kind: reverts === line.origin_commit ? "reverted" : "rewritten" };
+            origin_line: line.origin_line ?? line.line, changed_in: step.commit,                         kind: reverts === line.origin_commit && inverseHunks(change, line) && inverseOfCurrent(change) ? "reverted" : "rewritten" };
           if (!outcomeSeen(next, outcome)) next.outcomes.push(outcome);
         }
         delete next.open_lines[path];
@@ -291,7 +309,7 @@ export function advanceDurability(state: DurabilityState | null, history: readon
       for (const line of old) {
         if (removed.has(line.line)) {
           const outcome: DurabilityOutcome = { origin_commit: line.origin_commit, origin_path: originPath(line, source),
-            origin_line: line.origin_line ?? line.line, changed_in: step.commit, kind: reverts === line.origin_commit ? "reverted" : "rewritten" };
+            origin_line: line.origin_line ?? line.line, changed_in: step.commit, kind: reverts === line.origin_commit && inverseHunks(change, line) ? "reverted" : "rewritten" };
           if (!outcomeSeen(next, outcome)) next.outcomes.push(outcome);
           continue;
         }
@@ -334,8 +352,6 @@ export function reduceDurability(
   if (!Number.isFinite(cutoff)) throw new Error("invalid durability as_of");
   const next = structuredClone(state ?? emptyDurabilityState());
   next.as_of = now;
-  next.gaps = next.gaps.filter((gap) => gap.reason !== "attribution-conflict" ||
-    !attribution.some((entry) => entry.commit === gap.from_commit && entry.accepted !== false));
   for (const receipt of ordered(integrations.filter((item) => item.accepted !== false), (item) => item.commit)) {
     const commit = next.commits[receipt.commit];
     if (!commit || receipt.work_id !== undefined && receipt.work_id !== null && commit.work_id !== receipt.work_id) continue;
@@ -356,16 +372,23 @@ export function reduceDurability(
     const commit = next.commits[sha];
     if (!commit) continue;
     const applicable = revisions.filter((item) => item.work_id === undefined || item.work_id === null || item.work_id === commit.work_id);
+    if (!applicable.length) continue;
     const byId = new Map(applicable.map((item) => [item.revision, item]));
     const superseded = new Set(applicable.map((item) => item.supersedes).filter((value): value is string => typeof value === "string"));
     const heads = [...byId.values()].filter((item) => !superseded.has(item.revision));
     if (heads.length === 1) {
+      const remaining = next.gaps.filter((gap) => gap.reason !== "attribution-conflict" || gap.from_commit !== sha);
+      next.gaps = remaining;
       const head = heads[0]!;
       commit.agent_definition = head.agent_definition;
       if (head.work_type !== undefined) commit.work_type = head.work_type;
       commit.attribution_revision = head.revision;
     } else if (heads.length > 1) {
       commit.attribution_revision = null;
+      if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
+        next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
+      }
+    } else if (heads.length === 0) {
       if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
         next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
       }
@@ -421,6 +444,7 @@ export function reduceDurability(
       const target = get(null, null);
       target.eligible_lines = (target.eligible_lines ?? 0) + 1;
       target.uncertain_lines = (target.uncertain_lines ?? 0) + 1;
+      eligible.add(value.commit);
       continue;
     }
     const target = get(commit.agent_definition, commit.work_type);
