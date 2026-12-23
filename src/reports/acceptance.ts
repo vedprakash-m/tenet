@@ -10,18 +10,27 @@ export function parseAcceptance(text: string): Acceptance {
   const problems: Finding[] = [];
   let heading = false;
   let fence: string | undefined;
+  let commentOpen = false;
   const lines = text.replaceAll("\r\n", "\n").split("\n");
 
-  for (const [index, line] of lines.entries()) {
-    const marker = /^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
+  for (const [index, raw] of lines.entries()) {
+    const marker = fenceMarker(raw);
     const run = marker?.[1];
     if (fence) {
       if (run && run[0] === fence[0] && run.length >= fence.length && !marker?.[2]?.trim()) fence = undefined;
       continue;
     }
-    if (run && (run[0] === "~" || !marker?.[2]?.includes("\x60"))) {
-      fence = run;
-      continue;
+    if (!commentOpen) {
+      fence = openingFence(marker);
+      if (fence) continue;
+    }
+
+    const visible = withoutComments(raw, commentOpen);
+    commentOpen = visible.open;
+    const line = visible.text;
+    if (line !== raw) {
+      fence = openingFence(fenceMarker(line));
+      if (fence) continue;
     }
     if (!heading) {
       heading = /^ {0,3}#{2,3}[ \t]+Acceptance[ \t]*$/.test(line);
@@ -60,6 +69,87 @@ export function parseAcceptance(text: string): Acceptance {
       .sort((left, right) => ascii(left.id, right.id)),
   }));
   return { implements: implementsInOrder, items, digest, problems };
+}
+
+function fenceMarker(line: string): RegExpExecArray | null {
+  return /^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line);
+}
+
+function openingFence(marker: RegExpExecArray | null): string | undefined {
+  const run = marker?.[1];
+  return run && (run[0] === "~" || !marker?.[2]?.includes("\x60")) ? run : undefined;
+}
+
+function withoutComments(line: string, open: boolean): { text: string; open: boolean } {
+  let cursor = 0;
+  let text = "";
+  let removed = open;
+  const append = (value: string): void => {
+    if (!value) return;
+    if (removed && text) {
+      const before = /[ \t]+$/.exec(text)?.[0] ?? "";
+      const after = /^[ \t]+/.exec(value)?.[0] ?? "";
+      if (before || after) {
+        text = text.slice(0, text.length - before.length) + " " + value.slice(after.length);
+      } else {
+        text += value;
+      }
+    } else {
+      text += value;
+    }
+    removed = false;
+  };
+  while (cursor < line.length) {
+    if (open) {
+      const end = line.indexOf("-->", cursor);
+      if (end === -1) break;
+      cursor = end + 3;
+      open = false;
+    } else {
+      const start = commentStart(line, cursor);
+      if (start === -1) {
+        append(line.slice(cursor));
+        break;
+      }
+      append(line.slice(cursor, start));
+      cursor = start + 4;
+      open = true;
+      removed = true;
+    }
+  }
+  return { text, open };
+}
+
+function commentStart(line: string, cursor: number): number {
+  for (let index = cursor; index < line.length; index += 1) {
+    if (line[index] === "\x60" && !escaped(line, index)) {
+      let end = index;
+      while (line[end] === "\x60") end += 1;
+      const closing = closingBackticks(line, end, end - index);
+      if (closing !== -1) index = closing + end - index - 1;
+      else index = end - 1;
+    } else if (line.startsWith("<!--", index)) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+function escaped(line: string, index: number): boolean {
+  let slashes = 0;
+  for (let cursor = index - 1; cursor >= 0 && line[cursor] === "\\"; cursor -= 1) slashes += 1;
+  return slashes % 2 === 1;
+}
+
+function closingBackticks(line: string, cursor: number, length: number): number {
+  for (let index = cursor; index < line.length; index += 1) {
+    if (line[index] !== "\x60") continue;
+    let end = index;
+    while (line[end] === "\x60") end += 1;
+    if (end - index === length) return index;
+    index = end - 1;
+  }
+  return -1;
 }
 
 function acceptanceProblem(line: number, id?: string): Finding {

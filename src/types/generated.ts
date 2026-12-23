@@ -76,6 +76,22 @@ export type Assignment = {
 
 export type Board = {
   schema_version: 1;
+  work_outcomes?: Array<{
+  work: string;
+  pr: number;
+  lane: "quick";
+  title: string;
+  created_at: string;
+  verified_at: string;
+  endpoint: "integrated" | "checked" | "implemented-unverified";
+  claims: {
+  all_satisfied: boolean;
+  unsatisfied: Array<string>;
+};
+  evaluation_id: string;
+  tested_commit: string;
+  signed: boolean;
+}>;
   as_of: string;
   read: {
   main: string | null;
@@ -200,6 +216,7 @@ export type Board = {
 };
   unit: "changes/week";
   sample_size: number;
+  unsigned_count?: number;
 };
   lead_time_hours?: {
   median: {

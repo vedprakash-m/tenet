@@ -86,6 +86,81 @@ test("parses acceptance blocks deterministically", () => {
   assert.match(parsed.digest, /^[0-9a-f]{64}$/);
 });
 
+test("[AB-1] ignores acceptance comments without moving diagnostic line numbers", () => {
+  const parsed = reports.parseAcceptance([
+    "<!-- ## Acceptance -->", "## Acceptance", "<!-- - [AB-9] hidden -->",
+    "<!--", "## Hidden heading", "- placeholder", "-->", "- missing ID",
+    "- [AB-1] first <!-- note -->", "- [AB-1] duplicate",
+  ].join("\r\n"));
+  assert.deepEqual(parsed.items, [{ id: "AB-1", text: "first" }]);
+  assert.deepEqual(parsed.problems.map(({ line, code }) => [line, code]), [
+    [8, "TN-ACC-MISSING-ID"], [10, "TN-ACC-DUP-ID"],
+  ]);
+});
+
+test("[AB-3] an unclosed acceptance comment preserves earlier items and implementation IDs", () => {
+  const parsed = reports.parseAcceptance("## Acceptance\nImplements: R-1\n- [AB-1] visible\n<!--\n- incomplete");
+  assert.deepEqual(parsed.items, [{ id: "AB-1", text: "visible" }]);
+  assert.deepEqual(parsed.implements, ["R-1"]);
+  assert.deepEqual(parsed.problems, []);
+});
+
+test("an unclosed acceptance comment before any items hides the rest", () => {
+  const parsed = reports.parseAcceptance("## Acceptance\n<!--\nImplements: R-1\n- [AB-1] hidden");
+  assert.deepEqual(parsed.items, []);
+  assert.deepEqual(parsed.implements, []);
+  assert.deepEqual(parsed.problems, []);
+});
+
+test("[AB-2] comment markers inside inline code are literal acceptance text", () => {
+  const parsed = reports.parseAcceptance([
+    "## Acceptance",
+    "- [AB-1] use `<!--` literally",
+    "- [AB-2] use ``a ` <!-- b`` literally",
+    "- [AB-3] visible <!-- hidden --> after",
+    "- [AB-4] escaped \\`<!-- hidden --> after",
+  ].join("\n"));
+  assert.deepEqual(parsed.items, [
+    { id: "AB-1", text: "use `<!--` literally" },
+    { id: "AB-2", text: "use ``a ` <!-- b`` literally" },
+    { id: "AB-3", text: "visible after" },
+    { id: "AB-4", text: "escaped \\` after" },
+  ]);
+  assert.deepEqual(parsed.problems, []);
+});
+
+test("[AB-4] removing acceptance comments leaves no extra spaces or joins adjacent words", () => {
+  const parsed = reports.parseAcceptance([
+    "## Acceptance",
+    "- [AB-1] alpha<!-- one -->beta",
+    "- [AB-2] alpha <!-- one --> <!-- two --> beta",
+    "- [AB-3] alpha  <!-- one -->   beta",
+    "- [AB-4] keep   existing spaces",
+  ].join("\n"));
+  assert.deepEqual(parsed.items, [
+    { id: "AB-1", text: "alphabeta" },
+    { id: "AB-2", text: "alpha beta" },
+    { id: "AB-3", text: "alpha beta" },
+    { id: "AB-4", text: "keep   existing spaces" },
+  ]);
+});
+
+test("acceptance comment and fence markers are ignored inside each other", () => {
+  const parsed = reports.parseAcceptance([
+    "~~~md", "<!--", "~~~", "## Acceptance", "<!--", "~~~md",
+    "- [AB-9] hidden", "-->", "- [AB-1] first", "~~~md", "<!--", "~~~",
+    "- [AB-2] second",
+  ].join("\n"));
+  assert.deepEqual(parsed.items.map(({ id }) => id), ["AB-1", "AB-2"]);
+  assert.deepEqual(parsed.problems, []);
+});
+
+test("the unfilled pull request template has no acceptance items or problems", () => {
+  const parsed = reports.parseAcceptance(readFileSync("kit/templates/pull-request.md", "utf8"));
+  assert.deepEqual(parsed.items, []);
+  assert.deepEqual(parsed.problems, []);
+});
+
 test("matches declaration titles and computes item evidence", () => {
   const declaration = {
     tag: "AB-1",

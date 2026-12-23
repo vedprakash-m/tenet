@@ -348,6 +348,7 @@ async function runLocalVerify(context: VerifyCommandContext) {
         };
       }
     }
+    const dirty = !work && Boolean(await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd }));
     const previewCommit = work ? head : await workingTreePreviewCommit(cwd, head, context.now);
     const workingPolicy = await loadPolicy({ cwd });
     await verifyLock({ cwd });
@@ -400,6 +401,10 @@ async function runLocalVerify(context: VerifyCommandContext) {
       const card = { ...evaluated.card, "x-local-preview": true } as ProofCard;
       const cardText = renderCard(card);
       const findings = checkFindings(bundleData.bundle, checksPolicy);
+      if (dirty) {
+        const words = message("TN-SUBJ-DIRTY", { command: "verify" });
+        findings.unshift({ code: "TN-SUBJ-DIRTY", severity: "warning", rule: null, file: null, line: null, ...words });
+      }
       const exitCode = bundleData.bundle.checks.some((entry) => entry.outcome !== "success") ? 1 : 0;
       const written: string[] = [];
       if (work) {
