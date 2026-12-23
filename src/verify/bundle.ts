@@ -9,6 +9,7 @@ import { readReport, type TestCase, type TestReport, type TestStatus } from "../
 import type { HealthFormat } from "../reports/health.js";
 import type { Policy } from "../policy/index.js";
 import type { Bundle, Finding, ProofCard } from "../types/generated.js";
+import type { SupervisionBinding, SupervisionCommand, SupervisionResult, SupervisionScope } from "./health-supervision.js";
 export { admitRunnerReceipt } from "./health-supervision.js";
 
 export const bundleLimit = 50 * 1024 * 1024;
@@ -46,6 +47,7 @@ export type VerifyDeps = {
   touched(base: string, head: string, ids: string[], options?: { cwd?: string; codeowners_path?: string; prefix?: string }): Promise<Touched[]>;
   deltas(base: string, head: string, options?: { cwd?: string; prefix?: string }): Promise<SpecDelta[]>;
   execute?(command: string, options: { cwd: string; timeoutMs: number; ci: boolean }): Promise<CommandRun>;
+  healthSupervisor?(scope: SupervisionScope, command: SupervisionCommand, context: { cwd: string; binding: SupervisionBinding; timeout_ms?: number }): Promise<SupervisionResult>;
   policy?(ref: string, cwd: string): Promise<Policy>;
   verifyLock?(ref: string, cwd: string): Promise<void>;
   specification?(base: string, tested: string, policy: Policy, cwd: string): Promise<Pick<Subject, "blessed" | "requirements" | "blessings_changed">>;
