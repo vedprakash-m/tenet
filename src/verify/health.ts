@@ -119,6 +119,15 @@ export function healthScopeDigest(indicator: Indicator, area: Area): string {
   });
 }
 
+export function healthCheckScope(check: string, indicators: readonly Indicator[], areas: ReadonlyMap<string, Area>):
+  { scope?: string; conflict?: string } {
+  const scopes = new Set(indicators.map((indicator) => healthScopeDigest(indicator,
+    areas.get(indicator.area) ?? { paths: [], owners: [], source: "tenet.yaml" })));
+  if (scopes.size > 1) return { conflict: `Check ${check} has different scopes; give each scope its own check.` };
+  const scope = scopes.values().next().value;
+  return scope ? { scope } : {};
+}
+
 export function enforceHealthScope(parent: Indicator, child: Pick<Indicator, "scope_globs" | "exclude_globs">): void {
   if (child.scope_globs?.length && !parent.scope_globs.every((glob) => child.scope_globs.includes(glob)) ||
       child.exclude_globs?.some((glob) => !parent.exclude_globs.includes(glob)) ||
@@ -633,7 +642,7 @@ function matrixReport(name: string, check: Check, indicator: string | undefined,
   return { format: report.format, report };
 }
 
-function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): HealthResult {
+function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts, scopeConflict?: string): HealthResult {
   const check = facts.policy.checks?.[indicator.check];
   const effectiveMode = mode(facts.policy, indicator, slotFormat(check, name));
   const area = facts.areas.get(indicator.area);
@@ -652,6 +661,12 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
   }
   const fail = (code: string, blocks = mandatory): HealthResult => ({ ...result, code, blocks });
   if (applies === false && !laneRequired) return { ...result, status: "not-applicable" };
+  if (scopeConflict) {
+    result.coverage_unverified = true;
+    result.advisory = "coverage_unverified";
+    result.supervision_reason = scopeConflict;
+    return fail("TN-GATE-UNKNOWN", mandatory && effectiveMode === "enforce");
+  }
   try {
     if (!check || !area || applies === undefined) return fail("TN-GATE-UNKNOWN", mandatory || effectiveMode === "enforce");
     const baseline = facts.baseline?.entries[indicator.area + "::" + name];
@@ -754,8 +769,15 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
 
 export function evaluateHealth(facts: HealthFacts): HealthResult[] {
   const indicators = Object.entries(facts.policy.health?.indicators ?? {});
+  const byCheck = new Map<string, Indicator[]>();
+  for (const [, indicator] of indicators) {
+    const group = byCheck.get(indicator.check) ?? [];
+    group.push(indicator);
+    byCheck.set(indicator.check, group);
+  }
+  const conflicts = new Map([...byCheck].map(([check, group]) => [check, healthCheckScope(check, group, facts.areas).conflict]));
   const results = indicators.sort(([a], [b]) => ascii(a, b))
-    .map(([name, indicator]) => evaluateOne(name, indicator, facts));
+    .map(([name, indicator]) => evaluateOne(name, indicator, facts, conflicts.get(indicator.check)));
   const used = new Set(indicators.map(([, indicator]) => indicator.check));
   for (const name of unique(facts.laneChecks ?? [])) {
     const check = facts.policy.checks?.[name];

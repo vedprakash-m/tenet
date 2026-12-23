@@ -6,7 +6,7 @@ import { healthAreaDefinitions } from "../policy/load.js";
 import { jcs, sha256 } from "../core/hash.js";
 import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
 import { decisionRevision } from "./decisions.js";
-import { evaluateHealth, healthScopeDigest, reportSlots, type HealthResult, type Indicator } from "./health.js";
+import { evaluateHealth, healthCheckScope, reportSlots, type HealthResult, type Indicator } from "./health.js";
 import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
 import type { Observation } from "./health-tighten.js";
 import type { BundleData, VerificationBundle } from "./bundle.js";
@@ -74,10 +74,13 @@ export function healthTighteningObservations(policy: Policy, results: readonly H
 }
 
 export function healthSupervisionSubject(policy: Policy, results: readonly HealthResult[]) {
-  const receipts = results.flatMap((result) => {
+  const unique = new Map<string, { check: string; slot: string; digest: string }>();
+  for (const result of results) {
     const check = policy.health?.indicators[result.indicator]?.check;
-    return check && result.runner_receipt_digest ? [{ check, slot: "report", digest: result.runner_receipt_digest }] : [];
-  }).sort((left, right) => left.check < right.check ? -1 : left.check > right.check ? 1 : 0);
+    if (check && result.runner_receipt_digest) unique.set(jcs([check, "report", result.runner_receipt_digest]),
+      { check, slot: "report", digest: result.runner_receipt_digest });
+  }
+  const receipts = [...unique.values()].sort((left, right) => left.check < right.check ? -1 : left.check > right.check ? 1 : 0);
   const unverified = [...new Set(results.filter((result) => result.coverage_unverified).flatMap((result) => {
     const check = policy.health?.indicators[result.indicator]?.check;
     return check ? [check] : [];
@@ -122,8 +125,12 @@ export async function collectHealth(
       ? Object.keys(policy.health?.architecture?.modules ?? {}).sort().map((id) => ({ id, units: ["edges", "parser"] })) : [];
     const pinned = (key: string) => typeof Reflect.get(check, key) === "string" && /^sha256:[a-f0-9]{64}$/.test(Reflect.get(check, key))
       ? Reflect.get(check, key) as string : undefined;
-    const computedScope = indicators[0] ? healthScopeDigest(indicators[0][1],
-      areas.get(indicators[0][1].area) ?? { paths: [], owners: [], source: "tenet.yaml" }) : undefined;
+    const scopes = healthCheckScope(slot.check, indicators.map(([, indicator]) => indicator), areas);
+    if (scopes.conflict) {
+      slot.supervisionReason = scopes.conflict;
+      continue;
+    }
+    const computedScope = scopes.scope;
     const scopePin = pinned("x-health-scope-sha256");
     if (scopePin && computedScope && scopePin !== computedScope) slot.supervisionReason = "x-health-scope-sha256 differs from the policy scope digest.";
     if (!computedScope && !scopePin) slot.supervisionReason = "Missing x-health-scope-sha256 for a check without a pinned indicator scope.";

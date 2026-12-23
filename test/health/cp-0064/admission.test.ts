@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { jcs, sha256 } from "../../../dist/core/hash.js";
 import { evaluateHealth, healthScopeDigest } from "../../../dist/verify/health.js";
-import { collectHealth } from "../../../dist/verify/health-record.js";
+import { collectHealth, healthSupervisionSubject } from "../../../dist/verify/health-record.js";
 import { loadPolicy } from "../../../dist/policy/index.js";
 import { record } from "../../../dist/verify/record.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
@@ -160,7 +160,7 @@ async function twoIndicators(t: import("node:test").TestContext, different: bool
   await repo.write("src/a.ts", "after a\n"); await repo.write("src/b.ts", "after b\n");
   repo.git(["add", "."]); repo.git(["commit", "-qm", "tested"]);
   const tested = repo.git(["rev-parse", "HEAD"]).trim();
-  const names = different ? ["src/a.ts"] : ["src/a.ts"];
+  const names = ["src/a.ts"];
   const observed = await Promise.all(names.map(async (name) => ({ path: name, source_sha256: raw(await readFile(path.join(repo.path, name))) })));
   const bytes = Buffer.from(JSON.stringify({ schema_version: 1, coverage: { complete: true, analyzed_paths: names },
     scope_digest: requiredScope, entries: Object.keys(indicators).map((name) => ({ kind: "finding_set", area: "code", indicator: name, findings: [] })) }));
@@ -171,7 +171,7 @@ async function twoIndicators(t: import("node:test").TestContext, different: bool
       duration_ms: 1, report: "health.json", report_sha256: sha256(bytes), inputs: [], runner_receipt: value }] };
   const loaded = await loadPolicy({ cwd: repo.path });
   const result = await collectHealth(bundle.tested, loaded, [{ bundle, files: new Map([["health.json", bytes]]) }], repo.path, []);
-  return { results: Object.fromEntries(result.results.map((item) => [item.indicator, {
+  return { subject: healthSupervisionSubject(loaded, result.results), results: Object.fromEntries(result.results.map((item) => [item.indicator, {
     status: item.status, blocks: item.blocks, coverage_unverified: item.coverage_unverified ?? false,
     reason: item.supervision_reason ?? "", code: item.code ?? "",
   }])), requiredScope, advisoryScope };
@@ -186,6 +186,7 @@ test("CP0064-5: different scopes for one check are unverified in either key orde
   assert.equal(first.results.required?.blocks, true);
   assert.equal(first.results.advisory?.status, "unknown");
   assert.equal(first.results.advisory?.blocks, false);
+  assert.deepEqual(first.subject, { runner_receipts: [], coverage_unverified: ["health"] });
   for (const result of Object.values(first.results)) {
     assert.equal(result.coverage_unverified, true);
     assert.equal(result.reason, "Check health has different scopes; give each scope its own check.");
@@ -199,6 +200,21 @@ test("CP0064-5: equal scopes for one check stay holding in either key order", as
   assert.deepEqual(first.results, second.results);
   assert.equal(first.results.required?.status, "holding");
   assert.equal(first.results.advisory?.status, "holding");
+  assert.equal(first.subject?.runner_receipts.length, 1);
+  assert.equal(first.subject?.coverage_unverified, undefined);
+});
+
+test("CP0064-5: a scope conflict is unverified even without a report", () => {
+  const indicators = { required: { ...indicator, scope_globs: ["src/a.ts"] },
+    advisory: { ...indicator, mode: "advise" as const, scope_globs: ["src/b.ts"] } };
+  const results = evaluateHealth({ policy: { ...policy, health: { indicators } }, areas: new Map([["code", area]]),
+    changes: [{ status: "M", before: "src/a.ts", after: "src/a.ts", hunks: [] },
+      { status: "M", before: "src/b.ts", after: "src/b.ts", hunks: [] }], reports: [], laneChecks: ["health"] });
+  assert.deepEqual(results.map((result) => [result.indicator, result.status, result.blocks, result.coverage_unverified,
+    result.supervision_reason]), [
+    ["advisory", "unknown", false, true, "Check health has different scopes; give each scope its own check."],
+    ["required", "unknown", true, true, "Check health has different scopes; give each scope its own check."],
+  ]);
 });
 
 test("CP0064: admitted receipt facts are included in the signed evaluation subject", async (t) => {
