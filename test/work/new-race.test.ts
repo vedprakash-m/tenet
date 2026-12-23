@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { workNew } from "../../dist/work/operations.js";
@@ -61,4 +61,54 @@ test("new skips aliases occupied by local and remote-tracking work branches", as
   }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
   assert.equal(result.result.work?.alias, "CP-0003");
   assert.equal(result.result.branch, "tenet/CP-0003-fresh-alias");
+});
+
+test("new recovers empty and garbage lock files without waiting", async (t) => {
+  const repo = await seed("new-lock-recovery");
+  t.after(repo.cleanup);
+  const lockDirectory = path.join(repo.path, ".tenet", "runs", "new");
+  await mkdir(lockDirectory, { recursive: true });
+  const lock = path.join(lockDirectory, ".lock");
+
+  await writeFile(lock, "", "utf8");
+  const empty = await workNew({
+    title: "Empty lock", type: "feature", workType: "feature", lane: "careful", base: "main",
+  }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
+  assert.equal(empty.result.work?.alias, "CP-0001");
+  await assert.rejects(readFile(lock, "utf8"), { code: "ENOENT" });
+
+  await writeFile(lock, "garbage-owner", "utf8");
+  const garbage = await workNew({
+    title: "Garbage lock", type: "feature", workType: "feature", lane: "careful", base: "main",
+  }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
+  assert.equal(garbage.result.work?.alias, "CP-0002");
+  await assert.rejects(readFile(lock, "utf8"), { code: "ENOENT" });
+});
+
+test("new does not steal an empty lock while its owner publishes the PID", async (t) => {
+  const repo = await seed("new-lock-publication");
+  t.after(repo.cleanup);
+  const lockDirectory = path.join(repo.path, ".tenet", "runs", "new");
+  await mkdir(lockDirectory, { recursive: true });
+  const lock = path.join(lockDirectory, ".lock");
+  const owner = await open(lock, "wx");
+  const waiter = workNew({
+    title: "Waiting change", type: "feature", workType: "feature", lane: "careful", base: "main",
+  }, { cwd: repo.path, now: () => new Date("2026-12-23T00:00:00Z"), actor: "Owner" });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(await readFile(lock, "utf8"), "");
+    await owner.writeFile(String(process.pid));
+    await owner.close();
+    let settled = false;
+    void waiter.then(() => { settled = true; }, () => { settled = true; });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(settled, false);
+    assert.equal(await readFile(lock, "utf8"), String(process.pid));
+  } finally {
+    await owner.close().catch(() => undefined);
+    await rm(lock, { force: true });
+    await waiter;
+  }
+  assert.equal((await waiter).result.work?.alias, "CP-0001");
 });
