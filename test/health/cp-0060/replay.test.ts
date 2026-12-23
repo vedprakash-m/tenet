@@ -42,6 +42,10 @@ test("CP0060-4: an unrelated attribution revision cannot hide a cycle", () => {
 		assert.equal(value.gaps.some((gap) => gap.reason === "attribution-conflict"), true);
 		assert.equal(durabilityView(value, at).status, "incomplete");
 	}
+	const cycle = reduceDurability(state, [], [a, b], at);
+	const disconnected = reduceDurability(JSON.parse(JSON.stringify(cycle.state)), [], [c], at);
+	assert.equal(disconnected.state.commits[commit]?.attribution_revision, null);
+	assert.equal(disconnected.gaps.some((gap) => gap.reason === "attribution-conflict"), true);
 });
 
 test("CP0060-4: final receipts clear a warm replay gap exactly like cold replay", () => {
