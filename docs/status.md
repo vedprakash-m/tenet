@@ -2,6 +2,8 @@
 
 This page names shipped behavior, advisory behavior and work that is not built yet. It does not count an open pull request or a draft packet as released behavior.
 
+The 0.4.1 tag exists. Core and runner 0.4.0 remain published on npm.
+
 ## Shipped by release
 
 | Capability | Today | Release |

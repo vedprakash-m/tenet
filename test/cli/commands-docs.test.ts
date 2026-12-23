@@ -65,4 +65,7 @@ test("[AB-1] command docs show the exact onboarding and level usage gates", asyn
   assert.match(text, /`tenet agent check \[card\]`/);
   assert.match(text, /`tenet build --target agents-md \[--check\]`/);
   assert.match(text, /`tenet skill list \[--host <host>\]`/);
+  for (const command of ["agent", "build", "skill"]) {
+    assert.equal(text.split("\n").filter((line) => line.startsWith(`| \`tenet ${command}`)).length, 1, command);
+  }
 });
