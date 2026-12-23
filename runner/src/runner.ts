@@ -853,8 +853,11 @@ async function drive(
 				context.until === "pull-request" &&
 				reservation.receipts.pull_request
 			) {
-				await readyPullRequest(reservation, context.forge);
-				return await reachedAndReleased(work, reservation, context);
+				if (await readyEligible(work, next.work.lane, reservation, context)) {
+					await readyPullRequest(reservation, context.forge);
+					return await reachedAndReleased(work, reservation, context);
+				}
+				return await waitingForApproval(work, reservation, context);
 			}
 			if (context.until === "approval" && reservation.phase === "accepted") {
 				acceptedStep = reservation.step;
@@ -874,8 +877,11 @@ async function drive(
 			continue;
 		}
 		if (context.until === "pull-request" && reservation.receipts.pull_request) {
-			await readyPullRequest(reservation, context.forge);
-			return await reachedAndReleased(work, reservation, context);
+			if (await readyEligible(work, next.work.lane, reservation, context)) {
+				await readyPullRequest(reservation, context.forge);
+				return await reachedAndReleased(work, reservation, context);
+			}
+			return await waitingForApproval(work, reservation, context);
 		}
 		if (action.action === "stop/escalate" || action.action === "escalate") {
 			await context.core.workEscalate({
@@ -902,6 +908,16 @@ async function drive(
 
 function isHumanAction(action: { who: string; request?: unknown }): boolean {
 	return ["person", "owner"].includes(action.who.toLowerCase()) || action.request !== undefined;
+}
+
+async function readyEligible(work: string, lane: string | null, reservation: Reservation, context: StartContext): Promise<boolean> {
+	if (lane === "quick" || /^pr-[1-9]\d*$/.test(work)) return true;
+	if ((lane !== "careful" && lane !== "deep") || reservation.launch_intent?.station !== "build" ||
+		!reservation.receipts.push || !reservation.receipts.commit ||
+		reservation.receipts.push.sha !== reservation.receipts.commit.commit || !context.core.workInspect) return false;
+	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
+	return (inspected.events ?? []).some((event) =>
+		event.type === "decision.made" && event.data?.name === "approve-definition" && event.data.option === "approve");
 }
 
 async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {

@@ -571,6 +571,9 @@ export async function runLocalLoop(
 								],
 				};
 			},
+			async workInspect() {
+				return { events: approved ? [{ type: "decision.made", data: { name: "approve-definition", option: "approve" } }] : [] };
+			},
 			async recordRun(input: { cwd: string; file: string }) {
 				assert.equal(
 					path.relative(input.cwd, input.file).startsWith(".."),
