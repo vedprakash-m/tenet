@@ -31,8 +31,10 @@ const { init, planWriteSet, preflight, remove, upgrade } = await import(
   pathToFileURL(path.join(output, "install", "index.js")).href
 );
 const { exitCodeFor } = await import(pathToFileURL(path.join(output, "core", "output.js")).href);
+const { parsePendingManifest, sha256Bytes } = await import(
+  pathToFileURL(path.join(output, "install", "manifest.js")).href
+);
 const { sha256, sha256Text } = await import(pathToFileURL(path.join(output, "core", "hash.js")).href);
-const { sha256Bytes } = await import(pathToFileURL(path.join(output, "install", "manifest.js")).href);
 const { verifyLock } = await import(pathToFileURL(path.join(output, "policy", "index.js")).href);
 
 const casesRoot = path.resolve("pkg/conformance/install");
@@ -1443,6 +1445,53 @@ test("n03 remove rejects a recorded parent path before every write", async (t) =
     "Keep this fixture sentinel.\n");
 });
 
+test("pending manifest checks replacement bytes for every write kind", () => {
+  for (const kind of ["file", "block", "key", "local_key"] as const) {
+    const content = "Current café content\r\n";
+    const write = {
+      id: "fixture",
+      kind,
+      path: "fixture.txt",
+      ...(kind === "key" || kind === "local_key" ? { pointer: "/setting" } : {}),
+      before_sha256: null,
+      content,
+      after_sha256: sha256Bytes(content),
+    };
+    const fixture = {
+      schema_version: 1,
+      version: packageVersion,
+      writes: [write],
+      manifest: { schema_version: 1, version: packageVersion, created: [], blocks: [], keys: [] },
+    };
+    assert.deepEqual(parsePendingManifest(JSON.stringify(fixture)), fixture);
+    const damaged = { ...fixture, writes: [{ ...write, after_sha256: "0".repeat(64) }] };
+    assert.throws(() => parsePendingManifest(JSON.stringify(damaged)), {
+      code: "TN-INIT-EXISTS",
+    }, kind);
+  }
+});
+
+test("pending manifest rejects supplied pointers without a leading slash", () => {
+  const content = "{}\n";
+  const fixture = {
+    schema_version: 1,
+    version: packageVersion,
+    writes: [{
+      id: "fixture",
+      kind: "key",
+      path: "fixture.json",
+      pointer: "setting",
+      before_sha256: null,
+      content,
+      after_sha256: sha256Bytes(content),
+    }],
+    manifest: { schema_version: 1, version: packageVersion, created: [], blocks: [], keys: [] },
+  };
+  assert.throws(() => parsePendingManifest(JSON.stringify(fixture)), {
+    code: "TN-INIT-EXISTS",
+  });
+});
+
 test("resume validates every pending path before applying an earlier write", async (t) => {
   const setup = await makeCase("p11-interrupted-install-resumes");
   t.after(() => dispose(setup));
@@ -1459,7 +1508,7 @@ test("resume validates every pending path before applying an earlier write", asy
     kind: "file",
     path: "../outside.txt",
     before_sha256: null,
-    after_sha256: "a".repeat(64),
+    after_sha256: sha256Bytes("outside\n"),
     content: "outside\n",
   });
   await writeFile(pendingPath, `${JSON.stringify(pending, null, 2)}\n`);
