@@ -21,6 +21,7 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
 	const script = path.join(cwd, "checker.mjs");
 	await writeFile(script, `import fs from "node:fs"; const send = (value) => fs.writeSync(3, JSON.stringify(value) + "\\n");
 const mode = process.argv[2];
+if (mode === "no-telemetry") { process.stdout.write(Buffer.from(process.argv[4], "base64")); process.exit(0); }
 send({ type: "file", path: "a.ts", source_sha256: process.argv[3] });
 send({ type: "unit", module: "A", id: "parser", completed: true, files_parsed: 1 });
 send({ type: "unit", module: "A", id: "edges", completed: true, edges: mode === "substitute" ? [{ from: "A", to: "B" }] : [{ from: "A", to: "A" }] });
@@ -75,6 +76,9 @@ test("CP0064 does not grant a receipt for missing telemetry or a failed checker"
 	const missing = await superviseHealthCheck({ ...proof.binding.expected_scope, files: [{ path: "missing.ts", source_sha256: digest("missing") }] }, proof.command(), { cwd: proof.cwd, binding: proof.binding });
 	assert.equal(missing.runner_receipt, null);
 	assert.ok(missing.findings.some((finding) => finding.code === "TN-GATE-UNKNOWN"));
+	const noTelemetry = await superviseHealthCheck(proof.binding.expected_scope, proof.command("no-telemetry"), { cwd: proof.cwd, binding: proof.binding });
+	assert.equal(noTelemetry.runner_receipt, null);
+	assert.ok(noTelemetry.findings.some((finding) => finding.code === "TN-GATE-UNKNOWN"));
 	const failed = await superviseHealthCheck(proof.binding.expected_scope, { ...proof.command(), args: ["-e", "process.exit(2)"] }, { cwd: proof.cwd, binding: proof.binding });
 	assert.equal(failed.runner_receipt, null);
 	assert.ok(failed.findings.some((finding) => finding.code === "TN-GATE-UNKNOWN"));
