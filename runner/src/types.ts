@@ -53,6 +53,7 @@ export type AdapterOutput = {
 	outputs: string[];
 	summary: unknown;
 	proposed_events?: unknown[];
+	evidence?: unknown[];
 };
 
 export type AdapterLaunch = {

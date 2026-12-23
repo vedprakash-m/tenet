@@ -88,6 +88,22 @@ test("named adapters expose malformed and missing structured output as errors", 
 	}
 });
 
+test("named adapters refuse malformed evidence rather than silently dropping it", async () => {
+	const workdir = await mkdtemp(path.join(os.tmpdir(), "tenet-adapter-evidence-"));
+	try {
+		for (const evidence of ["prose", null, {}]) {
+			assert.throws(() => parseClaudeOutput(JSON.stringify({ result: "done", evidence }), 0, []), /evidence must be an array/);
+			const event = JSON.stringify({ type: "assistant.message", data: { phase: "final_answer", content: "done", evidence } });
+			assert.throws(() => parseCopilotOutput(`${event}\n{"type":"result","exitCode":0}`, 0, workdir), /evidence must be an array/);
+		}
+		assert.deepEqual(parseClaudeOutput(JSON.stringify({ result: "done", evidence: ["case"] }), 0, []).output.evidence, ["case"]);
+		const event = JSON.stringify({ type: "assistant.message", data: { phase: "final_answer", content: "done", evidence: ["case"] } });
+		assert.deepEqual(parseCopilotOutput(`${event}\n{"type":"result","exitCode":0}`, 0, workdir).output.evidence, ["case"]);
+	} finally {
+		await rm(workdir, { recursive: true, force: true });
+	}
+});
+
 test("named adapters preserve known and explicitly unknown usage", async () => {
 	const workdir = await mkdtemp(path.join(os.tmpdir(), "tenet-adapter-usage-"));
 	try {

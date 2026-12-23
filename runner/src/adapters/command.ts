@@ -81,6 +81,9 @@ function parseOutput(stdout: string, exitCode: number) {
 	if (parsed.proposed_events !== undefined && !Array.isArray(parsed.proposed_events)) {
 		throw new Error("Command adapter output.proposed_events must be an array");
 	}
+	if (parsed.evidence !== undefined && !Array.isArray(parsed.evidence)) {
+		throw new Error("Command adapter output.evidence must be an array");
+	}
 	const cost =
 		parsed.cost === undefined
 			? ({ amount: null, unit: null, status: "unknown" } satisfies Cost)
@@ -95,7 +98,9 @@ function parseOutput(stdout: string, exitCode: number) {
 			: {}),
 	};
 	return {
-		output: { outputs, summary: parsed.summary ?? null, ...(Array.isArray(parsed.proposed_events) ? { proposed_events: parsed.proposed_events } : {}) },
+		output: { outputs, summary: parsed.summary ?? null,
+			...(Array.isArray(parsed.proposed_events) ? { proposed_events: parsed.proposed_events } : {}),
+			...(Array.isArray(parsed.evidence) ? { evidence: parsed.evidence } : {}) },
 		status: {
 			state: exitCode === 0 ? ("done" as const) : ("failed" as const),
 			exit_code: exitCode,
