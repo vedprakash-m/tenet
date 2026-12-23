@@ -6,7 +6,9 @@ import { packageVersion } from "../helpers/packageVersion.ts";
 
 buildVerify();
 const { record } = await import("../../dist/verify/record.js");
-const { GitRecords } = await import("../../dist/verify/records.js");
+const { GitRecords, persistDecisionAnswer } = await import("../../dist/verify/records.js");
+const { recordPinTests, workAssign, workResult } = await import("../../dist/work/assignments.js");
+const { sha256 } = await import("../../dist/core/hash.js");
 const { workNext } = await import("../../dist/work/operations.js");
 
 const repository = "fixture/checkout";
@@ -65,8 +67,34 @@ async function careful() {
     return head;
   };
   const next = () => workNext("CP-0001", { cwd: repo.path });
+  let replies = 0;
+  const reply = async (head: string, event: Record<string, unknown>) => {
+    const records = new GitRecords(repo.path);
+    const evaluation = /@([0-9a-f]{16})/.exec(posted.at(-1)!)![1]!;
+    replies += 1;
+    const answer = await persistDecisionAnswer({
+      pr: 1, current: { evaluation_id: evaluation, commit: head }, store: records,
+      event: { repository, source_id: String(100 + replies), content_digest: "sha256:" + String(replies).repeat(64),
+        created_at: at, actor_login: "ved", ...event } as never,
+    });
+    repo.git(["fetch", "-q", "--no-tags", "origin", "+refs/tenet/records:refs/tenet/records"]);
+    return answer.result;
+  };
+  /** The test writer's accepted step, which `record --pin-tests` pins under the approval. */
+  const writeTests = async () => {
+    const options = { cwd: repo.path };
+    const { assignment, digest } = (await workAssign("CP-0001", { step: "tests" }, options)).result;
+    const filename = `${folder}/greeting.test.ts`;
+    const source = 'test("[AB-1] returns a greeting", () => {});\n';
+    await repo.write(filename, source);
+    await repo.write(".tenet/result.json", JSON.stringify({ work: "CP-0001", step: "tests", attempt: assignment.attempt,
+      assignment_digest: digest, outputs: [`${filename}@sha256:${sha256(Buffer.from(source))}`],
+      evidence: ["AB-1 fails before the change"], proposed_events: [] }));
+    await workResult("CP-0001", ".tenet/result.json", options);
+  };
+  const pin = () => recordPinTests("CP-0001", { cwd: repo.path });
   const cleanup = async () => { await repo.cleanup(); await origin.cleanup(); };
-  return { repo, posted, recordHead, next, cleanup };
+  return { repo, posted, recordHead, next, reply, writeTests, pin, cleanup };
 }
 
 test("next shows the recorder's open approve-definition request", async () => {
@@ -92,5 +120,54 @@ test("next drops a request once the definition it names has changed", async () =
     await work.recordHead();
     await work.repo.write(`${folder}/definition.md`, definition + "- [AB-2] rejects an empty name\n");
     assert.notEqual((await work.next()).next_actions[0]?.action, "decide");
+  } finally { await work.cleanup(); }
+});
+
+const forms = [
+  ["a /tenet approve reply", (_head: string) => ({ kind: "issue_comment", body: "/tenet approve" })],
+  ["an approving review on the current commit",
+    (head: string) => ({ kind: "pull_request_review", state: "approved", reviewed_commit: head })],
+] as const;
+
+for (const [name, form] of forms) {
+  test(`${name} reaches next and pins the tests, until the definition changes`, async () => {
+    const work = await careful();
+    try {
+      await work.writeTests();
+      await assert.rejects(work.pin, { code: "TN-WORK-PIN" });
+      const head = await work.recordHead();
+      const { decision } = await work.reply(head, form(head));
+      assert.equal(decision?.kind, "approve");
+      assert.equal(decision?.name, "approve-definition");
+      assert.equal(decision?.proof.strength, "forge-verified");
+      assert.notEqual((await work.next()).next_actions[0]?.action, "decide");
+      assert.match((await work.pin()).result.pin.digest, /^sha256:/);
+      await work.repo.write(`${folder}/definition.md`, definition + "- [AB-2] rejects an empty name\n");
+      await assert.rejects(work.pin, { code: "TN-WORK-PIN" });
+    } finally { await work.cleanup(); }
+  });
+}
+
+test("a reply from someone who is not the Owner approves nothing", async () => {
+  const work = await careful();
+  try {
+    await work.writeTests();
+    const head = await work.recordHead();
+    const { decision } = await work.reply(head, { kind: "issue_comment", body: "/tenet approve", actor_login: "agent-bot" });
+    assert.equal(decision, null);
+    assert.equal((await work.next()).next_actions[0]?.action, "decide");
+    await assert.rejects(work.pin, { code: "TN-WORK-PIN" });
+  } finally { await work.cleanup(); }
+});
+
+test("an approved definition is not asked about again under a new evaluation", async () => {
+  const work = await careful();
+  try {
+    const head = await work.recordHead();
+    await work.reply(head, { kind: "issue_comment", body: "/tenet approve" });
+    await work.repo.write("notes.txt", "unrelated\n");
+    commit(work.repo);
+    await work.recordHead();
+    assert.equal(work.posted.length, 1);
   } finally { await work.cleanup(); }
 });

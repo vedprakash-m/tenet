@@ -1226,17 +1226,25 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
     request.definition_digest === definition.definition_digest && request.criteria_digest === definition.criteria_digest &&
     request.evaluation_id === input.evaluation && Date.parse(request.expires_at ?? "") > input.now.getTime() &&
     shown.has(request.request_id));
-  if (open) return null;
+  const approved = parsed(`observations/${work}/`).some((entry) => {
+    const answer = (entry as { data?: { repository?: unknown; decision?: Record<string, unknown> | null } }).data;
+    return answer?.repository === input.repository && answer.decision?.name === APPROVE_DEFINITION &&
+      answer.decision.target === definition.work && answer.decision["x-criteria-digest"] === definition.criteria_digest &&
+      (answer.decision.subject as { digest?: unknown }).digest === definition.definition_digest;
+  });
+  if (open || approved) return null;
+  // The decision schema takes a commit only with its algorithm named.
+  const revision = `${input.tested.base.length === 64 ? "sha256" : "sha1"}:${input.tested.base}`;
   const expires = new Date(input.now.getTime() + definitionRequestDays * 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z");
   return {
     gate: { next: { action: "request-decision" } }, commit: input.pr.head, publish: input.publish,
     request: {
       repository: input.repository, work, target: definition.work,
-      subject: { kind: "definition", digest: definition.definition_digest, base: input.tested.base },
+      subject: { kind: "definition", digest: definition.definition_digest, base: revision },
       decision_kind: "approve", decision_name: APPROVE_DEFINITION,
       definition_digest: definition.definition_digest, criteria_digest: definition.criteria_digest,
       question: `Approve the definition of ${definition.work} (${definition.title.replace(/[\r\n`<>@]+/g, " ")})?`,
-      choices: [], evaluation_id: input.evaluation, policy_revision: input.tested.base,
+      choices: [], evaluation_id: input.evaluation, policy_revision: revision,
       allowed_actors: [owner.id], expires_at: expires,
     },
     proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [] }], level: input.policy.level,

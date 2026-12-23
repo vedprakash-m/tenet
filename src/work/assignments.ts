@@ -11,6 +11,7 @@ import { activeLeases } from "../kernel/leases.js";
 import { subject } from "../kernel/subjects.js";
 import { loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
+import { recordedDefinitionApprovals } from "./approvals.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
 
@@ -226,11 +227,12 @@ async function definitionScope(identity: WorkIdentity): Promise<string[]> {
 
 async function approvedCriteria(identity: WorkIdentity) {
   const binding = await criteriaBinding(identity);
-  const approval = [...await packetEvents(identity)].reverse().find((event) =>
+  const current = (event: Event) => event.data?.definition_digest === binding.definition_digest &&
+    event.data?.criteria_digest === binding.criteria_digest;
+  const local = [...await packetEvents(identity)].reverse().find((event) =>
     event.type === "decision.made" && event.data?.name === "approve-definition");
-  if (!approval ||
-      approval.data?.definition_digest !== binding.definition_digest ||
-      approval.data?.criteria_digest !== binding.criteria_digest) {
+  const approval = local && current(local) ? local : (await recordedDefinitionApprovals(identity))[0];
+  if (!approval) {
     throw problem(
       "TN-WORK-STALE",
       "The definition or criteria changed after approval.",
@@ -753,9 +755,11 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
     const digest = "sha256:" + sha256(jcs(withoutDigest));
     if (value.digest !== digest || record.digest !== digest) continue;
     const pin = value as unknown as PinRecord;
-    const approval = [...events].reverse().find((event) =>
+    const local = [...events].reverse().find((event) =>
       event.type === "decision.made" && event.data?.name === "approve-definition");
-    if (approval?.id !== pin.definition_approval) continue;
+    const approval = local?.id === pin.definition_approval ? local
+      : (await recordedDefinitionApprovals(identity)).find((event) => event.id === pin.definition_approval);
+    if (!approval) continue;
     if (approval.data?.definition_digest !== undefined &&
         approval.data?.definition_digest !== pin.definition_digest) continue;
     const definition = await readFile(path.join(identity.directory, "definition.md"));

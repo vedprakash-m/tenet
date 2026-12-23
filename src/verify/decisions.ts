@@ -290,6 +290,9 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     result.decision = { ...base, kind: "waive", scope: waiver.scope, expiry: waiver.expiry, reason,
       ...(request.decision_name ? { name: request.decision_name } : {}) };
     if (request.decision_name === "accept-health-regression") Object.assign(observation, { forge_actor: event.actor_login });
+  } else if (request.decision_name === "approve-definition") {
+    result.decision = { ...base, kind: "approve", name: request.decision_name,
+      "x-criteria-digest": request.criteria_digest } as Decision;
   } else if (request.decision_kind === "approve") {
     result.decision = { ...base, kind: "approve" };
   }
