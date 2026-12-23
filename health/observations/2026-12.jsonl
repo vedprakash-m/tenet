@@ -20,3 +20,6 @@
 {"indicator":"architecture-cycles","surfaced_at":"2026-12-23T07:38:11.808Z","waived":false,"work_id":"pr-280"}
 {"indicator":"changed-line-coverage","surfaced_at":"2026-12-23T07:38:11.808Z","waived":false,"work_id":"pr-280"}
 {"fp_key":"sha256:313c0d1f4ee7063465693fd058902e281cf9c32d6a6be565bf4736978f695ec5","indicator":"cognitive-complexity","surfaced_at":"2026-12-23T07:38:11.808Z","waived":false,"work_id":"pr-280"}
+{"indicator":"architecture-cycles","surfaced_at":"2026-12-23T12:15:45.274Z","waived":false,"work_id":"pr-278"}
+{"indicator":"changed-line-coverage","surfaced_at":"2026-12-23T12:15:45.274Z","waived":false,"work_id":"pr-278"}
+{"indicator":"cognitive-complexity","surfaced_at":"2026-12-23T12:15:45.274Z","waived":false,"work_id":"pr-278"}
