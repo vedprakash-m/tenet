@@ -574,7 +574,7 @@ async function managedManifest(cwd: string): Promise<InstallManifest | null> {
   }
 }
 
-async function managedLocalManifest(cwd: string): Promise<LocalManifest | null> {
+export async function managedLocalManifest(cwd: string): Promise<LocalManifest | null> {
   const filename = await confine(".tenet/manifest.local.json", cwd);
   try {
     return JSON.parse(await readFile(filename, "utf8")) as LocalManifest;
@@ -609,7 +609,7 @@ function reusedKey(existing: InstallManifest | null, itemPath: string, pointer: 
   return existing?.keys.find((item) => item.path === itemPath && item.pointer === pointer);
 }
 
-async function validateLocalPath(itemPath: string, localProfileRoot: string | undefined): Promise<string> {
+export async function validateLocalPath(itemPath: string, localProfileRoot: string | undefined): Promise<string> {
   if (!localProfileRoot || !path.isAbsolute(localProfileRoot) || !path.isAbsolute(itemPath)) pathError(itemPath);
   const root = path.resolve(localProfileRoot);
   const target = path.resolve(itemPath);
