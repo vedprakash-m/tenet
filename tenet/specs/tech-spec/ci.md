@@ -20,7 +20,7 @@ sections:
     flags: []
   4-records-ref:
     state: draft
-    digest: sha256:0d97a06b04316db81a236125e2c6b65ca448220a265670d532dc7ef5de92739e
+    digest: sha256:8b28099040a5ec04a61805a6cd93e167de3b8e4724a4f42dc91f5061b10352a9
     flags: []
   5-verify-sealed-tests-and-signed-records-alpha2-on:
     state: draft
@@ -202,7 +202,7 @@ Alpha.0 closed-unmerged PRs stop at their last evaluation. **Merge queues** (L-0
 
 **Records reader authority.** `board --fetch` stages the incoming records tip and advances the locally kept tip only if it is unchanged or a descendant of the previously kept tip. If continuity cannot be proved, refuse the update and keep the previous tip. A first fetch provides records history but grants no publisher authority.
 
-**Current proof.** `board` and a `verify` operation that consumes a stored card report current proof as unknown unless trusted inputs supply the expected repository, pull request and head and authenticated evidence binds all three to the exact card. Receipt, card, subject, evaluation and signing authority must agree. A fork may be the tested source, but it cannot establish publisher authority. A valid card for an older head remains history and carries no current verification or authorization credit. A board without an independent current subject shows the stored card as history. Readers use locally available evidence and already authorized inputs. They make no additional network reads under R-080.
+**Current proof.** `board` reports current proof as unknown unless trusted inputs supply the expected repository, pull request and head and authenticated evidence binds all three to the exact card. Receipt, card, subject, evaluation and signing authority must agree. A fork may be the tested source, but it cannot establish publisher authority. A valid card for an older head remains history and carries no current verification or authorization credit. A board without an independent current subject shows the stored card as history. Readers use locally available evidence and already authorized inputs. They make no additional network reads under R-080. The same check in `verify` is not built yet. Until it is, a decision recorded there is not authenticated against the card.
 
 ## 5. Verify: sealed tests and signed records (alpha.2 on)
 
