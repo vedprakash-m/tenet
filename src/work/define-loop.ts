@@ -7,7 +7,7 @@ import type { Event } from "../types/generated.js";
 import type { GateInput } from "../types/cp0050-local-types.js";
 import { definitionSubject, routedToApprove } from "../verify/approval.js";
 import { thresholdGate, type NextAction } from "../views/next.js";
-import { recordedDefinitionApprovals, recordedDefinitionRefusal } from "./approvals.js";
+import { definitionAnswer } from "./approvals.js";
 import type { WorkIdentity } from "./records.js";
 
 type Work = Pick<WorkIdentity, "cwd" | "directory" | "packet">;
@@ -109,10 +109,8 @@ export async function defineNext<T extends { next_actions: NextAction[] }>(
     command: `tenet assign --step ${name}${attempt ? ` --attempt ${attempt}` : ""} --work ${id}` });
   const answer = (action: NextAction): T => ({ ...projected, next_actions: [action] });
   const bytes = await currentBytes(identity);
-  const local = [...events].reverse().find((event) => event.type === "decision.made" &&
-    event.data?.name === "approve-definition");
-  const approved = bytes !== null && (local?.data?.definition_digest === bytes.definition &&
-    local.data.criteria_digest === bytes.criteria || (await recordedDefinitionApprovals(identity)).length > 0);
+  const { verdict } = await definitionAnswer(identity, events);
+  const approved = bytes !== null && verdict === "approve";
   if (approved) {
     if (!(await newestAttempt(identity, "tests")).accepted) return answer(step("tests"));
     const pins = await readdir(path.join(identity.directory, "pins")).catch(() => []);
@@ -120,14 +118,17 @@ export async function defineNext<T extends { next_actions: NextAction[] }>(
       command: pins.length ? null : `tenet record --pin-tests --work ${id}` });
   }
   if (!bytes) return projected;
-  const refusal = await recordedDefinitionRefusal(identity);
-  if (refusal === "stop") {
+  if (verdict === "stop") {
     return answer({ who: "agent", action: "escalate",
       command: `tenet escalate --work ${id} --reason "The Owner answered stop to the definition"` });
   }
-  if (refusal === "revise") {
+  if (verdict === "revise") {
     const previous = await newestAttempt(identity, "shape");
     return answer(step("shape", previous.accepted ? previous.attempt + 1 : undefined));
+  }
+  // Answers that cannot be ordered approve nothing; a person settles them on the pull request.
+  if (verdict === "unproven") {
+    return answer({ who: "recorder", action: "wait-for-approval-request", command: fetchRecordsCommand });
   }
   const subject = definitionSubject(bytes.definition, bytes.criteria).digest;
   const gates = events.filter((event) => event.type === "gate" && event.data?.station === "define")

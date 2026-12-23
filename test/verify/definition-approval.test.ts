@@ -58,12 +58,12 @@ function commit(repo: TemporaryRepository) {
   return repo.git(["rev-parse", "HEAD"]).trim();
 }
 
-function recorder(repo: TemporaryRepository, base: string) {
+function recorder(repo: TemporaryRepository, base: string, author = "agent-bot") {
   const posted: string[] = [];
   const records = memoryStore();
   const run = (head: string) => {
     const workflow = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at };
-    const pull = { number: 1, head, base, body: definition, author: "agent-bot" };
+    const pull = { number: 1, head, base, body: definition, author };
     return record({ kind: "workflow_run", repository, run: workflow, base },
       { ...emptyDeps, policy: async () => policy, verifyLock: async () => {} }, {
         cwd: repo.path, now: () => new Date(at), version: packageVersion, render: () => "card",
@@ -152,5 +152,44 @@ test("the request is made when the review rounds run out", async () => {
     const recorded = recorder(repo, base);
     await recorded.run(commit(repo));
     assert.equal(recorded.posted.length, 1);
+  } finally { await repo.cleanup(); }
+});
+
+const { makeRequest, recordAnswer } = await import("../../dist/verify/decisions.js");
+
+/** One answer to an approve-definition request, at `verify`, on a pull request that `author` opened. */
+function answer(body: string, login: string, author: string, extra: Record<string, unknown> = {}) {
+  const digest = "sha256:" + "a".repeat(64);
+  const request = makeRequest({ repository, work: "pr-1", target: "CP-0001", subject: { kind: "definition", digest },
+    decision_kind: "approve", decision_name: "approve-definition", definition_digest: digest, criteria_digest: digest,
+    question: "Approve?", choices: [{ id: "1", label: "stop" }, { id: "3", label: "approve" }], evaluation_id: "e1",
+    policy_revision: "sha1:" + "b".repeat(40), allowed_actors: ["owner"] });
+  return recordAnswer(request, { kind: "issue_comment", repository, source_id: "1", content_digest: digest,
+    created_at: at, actor_login: login, body }, {
+    current_evaluation_id: "e1", current_tested_commit: "c", eligible_count: 1,
+    presentation: { request_id: request.request_id, repository, work: "pr-1", evaluation_id: "e1", commit: "c",
+      presented_at: at, visible_source_id: "1", proof: { owners: policy.owners, level: "verify", pr_author: author,
+        minimum_strength: "forge-verified", ...extra } } as never,
+  });
+}
+
+test("pick 3 is self-approval just as approve is, and GitHub logins are compared without case", () => {
+  for (const [body, login, author] of [["/tenet pick 3", "ved", "ved"], ["/tenet approve", "Ved", "VED"]] as const) {
+    const result = answer(body, login, author);
+    assert.equal(result.decision, null, body);
+    assert.equal(result.findings[0]?.code, "TN-DEC-SELF-VERIFY", body);
+  }
+  assert.equal(answer("/tenet pick 1", "ved", "ved").decision?.kind, "choose", "stopping your own work is allowed");
+  assert.equal(answer("/tenet approve", "VED", "agent-bot").decision?.kind, "approve");
+});
+
+test("an agent session on the Owner's account is recognised whatever the case of the login", async () => {
+  const { repo, base } = await fixture();
+  try {
+    await repo.write(`${folder}/events/${eventId(0)}.json`, gate(0, "advance"));
+    const recorded = recorder(repo, base, "VED");
+    await recorded.run(commit(repo));
+    const presentation = Object.entries(recorded.records.files).find(([name]) => name.startsWith("decisions/presentations/"));
+    assert.equal(JSON.parse(presentation![1]).proof.agent_session_owner, "owner");
   } finally { await repo.cleanup(); }
 });
