@@ -21,6 +21,14 @@ export interface DecisionRequest extends DecisionRequestInput {
   request_id: string;
 }
 
+export function decisionRevision(value: string): string {
+  const sha1 = /^(?:sha1[:-])?([a-f0-9]{40})$/i.exec(value);
+  if (sha1?.[1]) return `sha1:${sha1[1].toLowerCase()}`;
+  const sha256 = /^(?:sha256[:-])?([a-f0-9]{64})$/i.exec(value);
+  if (sha256?.[1]) return `sha256:${sha256[1].toLowerCase()}`;
+  throw new Error("invalid Git revision for decision");
+}
+
 export function makeRequest(input: DecisionRequestInput): DecisionRequest {
   const { kind, digest, base } = input.subject;
   const request = {
