@@ -2,7 +2,7 @@ import path from "node:path";
 import { malformedReport, missingReport } from "./errors.js";
 import { readBounded, reportRegistry, type ReportKind } from "./registry.js";
 import type { ReportReadOptions } from "./read-types.js";
-import type { TestCase, TestReport, TestStatus } from "./types.js";
+import type { TestCase, TestReport, TestStatus, TestSuite } from "./types.js";
 
 const statusRank: Record<TestStatus, number> = { pass: 0, skip: 1, fail: 2, error: 3 };
 
@@ -54,7 +54,11 @@ function formatReportPath(filename: string, cwd?: string): string {
 
 function mergeReports(reports: TestReport[], reportPath: string, kind: string): TestReport {
   const merged = new Map<string, TestCase>();
+  const suites: TestSuite[] = [];
   for (const report of reports) {
+    for (const suite of report.suites ?? []) {
+      suites.push({ ...suite, cases: [...suite.cases], ...(suite.case_statuses ? { case_statuses: [...suite.case_statuses] } : {}) });
+    }
     for (const testCase of report.cases) {
       const existing = merged.get(testCase.full_name);
       if (!existing) {
@@ -75,6 +79,7 @@ function mergeReports(reports: TestReport[], reportPath: string, kind: string): 
   return {
     runner: reports[0]?.runner ?? "none",
     cases,
+    ...(suites.length ? { suites } : {}),
     teardown_failed: reports.some((report) => report.teardown_failed),
     inconclusive: cases.length === 0,
   };
