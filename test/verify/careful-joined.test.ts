@@ -41,7 +41,7 @@ function commit(repo: TemporaryRepository, message: string) {
   return repo.git(["rev-parse", "HEAD"]).trim();
 }
 
-type Variant = { localOnly?: boolean; reject?: boolean; changedAfter?: boolean; squash?: boolean };
+type Variant = { localOnly?: boolean; reject?: boolean; changedAfter?: boolean; squash?: boolean; voidBuilder?: boolean };
 
 /** One careful change taken through the real commands, merged, and recorded. No role event is written by hand. */
 async function carefulChange(t: TestContext, variant: Variant = {}) {
@@ -73,8 +73,8 @@ async function carefulChange(t: TestContext, variant: Variant = {}) {
   await workMove(work, "define", "start defining", options);
   commit(repo, "packet");
 
-  const step = async (name: string, files: Record<string, string>, extra: Record<string, unknown> = {}) => {
-    const { assignment, digest } = (await workAssign(work, { step: name }, options)).result;
+  const step = async (name: string, files: Record<string, string>, extra: Record<string, unknown> = {}, attempt?: number) => {
+    const { assignment, digest } = (await workAssign(work, { step: name, ...(attempt ? { attempt } : {}) }, options)).result;
     const outputs: string[] = [];
     for (const [filename, text] of Object.entries(files)) {
       await repo.write(filename, text);
@@ -152,6 +152,16 @@ async function carefulChange(t: TestContext, variant: Variant = {}) {
   assert.deepEqual(pinned.findings.map((finding) => finding.message), []);
   await workMove(work, "build", "definition approved and tests pinned", options);
   await step("work", { "src/greet.js": "module.exports = () => 'hi';\n" });
+  if (variant.voidBuilder) {
+    repo.git(["update-ref", "-d", "refs/tenet/records"]);
+    const rebuilt = await step("work", { "src/greet.js": "module.exports = () => 'hi';\n" }, {}, 2);
+    assert.equal(rebuilt.result.accepted, true);
+    assert.equal(rebuilt.result.events.length, 1);
+    const event = JSON.parse(await readFile(path.join(repo.path, folder, "events", `${rebuilt.result.events[0]}.json`), "utf8"));
+    assert.equal(event.data.kind, "careful-result-void");
+    assert.equal(event.data.role, "builder");
+    fetchRecords();
+  }
   const judged = commit(repo, "build");
   const io = fakeTty();
   await runCli(["verify", "--run-checks", "--local", "--work", work], { cwd: repo.path, ...io, checkEnvironment: false });
@@ -222,6 +232,14 @@ test("a careful change through the real commands is recorded as one unsigned int
   assert.equal(row.signed, false);
   assert.equal(gate.counts.verified, 1);
   assert.equal(gate.counts.unsigned, 1);
+});
+
+test("CP73-VOID: a real builder rebuild without shared approval cannot fall back to its older success", async (t) => {
+  const change = await carefulChange(t, { voidBuilder: true });
+  const { row, why, gate } = await change.recorder(change.repo);
+  assert.equal(row?.endpoint, "implemented-unverified", JSON.stringify([why, row]));
+  assert.ok(row.claims.unsatisfied.includes("careful-result-unproven"), JSON.stringify(row.claims));
+  assert.equal(gate.counts.verified, 0);
 });
 
 test("a squash merge with the branch deleted is still recorded from a fresh shallow clone", async (t) => {

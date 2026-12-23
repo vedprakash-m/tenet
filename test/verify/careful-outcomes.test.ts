@@ -38,13 +38,16 @@ type Change = {
   /** Added to the definition; links are relative to the packet folder. */
   links?: string;
   /** Specification edits before the request was presented, and after it but before judgment. */
-  before?: Record<string, string>;
+  before?: Record<string, string | Buffer>;
   afterShown?: Record<string, string>;
   shownCommit?: string;
   /** Keep the repository for a caller that records from it. */
   keep?: boolean;
   /** A role whose result was never recorded. */
   without?: "test-writer" | "builder" | "judge";
+  voidRole?: "test-writer" | "builder" | "judge";
+  recover?: boolean;
+  observationRepository?: string;
 };
 
 const spec = (first: string, second: string) => `---
@@ -112,7 +115,7 @@ async function careful(change: Change = {}) {
       ...(answer.choice === "approve" ? { kind: "approve" } : { kind: "choose", choice_id: "1" }) };
     shared[`decisions/${key(index + 1)}.json`] = JSON.stringify(decision);
     shared[`observations/pr-1/${key(index + 1)}.json`] = JSON.stringify({ data: { candidate: decision,
-      observation: answer.time === null ? {} : { created_at: answer.time } } });
+      repository: change.observationRepository ?? "fixture/project", observation: answer.time === null ? {} : { created_at: answer.time } } });
   }
 
   const approval = { request_id: request.request_id, decision_key: key(1) };
@@ -142,16 +145,29 @@ async function careful(change: Change = {}) {
     actor: "agent", result_digest: digest(`${name} result`), approval_ref: approval, ...binding });
   const record = async (name: NonNullable<Change["without"]>, n: number, data: Record<string, unknown>) =>
     change.without === name ? "" : await add(n, data);
-  const writer = await record("test-writer", 1, { ...role("test-writer"), cases: ["AB-1"], outputs, ...change.writer });
+  const voided = async (name: NonNullable<Change["voidRole"]>, n: number, previous: string) => {
+    if (change.voidRole !== name || !previous) return;
+    await add(n, { kind: "careful-result-void", role: name, station: "define", step: name, attempt: 2,
+      assignment_digest: digest(`${name} new assignment`), result_digest: digest(`${name} new result`),
+      replaces: previous, reason: "no shared approval reference is recorded" });
+  };
+  let writer = await record("test-writer", 1, { ...role("test-writer"), cases: ["AB-1"], outputs, ...change.writer });
+  await voided("test-writer", 10, writer);
+  if (change.voidRole === "test-writer" && change.recover) writer = await add(11, { ...role("test-writer"), cases: ["AB-1"], outputs,
+    ...change.writer, attempt: 3 });
   const pinEvent = await add(2, { kind: "pin", pin: pinId, digest: pin.digest });
   const pinned = { pin_event: pinEvent, pin_id: pinId, pin_digest: pin.digest, writer_result_event: writer };
-  const builder = await record("builder", 3, { ...role("builder"), ...pinned,
+  let builder = await record("builder", 3, { ...role("builder"), ...pinned,
     outputs: [{ path: "greet.js", digest: digest("module.exports = () => 'hi';\n") }], ...change.builder });
+  await voided("builder", 12, builder);
+  if (change.voidRole === "builder" && change.recover) builder = await add(13, { ...role("builder"), ...pinned,
+    outputs: [{ path: "greet.js", digest: digest("module.exports = () => 'hi';\n") }], ...change.builder, attempt: 3 });
   for (const [name, text] of Object.entries(change.afterShown ?? {})) await repo.write(name, text);
   const judged = commit("build");
-  await record("judge", 4, { ...role("judge"), card_digest: judgeCard, ...pinned, builder_result_event: builder, judged_commit: judged,
+  const judge = await record("judge", 4, { ...role("judge"), card_digest: judgeCard, ...pinned, builder_result_event: builder, judged_commit: judged,
     judged_tree: repo.git(["rev-parse", `${judged}^{tree}`]).trim(), verdict: "accept", findings: [],
     findings_digest: "sha256:" + sha256(jcs([])), blocking_count: 0, ...change.judge });
+  await voided("judge", 14, judge);
   for (const [name, text] of Object.entries(change.after ?? {})) await repo.write(name, text);
   const merge = commit("judge receipt");
   const read = await readCareful({ cwd: repo.path, merge, mergedAt: at(30), head: merge, base, pr: 1,
@@ -204,6 +220,28 @@ test("a careful change with every record gets one unsigned integrated row with i
   assert.deepEqual(row!.shared_roles, [{ actor: "agent", roles: ["builder", "judge", "test-writer"] }]);
   assert.equal(row!.baseline_source, "recorded-local");
   assert.equal(classify(1, [], row).status, "verified");
+});
+
+test("CP73-VOID: a newer void hides each role's older result and recovery replaces the void", async () => {
+  for (const role of ["test-writer", "builder", "judge"] as const) {
+    const found = (await careful({ voidRole: role })).read as Careful;
+    assert.ok(found.reasons?.includes("careful-result-unproven"), `${role}: ${JSON.stringify(found)}`);
+    assert.equal(found.data[role === "test-writer" ? "writer_result_event" : role === "builder" ? "builder_result_event" : "judge_result_event"], undefined);
+  }
+  for (const role of ["test-writer", "builder"] as const) {
+    const found = (await careful({ voidRole: role, recover: true })).read as Careful;
+    assert.ok(!found.reasons?.includes("careful-result-unproven"), `${role}: ${JSON.stringify(found)}`);
+    assert.ok(found.data[role === "test-writer" ? "writer_result_event" : "builder_result_event"]);
+  }
+});
+
+test("CP73-VOID: approval observations must belong to the repository and output digests use raw bytes", async () => {
+  assert.ok((await reasons({ observationRepository: "other/project" })).includes("definition-approval-unproven"));
+  const bytes = Buffer.from([0xff, 0x00, 0x80]);
+  const found = await careful({ before: { "binary.bin": bytes }, builder: {
+    outputs: [{ path: "binary.bin", digest: "sha256:" + sha256(bytes) }],
+  } });
+  assert.deepEqual((found.read as Careful).reasons, []);
 });
 
 test("each broken record fails its own claim", async () => {
