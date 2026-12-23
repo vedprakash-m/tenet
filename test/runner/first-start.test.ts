@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
@@ -131,4 +131,148 @@ test("real assign refuses a companion receipt with another assignment digest", a
 	assert.equal(result.works[0]?.code, "TN-RUNNER-CONFIG", JSON.stringify(errors));
 	assert.match(errors[0]?.message ?? "", /receipt does not match/);
 	await assert.rejects(stat(marker), /ENOENT/);
+});
+
+async function assignmentAttack(
+	t: { after: (cleanup: () => Promise<void>) => void },
+	change: (input: Parameters<Awaited<ReturnType<typeof loadCoreApi>>["workAssign"]>[0], result: Awaited<ReturnType<Awaited<ReturnType<typeof loadCoreApi>>["workAssign"]>>) => Promise<void>,
+): Promise<{ code: string | undefined; message: string | undefined }> {
+	const { repo, core, work, marker } = await fixture(t);
+	const wrapped = {
+		...core,
+		async workAssign(input: Parameters<typeof core.workAssign>[0]) {
+			const result = await core.workAssign(input);
+			await change(input, result);
+			return result;
+		},
+	};
+	const errors: Array<{ code: string; message: string }> = [];
+	const result = await start({
+		cwd: repo.path, adapter: "command", works: [work], until: "approval", core: wrapped,
+		beforeHostPoll: () => launched(marker),
+		onError: (error) => errors.push(error),
+	});
+	assert.equal(result.works[0]?.code, "TN-RUNNER-CONFIG", JSON.stringify(errors));
+	await assert.rejects(stat(marker), /ENOENT/);
+	return { code: errors[0]?.code, message: errors[0]?.message };
+}
+
+test("real assign refuses forged assignment JSON", async (t) => {
+	const result = await assignmentAttack(t, async (input, assignment) => {
+		await writeFile(path.join(input.cwd, assignment.path), JSON.stringify({ ...assignment.assignment, card: "forged" }));
+	});
+	assert.match(result.message ?? "", /does not match the returned assignment digest/);
+});
+
+test("real assign refuses garbage assignment bytes", async (t) => {
+	const result = await assignmentAttack(t, async (input, assignment) => {
+		await writeFile(path.join(input.cwd, assignment.path), "garbage");
+	});
+	assert.match(result.message ?? "", /malformed/);
+});
+
+test("real assign refuses an empty assignment file", async (t) => {
+	const result = await assignmentAttack(t, async (input, assignment) => {
+		await writeFile(path.join(input.cwd, assignment.path), "");
+	});
+	assert.match(result.message ?? "", /empty/);
+});
+
+test("real assign refuses a receipt with extra fields", async (t) => {
+	const result = await assignmentAttack(t, async (input, assignment) => {
+		const filename = path.join(input.cwd, assignment.path.replace(/\.json$/, ".receipt.json"));
+		const value = JSON.parse(await readFile(filename, "utf8"));
+		await writeFile(filename, JSON.stringify({ ...value, extra: true }));
+	});
+	assert.match(result.message ?? "", /receipt does not match/);
+});
+
+test("real assign refuses a linked assignment parent folder", async (t) => {
+	const external = await mkdtemp(path.join(os.tmpdir(), "tenet-linked-assignments-"));
+	t.after(() => rm(external, { recursive: true, force: true }));
+	const result = await assignmentAttack(t, async (input, assignment) => {
+		const directory = path.dirname(path.join(input.cwd, assignment.path));
+		const target = path.join(external, "assignments");
+		await cp(directory, target, { recursive: true });
+		await rm(directory, { recursive: true, force: true });
+		await symlink(target, directory, process.platform === "win32" ? "junction" : "dir");
+	});
+	assert.match(result.message ?? "", /linked parent/);
+});
+
+test("real assign refuses a deleted assignment file", async (t) => {
+	const result = await assignmentAttack(t, async (input, assignment) => {
+		await rm(path.join(input.cwd, assignment.path));
+	});
+	assert.match(result.message ?? "", /missing/);
+});
+
+async function acceptanceAttack(
+	t: { after: (cleanup: () => Promise<void>) => void },
+	change: (input: Parameters<Awaited<ReturnType<typeof loadCoreApi>>["workResult"]>[0]) => Promise<void>,
+): Promise<{ code: string | undefined; message: string | undefined }> {
+	const { repo, core, work, marker } = await fixture(t);
+	const wrapped = {
+		...core,
+		async workResult(input: Parameters<typeof core.workResult>[0]) {
+			const result = await core.workResult(input);
+			await change(input);
+			return result;
+		},
+	};
+	const errors: Array<{ code: string; message: string }> = [];
+	const result = await start({
+		cwd: repo.path, adapter: "command", works: [work], until: "approval", core: wrapped,
+		onError: (error) => errors.push({ code: error.code, message: error.message }),
+	});
+	assert.equal(await readFile(marker, "utf8"), "launched");
+	assert.equal(result.works[0]?.code, "TN-RUNNER-CONFIG", JSON.stringify(errors));
+	return { code: errors[0]?.code, message: errors[0]?.message };
+}
+
+test("real result refuses a deleted acceptance journal", async (t) => {
+	const result = await acceptanceAttack(t, async (input) => {
+		const directory = path.join(input.cwd, ".tenet", "runs", input.work, "journal");
+		const [filename] = await readdir(directory);
+		assert.ok(filename);
+		await rm(path.join(directory, filename));
+	});
+	assert.match(result.message ?? "", /missing/);
+});
+
+test("real result refuses an empty accepted result file", async (t) => {
+	const result = await acceptanceAttack(t, async (input) => {
+		await writeFile(path.join(input.cwd, ".tenet", "runs", input.work, "results", "define-shape-1.json"), "");
+	});
+	assert.match(result.message ?? "", /empty/);
+});
+
+test("real result refuses a malformed acceptance journal", async (t) => {
+	const result = await acceptanceAttack(t, async (input) => {
+		const directory = path.join(input.cwd, ".tenet", "runs", input.work, "journal");
+		const [filename] = await readdir(directory);
+		assert.ok(filename);
+		await writeFile(path.join(directory, filename), "garbage");
+	});
+	assert.match(result.message ?? "", /malformed/);
+});
+
+test("real result still refuses another new .tenet file", async (t) => {
+	const result = await acceptanceAttack(t, async (input) => {
+		await writeFile(path.join(input.cwd, ".tenet", "runs", input.work, "journal", "unexpected.json"), "{}");
+	});
+	assert.match(result.message ?? "", /non-packet path/);
+});
+
+test("real result refuses a linked journal parent folder", async (t) => {
+	const external = await mkdtemp(path.join(os.tmpdir(), "tenet-linked-journal-"));
+	t.after(() => rm(external, { recursive: true, force: true }));
+	const result = await acceptanceAttack(t, async (input) => {
+		const directory = path.join(input.cwd, ".tenet", "runs", input.work, "journal");
+		const target = path.join(external, "journal");
+		await cp(directory, target, { recursive: true });
+		await rm(directory, { recursive: true, force: true });
+		await symlink(target, directory, process.platform === "win32" ? "junction" : "dir");
+	});
+	assert.match(result.message ?? "", /linked parent/);
 });
