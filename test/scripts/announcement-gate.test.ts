@@ -3,6 +3,32 @@ import test from "node:test";
 import { classify, report } from "../../scripts/announcement-gate.mjs";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
+async function gateRepo(name: string) {
+	const repo = await tmpRepo(name);
+	await repo.write("README.md", "base\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "base"]);
+	repo.git(["branch", "-M", "main"]);
+	return repo;
+}
+
+async function gateRecords(repo: Awaited<ReturnType<typeof tmpRepo>>, outcomes: unknown[]) {
+	repo.git(["checkout", "--orphan", "records"]);
+	repo.git(["rm", "-rf", "."]);
+	await repo.write("board/board.json", JSON.stringify({ schema_version: 1, work_outcomes: outcomes }));
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "records"]);
+	repo.git(["update-ref", "refs/tenet/records", "HEAD"]);
+}
+
+function outcome(pr: number, commit: string, overrides: Record<string, unknown> = {}) {
+	return {
+		work: `pr-${pr}`, pr, lane: "quick", endpoint: "integrated", signed: true,
+		claims: { all_satisfied: true, unsatisfied: [] }, verified_at: "2026-12-20T00:00:00Z",
+		tested_commit: commit, ...overrides,
+	};
+}
+
 test("announcement gate requires a kernel endpoint, satisfied claims and a time", () => {
 	assert.deepEqual(classify(1, [{ id: "CP-0001", lane: "careful" }], null), {
 		status: "missing", lane: "careful",
@@ -152,4 +178,69 @@ test("announcement gate prefers a record-bound commit over a later subject marke
 	assert.deepEqual(result.rows.map(({ pr, commit, title, status, signature }) => [pr, commit, title, status, signature]), [
 	  [11, recorded, "Recorded change without a PR marker", "verified", "unsigned"],
 	]);
+});
+
+test("announcement gate does not let an unrecorded merge steal a verified commit", async (t) => {
+	const repo = await gateRepo("gate-unrecorded-merge");
+	t.after(() => repo.cleanup());
+	await repo.write("real.md", "real\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "Real verified change (#10)"]);
+	const real = repo.git(["rev-parse", "HEAD"]).trim();
+	repo.git(["checkout", "-b", "evil"]);
+	await repo.write("evil.md", "evil\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "evil"]);
+	repo.git(["checkout", "main"]);
+	repo.git(["merge", "--no-ff", "evil", "-m", "Merge pull request #10 from attacker/evil", "-m", "Evil PR"]);
+	await gateRecords(repo, [outcome(10, real)]);
+	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-23T00:00:00Z", null);
+	assert.deepEqual(result.rows.map(({ pr, commit, status }) => [pr, commit, status]), [[10, real, "verified"]]);
+});
+
+test("announcement gate rejects conflicting claim satisfaction", () => {
+	const failed = outcome(20, "a".repeat(40), {
+		all_claims_satisfied: true, claims: { all_satisfied: false, unsatisfied: ["tests-failed"] },
+	});
+	assert.deepEqual(classify(20, [], failed), { status: "missing", lane: "quick", missing: ["claims satisfied"] });
+	assert.deepEqual(classify(20, [], { ...failed, claims: { all_satisfied: true, unsatisfied: ["tests-failed"] } }), {
+		status: "missing", lane: "quick", missing: ["claims satisfied"],
+	});
+});
+
+test("announcement gate ignores future commit bindings when selecting a verified change", async (t) => {
+	const repo = await gateRepo("gate-future-binding");
+	t.after(() => repo.cleanup());
+	await repo.write("real.md", "real\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "Real verified change (#12)"]);
+	const real = repo.git(["rev-parse", "HEAD"]).trim();
+	await repo.write("future.md", "future\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "Unrelated future change"]);
+	const future = repo.git(["rev-parse", "HEAD"]).trim();
+	await gateRecords(repo, [
+		outcome(12, real),
+		outcome(12, future, { verified_at: "2026-12-30T00:00:00Z" }),
+	]);
+	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-23T00:00:00Z", null);
+	assert.deepEqual(result.rows.map(({ pr, commit, status }) => [pr, commit, status]), [[12, real, "verified"]]);
+});
+
+test("announcement gate uses a merge commit's own unverified outcome over an older integration", async (t) => {
+	const repo = await gateRepo("gate-unverified-merge");
+	t.after(() => repo.cleanup());
+	repo.git(["checkout", "-b", "feature"]);
+	await repo.write("feature.md", "feature\n");
+	repo.git(["add", "."]);
+	repo.git(["commit", "-m", "feature"]);
+	repo.git(["checkout", "main"]);
+	repo.git(["merge", "--no-ff", "feature", "-m", "Merge pull request #50 from test/feature", "-m", "Merged change"]);
+	const merge = repo.git(["rev-parse", "HEAD"]).trim();
+	await gateRecords(repo, [
+		outcome(50, "a".repeat(40)),
+		outcome(50, merge, { endpoint: "implemented-unverified", claims: { all_satisfied: false, unsatisfied: ["tests-failed"] } }),
+	]);
+	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-23T00:00:00Z", null);
+	assert.deepEqual(result.rows.map(({ pr, commit, status }) => [pr, commit, status]), [[50, merge, "missing"]]);
 });
