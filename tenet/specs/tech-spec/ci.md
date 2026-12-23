@@ -194,7 +194,7 @@ Alpha.0 closed-unmerged PRs stop at their last evaluation. **Merge queues** (L-0
 - `proof/<pr or main>/<evaluation_id>/<run_id>-<attempt>.json` (immutable)
 - `proof/<pr or main>/latest` (forward-only by run start time)
 - `rules/<yyyy-mm>.jsonl` (`{evaluation_id, run, pr, rule, mode, would_block, at}` per run/rule)
-- alpha.1+: `works/pr-<n>/events/<id>.json`, `decisions/<id>.json`, `board/board.json`
+- alpha.1+: `works/pr-<n>/events/<id>.json`, `decisions/<id>.json`, `board/board.json`. **Proposed, needs Owner approval:** [verified outcomes](ci/verified-outcomes.md#verified-outcomes) says who writes the work events and the board
 - alpha.1+: `observations/pr-<n>/<id>.json`, where `<id>` is the SHA-256 hex of RFC 8785 `{repository, pr, action, head_sha, at}` from CI §3. The record is `{kind: "forge-observation", schema_version: 1, data: {reason: "no-work-stream"|"stale-forge-event"|"illegal-destination", forge}}`, with `forge` equal to CP-0007's `data.forge` object. `readProofRecord` reads it. The board shows these observations (CP-0008), and proof retention applies: 30 days unless referenced by `works/` or `decisions/`.
 - alpha.1+: immutable decision requests at `decisions/requests/<request_id>.json`, presentations at `decisions/presentations/<id>.json`, and decision observations (including not-useful replies) at `observations/pr-<n>/<id>.json` with `kind: "decision-observation"`. Presentations pin the request, work, evaluation, commit, visible source ID and presentation time. Decision observations follow forge observation retention.
 
