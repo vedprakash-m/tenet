@@ -134,7 +134,7 @@ function parseJunit(text: string, options: ReportReadOptions) {
           visit(node.children, file, active);
           continue;
         }
-        const suite: TestSuite = { name, cases: [] };
+        const suite: TestSuite = { name, cases: [], case_statuses: [] };
         for (const attr of ["tests", "failures", "errors", "skipped"] as const) {
           const raw = xmlAttr(node, attr);
           if (/^\d+$/.test(raw) && Number.isSafeInteger(Number(raw))) suite[attr] = Number(raw);
@@ -148,7 +148,10 @@ function parseJunit(text: string, options: ReportReadOptions) {
       const parsed = junitCase(node, options, inheritedFile);
       teardownFailed ||= parsed.teardown;
       const testCase = parsed.testCase;
-      for (const suite of active) suite.cases.push(testCase.full_name);
+      for (const suite of active) {
+        suite.cases.push(testCase.full_name);
+        suite.case_statuses?.push(testCase.status);
+      }
       const existing = collapsed.get(testCase.full_name);
       if (!existing) {
         collapsed.set(testCase.full_name, testCase);

@@ -54,19 +54,10 @@ function formatReportPath(filename: string, cwd?: string): string {
 
 function mergeReports(reports: TestReport[], reportPath: string, kind: string): TestReport {
   const merged = new Map<string, TestCase>();
-  const suites = new Map<string, TestSuite>();
+  const suites: TestSuite[] = [];
   for (const report of reports) {
     for (const suite of report.suites ?? []) {
-      const existing = suites.get(suite.name);
-      if (!existing) {
-        suites.set(suite.name, { ...suite, cases: [...suite.cases] });
-        continue;
-      }
-      for (const attr of ["tests", "failures", "errors", "skipped"] as const) {
-        const value = suite[attr];
-        if (value !== undefined) existing[attr] = Math.max(existing[attr] ?? 0, value);
-      }
-      existing.cases = [...new Set([...existing.cases, ...suite.cases])];
+      suites.push({ ...suite, cases: [...suite.cases], ...(suite.case_statuses ? { case_statuses: [...suite.case_statuses] } : {}) });
     }
     for (const testCase of report.cases) {
       const existing = merged.get(testCase.full_name);
@@ -88,7 +79,7 @@ function mergeReports(reports: TestReport[], reportPath: string, kind: string): 
   return {
     runner: reports[0]?.runner ?? "none",
     cases,
-    ...(suites.size ? { suites: [...suites.values()] } : {}),
+    ...(suites.length ? { suites } : {}),
     teardown_failed: reports.some((report) => report.teardown_failed),
     inconclusive: cases.length === 0,
   };

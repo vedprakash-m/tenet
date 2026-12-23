@@ -18,6 +18,7 @@ export type TestSuite = {
   errors?: number;
   skipped?: number;
   cases: string[];
+  case_statuses?: TestStatus[];
 };
 
 export type TestReport = {
