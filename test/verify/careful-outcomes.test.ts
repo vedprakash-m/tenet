@@ -160,7 +160,11 @@ async function careful(change: Change = {}) {
   return { read, merge, base, shared, repo, criteriaDigest: binding.criteria_digest };
 }
 
-const reasons = async (change: Change) => ((await careful(change)).read as Careful).reasons;
+// A record the event schema refuses makes the whole packet history unreadable.
+const reasons = async (change: Change) => {
+  const read = (await careful(change)).read as Careful & { ineligible?: string };
+  return read.reasons ?? [read.ineligible!];
+};
 
 function outcome(read: Careful, merge: string, criteriaDigest: string) {
   const card = { evaluation_id: "evaluation-2", tested: { commit: merge }, acceptance_digest: criteriaDigest.slice(7),
@@ -208,8 +212,8 @@ test("each broken record fails its own claim", async () => {
     ["no approval by the merge", { answers: [{ choice: "approve", time: at(45) }] }, "definition-approval-unproven"],
     ["a stop before the merge", { answers: [{ choice: "approve", time: at(1) }, { choice: "stop", time: at(2) }] }, "definition-approval-unproven"],
     ["an untimed answer beside another", { answers: [{ choice: "approve", time: at(1) }, { choice: "approve", time: null }] }, "definition-approval-unproven"],
-    ["outputs as text", { writer: { outputs: ["test/greeting.test.js@sha256:" + "1".repeat(64)] } }, "current-pin-invalid"],
-    ["a builder output without a digest", { builder: { outputs: [{ path: "greet.js" }] } }, "careful-role-binding-invalid"],
+    ["outputs as text", { writer: { outputs: ["test/greeting.test.js@sha256:" + "1".repeat(64)] } }, "careful-packet-history-invalid"],
+    ["a builder output without a digest", { builder: { outputs: [{ path: "greet.js" }] } }, "careful-packet-history-invalid"],
     ["no builder result", { without: "builder" }, "careful-result-unproven"],
     ["a subset pin", { pin: { cases: [] } }, "current-pin-invalid"],
     ["a pin for another assignment", { pin: { assignment_digest: wrong } }, "current-pin-invalid"],
