@@ -151,7 +151,11 @@ function latest(answers: readonly Answer[]): Omit<Answer, "time"> | null {
  * allows local proof, so an approval found without such a request is not one: the Owner answers on the forge.
  */
 export async function localApprovalCounts(identity: Work, events: readonly Event[], approval: Event): Promise<boolean> {
-  const { level } = await loadPolicy({ cwd: identity.cwd });
+  // Without a policy file no level has been chosen, so the default one, observe, applies.
+  const level = await loadPolicy({ cwd: identity.cwd }).then((policy) => policy.level, (error: { code?: string }) => {
+    if (error.code !== "TN-POLICY-MISSING") throw error;
+    return "observe";
+  });
   return !["verify", "assure"].includes(level ?? "") || events.some((event) =>
     event.type === "decision.requested" && event.id === approval.data?.request && event.data?.proof === "local");
 }
