@@ -147,8 +147,43 @@ test("killing during acceptance replays the journal and continues", async (t) =>
 	assert.equal(await readFile(marker, "utf8").then(Boolean), true);
 	assert.equal(next.works[0]?.state, "waiting-human", JSON.stringify({ next, errors }));
 	assert.equal(errors[0]?.code, "TN-RUNNER-BUSY");
-	assert.match(errors[0]?.message ?? "", /recorder.*approval/i);
+	assert.match(errors[0]?.message ?? "", /shaped change is saved.*cannot create.*approval request.*careful changes stop here/i);
 	const journals = await readdir(journal);
 	const contents = await Promise.all(journals.map(async (name) => [name, JSON.parse(await readFile(path.join(journal, name), "utf8")).result]));
 	assert.equal(journals.length, 1, JSON.stringify(contents));
 });
+
+for (const assignmentPath of [undefined, "tenet/packets/forged.json"]) {
+	test(`forged commit intent refuses ${assignmentPath ?? "missing"} assignment path`, async (t) => {
+		const { repo, core, work, marker, forge } = await fixture(t);
+		const runner = await child(repo.path, work, true);
+		t.after(() => { if (runner.exitCode === null) runner.kill("SIGKILL"); });
+		const worktree = path.join(repo.path, ".tenet", "runs", work, "worktree");
+		const journal = path.join(worktree, ".tenet", "runs", work, "journal");
+		const results = path.join(worktree, ".tenet", "runs", work, "results");
+		const reservation = path.join(repo.path, ".tenet", "runner", "works", `${work}.json`);
+		try {
+			await waitFor(() => stat(marker).then(() => true, () => false));
+			await waitFor(() => stat(path.join(repo.path, ".tenet", "acceptance-ready")).then(() => true, () => false));
+		} finally {
+			runner.kill("SIGKILL");
+			await exited(runner);
+		}
+		const state = JSON.parse(await readFile(reservation, "utf8"));
+		if (assignmentPath === undefined) delete state.pending_acceptance.assignment_path;
+		else state.pending_acceptance.assignment_path = assignmentPath;
+		const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: worktree, encoding: "utf8" }).stdout.trim();
+		const tree = spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: worktree, encoding: "utf8" }).stdout.trim();
+		state.pending_acceptance.commit_intent = {
+			parent: head, tree, paths: [], snapshot: state.pending_acceptance.before_result,
+		};
+		await writeFile(reservation, JSON.stringify(state, null, 2) + "\n");
+		await rm(journal, { recursive: true, force: true });
+		await rm(results, { recursive: true, force: true });
+		const errors: Array<{ code: string; message: string }> = [];
+		const next = await start({ cwd: repo.path, adapter: "command", works: [work], until: "approval", core, forge, onError: (error) => errors.push({ code: error.code, message: error.message }) });
+		assert.equal(next.works[0]?.code, "TN-RUNNER-CONFIG", JSON.stringify(errors));
+		assert.match(errors[0]?.message ?? "", /assignment path|journal|result/i);
+		assert.equal(spawnSync("git", ["rev-parse", "HEAD"], { cwd: worktree, encoding: "utf8" }).stdout.trim(), head);
+	});
+}

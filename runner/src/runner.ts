@@ -4,12 +4,13 @@ import {
 	lstat,
 	mkdir,
 	readFile,
+	readdir,
 	readlink,
 	rm,
 	stat,
 } from "node:fs/promises";
 import path from "node:path";
-import { jcs, sha256 } from "@vedprakash-m/tenet";
+import { jcs, readYaml, sha256 } from "@vedprakash-m/tenet";
 import { selectAdapter } from "./adapters/index.js";
 import { loadConfig } from "./config.js";
 import { type CoreApi, type CoreStreams, loadCoreApi } from "./core-api.js";
@@ -85,6 +86,7 @@ export type StartOptions = {
 	now?: () => Date;
 	works?: string[];
 	adapter?: AdapterName;
+	base?: string;
 	until?: "approval" | "pull-request" | "done";
 	waitMinutes?: number;
 	parallel?: number;
@@ -230,6 +232,8 @@ async function startExisting(
 		}
 		return worktree.waiting;
 	}
+	const prior = quick ? null : await readReservation(context.checkout, work);
+	const publicationBase = quick ? undefined : await resolvePublicationBase(context.checkout, context.base ?? prior?.publication_base);
 	const leaseExpiry = new Date(
 		(context.now?.() ?? new Date()).getTime() + 30 * 60_000,
 	);
@@ -240,9 +244,10 @@ async function startExisting(
 		branch,
 		leaseExpiry,
 	);
+	if (publicationBase) reservation.publication_base = publicationBase;
 	const streams = coreStreams(context, worktree.path);
 	let leased = false;
-	let recoveredAcceptance = false;
+	let recoveredAcceptance = previous?.phase === "accepted";
 	const takeLease = async (): Promise<string[]> => {
 		if (quick) return [];
 		const lease = await context.core.workLease({
@@ -576,7 +581,7 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 			createdPaths = [...new Set([...createdPaths, ...afterNew.files.keys()])];
 		}
 	}
-	assertCorePaths(createdPaths);
+	await assertCorePaths(createdPaths, new Set(), result.work?.alias, result.branch, detached);
 	if (!result.work?.alias || !result.branch) {
 		reservation.work = result.work?.id ?? "quick";
 		reservation.phase = "waiting-human";
@@ -649,7 +654,7 @@ async function startNew(context: NewStartContext): Promise<WorkStartResult> {
 			).stdout
 				.split(/\r?\n/)
 				.filter(Boolean);
-			assertCorePaths(committedPaths);
+			await assertCorePaths(committedPaths, new Set(), work, reservation.branch, reservation.worktree);
 			reservation.receipts.commit = {
 				commit: currentHead,
 				tree: (
@@ -772,6 +777,9 @@ async function drive(
 			if (context.until === "approval") {
 				return await reachedAndReleased(work, reservation, context);
 			}
+			if (acceptedStep && isCarefulShape(next.work.lane, reservation)) {
+				return await waitingForApproval(work, reservation, context);
+			}
 			if (Date.now() >= limit) {
 				reservation.phase = "waiting-human";
 				reservation.recovery_action = human.command ?? human.action;
@@ -808,7 +816,7 @@ async function drive(
 		if (!action) return await reachedAndReleased(work, reservation, context);
 		const assignmentStep = action.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
 		if (acceptedStep && actionRunsHost(action) &&
-			assignmentStep === acceptedStep && context.until === "approval") {
+			assignmentStep === acceptedStep && isCarefulShape(next.work.lane, reservation)) {
 			return await waitingForApproval(work, reservation, context);
 		}
 		if (action.action === "move" && action.command) {
@@ -848,17 +856,20 @@ async function drive(
 				context.until === "pull-request" &&
 				reservation.receipts.pull_request
 			) {
-				await readyPullRequest(reservation, context.forge);
-				return await reachedAndReleased(work, reservation, context);
+				if (await readyEligible(work, next.work.lane, reservation, context)) {
+					await readyPullRequest(reservation, context.forge);
+					return await reachedAndReleased(work, reservation, context);
+				}
+				return await waitingForApproval(work, reservation, context);
 			}
-			if (context.until === "approval" && reservation.phase === "accepted") {
+			if (reservation.phase === "accepted" && isCarefulShape(next.work.lane, reservation)) {
 				acceptedStep = reservation.step;
 				const afterAcceptance = await pinnedNext(work, reservation, context);
-				if (afterAcceptance.next_actions.some(isHumanAction)) {
+				if (context.until === "approval" && afterAcceptance.next_actions.some(isHumanAction)) {
 					return await reachedAndReleased(work, reservation, context);
 				}
 				const nextStep = afterAcceptance.next_actions[0]?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
-				if (nextStep === reservation.step) return await waitingForApproval(work, reservation, context);
+				if (nextStep === reservation.step || context.until !== "approval") return await waitingForApproval(work, reservation, context);
 			}
 			return await waitingForCi(work, reservation, context);
 		}
@@ -869,8 +880,11 @@ async function drive(
 			continue;
 		}
 		if (context.until === "pull-request" && reservation.receipts.pull_request) {
-			await readyPullRequest(reservation, context.forge);
-			return await reachedAndReleased(work, reservation, context);
+			if (await readyEligible(work, next.work.lane, reservation, context)) {
+				await readyPullRequest(reservation, context.forge);
+				return await reachedAndReleased(work, reservation, context);
+			}
+			return await waitingForApproval(work, reservation, context);
 		}
 		if (action.action === "stop/escalate" || action.action === "escalate") {
 			await context.core.workEscalate({
@@ -899,14 +913,29 @@ function isHumanAction(action: { who: string; request?: unknown }): boolean {
 	return ["person", "owner"].includes(action.who.toLowerCase()) || action.request !== undefined;
 }
 
+function isCarefulShape(lane: string | null, reservation: Reservation): boolean {
+	return (lane === "careful" || lane === "deep") &&
+		(reservation.launch_intent?.station === "define" || reservation.step === "shape");
+}
+
+async function readyEligible(work: string, lane: string | null, reservation: Reservation, context: StartContext): Promise<boolean> {
+	if (lane === "quick" || /^pr-[1-9]\d*$/.test(work)) return true;
+	if ((lane !== "careful" && lane !== "deep") || reservation.launch_intent?.station !== "build" ||
+		!reservation.receipts.push || !reservation.receipts.commit ||
+		reservation.receipts.push.sha !== reservation.receipts.commit.commit || !context.core.workInspect) return false;
+	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
+	return (inspected.events ?? []).some((event) =>
+		event.type === "decision.made" && event.data?.name === "approve-definition" && event.data.option === "approve");
+}
+
 async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {
-	const message = `The accepted ${reservation.step ?? "step"} is waiting for the recorder to post the Owner's approval request.`;
+	const message = "The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here.";
 	reservation.phase = "accepted";
-	reservation.recovery_action = `${message} Run tenet next --work ${work} to check.`;
+	reservation.recovery_action = message;
 	await saveReservation(context.checkout, reservation);
 	context.onError?.(new RunnerError("TN-RUNNER-BUSY", message, {
 		exitCode: 4,
-		fix: `Wait for the recorder, then run tenet next --work ${work} to check the approval request.`,
+		fix: "Careful changes stop here in this version.",
 	}));
 	return { work, state: "waiting-human", attempt: reservation.attempt };
 }
@@ -1090,7 +1119,7 @@ async function executeAgentStep(
 	const beforeCore = await workingSnapshot(reservation.worktree);
 	const assignmentChanges = await workingDelta(reservation.worktree, beforeAssignment, beforeCore);
 	const assignmentArtifacts = await assignmentLocalPaths(reservation.worktree, work, assignment);
-	assertCorePaths(assignmentChanges, assignmentArtifacts);
+	await assertCorePaths(assignmentChanges, assignmentArtifacts, work, reservation.branch, reservation.worktree);
 	const assignmentCorePaths = assignmentChanges.filter((filename) => !assignmentArtifacts.has(filename));
 	const actor = assignment.assignment.card;
 	const runId = randomUUID();
@@ -1165,7 +1194,7 @@ async function executeAgentStep(
 			beforeCore,
 			beforeHost,
 		)])].sort();
-		assertCorePaths(corePaths);
+		await assertCorePaths(corePaths, new Set(), work, reservation.branch, reservation.worktree);
 		const keep =
 			context.keepTranscripts ?? context.config.transcripts === "keep";
 		const logPath = path.join(
@@ -1586,7 +1615,7 @@ export async function completeAcceptedResult(
 			);
 		}
 	} else {
-		assertCorePaths(acceptedCorePaths, acceptanceArtifacts);
+		await assertCorePaths(acceptedCorePaths, acceptanceArtifacts, work, reservation.branch, reservation.worktree);
 		const commitCorePaths = acceptedCorePaths.filter((filename) => !acceptanceArtifacts.has(filename));
 		await commitAcceptedOutput(
 			reservation.worktree,
@@ -1870,7 +1899,7 @@ async function pushAndDraft(
 			"accepted reservation no longer matches its committed candidate",
 		);
 	}
-	const base = reservation.creation?.base ?? await defaultBranch(checkout);
+	const base = reservation.publication_base ?? reservation.creation?.base ?? await defaultBranch(checkout);
 	let rows: PullRequestReceipt[];
 	try {
 		rows = await forge.findPullRequests({
@@ -2201,10 +2230,16 @@ async function acceptanceLocalPaths(
 	const attempt = pending.attempt ?? (typeof result.attempt === "number" ? result.attempt : undefined);
 	const assignmentDigest = pending.assignment_digest ?? reservation.launch_intent?.assignment_digest;
 	const assignmentPath = pending.assignment_path?.replaceAll("\\", "/");
-	if (!station || !step || !Number.isInteger(attempt) || (attempt ?? 0) < 1) return allowed;
+	if (!station || !step || !Number.isInteger(attempt) || (attempt ?? 0) < 1) {
+		if (requireAll && !pending.quick) throw configError(`${work}.assignment`, "the accepted result has no exact assignment path");
+		return allowed;
+	}
 	const canonicalAssignment = `.tenet/runs/${safeSegment(work)}/assignments/${safeSegment(station)}-${safeSegment(step)}-${attempt}.json`;
 	const expected = acceptancePaths(work, station, step, attempt ?? 0, result);
 	const canonical = assignmentPath === canonicalAssignment;
+	if (requireAll && !pending.quick && !canonical) {
+		throw configError(assignmentPath ?? `${work}.assignment`, "the accepted result has no exact assignment path for this work");
+	}
 	if (!canonical && !changed.includes(expected.journal) && !changed.includes(expected.result)) return allowed;
 	if (result.work !== work || result.step !== step || result.attempt !== attempt ||
 		(assignmentDigest !== undefined && result.assignment_digest !== assignmentDigest)) {
@@ -2309,14 +2344,54 @@ function parseLocalArtifact(filename: string, raw: string | undefined): unknown 
 	}
 }
 
-function assertCorePaths(paths: string[], allowed = new Set<string>()): void {
+async function assertCorePaths(
+	paths: string[],
+	allowed = new Set<string>(),
+	work?: string,
+	branch?: string | null,
+	worktree?: string,
+): Promise<void> {
+	const packet = work && worktree ? await activePacketRoot(worktree, work, branch) : undefined;
 	for (const filename of paths) {
-		if (!allowed.has(filename) && !filename.startsWith("tenet/")) {
+		const portable = filename.replaceAll("\\", "/");
+		const segment = branch?.replace(/^tenet\//i, "");
+		const activePacket = packet ?? (work && segment?.toLowerCase().startsWith(`${work.toLowerCase()}-`)
+			? `tenet/packets/${segment.toLowerCase()}/` : undefined);
+		if (!allowed.has(filename) && (!activePacket || portable.split("/").includes("..") ||
+			!portable.toLowerCase().startsWith(activePacket))) {
 			throw configError(
 				filename,
 				"the core changed a non-packet path without a validated output receipt",
 			);
 		}
+	}
+
+	async function activePacketRoot(worktree: string, work: string, branch?: string | null): Promise<string | undefined> {
+		const directory = path.join(worktree, "tenet", "packets");
+		const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
+			if (isMissingPath(error)) return [];
+			throw error;
+		});
+		const candidates = entries.filter((entry) => entry.isDirectory() && entry.name.toLowerCase().startsWith(`${work.toLowerCase()}-`));
+		const segment = branch?.replace(/^tenet\//i, "");
+		const branchMatch = segment ? candidates.find((entry) => entry.name.toLowerCase() === segment.toLowerCase()) : undefined;
+		if (branchMatch) {
+			const packet = await readYaml(path.join(directory, branchMatch.name, "packet.yaml")).catch((error) => {
+				if (isMissingPath(error)) return undefined;
+				throw error;
+			});
+			if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() !== work.toLowerCase()) return undefined;
+			return `tenet/packets/${branchMatch.name.toLowerCase()}/`;
+		}
+		const matching: string[] = [];
+		for (const entry of candidates) {
+			const packet = await readYaml(path.join(directory, entry.name, "packet.yaml")).catch((error) => {
+				if (isMissingPath(error)) return undefined;
+				throw error;
+			});
+			if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() === work.toLowerCase()) matching.push(entry.name);
+		}
+		return matching.length === 1 ? `tenet/packets/${matching[0]?.toLowerCase()}/` : undefined;
 	}
 }
 
@@ -2472,6 +2547,18 @@ async function defaultBranch(cwd: string): Promise<string> {
 	throw new RunnerError("TN-USAGE-WORK", "The base branch is unknown.", {
 		exitCode: 2,
 		fix: "Pass --base <branch> or run git remote set-head origin --auto.",
+	});
+}
+
+async function resolvePublicationBase(cwd: string, explicit?: string): Promise<string> {
+	const base = explicit ?? await defaultBranch(cwd);
+	const local = await git(cwd, ["rev-parse", "--verify", `${base}^{commit}`], true);
+	if (local.code === 0) return base;
+	const remote = await git(cwd, ["rev-parse", "--verify", `refs/remotes/origin/${base}^{commit}`], true);
+	if (remote.code === 0) return base;
+	throw new RunnerError("TN-USAGE-WORK", `The base branch ${base} could not be resolved.`, {
+		exitCode: 2,
+		fix: "Pass --base <branch> with an existing branch or run git remote set-head origin --auto.",
 	});
 }
 
