@@ -2,7 +2,7 @@
 
 This page names shipped behavior, advisory behavior and work that is not built yet. It does not count an open pull request or a draft packet as released behavior.
 
-Core and runner 0.4.1 are published on npm; 0.4.0 remains available.
+Core and runner 0.4.1 are published on npm; 0.4.0 remains available. The 0.4.2 release is pending.
 
 ## Shipped by release
 
@@ -21,7 +21,7 @@ Core and runner 0.4.1 are published on npm; 0.4.0 remains available.
 | Two-job sealed verification | Built. The test job and attest job keep test execution and signing separate. | 0.3.0 |
 | Work commands | Built on the 0.4.0 tag. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. | 0.4.0 |
 | Quick-pull-request work refusal | Built. Commands for `pr-<n>` refuse local work mutations except the allowed read and replay operations. | 0.4.0 |
-| Reference runner | Built. In 0.4.1, a careful change stops after shaping because this version cannot create the definition approval request. The runner saves the shaped change and leaves its pull request in draft. The live real-sandbox proof is still pending. | 0.4.0 |
+| Reference runner | In 0.4.2, the runner saves the shaped change and leaves its pull request in draft because this version cannot create the definition approval request. Published 0.4.1 did not complete shape through the runner. The live real-sandbox proof is still pending. | 0.4.2, pending release |
 | Core and runner release pair | Core and runner 0.4.0 are published on npm. The tag and matching-pair metadata are present. | 0.4.0 |
 | Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository. | 0.4.0 |
 | Post-0.4.0 base recovery fixes | PR [#266](https://github.com/vedprakash-m/tenet/pull/266) named `--base` and origin-head recovery in the `tenet new` error; PR [#267](https://github.com/vedprakash-m/tenet/pull/267) named the same options in runner creation output; PR [#268](https://github.com/vedprakash-m/tenet/pull/268) told first-run init users to commit before onboarding. These fixes are not in 0.4.0. | Post-release fixes |
@@ -59,4 +59,4 @@ See [Health indicators](health.md).
 
 Advisory means Tenet reports or records the result without making it the reason a pull request stops. Enforced means the pinned rule can block when all required inputs apply.
 
-The careful lane stops after shaping because nothing creates the definition approval request yet. The live sandbox proof remains pending; Tenet must not describe it as observed or passed until it exists.
+In 0.4.2 (pending release), the careful lane stops after shaping because nothing creates the definition approval request yet. The live sandbox proof remains pending; Tenet must not describe it as observed or passed until it exists.
