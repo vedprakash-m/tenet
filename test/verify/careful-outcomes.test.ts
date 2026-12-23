@@ -29,7 +29,7 @@ type Change = {
   builder?: Record<string, unknown>;
   judge?: Record<string, unknown>;
   pin?: Record<string, unknown>;
-  answers?: Array<{ choice: "approve" | "stop"; time: string | null }>;
+  answers?: Array<{ choice: "approve" | "stop" | "revise"; time: string | null; repository?: string | null; filed?: boolean }>;
   selfAccepted?: boolean;
   after?: Record<string, string>;
   second?: boolean;
@@ -47,7 +47,7 @@ type Change = {
   without?: "test-writer" | "builder" | "judge";
   voidRole?: "test-writer" | "builder" | "judge";
   recover?: boolean;
-  observationRepository?: string;
+  observationRepository?: string | null;
 };
 
 const spec = (first: string, second: string) => `---
@@ -112,10 +112,12 @@ async function careful(change: Change = {}) {
       subject: { digest: binding.definition_digest }, "x-criteria-digest": binding.criteria_digest,
       evaluation_id: "evaluation-1", actor: "owner",
       proof: { strength: "forge-verified", ...(change.selfAccepted ? { self_accepted: true } : {}) },
-      ...(answer.choice === "approve" ? { kind: "approve" } : { kind: "choose", choice_id: "1" }) };
-    shared[`decisions/${key(index + 1)}.json`] = JSON.stringify(decision);
+      ...(answer.choice === "approve" ? { kind: "approve" } : { kind: "choose", choice_id: answer.choice === "stop" ? "1" : "2" }) };
+    if (answer.filed !== false) shared[`decisions/${key(index + 1)}.json`] = JSON.stringify(decision);
+    const repository = answer.repository !== undefined ? answer.repository
+      : change.observationRepository !== undefined ? change.observationRepository : "fixture/project";
     shared[`observations/pr-1/${key(index + 1)}.json`] = JSON.stringify({ data: { candidate: decision,
-      repository: change.observationRepository ?? "fixture/project", observation: answer.time === null ? {} : { created_at: answer.time } } });
+      ...(repository === null ? {} : { repository }), observation: answer.time === null ? {} : { created_at: answer.time } } });
   }
 
   const approval = { request_id: request.request_id, decision_key: key(1) };
@@ -242,6 +244,17 @@ test("CP73-VOID: approval observations must belong to the repository and output 
     outputs: [{ path: "binary.bin", digest: "sha256:" + sha256(bytes) }],
   } });
   assert.deepEqual((found.read as Careful).reasons, []);
+});
+
+test("CP73-VOID-2: filed revise with foreign or missing observation repository remains unproven", async () => {
+  for (const repository of ["other/project", null]) {
+    const found = await reasons({ answers: [{ choice: "approve", time: at(1) },
+      { choice: "revise", time: at(2), repository }] });
+    assert.ok(found.includes("definition-approval-unproven"), `${repository}: ${JSON.stringify(found)}`);
+  }
+  const foreign = await reasons({ answers: [{ choice: "approve", time: at(1) },
+    { choice: "revise", time: at(2), repository: "other/project", filed: false }] });
+  assert.ok(!foreign.includes("definition-approval-unproven"), JSON.stringify(foreign));
 });
 
 test("each broken record fails its own claim", async () => {

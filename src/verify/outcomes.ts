@@ -279,8 +279,8 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     const data = object(value.data);
     const observation = object(data.observation);
     const repository = data.repository ?? observation.repository;
-    observed.add(key);
     if (typeof repository !== "string" || repository.toLowerCase() !== input.repository.toLowerCase()) continue;
+    observed.add(key);
     const filed = files.get(`decisions/${key}.json`);
     const decision = filed ?? object(data.candidate);
     if (!applies(decision)) continue;
