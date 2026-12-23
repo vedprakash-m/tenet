@@ -6,10 +6,11 @@ import { healthAreaDefinitions } from "../policy/load.js";
 import { jcs, sha256 } from "../core/hash.js";
 import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
 import { decisionRevision } from "./decisions.js";
-import { evaluateHealth, reportSlots, type HealthResult, type Indicator } from "./health.js";
+import { evaluateHealth, healthScopeDigest, reportSlots, type HealthResult, type Indicator } from "./health.js";
 import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
 import type { Observation } from "./health-tighten.js";
 import type { BundleData, VerificationBundle } from "./bundle.js";
+import type { SupervisionBinding } from "./health-supervision.js";
 
 export function healthCard(results: HealthResult[], watch: string[] = []): NonNullable<ProofCard["health"]> {
   const totals = { holding: 0, improved: 0, regressed: 0, waived: 0, unknown: 0, n_a: 0 };
@@ -21,7 +22,7 @@ export function healthCard(results: HealthResult[], watch: string[] = []): NonNu
     const key = item.status === "not-applicable" ? "n_a" : item.status;
     totals[key] += 1;
     const id = item.area + "::" + item.indicator;
-    const title = [id, item.code, ...(item.findingKeys ?? []).map((key) => item.indicator + "/" + key),
+    const title = [id, item.code, ...(item.coverage_unverified ? ["coverage_unverified"] : []), ...(item.findingKeys ?? []).map((key) => item.indicator + "/" + key),
       ...(item.lowSample ? ["low sample"] : [])].filter(Boolean).join(" · ");
     if (item.advisory === "baseline stale") sections.stale.push(id);
     if (item.status === "regressed") (item.blocks ? sections.blocking_regressed : sections.advisory_regressed).push(title);
@@ -69,7 +70,20 @@ export function healthTighteningObservations(policy: Policy, results: readonly H
       limits: result.observed,
     };
   }
+
   return output;
+}
+
+export function healthSupervisionSubject(policy: Policy, results: readonly HealthResult[]) {
+  const receipts = results.flatMap((result) => {
+    const check = policy.health?.indicators[result.indicator]?.check;
+    return check && result.runner_receipt_digest ? [{ check, slot: "report", digest: result.runner_receipt_digest }] : [];
+  }).sort((left, right) => left.check < right.check ? -1 : left.check > right.check ? 1 : 0);
+  const unverified = [...new Set(results.filter((result) => result.coverage_unverified).flatMap((result) => {
+    const check = policy.health?.indicators[result.indicator]?.check;
+    return check ? [check] : [];
+  }))].sort();
+  return receipts.length || unverified.length ? { runner_receipts: receipts, ...(unverified.length ? { coverage_unverified: unverified } : {}) } : undefined;
 }
 
 export async function collectHealth(
@@ -93,6 +107,42 @@ export async function collectHealth(
     const candidates = touchedOnly ? changes?.flatMap((change) => change.after ? [change.after] : []) ?? [] : files;
     return candidates.filter((file) => match(paths, file) && match({ include: scope, exclude: indicator.exclude_globs }, file));
   };
+  for (const slot of reports) {
+    const check = policy.checks?.[slot.check];
+    const protectedCheck = check?.tool?.name.toLowerCase() === "tenet" || slot.runnerReceipt !== undefined ||
+      slot.missingMetadata?.includes("runner_receipt") === true;
+    if (!protectedCheck || !check?.tool) continue;
+    if (slot.runnerReceipt !== undefined && check.tool.name.toLowerCase() !== "tenet") {
+      slot.supervisionRejected = true;
+      continue;
+    }
+    const indicators = Object.entries(policy.health?.indicators ?? {}).filter(([, indicator]) => indicator.check === slot.check);
+    const paths = [...new Set(indicators.flatMap(([_, indicator]) => expectedPaths(indicator.area, indicator)))].sort();
+    const blobs = await catFileBatch(tested.commit, paths, { cwd, allowMissing: true });
+    const modules = indicators.some(([, indicator]) => indicator.kind === "finding_set" && indicator.rule_scope === "architecture")
+      ? Object.keys(policy.health?.architecture?.modules ?? {}).sort().map((id) => ({ id, units: ["edges", "parser"] })) : [];
+    const receipt = slot.runnerReceipt && typeof slot.runnerReceipt === "object" && !Array.isArray(slot.runnerReceipt)
+      ? slot.runnerReceipt as Record<string, unknown> : {};
+    const pinned = (key: string) => typeof Reflect.get(check, key) === "string" && /^sha256:[a-f0-9]{64}$/.test(Reflect.get(check, key))
+      ? Reflect.get(check, key) as string : undefined;
+    const receiptDigest = (key: string) => typeof receipt[key] === "string" && /^sha256:[a-f0-9]{64}$/.test(receipt[key])
+      ? receipt[key] as string : undefined;
+    const scopeDigest = pinned("x-health-scope-sha256") ?? receiptDigest("expected_scope_sha256") ??
+      (indicators[0] ? healthScopeDigest(indicators[0][1], areas.get(indicators[0][1].area) ?? { paths: [], owners: [], source: "tenet.yaml" }) :
+        "sha256:" + sha256(jcs({ check: slot.check, paths, modules })));
+    const edgeDigest = pinned("x-expected-edge-digest");
+    slot.supervision = {
+      repository: slot.repository ?? "", run_id: slot.runId ?? "", attempt: slot.attempt ?? 1, check: slot.check,
+      ...(slot.slot ? { slot: slot.slot } : {}), tested_commit: slot.testedCommit ?? tested.commit, base_commit: slot.baseCommit ?? tested.base,
+      executable_sha256: pinned("x-executable-sha256") ?? receiptDigest("executable_sha256") ?? "",
+      config_sha256: check.tool.config_digest,
+      expected_scope: { digest: scopeDigest, files: paths.flatMap((name) => {
+        const bytes = blobs.get(name);
+        return [{ path: name, source_sha256: bytes ? "sha256:" + sha256(bytes) : "" }];
+      }), modules },
+      ...(edgeDigest ? { expected_edge_digest: edgeDigest } : {}),
+    } satisfies SupervisionBinding;
+  }
   const results = evaluateHealth({ policy, areas, reports, expectedPaths,
     ...(mapped ? { subject: { target: tested.base, diffBase: mapped.diffBase, tested: tested.commit } } : {}),
     ...(changes ? { changes } : {}), ...(baseline ? { baseline } : {}), ...(laneChecks ? { laneChecks } : {}) });

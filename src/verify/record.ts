@@ -16,7 +16,7 @@ import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { renderCard, SummaryOverflow } from "./card.js";
 import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type DefinitionAwaitingApproval } from "./approval.js";
-import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
+import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthSupervisionSubject, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
 import { keepHealthBaseline, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
@@ -55,6 +55,7 @@ type Evaluation = CardResult & {
   healthRequests?: GateDecisionHandoff[];
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
+  healthSupervision?: ReturnType<typeof healthSupervisionSubject>;
   /** CP-0062: the reviewed floor and observations a default-branch run may tighten the baseline with. */
   healthTightening?: {
     floor: NonNullable<Awaited<ReturnType<typeof readHealthFloor>>>;
@@ -604,6 +605,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
             repository: result.candidate?.repository ?? event.repository,
             commit: result.candidate?.revision ?? card.tested.commit,
             target: result.candidate?.target ?? card.tested.base,
+            ...(result.healthSupervision ?? {}),
           };
           signed = signReceipt({
             schema_version: 1,
@@ -1223,6 +1225,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       } }
       : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
+    ...(health && loaded && healthSupervisionSubject(loaded.policy, health.results) ? { healthSupervision: healthSupervisionSubject(loaded.policy, health.results) } : {}),
     ...(healthRequests.length ? { healthRequests } : {}),
     ...(health ? { healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
     ...(healthTightening ? { healthTightening } : {}) };
