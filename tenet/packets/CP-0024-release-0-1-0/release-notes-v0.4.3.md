@@ -10,6 +10,7 @@ Careful changes now run from start to finish, as an early preview. Version 0.4.2
 - **Tests with sub-tests** can prove an acceptance item.
 - **A visible Acceptance section** in the pull request template.
 - **Clearer errors.** `tenet split` explains a wrong section, a missing document or a bad path. A damaged `.tenet/manifest.json` or `.tenet/manifest.local.json` stops the command, changes nothing, and tells you how to recover.
+- **Time limits hold.** A check that reaches its time limit now ends, even when a program it left running keeps its output open.
 - **Clearer setup.** Running `tenet init` again lists only the local settings it will change, and points an older installation to `tenet upgrade`.
 - **Safer `tenet new`.** Two commands run at the same moment, even in linked worktrees, get different `CP` numbers.
 - **Honest board.** `tenet board` reports current proof as unknown unless it can confirm it.
@@ -28,4 +29,6 @@ Careful changes now run from start to finish, as an early preview. Version 0.4.2
 - A test for something new must load it inside the test case. A test file that cannot load proves nothing.
 - When the first setup merges, the proof card on that commit says `waiting for tests`. Its ticks for weakened tests and protected files mean nothing there, because no tests ran.
 - `tenet board` always ends with `TN-GATE-UNKNOWN` when it has pull requests to show, because it cannot confirm current proof by itself yet. The recorded results above that line are still right.
+- On a busy Windows computer the runner can refuse to start because it cannot tell whether an earlier run has finished. Wait a moment and try again. If it keeps refusing and nothing is running, use `stop --release-uncertain`.
+- If a check leaves a background program running that keeps its output open, Tenet waits until the check's time limit (30 minutes unless you set `timeout_minutes`), then reports a time-out. The background program itself may keep running.
 - Verified outcomes are unsigned unless your project runs at the `verify` level.
