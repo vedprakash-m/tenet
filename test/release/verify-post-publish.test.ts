@@ -114,6 +114,54 @@ test("[AB-1] manual workflow validates the release run ID before downloading and
 	const artifact = steps.find((step: { uses?: string }) => step.uses?.startsWith("actions/download-artifact@"));
 	assert.equal(artifact.with["run-id"], "${{ env.RELEASE_RUN_ID }}");
 	assert.equal(artifact.with.name, "tenet-release-package");
-	assert.match(steps.at(-1).run, /verify-post-publish\.mjs --directory "\$RUNNER_TEMP\/tenet-package" --starter examples\/starter\/tenet\.lock/);
+	assert.match(steps.at(-1).run, /starter-from-run\.mjs --run-id "\$RELEASE_RUN_ID" --destination "\$RUNNER_TEMP\/tenet-starter"/);
+	assert.match(steps.at(-1).run, /verify-post-publish\.mjs --directory "\$RUNNER_TEMP\/tenet-package" --starter "\$RUNNER_TEMP\/tenet-starter\/tenet\.lock"/);
 	assert.match(steps.at(-1).run, /verify-publication\.mjs --directory .* --schemas/);
+	assert.doesNotMatch(steps.at(-1).run, /--starter examples\/starter/);
+	assert.equal(steps.at(-1).env.GH_TOKEN, "${{ github.token }}");
+});
+
+test("post-publish starter comes from the release run commit, not the current main checkout", async (t) => {
+	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
+	const root = await mkdtemp(path.join(os.tmpdir(), "tenet-release-starter-"));
+	t.after(() => rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }));
+	const origin = path.join(root, "origin.git");
+	const writer = path.join(root, "writer");
+	const checkout = path.join(root, "checkout");
+	const destination = path.join(root, "starter");
+	const git = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+	await mkdir(writer);
+	git(root, ["init", "--bare", origin]);
+	git(writer, ["init", "--initial-branch=main"]);
+	git(writer, ["config", "user.name", "Tenet Test"]);
+	git(writer, ["config", "user.email", "tenet@example.invalid"]);
+	await mkdir(path.join(writer, "examples/starter/.tenet"), { recursive: true });
+	await writeFile(path.join(writer, "examples/starter/tenet.lock"), "historical lock\n");
+	await writeFile(path.join(writer, "examples/starter/.tenet/manifest.json"), "historical manifest\n");
+	git(writer, ["add", "."]);
+	git(writer, ["commit", "-qm", "release"]);
+	const release = git(writer, ["rev-parse", "HEAD"]);
+	await writeFile(path.join(writer, "examples/starter/tenet.lock"), "main lock\n");
+	await writeFile(path.join(writer, "examples/starter/.tenet/manifest.json"), "main manifest\n");
+	git(writer, ["add", "."]);
+	git(writer, ["commit", "-qm", "later starter"]);
+	git(writer, ["remote", "add", "origin", origin]);
+	git(writer, ["push", "origin", "main"]);
+	git(root, ["clone", "--depth", "1", `file://${origin}`, checkout]);
+	const calls: string[][] = [];
+	await starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination }, {
+		github: async (runId: string, repository: string) => {
+			calls.push([runId, repository]);
+			return release;
+		},
+	});
+	assert.deepEqual(calls, [["123", "owner/repo"]]);
+	assert.equal(await readFile(path.join(destination, "tenet.lock"), "utf8"), "historical lock\n");
+	assert.equal(await readFile(path.join(destination, ".tenet/manifest.json"), "utf8"), "historical manifest\n");
+	await assert.rejects(starterFromRun({ runId: "bad", repository: "owner/repo", cwd: checkout, destination }, {
+		github: async () => release,
+	}), /run ID/);
+	await assert.rejects(starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination }, {
+		github: async () => "main",
+	}), /commit SHA/);
 });
