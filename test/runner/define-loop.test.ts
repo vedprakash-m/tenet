@@ -242,6 +242,7 @@ test("runner starts tests after approval without redispatching shape or review",
 	const resumed = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "approval", core: fixture.core, forge: fixture.forge });
 	assert.equal(resumed.works[0]?.state, "reached", JSON.stringify(resumed));
 	assert.deepEqual(fixture.calls, ["shape", "review", "tests"]);
+	assert.deepEqual(fixture.results[2]?.evidence, ["AB-1 fails before the change"]);
 });
 
 test("runner ignores only approval-detected-only when a runnable step is offered", async (t) => {
@@ -320,12 +321,14 @@ for (const [station, position] of [["build", 5], ["verify", 6]] as const) test(`
 		id: "01JDF000000000000000000002", prev: [], type: "work.moved", work: "CP-A",
 		time: "2026-01-01T00:00:00Z", by: "fixture", data: { station },
 	}) + "\n");
+	await writeFile(path.join(worktree, "tenet/packets/CP-A-test/unrelated.txt"), "not a move\n");
 	const result = await start({ cwd: repo.path, adapter: "command", works: ["CP-A"], until: "approval", core: fixture.core, forge: fixture.forge });
 	assert.ok(result.works[0]?.state === "reached" || result.works[0]?.state === "waiting-ci", JSON.stringify(result));
 	assert.deepEqual(fixture.calls, [station === "build" ? "work" : "inspect"]);
 	const tip = repo.git(["ls-remote", "origin", "refs/heads/tenet/cp-a-test"]).split(/\s+/)[0];
 	assert.match(repo.git(["show", `${tip}:tenet/packets/CP-A-test/packet.yaml`]), new RegExp(`stage: ${station}`));
 	assert.equal(JSON.parse(repo.git(["show", `${tip}:tenet/packets/CP-A-test/events/01JDF000000000000000000002.json`])).type, "work.moved");
+	assert.equal(repo.git(["ls-tree", "-r", "--name-only", tip, "--", "tenet/packets/CP-A-test/unrelated.txt"]).trim(), "");
 });
 
 test("runner accepts a verified approval from the fetched records ref", async (t) => {
