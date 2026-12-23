@@ -96,7 +96,12 @@ test("a withdrawn approval no longer makes a careful change ready", async (t) =>
 	const decided = (option: string) => ({ type: "decision.made", data: { name: "approve-definition", option, ...binding } });
 	const other = { type: "decision.made", data: { name: "resolve-conflict", option: "revise" } };
 	const ready = (events: unknown[]) => readyEligible("CP-A", "careful", "build", reservation, {
-		core: { ...core, workInspect: async () => ({ events }), workCriteriaBinding: async () => binding },
+		core: { ...core, workInspect: async () => ({ events }), workCriteriaBinding: async () => binding,
+			definitionAnswer: async () => {
+				const latest = [...events].reverse().find((entry) => (entry as { type?: string; data?: { name?: string } }).type === "decision.made" &&
+					(entry as { data?: { name?: string } }).data?.name === "approve-definition") as { data?: { option?: string } } | undefined;
+				return { verdict: latest?.data?.option === "approve" ? "approve" : latest?.data?.option === "revise" ? "revise" : "unproven" };
+			} },
 		stdin: process.stdin, stdout: process.stdout, now: () => new Date(),
 	});
 	assert.equal(await ready([decided("approve"), decided("revise")]), false);
