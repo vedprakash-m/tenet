@@ -212,6 +212,7 @@ test("CP0060-3: late attribution without supersession remains a competing fixtur
     late_attribution: { agent_definition: "human", attribution_revision: "late", effective_at: "2026-11-01T12:00:00Z" } }] });
   assert.equal(value.status, "incomplete");
   assert.equal(value.uncertain_lines, 1);
+  assert.equal(value.cohort_count, 0);
 });
 
 test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reaches an old origin", async (t) => {

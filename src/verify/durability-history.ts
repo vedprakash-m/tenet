@@ -147,19 +147,19 @@ export async function durabilityInputs(cwd: string): Promise<{
     const replayed = replayWorkGraph(events, work, {}, new Date().toISOString());
     const applied = new Set(replayed.applied);
     for (const event of events) {
-    const data = event.data ?? {};
-    if (!applied.has(event.id) || data.accepted !== true) continue;
-    const commit = typeof data.commit === "string" ? data.commit : typeof data.integration_commit === "string" ? data.integration_commit : null;
-    if (!commit) continue;
-    if (event.type === "work.integrated" && typeof data.integrated_at === "string") {
-      integrations.push({ commit, work_id: event.work, integrated_at: data.integrated_at, revision: event.id,
-        ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
-    } else if (event.type === "attribution" && (typeof data.agent_definition === "string" || data.agent_definition === null) &&
-        typeof data.revision === "string") {
-      attribution.push({ commit, ...(event.work ? { work_id: event.work } : {}), agent_definition: data.agent_definition,
-        ...(typeof data.work_type === "string" ? { work_type: data.work_type } : {}), revision: data.revision,
-        ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
-    }
+      const data = event.data ?? {};
+      if (!applied.has(event.id) || data.accepted !== true) continue;
+      const commit = typeof data.commit === "string" ? data.commit : typeof data.integration_commit === "string" ? data.integration_commit : null;
+      if (!commit) continue;
+      if (event.type === "work.integrated" && typeof data.integrated_at === "string") {
+        integrations.push({ commit, work_id: event.work, integrated_at: data.integrated_at, revision: event.id,
+          ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
+      } else if (event.type === "attribution" && (typeof data.agent_definition === "string" || data.agent_definition === null) &&
+          typeof data.revision === "string") {
+        attribution.push({ commit, ...(event.work ? { work_id: event.work } : {}), agent_definition: data.agent_definition,
+          ...(typeof data.work_type === "string" ? { work_type: data.work_type } : {}), revision: data.revision,
+          ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
+      }
     }
   }
   return { integrations, attribution };

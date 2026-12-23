@@ -558,8 +558,10 @@ export function reduceDurability(
     if (commit.agent_definition !== null && commit.work_type !== null && commit.added_lines !== null &&
       commit.integrated_at && Date.parse(commit.integrated_at) >= cutoff - 60 * day &&
       Date.parse(commit.integrated_at) <= cutoff - 30 * day) {
-      const target = get(commit.agent_definition, commit.work_type);
-      if (!eligible.has(sha)) target.eligible_lines = (target.eligible_lines ?? 0) + commit.added_lines;
+      if (!eligible.has(sha)) {
+        const target = get(commit.agent_definition, commit.work_type);
+        target.eligible_lines = (target.eligible_lines ?? 0) + commit.added_lines;
+      }
     }
   }
   const uniqueGaps = new Map<string, DurabilityGap>();

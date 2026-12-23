@@ -527,7 +527,7 @@ export const boardCommand = {
 			const inputs = await durabilityInputs(context.cwd);
 			const affected = new Set([...inputs.integrations, ...inputs.attribution].map((item) => item.commit));
 			const open = new Set(Object.values(cache.open_lines).flatMap((lines) => lines.map((line) => line.origin_commit)));
-			const rebuild = cache.as_of !== null && [...affected].some((commit) => cache.commits[commit] && !open.has(commit));
+			const rebuild = cache.as_of !== null && [...affected].some((commit) => !cache.commits[commit] || !open.has(commit));
 			const state = await readDurabilityHistory({ cwd: context.cwd, state: rebuild ? null : cache });
 			const reduced = reduceDurability(state, inputs.integrations, inputs.attribution, now);
 			const value = durabilityView(reduced, now);
