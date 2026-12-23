@@ -8,13 +8,17 @@ export interface DecisionRequestInput {
   target: string;
   subject: Subject;
   decision_kind: Decision["kind"];
-  decision_name?: "accept-health-regression";
+  decision_name?: "accept-health-regression" | "approve-definition";
+  /** `approve-definition` only: the bytes the answer approves. */
+  definition_digest?: string;
+  criteria_digest?: string;
   question: string;
   choices: readonly { id: string; label: string }[];
   evaluation_id: string;
   policy_revision: string;
   allowed_actors: readonly string[];
-  expires_at: string;
+  /** Absent on `approve-definition`: it lasts until the definition or criteria change. */
+  expires_at?: string;
 }
 
 export interface DecisionRequest extends DecisionRequestInput {
@@ -38,12 +42,14 @@ export function makeRequest(input: DecisionRequestInput): DecisionRequest {
     subject: { kind, digest, ...(base === undefined ? {} : { base }) },
     decision_kind: input.decision_kind,
     ...(input.decision_name ? { decision_name: input.decision_name } : {}),
+    ...(input.definition_digest ? { definition_digest: input.definition_digest } : {}),
+    ...(input.criteria_digest ? { criteria_digest: input.criteria_digest } : {}),
     question: input.question,
     choices: input.choices.map(({ id, label }) => ({ id, label })),
     evaluation_id: input.evaluation_id,
     policy_revision: input.policy_revision,
     allowed_actors: [...input.allowed_actors].sort(),
-    expires_at: input.expires_at,
+    ...(input.expires_at === undefined ? {} : { expires_at: input.expires_at }),
   };
   const key = jcs({ domain: "tenet.decision.request.v1", ...request });
   return { ...request, request_id: `sha256:${sha256(key)}` };
@@ -57,7 +63,11 @@ export function renderRequest(request: DecisionRequest): string {
     request.question,
     ...request.choices.map(({ id, label }) => `- ${id}. ${label}`),
     "",
-    request.decision_name === "accept-health-regression"
+    request.decision_name === "approve-definition"
+      ? [`Definition \`${request.definition_digest}\``, `Criteria \`${request.criteria_digest}\``, "",
+        `Approve this pull request, or reply \`/tenet approve @${evaluation}\`.`,
+        `To stop or revise, reply \`/tenet pick <n> @${evaluation}\`.`].join("\n")
+      : request.decision_name === "accept-health-regression"
       ? `Reply \`/tenet waive ${request.target} @${evaluation} <reason>\` (expires ${request.expires_at}).`
       : `Reply \`/tenet approve @${evaluation}\` or \`/tenet pick <n> @${evaluation}\` (expires ${request.expires_at}).`,
     "",
@@ -202,8 +212,8 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   if (event.edited || (review && review.state !== "approved") || !presentation) return result;
   const time = Date.parse(event.created_at);
   const presented = Date.parse(presentation.presented_at);
-  const expires = Date.parse(request.expires_at);
-  if (![time, presented, expires].every(Number.isFinite) || time < presented ||
+  const expires = request.expires_at === undefined ? Number.POSITIVE_INFINITY : Date.parse(request.expires_at);
+  if (![time, presented].every(Number.isFinite) || Number.isNaN(expires) || time < presented ||
       presentation.repository !== event.repository || request.repository !== event.repository ||
       presentation.request_id !== request.request_id || presentation.work !== request.work ||
       presentation.evaluation_id !== request.evaluation_id) return result;
@@ -239,7 +249,7 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   if (time >= expires) {
     observation.expired = true;
     result.prompt_fresh_decision = true;
-    result.findings.push(decisionFinding("TN-DEC-EXPIRED", { id: request.request_id, expires_at: request.expires_at }));
+    result.findings.push(decisionFinding("TN-DEC-EXPIRED", { id: request.request_id, expires_at: request.expires_at! }));
     return result;
   }
   if (snapshot.eligible_count !== 1 || (!review && !requestedEval &&
@@ -271,7 +281,16 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     actor, target: request.target, subject: request.subject, request_id: request.request_id, evaluation_id: request.evaluation_id,
     proof: { strength: "forge-verified", via: review ? "review" : "reply", policy_revision: request.policy_revision },
   };
-  if (reply.kind === "pick") {
+  if (request.decision_name === "approve-definition") {
+    const choice = reply.kind === "approve" ? "3" : reply.kind === "pick" ? reply.choice_id : undefined;
+    if (!request.choices.some(({ id }) => id === choice)) return result;
+    result.decision = {
+      ...base, ...(choice === "3" ? { kind: "approve" as const } : { kind: "choose" as const, choice_id: choice! }),
+      name: request.decision_name, "x-criteria-digest": request.criteria_digest, "x-opened-by": proof.pr_author,
+      // Nothing attests that the agent cannot use this account, so the answer is detected, not independent (ci.md 6).
+      ...(proof.credential_separation_attested === true ? {} : { "x-assurance": "detected" }),
+    } as unknown as Decision;
+  } else if (reply.kind === "pick") {
     if ((request.decision_kind !== "choose" && request.decision_kind !== "approve") ||
         !request.choices.some(({ id }) => id === reply.choice_id)) return result;
     result.decision = { ...base, kind: "choose", choice_id: reply.choice_id };
