@@ -7,6 +7,10 @@ export type PullRequest = {
   body: string;
   head: string;
   base: string;
+  sourceId?: string;
+  url?: string;
+  headRepository?: string;
+  baseRepository?: string;
   updatedAt?: string;
   title?: string;
   createdAt?: string;
@@ -28,8 +32,24 @@ export type WorkflowRun = {
   conclusion?: string;
 };
 export type Conclusion = "success" | "neutral" | "failure";
-export type Downloaded = { total: number; missing: number; bundles: BundleData[]; expiredAt?: string };
 export type BundleJob = { job: string; index: number; attempt: number };
+export type DownloadedArtifact = { id: string; name: string; url?: string };
+export type Downloaded = {
+  total: number;
+  missing: number;
+  bundles: BundleData[];
+  artifacts?: DownloadedArtifact[];
+  expiredAt?: string;
+};
+export type PullRequestReview = {
+  id: string;
+  state: string;
+  commit: string;
+  submittedAt: string;
+  actor: string;
+  contentDigest: string;
+  url?: string;
+};
 export interface ForgeAdapter {
   findPullRequests(head: string): Promise<PullRequest[]>;
   getPullRequest(number: number): Promise<PullRequest>;
@@ -38,6 +58,7 @@ export interface ForgeAdapter {
   jobReran?(run: WorkflowRun, job: BundleJob, artifactCreatedAt?: string): Promise<boolean | null>;
   latestRun(head: string, workflow: string): Promise<WorkflowRun | null>;
   pullRequestCommitters?(number: number): Promise<string[]>;
+  pullRequestReviews?(number: number): Promise<PullRequestReview[]>;
   postDecisionRequest?(number: number, markdown: string): Promise<{ visible_source_id: string; presented_at: string }>;
 }
 export type ForgeRequest = (method: string, resource: string, body?: unknown) => Promise<{ status: number; data: unknown }>;
@@ -97,9 +118,13 @@ function pullRequest(value: unknown): PullRequest {
   const raw = object(value);
   const head = text(object(raw.head).sha);
   const base = text(object(raw.base).sha);
+  const sourceId = raw.id;
   const number = raw.number;
   if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1 ||
       !/^[a-f0-9]{40,64}$/.test(head) || !/^[a-f0-9]{40,64}$/.test(base)) throw new Error("invalid pull request metadata");
+  const url = text(raw.html_url);
+  const headRepository = text(object(object(raw.head).repo).full_name);
+  const baseRepository = text(object(object(raw.base).repo).full_name);
   const updatedAt = text(raw.updated_at);
   const title = text(raw.title);
   const createdAt = text(raw.created_at);
@@ -107,7 +132,10 @@ function pullRequest(value: unknown): PullRequest {
   const mergedAt = text(raw.merged_at);
   const mergedBy = text(object(raw.merged_by).login);
   const mergeCommit = text(raw.merge_commit_sha);
-  return { number, head, base, body: text(raw.body), ...(author ? { author } : {}),
+  return { number, head, base, body: text(raw.body),
+    ...(typeof sourceId === "number" && Number.isSafeInteger(sourceId) && sourceId > 0 ? { sourceId: String(sourceId) } : {}),
+    ...(url ? { url } : {}), ...(headRepository ? { headRepository } : {}),
+    ...(baseRepository ? { baseRepository } : {}), ...(author ? { author } : {}),
     ...(Number.isFinite(Date.parse(updatedAt)) ? { updatedAt } : {}),
     ...(title ? { title } : {}),
     ...(Number.isFinite(Date.parse(createdAt)) ? { createdAt } : {}),
@@ -251,6 +279,30 @@ export class GitHubForge implements ForgeAdapter {
     })))];
   }
 
+  async pullRequestReviews(number: number): Promise<PullRequestReview[]> {
+    if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid pull request number");
+    return (await this.pages(`/pulls/${number}/reviews`)).flatMap((value) => {
+      const raw = object(value);
+      const id = raw.id;
+      const state = text(raw.state);
+      const commit = text(raw.commit_id);
+      const submittedAt = text(raw.submitted_at);
+      const actor = text(object(raw.user).login);
+      if (state === "PENDING") return [];
+      if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || !state ||
+          !/^[a-f0-9]{40,64}$/.test(commit) || !actor || !Number.isFinite(Date.parse(submittedAt))) {
+        throw new Error("invalid pull request review metadata");
+      }
+      const url = text(raw.html_url);
+      const body = text(raw.body);
+      return [{
+        id: String(id), state, commit, submittedAt, actor,
+        contentDigest: "sha256:" + sha256(jcs({ id, state, commit, submittedAt, actor, body })),
+        ...(url ? { url } : {}),
+      }];
+    });
+  }
+
   async postDecisionRequest(number: number, markdown: string): Promise<{ visible_source_id: string; presented_at: string }> {
     if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid pull request number");
     const comment = object(await this.call("POST", `/issues/${number}/comments`, { body: markdown }));
@@ -277,7 +329,7 @@ export class GitHubForge implements ForgeAdapter {
     if (run.repository !== this.repository || !/^\d+$/.test(run.id)) throw new Error("workflow belongs to another repository");
     const entries = (await this.pages(`/actions/runs/${run.id}/artifacts`, "artifacts"))
       .map(object).filter((entry) => text(entry.name).startsWith("tenet-bundle-"));
-    const result: Downloaded = { total: entries.length, missing: 0, bundles: [] };
+    const result: Downloaded = { total: entries.length, missing: 0, bundles: [], artifacts: [] };
     for (const artifact of entries) {
       if (artifact.expired === true) {
         result.missing += 1;
@@ -300,6 +352,9 @@ export class GitHubForge implements ForgeAdapter {
       const data = readArtifact(buffer);
       const created = text(artifact.created_at);
       result.bundles.push(Number.isFinite(Date.parse(created)) ? { ...data, artifact_created_at: created } : data);
+      const source: DownloadedArtifact = { id: String(artifact.id), name: text(artifact.name) };
+      const url = text(artifact.url);
+      result.artifacts?.push(url ? { ...source, url } : source);
     }
     return result;
   }
