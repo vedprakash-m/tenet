@@ -821,7 +821,16 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         base ??= downloaded.bundles[0]?.bundle.tested.base;
         if (!base) throw new Error("bundle has no target revision");
         if (mergedPush) {
-          const ancestors = (await git(["rev-list", "--first-parent", run.head], { cwd })).trim().split("\n");
+          const firstParents = async () =>
+            (await git(["rev-list", "--first-parent", run.head], { cwd })).trim().split("\n");
+          let ancestors = await firstParents();
+          // The record job checks out one commit deep, so the base may only be missing from local history.
+          if (!ancestors.includes(base) &&
+              (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true") {
+            await git(["fetch", "--unshallow", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "origin",
+              commit(run.head)], { cwd });
+            ancestors = await firstParents();
+          }
           if (!ancestors.includes(base)) throw new Error("bundle base is not a first-parent ancestor of the merged head");
         }
         if (!policyBase && !loaded) loaded = await policyFor(commit(base), deps, options).catch((error) => {

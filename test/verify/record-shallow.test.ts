@@ -109,7 +109,7 @@ test("a failed history fetch leaves the evaluation unavailable", async (t) => {
     async read() { return { tip: "tip", files }; },
     async write(_snapshot, written) { files = { ...files, ...written }; return true; },
   };
-  const { why } = await change.run(change.base, records);
-  assert.ok(why.some((text) => text.includes("TN-RECORD-BUNDLE")), JSON.stringify(why));
+  // The checkout cannot fetch either, so the run fails; nothing may be recorded as an outcome.
+  await assert.rejects(change.run(change.base, records), /Could not read from remote repository/);
   assert.ok(!Object.keys(files).some((name) => name.startsWith("works/pr-1/")), Object.keys(files).join(" "));
 });
