@@ -2057,12 +2057,26 @@ async function pushAndDraft(
 		if (reservation.launch_binding) reservation.receipts.build_candidate = { commit: sha, ...reservation.launch_binding };
 		else delete reservation.receipts.build_candidate;
 	} else if (launched && reservation.receipts.build_candidate) {
-		// An accepted later step may add its own commit; bindBuild checked that it started from this build.
-		if (isDefining(launched)) delete reservation.receipts.build_candidate;
+		// An accepted later step may add its own records. If it changed anything else, the build has to run again.
+		if (isDefining(launched) || !await onlyRecordsChanged(reservation, reservation.receipts.build_candidate.commit, sha))
+			delete reservation.receipts.build_candidate;
 		else reservation.receipts.build_candidate.commit = sha;
 	}
 	await saveReservation(checkout, reservation);
 	void push;
+}
+
+/** True when every path that differs between the two commits is inside the work's own packet folder. */
+async function onlyRecordsChanged(reservation: Reservation, from: string, to: string): Promise<boolean> {
+	const diff = await git(reservation.worktree, ["diff", "--name-only", "--no-renames", "-z", from, to], true);
+	if (diff.code !== 0) return false;
+	try {
+		await assertCorePaths(diff.stdout.split("\0").filter(Boolean), new Set(), reservation.work, reservation.branch, reservation.worktree);
+		return true;
+	} catch (error) {
+		if (error instanceof RunnerError) return false;
+		throw error;
+	}
 }
 
 function publicationFailure(branch: string, error: unknown): RunnerError {

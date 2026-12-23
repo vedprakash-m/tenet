@@ -52,7 +52,8 @@ async function fakeAcceptance(cwd: string, work: string, result: Record<string, 
 	await writeFile(path.join(cwd, resultPath), JSON.stringify(accepted, null, 2) + "\n");
 }
 
-export async function runStationLoop(): Promise<Record<string, unknown>> {
+/** With `strayVerify`, the verify step changes a file outside the work's own folder. */
+export async function runStationLoop({ strayVerify = false } = {}): Promise<Record<string, unknown>> {
 	const temporary = await mkdtemp(
 		path.join(os.tmpdir(), "tenet-runner-stations-"),
 	);
@@ -69,6 +70,8 @@ export async function runStationLoop(): Promise<Record<string, unknown>> {
 		"close",
 	];
 	const packet = `tenet/packets/${alias}-stations`;
+	// A step after build may add only its own records, so verify writes inside the packet.
+	const outputOf = (step: string) => step === "verify" && !strayVerify ? `${packet}/station-verify.txt` : `station-${step}.txt`;
 	const records: Array<{ type: string; data: Record<string, unknown> }> = [];
 	const observed: string[] = [];
 	const leases: string[] = [];
@@ -77,6 +80,7 @@ export async function runStationLoop(): Promise<Record<string, unknown>> {
 	let position = 0;
 	let approved = false;
 	let ready = false;
+	let readyCalls = 0;
 	let created = false;
 	let lease = 0;
 	let stopped = false;
@@ -212,16 +216,15 @@ export async function runStationLoop(): Promise<Record<string, unknown>> {
 				return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
 			},
 			async workAssign(input: { cwd: string; step: string }) {
-				const output = `station-${input.step}.txt`;
+				const output = outputOf(input.step);
 				return await fakeAssignment(input.cwd, alias, input.step, input.step, 1, `${packet}/agent.md`, "", [output], { station_output: output });
 			},
 			async workResult(input: { cwd: string; file: string }) {
 				const result = JSON.parse(await readFile(input.file, "utf8"));
 				assert.equal(result.step, stations[position]);
-				assert.match(
-					result.outputs[0],
-					new RegExp(`^station-${result.step}\\.txt@sha256:[0-9a-f]{64}$`),
-				);
+				const [written, digest] = result.outputs[0].split("@");
+				assert.equal(written, outputOf(result.step));
+				assert.match(digest, /^sha256:[0-9a-f]{64}$/);
 				await fakeAcceptance(input.cwd, alias, result, String(result.step));
 				position += 1;
 				return { ...mutation(), accepted: true };
@@ -264,6 +267,7 @@ export async function runStationLoop(): Promise<Record<string, unknown>> {
 			},
 			async ready() {
 				ready = true;
+				readyCalls += 1;
 			},
 			async headForPullRequest() {
 				return branch;
@@ -303,6 +307,10 @@ export async function runStationLoop(): Promise<Record<string, unknown>> {
 				core,
 				forge,
 			});
+			if (strayVerify && index === 1) {
+				const { receipts } = JSON.parse(await readFile(reservation, "utf8"));
+				return { state: resumed.works[0]?.state, readyCalls, build: receipts.build_candidate };
+			}
 			assert.deepEqual(resumed.works, [
 				{ work: alias, state: "reached", attempt: index + 2 },
 			]);
@@ -351,7 +359,7 @@ export async function runStationLoop(): Promise<Record<string, unknown>> {
 		assert.equal(branchHead, final.receipts.push.sha);
 		for (const station of ["build", "verify"])
 			assert.equal(
-				git(final.worktree, ["show", `HEAD:station-${station}.txt`]),
+				git(final.worktree, ["show", `HEAD:${outputOf(station)}`]),
 				station,
 			);
 		return {

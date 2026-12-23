@@ -33,3 +33,10 @@ test("command adapter takes careful work through every station to a local pull-r
 	assert.equal(proof.pull, 17);
 	assert.equal(proof.branch, "tenet/cp-stations-careful");
 });
+
+test("a step after build that changes the source no longer counts as the accepted build", {
+	timeout: 110_000,
+}, async () => {
+	const { runStationLoop } = await import("./e2e-loop.ts");
+	assert.deepEqual(await runStationLoop({ strayVerify: true }), { state: "waiting-human", readyCalls: 1, build: undefined });
+});
