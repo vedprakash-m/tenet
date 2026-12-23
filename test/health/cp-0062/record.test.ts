@@ -7,6 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { jcs, sha256 } from "../../../dist/core/hash.js";
 import { renderCheckSummary } from "../../../dist/verify/card.js";
+import { decisionRevision } from "../../../dist/verify/decisions.js";
 import { healthScopeDigest } from "../../../dist/verify/health.js";
 import { overlayPath } from "../../../dist/verify/health-tighten.js";
 import { record } from "../../../dist/verify/record.js";
@@ -150,4 +151,12 @@ test("a real health-regression answer binds schema-valid Git revisions", async (
   assert.equal(request.subject.digest, `sha1:${tested}`);
   assert.equal(request.subject.base, `sha1:${base}`);
   assert.equal(request.policy_revision, `sha1:${base}`);
+});
+
+test("health decision revisions preserve SHA-1 and SHA-256 Git object IDs", () => {
+  assert.equal(decisionRevision("a".repeat(40)), `sha1:${"a".repeat(40)}`);
+  assert.equal(decisionRevision("b".repeat(64)), `sha256:${"b".repeat(64)}`);
+  assert.equal(decisionRevision(`sha1-${"a".repeat(40)}`), `sha1:${"a".repeat(40)}`);
+  assert.equal(decisionRevision(`sha256:${"b".repeat(64)}`), `sha256:${"b".repeat(64)}`);
+  assert.throws(() => decisionRevision("invalid"), /invalid Git revision/);
 });
