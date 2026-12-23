@@ -28,9 +28,9 @@ const failsOnBase = header +
 
 /** Pins `source` as the test writer's file, over a base without greet.js. */
 async function pinned(source: string, options: { evidence?: string; command?: string; base?: Record<string, string>;
-  installed?: Record<string, string>; linked?: Record<string, string>; minutes?: number } = {}) {
+  installed?: Record<string, string>; linked?: Record<string, string>; minutes?: number; checks?: string } = {}) {
   const repo = await tmpRepo("pin-baseline");
-  await repo.write("tenet.yaml", policy(options.command ?? run) +
+  await repo.write("tenet.yaml", policy(options.command ?? run) + (options.checks ?? "") +
     (options.minutes === undefined ? "" : `    timeout_minutes: ${options.minutes}\n`));
   await repo.write(".gitignore", ".tenet/\nnode_modules/\n");
   for (const [name, text] of Object.entries(options.base ?? {})) await repo.write(name, text);
@@ -91,8 +91,12 @@ test("a case that fails on the merge-base code is a failing baseline", async () 
 test("a case name reported twice counts only if every report of it failed", async () => {
   const twice = header + 'test("[AB-1] returns a greeting", () => {});\n' +
     'test("[AB-1] returns a greeting", () => { throw new Error("second"); });\n';
-  const { baseline } = await pinned(twice);
-  assert.equal(baseline.result, "inconclusive");
+  assert.equal((await pinned(twice)).baseline.result, "inconclusive");
+  // The same name in two checks: one passes it, the other fails it.
+  const both = `  other:\n    setup: []\n    run: ${JSON.stringify("TENET_SECOND=1 " + run.replace("test.xml", "other.xml"))}\n` +
+    "    report: junit\n    report_path: .tenet/reports/other.xml\n    report_from: file\n";
+  const differs = header + 'test("[AB-1] returns a greeting", () => { if (process.env.TENET_SECOND) throw new Error("x"); });\n';
+  assert.equal((await pinned(differs, { checks: both })).baseline.result, "inconclusive");
 });
 
 for (const evidence of ["passed - never ran baseline", "trust-me"]) {

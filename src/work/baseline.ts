@@ -156,9 +156,11 @@ export async function runBaseline(input: {
 function unprovenCase(
   cases: readonly string[], reports: TestReport[], declared: Awaited<ReturnType<typeof declaredTags>>,
 ): BaselineRun | null {
-  // A name can be reported more than once; one report of it that did not fail is enough to prove nothing.
+  // A name can be reported more than once, in one report (kept as attempts) or in several. One result that is
+  // not a failure is enough to prove nothing.
   const notFailed = new Set(reports.flatMap((report) => report.cases)
-    .filter((entry) => entry.status !== "fail").map((entry) => entry.full_name));
+    .filter((entry) => [entry.status, ...entry.attempts].some((status) => status !== "fail"))
+    .map((entry) => entry.full_name));
   for (const item of itemResults(cases.map((id) => ({ id })), reports, declared)) {
     const allFailed = item.result === "failed" && item.coverage === "confirmed" &&
       !item.names.some((name) => notFailed.has(name));
