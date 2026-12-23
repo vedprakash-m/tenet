@@ -79,3 +79,26 @@ test("CP0064 does not grant a receipt for missing telemetry or a failed checker"
 	assert.equal(failed.runner_receipt, null);
 	assert.ok(failed.findings.some((finding) => finding.code === "TN-GATE-UNKNOWN"));
 });
+
+test("CP0064 run-checks uses Tenet's protected checker without project setup and keeps raw checks advisory", async (t) => {
+	const { runChecks } = await import("../../../dist/verify/run-checks.js");
+	const proof = await fixture(t);
+	const policy = { standard: "0.1.1", level: "verify" as const, checks: { health: {
+		run: "must-not-run", setup: ["must-not-run"], report: "tenet-health-json", inputs: [],
+		tool: { name: "tenet", version: "1", config_digest: proof.binding.config_sha256 },
+	} } };
+	const options = { cwd: proof.cwd, repository: "owner/repo", directory: "bundle",
+		run: { id: "run", attempt: 1, workflow: "health", job: "health", index: 0 },
+		tested: { kind: "head" as const, commit: "tested", head: "tested", base: "base" },
+		health_supervision: { health: { scope: proof.binding.expected_scope, command: proof.command(), executable_sha256: proof.binding.executable_sha256, config_sha256: proof.binding.config_sha256 } } };
+	const deps = { check: async () => ({ findings: [], summary: { errors: 0, warnings: 0, advises: 0 } }), touched: async () => [], deltas: async () => [],
+		execute: async () => { throw new Error("project setup must not run"); } };
+	const result = await runChecks(policy, options, deps);
+	assert.equal(result.bundle.checks[0]?.outcome, "success");
+	assert.equal(result.bundle.checks[0]?.runner_receipt?.capability, "built-in-verifier");
+	assert.deepEqual(result.files.get("reports/health.json"), report());
+	const raw = await runChecks(policy, { ...options, directory: "raw", health_supervision: {} }, {
+		...deps, execute: async () => ({ exitCode: 0, stdout: report(), timedOut: false }),
+	});
+	assert.equal(raw.bundle.checks[0]?.runner_receipt, undefined);
+});
