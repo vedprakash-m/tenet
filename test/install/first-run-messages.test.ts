@@ -49,6 +49,7 @@ test("[AB-3] doctor never claims offline init proved a version absent from the r
   assert.equal(installed.status, 0, installed.stderr);
   const doctor = run(repo.path, ["doctor"]);
   assert.equal(doctor.status, 0, doctor.stderr);
-  assert.match(doctor.stderr, /Registry not checked \(offline\).*local package integrity/);
+  assert.match(doctor.stderr, /Registry not checked, so Tenet used local package integrity/);
+  assert.doesNotMatch(doctor.stderr, /Registry not checked \(offline\)/);
   assert.doesNotMatch(doctor.stderr, /not on the registry/i);
 });

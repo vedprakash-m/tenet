@@ -194,7 +194,7 @@ async function localLockIntegrity(
         matches: true,
         mismatchFinding: null,
         warning: typeof lock.package === "string"
-          ? localIntegrityWarning(lock.package, installedVersion, true)
+          ? localIntegrityWarning(lock.package, installedVersion, "unchecked")
           : null,
       };
     }
