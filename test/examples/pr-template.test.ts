@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { parseAcceptance } from "../../dist/reports/acceptance.js";
 
-test("[AB-1] PR template has an exact acceptance block and unchanged placeholders do not count as work", () => {
+test("[AB-1] PR template has an acceptance block and unchanged template gives no acceptance work", () => {
   const template = readFileSync(
     path.join(process.cwd(), ".github", "pull_request_template.md"),
     "utf8",
@@ -15,19 +15,14 @@ test("[AB-1] PR template has an exact acceptance block and unchanged placeholder
   assert.match(template, /^## Acceptance/m);
   assert.match(template, /^## How it was proved/m);
   assert.match(template, /^## Risks/m);
-  assert.match(template, /^## Acceptance\s*\n+Implements: R-<n>\s*\n+- \[AB-1\] <one result that must hold>/m);
+  assert.match(template, /^## Acceptance\s*\n+<!--/m);
+  assert.doesNotMatch(template, /^Implements:\s*R-/m);
+  assert.doesNotMatch(template, /^\s*[-*]\s*(?:\[[ xX]\]\s*)?\[AB-\d+\]\s+/m);
 
   const unchanged = parseAcceptance(template);
   assert.deepEqual(unchanged.problems, []);
-  assert.equal(
-    unchanged.implements.filter((id) => /^R-\d+$/.test(id)).length,
-    0,
-  );
-  assert.equal(
-    unchanged.items.filter((item) => !item.text.startsWith("<")).length,
-    0,
-  );
-  assert.equal(unchanged.items.length, 1);
+  assert.deepEqual(unchanged.implements, []);
+  assert.deepEqual(unchanged.items, []);
 
   const filled = parseAcceptance([
     "## Acceptance",

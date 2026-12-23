@@ -8,8 +8,10 @@ Summarize the implementation. Keep unrelated changes out.
 
 ## Acceptance
 
-Implements: R-<n>
-- [AB-1] <one result that must hold>
+<!--
+Before opening this pull request, replace this comment with an `Implements: R-<n>` line
+and one or more acceptance items using `AB-n` IDs.
+-->
 
 ## How it was proved
 
