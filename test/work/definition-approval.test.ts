@@ -303,22 +303,24 @@ test("a local answer counts only for what it says, and cannot be overridden from
   }
 });
 
-test("at verify and assure a local approval counts only when its request allowed local proof", async () => {
-  for (const level of ["observe", "verify", "assure"]) {
-    const work = await careful();
-    try {
-      await work.repo.write(localEvent, localAnswer("approve"));
-      const { definitionAnswer } = await import("../../dist/work/approvals.js");
-      const identity = { cwd: work.repo.path, directory: path.join(work.repo.path, folder), packet: { id: "CP-0001" } };
-      const approval = JSON.parse(localAnswer("approve"));
-      await work.repo.write("tenet.yaml", `standard: 0.1.0-alpha.0\nlevel: ${level}\n`);
-      const request = (proof?: string) => ({ id: approval.data.request, type: "decision.requested", data: { proof } });
-      const verdict = async (events: unknown[]) => (await definitionAnswer(identity as never, events as never)).verdict;
-      assert.equal(await verdict([approval]), level === "observe" ? "approve" : null, level);
-      assert.equal(await verdict([request(), approval]), level === "observe" ? "approve" : null, level);
+test("at verify a local approval counts only when its request allowed local proof", async () => {
+  const { definitionAnswer } = await import("../../dist/work/approvals.js");
+  const work = await careful();
+  try {
+    await work.repo.write(localEvent, localAnswer("approve"));
+    const identity = { cwd: work.repo.path, directory: path.join(work.repo.path, folder), packet: { id: "CP-0001" } };
+    const approval = JSON.parse(localAnswer("approve"));
+    const request = (proof?: string) => ({ id: approval.data.request, type: "decision.requested", data: { proof } });
+    const verdict = async (events: unknown[]) => (await definitionAnswer(identity as never, events as never)).verdict;
+    for (const level of ["observe", "protect", "verify"]) {
+      // A standard that has the verify level; under an earlier one the policy falls back to observe.
+      await work.repo.write("tenet.yaml", `standard: ~0.1\nlevel: ${level}\n`);
+      const unasked = level === "verify" ? null : "approve";
+      assert.equal(await verdict([approval]), unasked, level);
+      assert.equal(await verdict([request(), approval]), unasked, level);
       assert.equal(await verdict([request("local"), approval]), "approve", level);
-    } finally { await work.cleanup(); }
-  }
+    }
+  } finally { await work.cleanup(); }
 });
 
 test("a recorded approval counts only when request, presentation and decision are there and agree", async () => {
