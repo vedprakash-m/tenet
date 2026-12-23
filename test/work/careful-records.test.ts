@@ -28,7 +28,8 @@ const packetDirectory = "tenet/packets/CP-0001-test";
 const eventId = (number: string) => `01JDF0000000000000000000${number}`;
 const hash = (value: string) => `sha256:${sha256(value)}`;
 
-async function roleFixture(t: import("node:test").TestContext, role: "builder" | "judge") {
+async function roleFixture(t: import("node:test").TestContext, role: "builder" | "judge",
+  options: { pin?: boolean; writer?: boolean; builder?: boolean; judgeAsked?: boolean } = {}) {
   const repo = await fixture(t, role === "judge" ? "verify" : "build");
   await sharedApproval(repo);
   const commit = repo.git(["rev-parse", "HEAD"]).trim();
@@ -43,11 +44,15 @@ async function roleFixture(t: import("node:test").TestContext, role: "builder" |
       time: "2026-12-23T10:00:00Z", by: "fixture", data }));
     prev = [id];
   };
-  await event(eventId("80"), "evidence.recorded", { kind: "pin", pin: "old", digest: hash("old") });
-  await event(eventId("70"), "evidence.recorded", { kind: "pin", pin: "new", digest: hash("new") });
-  await event(eventId("60"), "evidence.recorded", { ...base, role: "test-writer", cases: [], outputs: [] });
-  await event(eventId("50"), "evidence.recorded", { ...base, role: "test-writer", cases: [], outputs: [] });
-  if (role === "judge") {
+  if (options.pin !== false) {
+    await event(eventId("80"), "evidence.recorded", { kind: "pin", pin: "old", digest: hash("old") });
+    await event(eventId("70"), "evidence.recorded", { kind: "pin", pin: "new", digest: hash("new") });
+  }
+  if (options.writer !== false) {
+    await event(eventId("60"), "evidence.recorded", { ...base, role: "test-writer", cases: [], outputs: [] });
+    await event(eventId("50"), "evidence.recorded", { ...base, role: "test-writer", cases: [], outputs: [] });
+  }
+  if (role === "judge" && options.builder !== false) {
     await event(eventId("40"), "evidence.recorded", { ...base, role: "builder", pin_event: eventId("70"), pin_id: "new",
       pin_digest: hash("new"), writer_result_event: eventId("50"), outputs: [] });
     await event(eventId("30"), "evidence.recorded", { ...base, role: "builder", pin_event: eventId("70"), pin_id: "new",
@@ -57,6 +62,7 @@ async function roleFixture(t: import("node:test").TestContext, role: "builder" |
     attempt: 1, card: role, inputs: [], allowed_paths: ["tenet/packets/CP-0001-test/**"], budget_tokens: 1000,
     deadline: "2026-12-23T12:00:00Z" };
   if (role === "judge") {
+    if (options.judgeAsked !== false) Object.assign(assignment, { "x-judge": { required: true, instruction: "Return x-judge." } });
     const prior = { work: "CP-0001", step: "work", attempt: 1, assignment_digest: hash("prior"), outputs: [], proposed_events: [] };
     const digest = hash(jcs(prior));
     const accepted = { ...prior, accepted_at: "2026-12-23T10:00:00Z", digest };
@@ -163,13 +169,54 @@ test("CP73-A2: writer records only cases declared by its own output", async (t) 
   assert.deepEqual(careful?.data.cases, ["AB-9"]);
 });
 
-test("CP73-A2: a local-only approval cannot supply a shared reference", async (t) => {
+test("CP73-A3: local-only approval accepts the writer without a counted event", async (t) => {
   const repo = await fixture(t);
+  const definition = await readFile(path.join(repo.path, packetDirectory, "definition.md"));
+  const criteria = await readFile(path.join(repo.path, packetDirectory, "criteria.json"));
+  await repo.write(`${packetDirectory}/events/${eventId("99")}.json`, JSON.stringify({
+    id: eventId("99"), prev: [], type: "decision.made", work: "CP-0001", time: "2026-12-23T10:00:00Z",
+    by: "Owner", data: { name: "approve-definition", option: "approve", request: "local",
+      definition_digest: `sha256:${sha256(definition)}`, criteria_digest: `sha256:${sha256(criteria)}` },
+  }));
   const assignment = (await workAssign("CP-0001", { step: "tests" }, { cwd: repo.path, actor: "writer" })).result;
   await repo.write(".tenet/result.json", JSON.stringify({ work: "CP-0001", step: "tests", attempt: assignment.assignment.attempt,
     assignment_digest: assignment.digest, outputs: [], proposed_events: [] }));
-  await assert.rejects(workResult("CP-0001", ".tenet/result.json", { cwd: repo.path, actor: "writer" }),
-    (error: { code?: string; message?: string }) => error.code === "TN-WORK-STALE" && /shared approval/.test(error.message ?? ""));
+  const accepted = await workResult("CP-0001", ".tenet/result.json", { cwd: repo.path, actor: "writer" });
+  assert.equal(accepted.result.accepted, true);
+  assert.deepEqual(accepted.result.events, []);
+  assert.match(accepted.findings[0]?.message ?? "", /not count as a verified outcome.*shared approval/i);
+  assert.equal(accepted.findings[0]?.severity, "warning");
+  const retry = await workResult("CP-0001", ".tenet/result.json", { cwd: repo.path, actor: "writer" });
+  assert.match(retry.findings.map((finding) => finding.message).join(" "), /not count as a verified outcome.*shared approval/i);
+});
+
+test("CP73-A3: missing pin, writer and builder receipts warn without blocking", async (t) => {
+  for (const [role, options, reason] of [
+    ["builder", { pin: false }, /pin/i],
+    ["builder", { writer: false }, /writer/i],
+    ["judge", { builder: false }, /builder/i],
+  ] as const) {
+    const { repo, result, commit, tree } = await roleFixture(t, role, options);
+    const accepted = await send(repo, role, result(role === "judge" ? { "x-judge": {
+      judged_commit: commit, judged_tree: tree, verdict: "accept", findings: [] } } : {}));
+    assert.equal(accepted.result.accepted, true);
+    assert.deepEqual(accepted.result.events, []);
+    assert.match(accepted.findings[0]?.message ?? "", /not count as a verified outcome/i);
+    assert.match(accepted.findings[0]?.message ?? "", reason);
+  }
+});
+
+test("CP73-A3: a legacy judge assignment does not require x-judge", async (t) => {
+  const { repo, result } = await roleFixture(t, "judge", { judgeAsked: false });
+  const accepted = await send(repo, "judge", result());
+  assert.equal(accepted.result.accepted, true);
+  assert.deepEqual(accepted.result.events, []);
+  assert.match(accepted.findings[0]?.message ?? "", /not count as a verified outcome.*assignment.*x-judge/i);
+});
+
+test("CP73-A3: a current judge assignment still requires x-judge", async (t) => {
+  const { repo, result } = await roleFixture(t, "judge");
+  await assert.rejects(send(repo, "judge", result()), (error: { code?: string }) => error.code === "TN-SCHEMA");
 });
 
 test("CP73-A2: careful output and approval objects have only their exact fields", () => {
