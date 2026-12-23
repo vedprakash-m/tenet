@@ -23,7 +23,7 @@ import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
-import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordsStore } from "./records.js";
+import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 
 export type VerifyEvent =
@@ -63,6 +63,7 @@ type Evaluation = CardResult & {
     policy_resolved: boolean;
   };
   healthBaseline?: KeepBaselineResult;
+  outcome?: Omit<NonNullable<RecordEntry["outcome"]>, "signed">;
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
 export type RecordOptions = {
@@ -654,6 +655,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       result.wrote = await keepRecord(options.records, {
         work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
         at: options.now().toISOString(), card, rules: result.rules,
+        ...(result.outcome ? { outcome: { ...result.outcome, signed: signedKept } } : {}),
         ...(card.overflow_ref ? { fullCard: renderCard(card) } : {}),
         ...(result.healthObservations ? { healthObservations: result.healthObservations } : {}),
         ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
@@ -884,6 +886,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let declared: Awaited<ReturnType<typeof declaredTags>> = { acceptance: {}, requirement: {} };
   let weakened: Awaited<ReturnType<typeof weakening>> = { found: false, by: [], notes: [], not_checked: [] };
   let candidateStale = false;
+  let outcomeTouchesPacket: boolean | undefined;
   let health: Awaited<ReturnType<typeof collectHealth>> | undefined;
   const healthPolicyProblems: string[] = [];
   let approvedHealthPolicy = false;
@@ -982,6 +985,17 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         }),
       ]);
       const { firstSetup, ...surfaces } = await changedSurfaces(tested, policy, snapshot.cwd);
+      if (mergedPush && pr && run?.conclusion === "success" && run.branch && run.branch === run.default_branch &&
+          tested.commit === run.head && !snapshot.stale) {
+        const recordsDir = path.posix.normalize(policy.paths.records.replaceAll("\\", "/")).replace(/\/$/, "");
+        const packetRoot = recordsDir === "." ? "packets/" : `${recordsDir}/packets/`;
+        const local = { cwd: snapshot.cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } };
+        const ranges = [[`${pr.base}...${pr.head}`], [`${tested.commit}^1`, tested.commit]];
+        const changes = await Promise.all(ranges.map((range) => git([
+          "--literal-pathspecs", "diff", "--name-only", "--no-renames", "-z", ...range, "--", packetRoot,
+        ], local))).catch(() => null);
+        if (changes) outcomeTouchesPacket = changes.some((paths) => paths.length > 0);
+      }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {
         ...emptySubject,
@@ -1133,7 +1147,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
   const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
-  const tamperBlocks = health && ruleOutcomes.some((outcome) => health.tamper.rules.includes(outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
+  const tamperBlocks = health && ruleOutcomes.some((outcome) => health.tamper.rules.some((rule) => rule === outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
   const healthFails = unresolvedHealthPolicy.length || health?.results.some(({ blocks }) => blocks) || tamperBlocks;
   const blocked = card.rules.length || card.degraded.length || card.tests.failed || unavailable;
   const conclusion: Conclusion = healthFails || (blocked && (level === "verify" || level === "assure"))
@@ -1161,6 +1175,17 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
     : null;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
+    ...(!unavailable && loaded && !loaded.warning && !evidence.missing && !evidence.malformed && !evidence.report.inconclusive &&
+      outcomeTouchesPacket === false && run && pr?.title && pr.createdAt && pr.mergedAt && pr.mergeCommit
+      ? { outcome: {
+        pull: {
+          number: pr.number, title: pr.title, createdAt: pr.createdAt, mergedAt: pr.mergedAt,
+          mergeCommit: pr.mergeCommit, lastEditedAt: pr.lastEditedAt === undefined ? "unknown" : pr.lastEditedAt,
+        },
+        run, acceptance, touchesPacket: false, unavailable: false, checkFailedAfterPass: evidence.checkFailedAfterPass, level, now,
+        ruleModes: Object.fromEntries(ruleOutcomes.map(({ rule }) => [rule, ruleMode(loaded.policy, rule)])),
+      } }
+      : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
     ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
     ...(healthTightening ? { healthTightening } : {}) };

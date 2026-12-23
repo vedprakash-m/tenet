@@ -121,6 +121,8 @@ test("[AB-C2] [F-54] verify --local runs working-tree checks against default bra
   const human = runCli(repo.path, ["--offline", "verify", "--local"], envWithoutGithub);
   assert.equal(human.status, 0, human.stderr);
   assert.match(human.stdout, /^### Tenet proof · [0-9a-f]{6} \(head\) · local preview/m);
+  assert.match(human.stderr, /Working tree has uncommitted changes/);
+  assert.match(human.stderr, /why: TN-SUBJ-DIRTY/);
 
   const jsonRun = runCli(repo.path, ["--offline", "--json", "verify", "--local"], envWithoutGithub);
   assert.equal(jsonRun.status, 0, jsonRun.stderr);
@@ -131,8 +133,12 @@ test("[AB-C2] [F-54] verify --local runs working-tree checks against default bra
       markdown: string;
       bundle: { checks: Array<{ name: string; outcome: string }> };
     };
+    errors: Array<{ code: string; severity: string }>;
   };
   assert.equal(envelope.ok, true);
+  assert.deepEqual(envelope.errors.map(({ code, severity }) => ({ code, severity })), [
+    { code: "TN-SUBJ-DIRTY", severity: "warning" },
+  ]);
   assert.equal(envelope.result.card.tested.base, baseSha);
   assert.notEqual(envelope.result.card.tested.commit, baseSha);
   assert.equal(envelope.result.card["x-local-preview"], true);
@@ -144,6 +150,11 @@ test("[AB-C2] [F-54] verify --local runs working-tree checks against default bra
   const failing = runCli(repo.path, ["--offline", "verify", "--local"], envWithoutGithub);
   assert.equal(failing.status, 1);
   assert.match(failing.stdout, /local preview/);
+  await repo.write("check.mjs", "console.log('ok');\n");
+  await repo.write("app.txt", "base\n");
+  const clean = runCli(repo.path, ["--offline", "verify", "--local"], envWithoutGithub);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.doesNotMatch(clean.stderr, /TN-SUBJ-DIRTY/);
 
   const commandsDoc = await readFile("docs/commands.md", "utf8");
   const contractsDoc = await readFile("tenet/specs/tech-spec/contracts.md", "utf8");
