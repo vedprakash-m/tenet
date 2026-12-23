@@ -122,7 +122,7 @@ test("[AB-1] manual workflow validates the release run ID before downloading and
 	assert.equal(steps.at(-1).env.GH_TOKEN, "${{ github.token }}");
 });
 
-async function historicalStarter(t: TestContext, unmerged = false) {
+async function historicalStarter(t: TestContext, unmerged = false, annotated = false) {
 	const root = await mkdtemp(path.join(os.tmpdir(), "tenet-release-starter-"));
 	t.after(() => rm(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 }));
 	const origin = path.join(root, "origin.git");
@@ -158,7 +158,7 @@ async function historicalStarter(t: TestContext, unmerged = false) {
 	await writeFile(path.join(writer, "examples/starter/.tenet/manifest.json"), "main manifest\n");
 	git(writer, ["add", "."]);
 	git(writer, ["commit", "-qm", "later starter"]);
-	git(writer, ["tag", "v0.2.0", release]);
+	git(writer, annotated ? ["tag", "-a", "v0.2.0", release, "-m", "release"] : ["tag", "v0.2.0", release]);
 	git(writer, ["remote", "add", "origin", origin]);
 	git(writer, ["push", "origin", "main"]);
 	git(writer, ["push", "origin", "refs/tags/v0.2.0"]);
@@ -203,6 +203,7 @@ test("post-publish starter refuses each invalid release run attribute", async (t
 		["event", { event: "workflow_dispatch" }, /event.*push/i],
 		["conclusion", { conclusion: "failure" }, /conclusion.*success/i],
 		["ref", { head_branch: "v0.2.1" }, /ref.*v0\.2\.0/i],
+		["branch-ref", { ref: "refs/heads/v0.2.0" }, /ref.*v0\.2\.0/i],
 	] as const;
 	for (const [name, overrides, expected] of cases) {
 		await t.test(name, async () => {
@@ -222,6 +223,15 @@ test("post-publish starter refuses a moved release tag", async (t) => {
 	await assert.rejects(starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
 		github: async () => run({ head_sha: current }),
 	}), /tag.*v0\.2\.0.*commit/i);
+});
+
+test("post-publish starter accepts an annotated tag that points to the release commit", async (t) => {
+	const { starterFromRun } = await import("../../scripts/release/starter-from-run.mjs");
+	const { checkout, destination, artifact, run, release } = await historicalStarter(t, false, true);
+	const result = await starterFromRun({ runId: "123", repository: "owner/repo", cwd: checkout, destination, directory: artifact }, {
+		github: async () => run({ ref: "refs/tags/v0.2.0" }),
+	});
+	assert.equal(result.commit, release);
 });
 
 test("post-publish starter refuses a release commit outside origin main history", async (t) => {

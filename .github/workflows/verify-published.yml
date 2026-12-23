@@ -43,6 +43,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          node scripts/release/starter-from-run.mjs --run-id "$RELEASE_RUN_ID" --destination "$RUNNER_TEMP/tenet-starter"
+          node scripts/release/starter-from-run.mjs --run-id "$RELEASE_RUN_ID" --directory "$RUNNER_TEMP/tenet-package" --destination "$RUNNER_TEMP/tenet-starter"
           node scripts/release/verify-post-publish.mjs --directory "$RUNNER_TEMP/tenet-package" --starter "$RUNNER_TEMP/tenet-starter/tenet.lock"
           node scripts/release/verify-publication.mjs --directory "$RUNNER_TEMP/tenet-package" --schemas
