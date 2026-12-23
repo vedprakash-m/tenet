@@ -1,11 +1,42 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
+
+async function collision(version: string) {
+  const repo = await tmpRepo("existing-install-version");
+  try {
+    repo.git(["config", "user.name", "Fixture Owner"]);
+    repo.git(["config", "user.email", "fixture@example.invalid"]);
+    await repo.write("README.md", "# Example\n");
+    repo.git(["add", "."]);
+    repo.git(["commit", "-qm", "base"]);
+    const invoke = () => spawnSync(process.execPath, [cli, "--json", "--cwd", repo.path, "init", "--yes", "--offline"], {
+      cwd: process.cwd(), encoding: "utf8", shell: false, windowsHide: true,
+    });
+    const first = invoke();
+    assert.equal(first.status, 0, first.stderr);
+    await repo.write(".agents/skills/tenet-draft-specs/SKILL.md", "edited managed skill\n");
+    for (const filename of [".tenet/manifest.json", "tenet.lock"]) {
+      const manifest = JSON.parse(await readFile(path.join(repo.path, filename), "utf8"));
+      manifest.version = version;
+      await repo.write(filename, `${JSON.stringify(manifest, null, 2)}\n`);
+    }
+    const repeated = invoke();
+    assert.equal(repeated.status, 4, repeated.stderr);
+    const envelope = JSON.parse(repeated.stdout);
+    const finding = envelope.errors.find((error: { code: string }) => error.code === "TN-INIT-EXISTS");
+    assert.ok(finding);
+    return finding.fix as string;
+  } finally {
+    await repo.cleanup();
+  }
+}
 
 test("init points an existing older installation to upgrade instead of force", async (t) => {
   const repo = await tmpRepo("existing-install-hint");
@@ -34,4 +65,16 @@ test("init points an existing older installation to upgrade instead of force", a
   const collision = envelope.errors.find((error: { code: string }) => error.code === "TN-INIT-EXISTS");
   assert.ok(collision);
   assert.match(collision.fix, /tenet upgrade/i);
+});
+
+test("init omits the upgrade hint for newer, equal, and unrecognized installs", async () => {
+  for (const version of ["9.0.0", "0.10.0", "0.4.1-rc.1", "0.4.0", "not-a-version"]) {
+    const fix = await collision(version);
+    assert.doesNotMatch(fix, /tenet upgrade/i, version);
+    assert.match(fix, /--force/i, version);
+  }
+});
+
+test("init retains the upgrade hint for an older prerelease", async () => {
+  assert.match(await collision("0.4.0-rc.1"), /tenet upgrade/i);
 });
