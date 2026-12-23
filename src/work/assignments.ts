@@ -523,8 +523,8 @@ async function finalEvent(
     throw problem("TN-WORK-AUTHORITY", `Result may not propose event ${String(type)}.`, "Return only claim.stated, work.changed, or evidence.recorded.");
   }
   const data = isObject(partial.data) ? partial.data : {};
-  if (type === "evidence.recorded" && data.kind === "careful-result") {
-    throw problem("TN-WORK-AUTHORITY", "Agents may not propose careful-result evidence.", "Let result acceptance record this event.");
+  if (type === "evidence.recorded" && (data.kind === "careful-result" || data.kind === "careful-result-void")) {
+    throw problem("TN-WORK-AUTHORITY", `Agents may not propose ${data.kind} evidence.`, "Let result acceptance record this event.");
   }
   if (type === "work.changed") {
     const tasks = parse(await readFile(path.join(identity.directory, "tasks.yaml"), "utf8")) as {
@@ -577,11 +577,6 @@ async function finalEvent(
 
 type CarefulOutcome = { event?: Event; finding?: Finding };
 
-function unverified(reason: string, code = "TN-WORK-STALE"): CarefulOutcome {
-  return { finding: { ...problem(code, `This change will not count as a verified outcome: ${reason}.`,
-    "Continue the work; no careful-result event was written."), severity: "warning" } };
-}
-
 async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssignment, receipt: Receipt, result: StepResult,
   digest: string, now: Date, previous: string[]): Promise<CarefulOutcome> {
   if (identity.packet.lane !== "careful" || !["test-writer", "builder", "judge"].includes(assignment.card)) return {};
@@ -595,6 +590,24 @@ async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssign
   const data: JsonObject = {
     kind: "careful-result", role, station: assignment.station, step: assignment.step, attempt: assignment.attempt,
     assignment_digest: result.assignment_digest, card_digest: receipt.card.digest, actor: receipt.actor, result_digest: digest,
+  };
+  const roleResult = (name: string) => {
+    const event = newest((item) => item.type === "evidence.recorded" && item.data?.role === name &&
+      (item.data.kind === "careful-result" || item.data.kind === "careful-result-void"));
+    return event?.data?.kind === "careful-result" ? event : undefined;
+  };
+  const unverified = (reason: string, code = "TN-WORK-STALE"): CarefulOutcome => {
+    const prior = newest((event) => event.type === "evidence.recorded" &&
+      event.data?.kind === "careful-result" && event.data.role === role);
+    return {
+      ...(prior ? { event: { id: ulid(now), prev: previous, type: "evidence.recorded", work: identity.packet.id,
+        time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: receipt.actor, data: {
+          kind: "careful-result-void", role, station: assignment.station, step: assignment.step, attempt: assignment.attempt,
+          assignment_digest: result.assignment_digest, result_digest: digest, replaces: prior.id, reason,
+        } } } : {}),
+      finding: { ...problem(code, `This change will not count as a verified outcome: ${reason}.`,
+        "Continue the work; no careful-result event was written."), severity: "warning" },
+    };
   };
   if (role === "test-writer") {
     const cases = new Set<string>();
@@ -646,7 +659,7 @@ async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssign
   }
   if (role === "builder" || role === "judge") {
     const pin = newest((event) => event.type === "evidence.recorded" && event.data?.kind === "pin");
-    const writer = newest((event) => event.type === "evidence.recorded" && event.data?.kind === "careful-result" && event.data.role === "test-writer");
+    const writer = roleResult("test-writer");
     if (pin) {
       if (typeof pin.data?.pin !== "string" || !pin.data.pin || typeof pin.data.digest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(pin.data.digest)) {
         throw problem("TN-WORK-PIN", "The current pin event has invalid pin or digest fields.", "Restore the current pin event.");
@@ -660,7 +673,7 @@ async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssign
       return { path: parsed.path, digest: parsed.hash };
     });
     if (role === "judge") {
-      const builder = newest((event) => event.type === "evidence.recorded" && event.data?.kind === "careful-result" && event.data.role === "builder");
+      const builder = roleResult("builder");
       if (builder) data.builder_result_event = builder.id;
     }
   }
@@ -780,8 +793,10 @@ export async function workResult(
     }
     const role = bound.assignment.card;
     if (result.proposed_events.some((proposed) => proposed.type === "evidence.recorded" &&
-        isObject(proposed.data) && proposed.data.kind === "careful-result")) {
-      throw problem("TN-WORK-AUTHORITY", "Agents may not propose careful-result evidence.", "Let result acceptance record this event.");
+        isObject(proposed.data) && (proposed.data.kind === "careful-result" || proposed.data.kind === "careful-result-void"))) {
+      const kind = result.proposed_events.find((proposed) => isObject(proposed.data) &&
+        (proposed.data.kind === "careful-result" || proposed.data.kind === "careful-result-void"))?.data?.kind;
+      throw problem("TN-WORK-AUTHORITY", `Agents may not propose ${String(kind)} evidence.`, "Let result acceptance record this event.");
     }
     if (identity.packet.lane === "careful" && role === "judge" && bound.assignment["x-judge"]?.required === true && !result["x-judge"]) {
       throw problem("TN-SCHEMA", "The judge result needs x-judge.", "Return judged_commit, judged_tree, verdict and ordered findings in x-judge.");

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { parseDocument } from "yaml";
-import { git } from "../core/git.js";
+import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import { reduce } from "../kernel/reduce.js";
@@ -277,12 +277,15 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     const key = /^observations\/pr-\d+\/([a-f0-9]{64})\.json$/.exec(name)?.[1];
     if (!key || !name.startsWith(`observations/${work}/`)) continue;
     const data = object(value.data);
+    const observation = object(data.observation);
+    const repository = data.repository ?? observation.repository;
+    observed.add(key);
+    if (typeof repository !== "string" || repository.toLowerCase() !== input.repository.toLowerCase()) continue;
     const filed = files.get(`decisions/${key}.json`);
     const decision = filed ?? object(data.candidate);
     if (!applies(decision)) continue;
-    observed.add(key);
     answers.push({ key, decision, filed: !!filed,
-      time: Date.parse(String(object(data.observation).created_at)) });
+      time: Date.parse(String(observation.created_at)) });
   }
   for (const [name, decision] of parsed) {
     const key = /^decisions\/([a-f0-9]{64})\.json$/.exec(name)?.[1];
@@ -435,8 +438,9 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
 
   const results = {} as Record<Role, Event | null>;
   for (const role of ROLES) {
-    results[role] = newest(events, events.filter((event) => event.type === "evidence.recorded" &&
-      event.data?.kind === "careful-result" && event.data.role === role));
+    const latest = newest(events, events.filter((event) => event.type === "evidence.recorded" && event.data?.role === role &&
+      (event.data.kind === "careful-result" || event.data.kind === "careful-result-void")));
+    results[role] = latest?.data?.kind === "careful-result" ? latest : null;
     if (!results[role]) fail("careful-result-unproven");
   }
   const writer = object(results["test-writer"]?.data);
@@ -459,7 +463,8 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
     pin.definition_digest === data.definition_digest && pin.assignment_digest === writer.assignment_digest &&
     cases.length > 0 && same(pin.cases, cases) && tests.length > 0 &&
     same(pinnedOutputs, outputs(writer.outputs)) && same([...list(writer.cases)].sort(), cases);
-  const blob = async (name: string) => run("show", `${input.merge}:${name}`).then((text) => digestOf(Buffer.from(text)), () => null);
+  const blob = async (name: string) => catFileBatch(input.merge, [name], { ...local, allowMissing: true })
+    .then((files) => { const bytes = files.get(name); return bytes ? digestOf(bytes) : null; }, () => null);
   if (current) {
     for (const test of tests) current &&= await blob(String(test.path)) === test.digest;
   }
