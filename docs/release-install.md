@@ -1,6 +1,6 @@
 # Release and install
 
-> This page describes CP-0024 release and install behavior. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
+> This page describes CP-0024 release and install behavior. The careful lane stops after shaping because nothing creates the definition approval request yet; the live real-sandbox proof remains pending under L-0061 decision 4.
 
 ## Release package pair
 

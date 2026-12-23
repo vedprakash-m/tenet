@@ -1,6 +1,6 @@
 # Tenet documentation
 
-This documentation covers careful work commands and the reference runner. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4.
+This documentation covers careful work commands and the reference runner. The careful lane stops after shaping because nothing creates the definition approval request yet; the live real-sandbox proof remains pending under L-0061 decision 4.
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
 - [Commands](commands.md) - command options and output

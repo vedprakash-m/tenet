@@ -69,6 +69,7 @@ export type Reservation = {
 	creation?: {
 		fingerprint: string;
 		base_head?: string;
+		base?: string;
 		target_work?: string;
 		target_branch?: string;
 		target_worktree?: string;

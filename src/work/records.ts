@@ -79,6 +79,20 @@ const stations = new Set([
 const canonicalStations = ["intake", "define", "build", "verify", "integrate", "close"];
 const forgeOwnedEdges = new Set(["define>build", "build>verify", "verify>integrate"]);
 
+function legalMoveTargets(stage: string, status: string | null): string[] {
+  const choices = new Set<string>();
+  const index = canonicalStations.indexOf(stage);
+  if (index >= 0) {
+    const next = canonicalStations[index + 1];
+    if (next) choices.add(next);
+    if (stage === "verify" || stage === "integrate") choices.add("build");
+  } else {
+    for (const station of stations) if (station !== stage) choices.add(station);
+  }
+  for (const target of statusTargets) if (target !== status) choices.add(target);
+  return [...choices];
+}
+
 async function hasPullRequest(identity: WorkIdentity): Promise<boolean> {
   if (identity.packet.source?.startsWith("pr-")) return true;
   const events = await packetEvents(identity);
@@ -298,7 +312,7 @@ export async function workMove(
     throw fail(
       "TN-WORK-EDGE",
       `${packet.stage} → ${target} is not a station or holding status for ${packet.id}.`,
-      "Choose a station from the packet's pack or a known holding status.",
+      `Choose a legal target: ${legalMoveTargets(packet.stage, packet.status).join(", ")}.`,
     );
   }
   if (stations.has(target) && canonicalStations.includes(packet.stage)) {
@@ -310,14 +324,17 @@ export async function workMove(
       throw fail(
         "TN-WORK-EDGE",
         `${packet.stage} → ${target} is not a legal local move for ${packet.id}: the pack does not list this edge.`,
-        "Move along a pack edge or a listed loop-back.",
+        packet.stage === "intake"
+          ? `Run tenet move --work ${packet.id} --to define; shape is the first agent step there. Legal targets: ${legalMoveTargets(packet.stage, packet.status).join(", ")}.`
+          : `Choose a legal target: ${legalMoveTargets(packet.stage, packet.status).join(", ")}.`,
       );
     }
     if (forgeOwnedEdges.has(`${packet.stage}>${target}`) && await hasPullRequest(identity)) {
       throw fail(
         "TN-WORK-EDGE",
         `${packet.stage} → ${target} is not a legal local move for ${packet.id}: the pull request owns this edge.`,
-        "Let the pull request action move the work, or use a pack loop-back.",
+        `Let the pull request action move the work. Other local choices: ${legalMoveTargets(packet.stage, packet.status)
+          .filter((choice) => choice !== target).join(", ")}.`,
       );
     }
   }

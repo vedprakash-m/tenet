@@ -1,6 +1,8 @@
 # Reference runner
 
-> The reference runner is available. The live real-sandbox careful-lane proof remains pending under L-0061 decision 4 and is not claimed as observed.
+> The reference runner is available. This page also describes the combined careful-lane branch. The packed core and runner report `0.4.1`; no live real-sandbox careful-lane proof is claimed.
+
+> **Early preview:** the runner moves careful work to `define` and starts `shape`. The flow stops after shaping: nothing creates the definition approval request yet. The fixture proof also stops while accepting the host result; no approval is claimed.
 
 The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
@@ -27,7 +29,7 @@ tenet-runner --version
 | Option | Allowed value | Meaning |
 |---|---|---|
 | `--adapter` | `claude-code`, `copilot-cli`, `command` | Select one adapter. There is no fallback. |
-| `--until` | `approval`, `pull-request`, `done` | Stop at that settled point. Default: `done`. |
+| `--until` | `approval`, `pull-request`, `done` | Stop at that settled point. Default: `done`. Careful work has no definition approval request yet. |
 | `--wait-minutes` | zero or a positive integer | Wait at a person gate. Default: `0`. CI waiting uses `limits.ci_wait_minutes`. |
 | `--parallel` | positive integer | Number of work items to run at once. Default: `1`. |
 | `--allow-untested` | no value | Permit an installed named host whose exact version/platform is absent from `tested.json`. |
@@ -37,7 +39,7 @@ tenet-runner --version
 | `--type` | non-empty text | Required with `--new`. The work command validates the project-specific value. |
 | `--work-type` | non-empty text | Required with `--new`. The work command validates the project-specific value. |
 | `--lane` | `quick`, `careful`, `deep` | New-work lane. Omit it to use the work command default. |
-| `--base` | branch name | New-work base. Omit it to use the repository default branch. |
+| `--base` | branch name | New-work base and draft pull-request target. An explicit value works without `origin/HEAD`; omit it to use the repository default branch. |
 | `--json` | no value | Emit the standard JSON envelope. |
 | `--cwd` | path | Use another checkout without changing the process directory. |
 | `--release-uncertain` | no value | With `stop <work>`, record the person's confirmation that the old process is gone. |
@@ -50,6 +52,22 @@ Without `--json`, commands write human-readable facts to stderr. With `--json`, 
 ```
 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
+
+## Careful work and the pull-request target
+
+For careful work at `intake`, the runner moves to `define` and starts the `shape` step. With `--new`, it checks GitHub pull-request access before creating runner state or pushing the branch.
+
+Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree. The proof used a local bare origin and a fixture `gh`, not a live GitHub remote.
+
+The proof uses these runner commands:
+
+```sh
+tenet-runner --json start CP-0001 --adapter command --until approval
+tenet-runner --json status CP-0001
+tenet-runner --json start CP-0001 --adapter command --until pull-request
+```
+
+The fixture host ran and changed the allowed definition file. The approval-target command then exited `4` with `TN-RUNNER-CONFIG`: the core changed `.tenet/runs/CP-0001/journal/<hash>.json` without a validated output receipt. `status` returned phase `accepting`, attempt `1`, step `shape`, and `Adapter result is durable; reconciling core acceptance before publication.` The pull-request target retried that durable acceptance but exited `4`: `acceptance recovery found worktree changes outside the durable result snapshot.` It did not open a pull request. The manual `gh pr create` command in the work guide returned a fixture URL only; no live PR or model-host approval is claimed.
 
 ## Configuration
 

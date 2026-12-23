@@ -27,6 +27,9 @@ function isObject(value: unknown): value is JsonObject {
 }
 
 async function stationLoop(policy: Policy, station: string): Promise<JsonObject> {
+  if (station === "intake") {
+    throw problem("TN-USAGE-WORK", "Station intake has no loop to assign.", "Run tenet move --to define, then tenet assign --step shape (shape, review, tests).");
+  }
   const kit = await loadKit(policy);
   const filename = path.join(kit.path, "loops", `${station}.yaml`);
   const text = await readFile(filename, "utf8").catch((error) => {
@@ -65,6 +68,7 @@ export async function firstLoopStep(
   station: string,
   lane: string | null | undefined,
 ): Promise<LoopStep | undefined> {
+  if (station === "intake") return undefined;
   let loop: JsonObject;
   try {
     loop = await stationLoop(policy, station);
@@ -78,4 +82,23 @@ export async function firstLoopStep(
     typeof entry.id === "string" &&
     entry.kind === "agent" &&
     (!Array.isArray(entry.lanes) || entry.lanes.includes(lane ?? ""))) as LoopStep | undefined;
+}
+
+export async function agentLoopSteps(
+  policy: Policy,
+  station: string,
+  lane: string | null | undefined,
+): Promise<string[]> {
+  let loop: JsonObject;
+  try {
+    loop = await stationLoop(policy, station);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error &&
+        error.code === "TN-USAGE-WORK") return [];
+    throw error;
+  }
+  return (Array.isArray(loop.steps) ? loop.steps : []).flatMap((entry) =>
+    isObject(entry) && typeof entry.id === "string" && entry.kind === "agent" &&
+      (!Array.isArray(entry.lanes) || entry.lanes.includes(lane ?? ""))
+      ? [entry.id] : []);
 }
