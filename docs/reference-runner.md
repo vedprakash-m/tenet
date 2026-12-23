@@ -37,7 +37,7 @@ tenet-runner --version
 | `--type` | non-empty text | Required with `--new`. The work command validates the project-specific value. |
 | `--work-type` | non-empty text | Required with `--new`. The work command validates the project-specific value. |
 | `--lane` | `quick`, `careful`, `deep` | New-work lane. Omit it to use the work command default. |
-| `--base` | branch name | New-work base and draft pull-request target. An explicit value works without `origin/HEAD`; omit it to use the repository default branch. |
+| `--base` | branch name | New-work base and publication target for new or existing work. An explicit value works without `origin/HEAD`; omit it to use the repository default branch. |
 | `--json` | no value | Emit the standard JSON envelope. |
 | `--cwd` | path | Use another checkout without changing the process directory. |
 | `--release-uncertain` | no value | With `stop <work>`, record the person's confirmation that the old process is gone. |
@@ -52,6 +52,8 @@ Without `--json`, commands write human-readable facts to stderr. With `--json`, 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
 
 For careful work at `intake`, the runner moves to `define` and starts the `shape` step. With `--new`, it checks GitHub pull-request access before creating runner state or pushing the branch.
+
+For existing careful work, the runner checks the publication base before launching the agent. Without `origin/HEAD`, pass `--base <branch>` to `tenet-runner start`.
 
 Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree.
 
