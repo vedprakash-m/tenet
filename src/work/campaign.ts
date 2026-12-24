@@ -1,10 +1,11 @@
 import { readFile, readdir } from "node:fs/promises";
+import type { Dirent } from "node:fs";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { confine } from "../core/fs.js";
 import { fail } from "../core/output.js";
 import { campaignConfig, type CampaignConfig } from "../verify/campaign-record.js";
-import { campaignHalted, snapshotTargets, type CampaignChild } from "../views/campaign.js";
+import { campaignHalted, campaignRow, snapshotTargets, type CampaignChild, type CampaignRow } from "../views/campaign.js";
 
 const packetId = /^(?:CP-(?:\d{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$/;
 const object = (value: unknown): Record<string, unknown> | undefined =>
@@ -29,7 +30,7 @@ async function packetData(directory: string): Promise<Record<string, unknown> | 
 export async function localCampaign(cwd: string, records: string, parent: string): Promise<CampaignConfig | undefined> {
   if (!packetId.test(parent)) return undefined;
   const root = await packets(cwd, records);
-  let entries;
+  let entries: Dirent[];
   try { entries = await readdir(root, { withFileTypes: true }); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -84,4 +85,34 @@ export async function campaignChild(cwd: string, records: string, parent: string
     throw fail("TN-WORK-AUTHORITY", `Campaign ${parent} is halted; it refuses new children.`, "Ask the Owner to change the campaign stop state.");
   }
   return { campaign, ...(target ? { target } : {}) };
+}
+
+export async function localCampaignRows(cwd: string, records: string): Promise<CampaignRow[]> {
+  const root = await packets(cwd, records);
+  let entries: Dirent[];
+  try { entries = await readdir(root, { withFileTypes: true }); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const rows: CampaignRow[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith(".staging-")) continue;
+    const filename = await confine(path.relative(cwd, path.join(root, entry.name, "campaign.yaml")).replaceAll("\\", "/"), cwd);
+    let contents: string;
+    try { contents = await readFile(filename, "utf8"); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    const packet = await packetData(path.join(root, entry.name));
+    if (!packet || typeof packet.id !== "string" || !packetId.test(packet.id)) {
+      throw fail("TN-SCHEMA", "A campaign.yaml has no valid packet ID.", "Repair the adjacent packet.yaml, then retry.");
+    }
+    const campaign = campaignConfig(packet.id, contents);
+    rows.push(campaignRow({ id: campaign.id, title: typeof packet.title === "string" ? packet.title : campaign.id,
+      snapshot: snapshotTargets(campaign.targets), excluded: campaign.excluded, ...(campaign.stop ? { stop: campaign.stop } : {}),
+      children: await children(cwd, records, campaign) }));
+  }
+  return rows.sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
