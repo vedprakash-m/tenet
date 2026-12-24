@@ -112,5 +112,11 @@ export function countProblems(counts: MutationCounts): string[] {
   };
   atMost(["executed", "invalid", "excluded", "x-no_coverage", "x-pending"], "generated");
   atMost(["killed", "survived", "timed_out"], "executed");
+  // Every executed mutant ends in one of the three, so with all of them known a shortfall is a contradiction too.
+  const { executed, killed, survived, timed_out: timedOut } = counts;
+  if (executed !== undefined && killed !== undefined && survived !== undefined && timedOut !== undefined &&
+      killed + survived + timedOut < executed) {
+    problems.push("counts do not add up: killed + survived + timed_out is less than executed");
+  }
   return problems;
 }

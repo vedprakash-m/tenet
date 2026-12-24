@@ -5,12 +5,26 @@ import path from "node:path";
 import { confine } from "../core/fs.js";
 import type { Policy } from "../policy/index.js";
 import { fixHints, type FixHint } from "../reports/fix-hints.js";
+import { readHealthReport } from "../reports/health.js";
 import type { BundleData } from "./bundle.js";
 
 const source = "check-fix-hints";
 
-/** Returns the path written. A findings file that Tenet's checks did not write is left as it is. */
-export async function writeFixHints(cwd: string, work: string, hints: FixHint[]): Promise<string | undefined> {
+/** A findings file holding check hints carries report prose, which is data from the checked code. */
+export function holdsCheckFixHints(bytes: Uint8Array): boolean {
+  try {
+    return (JSON.parse(Buffer.from(bytes).toString("utf8")) as { "x-source"?: unknown } | null)?.["x-source"] === source;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns the path written. A findings file that Tenet's checks did not write is left as it is. When a run could
+ * not read every static report (`partial`), Tenet's earlier hints are kept: their failures may still stand.
+ */
+export async function writeFixHints(cwd: string, work: string, found: FixHint[], partial = false): Promise<string | undefined> {
+  let hints = found;
   const relative = `.tenet/runs/${work}/findings.json`;
   const file = await confine(relative, cwd);
   let existing: string | undefined;
@@ -22,9 +36,13 @@ export async function writeFixHints(cwd: string, work: string, hints: FixHint[])
   if (existing === undefined) {
     if (!hints.length) return undefined;
   } else {
-    let owner: unknown;
-    try { owner = (JSON.parse(existing) as { "x-source"?: unknown } | null)?.["x-source"]; } catch { return undefined; }
-    if (owner !== source) return undefined;
+    let ours: { "x-source"?: unknown; fix_hints?: unknown } | null;
+    try { ours = JSON.parse(existing) as typeof ours; } catch { return undefined; }
+    if (ours?.["x-source"] !== source) return undefined;
+    if (partial && Array.isArray(ours.fix_hints)) {
+      const merged = new Map([...hints, ...ours.fix_hints as FixHint[]].map((hint) => [JSON.stringify(hint), hint]));
+      hints = [...merged.values()].slice(0, 200);
+    }
   }
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, `${JSON.stringify({ schema_version: 1, "x-source": source, fix_hints: hints }, null, 2)}\n`);
@@ -37,5 +55,17 @@ export async function recordFixHints(cwd: string, work: string, policy: Policy, 
     const format = policy.checks?.[entry.name]?.report;
     return bytes && format ? [{ format, bytes }] : [];
   });
-  return writeFixHints(cwd, work, fixHints(reports));
+  const partial = data.bundle.checks.some((entry) => {
+    const format = policy.checks?.[entry.name]?.report;
+    if (format !== "sarif" && format !== "tenet-health-json") return false;
+    const bytes = data.files.get(entry.report);
+    if (!bytes || entry.outcome === "timeout") return true;
+    try {
+      const report = readHealthReport(format, bytes);
+      return !("coverage" in report && report.coverage.complete);
+    } catch {
+      return true;
+    }
+  });
+  return writeFixHints(cwd, work, fixHints(reports), partial);
 }
