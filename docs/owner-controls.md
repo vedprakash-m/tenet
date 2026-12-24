@@ -6,6 +6,15 @@ Most of these stay off until your `tenet.yaml` asks for them. An older version r
 
 Replies are comments on the pull request. An edited comment is not read. Nothing runs the check again after somebody replies or approves: push again or re-run the check.
 
+Every owner who approves, delegates, receives a delegation or answers a campaign needs a GitHub account in `tenet.yaml`, merged on the default branch first. Without it their answers count for nothing:
+
+```yaml
+owners:
+  - id: alex
+    name: Alex
+    forge_accounts: [alex-login]
+```
+
 ## Approvals by risk
 
 Add `approvals` to `tenet.yaml`, for example `approvals: {careful: 1, deep: 2}`. From level `verify`, a change then needs that many human decisions before the check passes. Without the key nothing is asked.
@@ -47,6 +56,8 @@ excluded: []
 stop: {failed: 2}
 ```
 
+To leave a target out, name it with a reason, and keep it in `targets`: `excluded: [{target: service-b, reason: "Migrated by hand"}]`.
+
 Create a child with `tenet new --title "..." --type feature --work-type feature --parent <campaign-id>`. With more than one target, the child's `packet.yaml` names its own in `campaign_target`. From `verify`, the recorder asks an owner to approve the campaign; `/tenet approve @<evaluation>` or `/tenet pick 3 @<evaluation>` approves (`1` stops, `2` asks for revision). The approval covers a child whose target is included and whose changed paths stay inside `scope`, while `tenet.yaml`, the targets and the scope keep their content. The approver may not have written the child, and protected changes are never covered. Every child is still verified by itself.
 
 A campaign halts when `stop.failed` targets have failed: a child was cancelled or blocked and none was checked or integrated. A halted campaign refuses new children and covers none. `tenet board` shows it.
@@ -59,9 +70,10 @@ Register the public key under the owner in `tenet.yaml`:
 owners:
   - id: alex
     name: Alex
+    forge_accounts: [alex-login]
     keys:
       - public_key: "sk-ssh-ed25519@openssh.com AAAA..."
-        added: "2027-01-01"
+        added: "2026-12-24"
 ```
 
 Only `sk-ssh-ed25519@openssh.com` and `sk-ecdsa-sha2-nistp256@openssh.com` keys are accepted. Then:
