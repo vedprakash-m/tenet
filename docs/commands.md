@@ -31,7 +31,8 @@ These commands manage a work item and append structured effects to its history. 
 
 | Command | What it does |
 |---|---|
-| `tenet new` | Creates a work packet and branch. For `--type factory` only, `--purpose <purpose>` says why the work is done, and `--improvement <reference>` gives the evidence for an `improvement` purpose. |
+| `tenet intake` | Records what was decided about a request: `--disposition admitted`, `linked`, `deferred`, `rejected` or `already-resolved`, with a one-line `--reason`. `--source <ref>` names the request by its identifier, never its text; `--show` reads the current state and the request ID. A change names what it replaces with `--supersedes <event-id>`. It needs an origin remote, writes local records only, and approves nothing. |
+| `tenet new` | Creates a work packet and branch. For `--type factory` only, `--purpose <purpose>` says why the work is done, and `--improvement <reference>` gives the evidence for an `improvement` purpose. `--request <id>` creates the work for one intake request; running it again returns the same work. |
 | `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `--format pull-requests` from `gh issue list --json` or `gh pr list --json` output. JSON input needs the matching `--format`; `--format folder` names the local-file import. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. Real imports need an `origin` remote and a known default base branch; `--dry-run` needs neither and writes nothing. `--json` prints the result as JSON. |
 | `tenet status` | Shows current work state, requests, leases and conflicts. `--reviews` lists work waiting on the Owner, blocked by an escalation or at review, oldest first; it excludes quick pull-request work and stops nothing. |
 | `tenet next` | Shows a work item's next actions. |

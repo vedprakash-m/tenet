@@ -19,6 +19,7 @@ import { factoryPurpose, recordFactoryRun } from "./factory.js";
 import { campaignChild } from "./campaign.js";
 import { factorySelectors } from "../policy/factory.js";
 import { runLink } from "./run-links.js";
+import { appendDisposition, findCreations, isIntakeRecord, validRequestId, type IntakeInput, type IntakeResult } from "./intake-dispositions.js";
 import { applyPromiseDecision, promotedPromise, verifiedPromiseDecisionEvidence, promoteContinuingPromises, recorderCloseProof } from "../verify/promise-records.js";
 import { sameLogin } from "../verify/decisions.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
@@ -157,6 +158,7 @@ type CreationIntent = {
   base: string;
   base_commit: string;
   branch: string;
+  request?: string;
 };
 
 async function matchingCreationIntent(
@@ -428,6 +430,7 @@ type NewWorkInput = {
   campaignTarget?: string;
   purpose?: string;
   improvement?: string;
+  request?: string;
   allowedDirty?: string[] | undefined;
 };
 
@@ -445,6 +448,13 @@ export async function workNew(
     );
   }
   factoryPurpose(input);
+  if (input.request !== undefined && (!validRequestId(input.request) || lane === "quick")) {
+    throw issue(
+      "TN-USAGE-WORK",
+      "--request takes a request id and needs a lane that creates a work packet",
+      "Run tenet intake --source <ref> --show for the id, and use the careful or deep lane.",
+    );
+  }
   if (lane === "quick") {
     return {
       result: {
@@ -459,6 +469,55 @@ export async function workNew(
   return withNewLock(cwd, () => createWork(input, options, cwd, lane));
 }
 
+async function linkedIntent(
+  filename: string,
+  input: NewWorkInput,
+  lane: string,
+): Promise<{ filename: string; value: CreationIntent } | undefined> {
+  const text = await readFile(filename, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (text === undefined) return undefined;
+  const value = JSON.parse(text) as CreationIntent;
+  if (value.title !== input.title || value.type !== input.type || value.work_type !== input.workType ||
+      value.lane !== lane || value.purpose !== input.purpose || value.improvement !== input.improvement) {
+    throw issue("TN-WORK-EXISTS", `${value.alias} "${value.title}" is already being created for this request.`,
+      `Run tenet new again with that title, type ${value.type}, work type ${value.work_type} and lane ${value.lane}.`);
+  }
+  return { filename, value };
+}
+
+/** The work already made for a request, on its branch. A retry never makes a second one. */
+async function requestedWork(
+  cwd: string,
+  records: string,
+  request: string,
+): Promise<SharedOperation & { result: MutationResult & { branch: string } } | undefined> {
+  const made = await findCreations(cwd, records, request);
+  const [only] = made;
+  if (!only) return undefined;
+  const branch = `tenet/${only.folder}`;
+  if (made.length > 1) {
+    throw issue("TN-WORK-EXISTS", `More than one work item was created for this request: ${made.map((item) => item.work).join(", ")}.`,
+      "Keep one creation before continuing.");
+  }
+  if (!only.here) {
+    if (!await optionalGit(["show-ref", "--verify", `refs/heads/${branch}`], cwd) || await linkedWorktree(cwd, branch)) {
+      throw await strayBranch(cwd, branch, only.work, only.folder);
+    }
+    await git(["switch", branch], { cwd });
+  }
+  const identity = await selectedWork(cwd, only.work);
+  return {
+    result: { ...shared(identity), branch },
+    findings: [{
+      ...issue("TN-WORK-DUPLICATE", `Branch ${branch} already contains ${only.work}.`, "None needed."),
+      severity: "warning",
+    }],
+  };
+}
+
 async function createWork(
   input: NewWorkInput,
   options: WorkContext,
@@ -469,8 +528,12 @@ async function createWork(
   const records = policy.paths.records.replaceAll("\\", "/").replace(/\/+$/, "");
   const packetsRoot = path.join(cwd, ...records.split("/"), "packets");
   const campaign = input.parent ? await campaignChild(cwd, records, input.parent, input.campaignTarget) : undefined;
+  if (input.request !== undefined) {
+    const made = await requestedWork(cwd, records, input.request);
+    if (made) return made;
+  }
   try {
-    for (const entry of await readdir(packetsRoot, { withFileTypes: true })) {
+    for (const entry of input.request !== undefined ? [] : await readdir(packetsRoot, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.name.startsWith(".staging-")) continue;
       const match = /^(CP-\d{4})-(.+)$/.exec(entry.name);
       if (!match?.[1]) continue;
@@ -499,7 +562,11 @@ async function createWork(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  const recovery = await matchingCreationIntent(cwd, {
+  // A request has one link to its work, shared by every working copy and kept after creation.
+  const requestLink = input.request === undefined ? undefined : path.join(
+    path.resolve(cwd, (await git(["rev-parse", "--git-common-dir"], { cwd })).trim()),
+    "tenet", "runs", "new", `request-${input.request.slice("sha256:".length)}.json`);
+  const recovery = requestLink ? await linkedIntent(requestLink, input, lane) : await matchingCreationIntent(cwd, {
     title: input.title,
     type: input.type,
     workType: input.workType,
@@ -525,6 +592,7 @@ async function createWork(
         entry.path.startsWith(".tenet/runs/new/.lock.owner-")) continue;
     if (entry.path === recoveryRelative || (recoveryStaging && entry.path.startsWith(recoveryStaging + "/"))) continue;
     const folder = entry.path.split("/").slice(0, records.split("/").length + 2).join("/");
+    if (entry.untracked && isIntakeRecord(records, entry.path)) continue;
     if (entry.untracked) {
       let known = knownPackets.get(folder);
       if (!known) {
@@ -552,6 +620,9 @@ async function createWork(
     branch = `tenet/${alias}-${slug}`;
     branchExists = await optionalGit(["show-ref", "--verify", `refs/heads/${branch}`], cwd);
   }
+  if (requestLink && recovery && await linkedWorktree(cwd, branch)) {
+    throw await strayBranch(cwd, branch, alias, input.title);
+  }
   const baseRef = recovery?.value.base ??
     input.base ??
     await optionalGit(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd);
@@ -564,12 +635,13 @@ async function createWork(
     throw issue("TN-USAGE-WORK", "The requested base commit is missing.", "Pass a valid --base <branch>.");
   }
   const id = recovery?.value.ulid ?? ulid(options.now?.() ?? new Date());
-  const intentPath = path.join(cwd, ".tenet", "runs", "new", `${id}.json`);
+  const intentPath = requestLink ?? path.join(cwd, ".tenet", "runs", "new", `${id}.json`);
   const intent: CreationIntent = recovery?.value ?? {
     ulid: id, alias, slug, title: input.title, type: input.type, work_type: input.workType,
     lane, base: baseRef, base_commit: baseCommit, branch,
     ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
     ...(input.improvement !== undefined ? { improvement: input.improvement } : {}),
+    ...(input.request !== undefined ? { request: input.request } : {}),
   };
   if (!recovery) await writeAtomic(intentPath, JSON.stringify(intent, null, 2) + "\n");
   const switchArgs: string[] = branchExists
@@ -590,7 +662,7 @@ async function createWork(
       if (packet.id === alias && packet["x-ulid"] === id &&
           packet.title === input.title && packet["x-work-type"] === input.workType &&
           packet.purpose === input.purpose && packet.improvement === input.improvement) {
-        await rm(intentPath, { force: true });
+        if (!requestLink) await rm(intentPath, { force: true });
         const identity = await selectedWork(cwd, id);
         return {
           result: { ...shared(identity), next: await nextSummary(identity, []), branch },
@@ -612,7 +684,8 @@ async function createWork(
     time: utcSeconds(now),
     by: actor,
     data: { station: "intake", lane, type: input.type, work_type: input.workType, ...factoryPurpose(input),
-      ...(campaign ? { parent_campaign: campaign.campaign.id, ...(campaign.target ? { campaign_target: campaign.target } : {}) } : {}) },
+      ...(campaign ? { parent_campaign: campaign.campaign.id, ...(campaign.target ? { campaign_target: campaign.target } : {}) } : {}),
+      ...(input.request !== undefined ? { request: input.request } : {}) },
   };
   try {
     await mkdir(path.join(staging, "events"), { recursive: true });
@@ -648,7 +721,7 @@ async function createWork(
     await writeAtomic(path.join(staging, "log.md"), `# ${alias} log\n\n- Created ${utcSeconds(now)}.\n`);
     await writeAtomic(path.join(staging, "events", id + ".json"), JSON.stringify(event, null, 2) + "\n");
     await rename(staging, target);
-    await rm(intentPath, { force: true });
+    if (!requestLink) await rm(intentPath, { force: true });
   } catch (error) {
     await rm(staging, { recursive: true, force: true }).catch(() => undefined);
     throw error;
@@ -662,6 +735,25 @@ async function createWork(
     },
     findings: [],
   };
+}
+
+/** One request disposition, serialized with work creation so an admission sees a finished creation. */
+export async function workIntake(
+  input: IntakeInput,
+  options: WorkContext = {},
+): Promise<OperationResult<IntakeResult>> {
+  const cwd = path.resolve(options.cwd ?? process.cwd());
+  return withNewLock(cwd, async () => {
+    const { result, duplicate: earlier } = await appendDisposition(
+      cwd, input, options.actor ?? await actorFor(cwd), options.now?.() ?? new Date());
+    return {
+      result,
+      findings: earlier === undefined ? [] : [{
+        ...issue("TN-WORK-DUPLICATE", `Already recorded as ${earlier}; nothing new was written.`, "None needed."),
+        severity: "warning" as const,
+      }],
+    };
+  });
 }
 
 export async function workStatus(

@@ -32,7 +32,7 @@ async function decisionFiles(cwd: string): Promise<Array<[string, Stored]>> {
 }
 
 /** `owner/name` of this clone's forge repository, or null when its origin is not a forge address. */
-async function repositoryName(cwd: string): Promise<string | null> {
+export async function repositoryName(cwd: string): Promise<string | null> {
   const url = await git(["config", "--get", "remote.origin.url"], { cwd }).then((value) => value.trim(), () => "");
   const match = /^(?:[a-z+]+:\/\/(?:[^@/]+@)?[^/]+\/|[^@/:]+@[^:/]+:)([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(url);
   return match?.[1]?.toLowerCase() ?? null;

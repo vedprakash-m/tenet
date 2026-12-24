@@ -13,6 +13,7 @@ export { fixCommand } from "./fix.js";
 export { initCommand } from "./init.js";
 export { importCommand } from "./import.js";
 export { inspectCommand } from "./inspect.js";
+export { intakeCommand } from "./intake.js";
 export { leaseCommand } from "./lease.js";
 export { levelCommand } from "./level.js";
 export { newCommand } from "./new.js";

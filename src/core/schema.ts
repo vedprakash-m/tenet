@@ -22,6 +22,7 @@ const schemaNames = [
   "health-input",
   "health-overlay",
   "interview",
+  "intake-disposition",
   "inventory",
   "lock",
   "loop",

@@ -152,7 +152,7 @@ async function loadCommands(): Promise<void> {
   for (const spec of [
     commands.agentCommand, commands.assignCommand, commands.blessCommand, commands.boardCommand, commands.buildCommand, commands.checkCommand,
     commands.closeCommand, commands.contextCommand, commands.decideCommand, commands.doctorCommand, commands.escalateCommand,
-    commands.fixCommand, commands.importCommand, commands.initCommand, commands.inspectCommand, commands.leaseCommand, commands.levelCommand,
+    commands.fixCommand, commands.importCommand, commands.initCommand, commands.inspectCommand, commands.intakeCommand, commands.leaseCommand, commands.levelCommand,
     commands.moveCommand, commands.newCommand, commands.nextCommand, commands.onboardCommand, commands.recordCommand,
     commands.releaseCommand, commands.removeCommand, commands.resolveCommand, commands.resultCommand, commands.resumeCommand,
     commands.rulesCommand, commands.skillCommand, commands.signCommand, commands.splitCommand, commands.statusCommand, commands.taskCommand, commands.upgradeCommand,

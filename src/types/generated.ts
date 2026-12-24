@@ -726,6 +726,46 @@ export type HealthOverlay = {
   entries: Record<string, Record<string, never>>;
 };
 
+export type IntakeDisposition = {
+  id: string;
+  prev: Array<string>;
+  type: "intake.disposition";
+  time: string;
+  by: string;
+  data: {
+  request: string;
+  source: string;
+  disposition: "admitted";
+  reason: string;
+  work: string;
+  work_created_event: string;
+} | {
+  request: string;
+  source: string;
+  disposition: "linked";
+  reason: string;
+  work: string;
+} | {
+  request: string;
+  source: string;
+  disposition: "deferred";
+  reason: string;
+  review_after: string;
+} | {
+  request: string;
+  source: string;
+  disposition: "rejected";
+  reason: string;
+} | {
+  request: string;
+  source: string;
+  disposition: "already-resolved";
+  reason: string;
+  work?: string;
+  resolution?: string;
+};
+};
+
 export type Interview = {
   questions: Array<{
   id: string;
