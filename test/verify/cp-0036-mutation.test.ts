@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { cp, readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { run } from "../../dist/cli.js";
+import { sha256 } from "../../dist/core/hash.js";
+import { validate } from "../../dist/core/schema.js";
+import { GitRecords } from "../../dist/verify/records.js";
+import { record } from "../../dist/verify/record.js";
+import { runChecks } from "../../dist/verify/run-checks.js";
+import { tmpRepo } from "../helpers/tmpRepo.ts";
+
+const at = "2026-12-24T01:00:00Z";
+const policy = (check: Record<string, unknown>) => ({
+  standard: "0.1.1", level: "observe", paths: { records: "tenet" }, specs: { id_prefix: "R" }, checks: { mutate: check },
+});
+const mutation = (status = "Killed", killedBy: string[] | undefined = ["a", "b"]) => ({
+  schemaVersion: "1", files: { "src/a.ts": { mutants: [{ id: "1", status, ...(killedBy ? { killedBy } : {}) }] } },
+});
+const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
+const mutationCheck = { run: "mutation-tool", report: "mutation", dimension: "functional" };
+
+async function fixture(t: test.TestContext) {
+  const repo = await tmpRepo("categories-recorder");
+  const origin = await tmpRepo("categories-origin");
+  t.after(repo.cleanup);
+  t.after(origin.cleanup);
+  origin.git(["config", "receive.denyCurrentBranch", "ignore"]);
+  repo.git(["remote", "add", "origin", origin.path]);
+  await repo.write("tenet.yaml", "standard: 0.1.1\nlevel: observe\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "base"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("src/a.ts", "export const a = 1;\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "change"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  return { repo, base, head, store: new GitRecords(repo.path) };
+}
+
+async function produced(input: Awaited<ReturnType<typeof fixture>>, check: Record<string, unknown>, raw?: Buffer, stdout?: Buffer) {
+  const tested = { commit: input.head, head: input.head, base: input.base, kind: "head" as const };
+  const data = await runChecks(policy(check) as never, {
+    cwd: input.repo.path, repository: "fixture/checkout", tested,
+    run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+  }, { execute: async () => ({ exitCode: 0, stdout: stdout ?? Buffer.alloc(0), timedOut: false }) } as never);
+  if (raw) assert.deepEqual(data.files.get("reports/mutate.json"), raw);
+  return data;
+}
+
+async function recorded(input: Awaited<ReturnType<typeof fixture>>, check: Record<string, unknown>, raw: Buffer) {
+  const data = await produced(input, check, raw);
+  const run = { id: "42", attempt: 1, workflow: "Tenet tests", head: input.head, repository: "fixture/checkout", startedAt: at };
+  const pr = { number: 1, head: input.head, base: input.base, body: "", title: "Plain" };
+  return record({ kind: "workflow_run", repository: "fixture/checkout", run, pulls: [1], base: input.base }, {
+    check: async () => ({ findings: [], summary: { errors: 0, warnings: 0, advises: 0 } }),
+    touched: async () => [], deltas: async () => [], policy: async () => policy(check), verifyLock: async () => {},
+    specification: async () => ({ blessed: true, requirements: [], blessings_changed: [] }),
+  } as never, {
+    cwd: input.repo.path, now: () => new Date(at), version: "0.4.5", render: () => "card",
+    policyBlob: async () => input.base, checkout: async () => ({ cwd: input.repo.path, stale: false, close: async () => {} }),
+    forge: { getPullRequest: async () => pr, downloadBundles: async () => ({ total: 1, missing: 0, bundles: [data] }),
+      upsertCheckRun: async () => {} }, records: input.store,
+  } as never);
+}
+
+test("[AB-1] opt-in policy names check dimensions and methods without changing legacy checks", () => {
+  assert.equal(validate("tenet-yaml", policy(mutationCheck)).ok, true);
+  assert.equal(validate("tenet-yaml", policy({ ...mutationCheck, dimension: "x-custom", method: "mutation" })).ok, true);
+  assert.equal(validate("tenet-yaml", policy({ run: "npm test", report: "junit" })).ok, true);
+  assert.equal(validate("tenet-yaml", policy({ ...mutationCheck, dimension: "wrong" })).ok, false);
+  assert.equal(validate("tenet-yaml", policy({ run: "mutation-tool", report: "mutation" })).ok, false);
+  assert.equal(validate("tenet-yaml", policy({ ...mutationCheck, method: "unit" })).ok, false);
+  assert.equal(validate("tenet-yaml", policy({ ...mutationCheck, matrix: { mode: "matrix-agree", shards: [{ id: "a", job: "test" }] } })).ok, false);
+});
+
+test("[AB-2] raw mutation reports are re-read by the real recorder and never invent test totals", async (t) => {
+  const input = await fixture(t);
+  const raw = bytes(mutation());
+  await input.repo.write(".tenet/reports/mutate.json", raw);
+  const result = await recorded(input, mutationCheck, raw);
+  assert.equal(result.conclusion, "success");
+  assert.equal(result.wrote, true);
+  assert.deepEqual(result.card.tests, { report: "missing", total: 0, passed: 0, failed: 0, skipped: 0, failing: [] });
+  const entry = (result.card as never as { "x-mutation": Array<{ check: string; dimension: string; evidence: Record<string, unknown> }> })["x-mutation"]?.[0];
+  assert.equal(entry?.check, "mutate");
+  assert.equal(entry?.dimension, "functional");
+  assert.equal(entry?.evidence.kind, "x-mutation");
+  assert.equal(entry?.evidence.method, "mutation");
+  assert.equal(entry?.evidence.result, "unknown");
+  assert.deepEqual(entry?.evidence.payload, { mutation_counts: {
+    generated: 1, executed: 1, killed: 1, survived: 0, timed_out: 0, invalid: 0, excluded: 0, "x-no_coverage": 0,
+  }, catching_tests: { value: 2, unit: "test case" }, report_digest: "sha256:" + sha256(raw) });
+  assert.equal(validate("evidence", entry?.evidence).ok, true);
+  const snapshot = await input.store.read([`proof/pr-1/${result.card.evaluation_id}/42-1.json`]);
+  assert.ok(Object.values(snapshot.files).some((value) => value.includes("x-mutation")));
+});
+
+test("[AB-3] mutation stdout is captured and partial counts never become zero", async (t) => {
+  const input = await fixture(t);
+  const raw = bytes({ schemaVersion: "1", files: { "src/a.ts": { mutants: [
+    { id: "1", status: "Killed", killedBy: ["a"] }, { id: "2", status: "Pending" },
+  ] } } });
+  const data = await produced(input, { ...mutationCheck, report_from: "stdout" }, raw, raw);
+  assert.equal(data.bundle.checks[0]?.outcome, "success");
+  assert.deepEqual(data.files.get("reports/mutate.json"), raw);
+  const result = await recorded(input, mutationCheck, raw);
+  const entry = (result.card as never as { "x-mutation": Array<{ evidence: { result: string; payload: Record<string, unknown> } }> })["x-mutation"]?.[0];
+  assert.equal(entry?.evidence.result, "inconclusive");
+  assert.equal((entry?.evidence.payload.mutation_counts as Record<string, unknown>).executed, undefined);
+  assert.equal(entry?.evidence.payload.catching_tests, undefined);
+});
+
+test("[AB-4] malformed mutation data is advisory and does not fail a successful process", async (t) => {
+  const input = await fixture(t);
+  const raw = Buffer.from("{broken");
+  await input.repo.write(".tenet/reports/mutate.json", raw);
+  const data = await produced(input, mutationCheck, raw);
+  assert.equal(data.bundle.checks[0]?.outcome, "success");
+  assert.equal((data.bundle.checks[0] as Record<string, unknown>)["x-mutation-diagnostic"], "TN-REPORT-MALFORMED");
+  const result = await recorded(input, mutationCheck, raw);
+  assert.equal(result.conclusion, "success");
+  assert.equal(result.card.tests.total, 0);
+  assert.ok(result.card.why.some(({ text }) => text.includes("TN-REPORT-MALFORMED")));
+  assert.equal((result.card as never as { "x-mutation"?: unknown })["x-mutation"], undefined);
+});
+
+test("[AB-5] x-mutation evidence validates its payload explicitly without relaxing measurement", () => {
+  const base = { subject: { kind: "change", digest: "sha256:" + "a".repeat(64) }, claims: [], kind: "x-mutation", method: "mutation",
+    result: "unknown", producer: { source: "ci" }, payload: { report_digest: "sha256:" + "b".repeat(64),
+      mutation_counts: { generated: 1, "x-pending": 0 }, catching_tests: { value: 1, unit: "test case" } } };
+  assert.equal(validate("evidence", base).ok, true);
+  assert.equal(validate("evidence", { ...base, payload: { ...base.payload, report_digest: "bad" } }).ok, false);
+  assert.equal(validate("evidence", { ...base, payload: { ...base.payload, mutation_counts: { generated: 20_001 } } }).ok, false);
+  assert.equal(validate("evidence", { ...base, payload: { ...base.payload, catching_tests: { value: 1, unit: "mutant" } } }).ok, false);
+  assert.equal(validate("evidence", { ...base, payload: { ...base.payload, catching_tests: undefined } }).ok, true);
+  assert.equal(validate("evidence", { ...base, kind: "measurement", payload: {
+    metric: "mutation", value: 1, threshold: 0, direction: "higher-is-better", samples: 1, baseline_value: 0, rule: "gte",
+    scope: "all", confidence: 1, mutation_counts: { generated: 1 },
+  } }).ok, false);
+});
+
+test("[AB-6] local mutation-only project has zero test totals and a malformed report is not a failed process", async (t) => {
+  const input = await fixture(t);
+  await cp(path.resolve("kit"), path.join(input.repo.path, "kit"), { recursive: true });
+  await input.repo.write("tenet.yaml", "standard: 0.1.1\nkit_path: kit\nlevel: observe\nchecks:\n  mutate:\n    run: node mutation.mjs\n    report: mutation\n    dimension: functional\n");
+  await input.repo.write("mutation.mjs", 'process.stdout.write("{broken");\n');
+  await input.repo.write("tenet.yaml", "standard: 0.1.1\nkit_path: kit\nlevel: observe\nchecks:\n  mutate:\n    run: node mutation.mjs\n    report: mutation\n    report_from: stdout\n    dimension: functional\n");
+  input.repo.git(["add", "."]);
+  input.repo.git(["commit", "-qm", "policy"]);
+  let stdout = "";
+  const execute = () => run(["--json", "--offline", "verify", "--local"], { cwd: input.repo.path, now: () => new Date(at),
+    stdout: { write: (value) => { stdout += String(value); } }, stderr: { write: () => {} } });
+  assert.equal(await execute(), 0);
+  const result = JSON.parse(stdout);
+  assert.equal(result.result.card.tests.total, 0);
+  assert.ok(result.errors.some((entry: { code: string }) => entry.code === "TN-REPORT-MALFORMED"));
+  await input.repo.write("mutation.mjs", 'process.stdout.write("{broken"); process.exitCode = 1;\n');
+  stdout = "";
+  assert.equal(await execute(), 1);
+});
