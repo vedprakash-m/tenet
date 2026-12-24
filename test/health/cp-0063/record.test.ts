@@ -199,6 +199,51 @@ test("integration inventory keeps every first-parent commit and only exact obser
 });
 
 
+test("absent reviewed anchor is explicitly unknown and cannot hold a lane", async (t) => {
+  const { result, files } = await candidate(t, "unrelated", { anchor: false, enforced: true });
+  const why = result.card.why.map(({ text }) => text).join("\n");
+  assert.match(why, /integration.*unknown.*no reviewed anchor/i);
+  assert.doesNotMatch(why, /express and quick work held/i);
+  assert.equal(Object.keys(files).some((name) => name.startsWith("health/integrations/")), false);
+});
+
+test("a recorded gap holds enforced readiness immediately and declines after 24 hours", async (t) => {
+  const { result, runAgain, files } = await candidate(t, "unrelated", { anchor: true, enforced: true });
+  const why = result.card.why.map(({ text }) => text).join("\n");
+  assert.match(why, /integration readiness.*unknown.*express and quick work held/i);
+  assert.ok(Object.keys(files).some((name) => name.startsWith("health/integrations/")));
+  const later = await runAgain();
+  assert.match(later.card.why.map(({ text }) => text).join("\n"), /integration readiness.*declined.*express and quick work held/i);
+});
+
+test("the same gap is shown without a lane hold in an advisory project", async (t) => {
+  const { result, runAgain } = await candidate(t, "unrelated", { anchor: true, enforced: false });
+  for (const card of [result.card, (await runAgain()).card]) {
+    const why = card.why.map(({ text }) => text).join("\n");
+    assert.match(why, /integration readiness.*(?:unknown|declined).*advisory/i);
+    assert.doesNotMatch(why, /express and quick work held/i);
+  }
+});
+
+test("the recorder stores a signed fact for the forge's exact merge commit and time", async (t) => {
+  const { keptEvidence, result } = await candidate(t, "unrelated", { anchor: true, enforced: true, pull: true });
+  const signed = Object.entries(keptEvidence).find(([name]) => name.endsWith("/work-integrated.json"));
+  assert.ok(signed);
+  const fact = JSON.parse(signed[1]).receipt.data;
+  assert.equal(fact.integration_commit, result.card.tested.commit);
+  assert.equal(fact.integrated_at, at);
+  assert.deepEqual(fact.work_ids, ["pr-7"]);
+  assert.equal(result.card.why.some(({ text }) => /integration readiness.*ready/i.test(text)), true);
+});
+
+test("a competing integration receipt remains a visible provenance issue", async (t) => {
+  const { runAgain } = await candidate(t, "unrelated", { anchor: true, enforced: true, pull: true });
+  const changed = await runAgain("2026-12-08T12:01:00Z");
+  const why = changed.card.why.map(({ text }) => text).join("\n");
+  assert.match(why, /integration readiness.*unknown.*express and quick work held/i);
+  assert.match(why, /integration provenance unresolved/i);
+});
+
 test("an advisory redelivery can report a new floor while keeping the immutable proof", async (t) => {
   const { result, runAgain } = await candidate(t, "redelivery-floor");
   assert.equal(result.conclusion, "success");
