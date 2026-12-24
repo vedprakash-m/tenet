@@ -24,6 +24,7 @@ import type {
   WriteSet,
 } from "./types.js";
 import { localProfileRoots } from "./environment.js";
+import { installedLocalIntegrity } from "./integrity.js";
 
 type ChangeIndex = Map<string, UpgradeChanged["action"]>;
 
@@ -248,6 +249,32 @@ async function refreshSameVersionLock(
   return true;
 }
 
+async function refuseDifferentLocalPackage(cwd: string, prior: InstallManifest | null, installedVersion: string): Promise<void> {
+  if (!prior || prior.version !== installedVersion) return;
+  const filename = await confine("tenet.lock", cwd);
+  const bytes = await readFile(filename).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (bytes === null) return;
+  let lock: Record<string, unknown>;
+  try { lock = decodeJson(bytes.toString("utf8")); }
+  catch { invalidLock("the lock could not be read as JSON"); }
+  if (typeof lock.integrity !== "string") invalidLock("the package integrity is missing or invalid");
+  if (lock["x-integrity-source"] !== "local" || lock.version !== installedVersion) return;
+  if (await installedLocalIntegrity() === lock.integrity) return;
+  const detail = "installed package integrity does not match the local integrity recorded in tenet.lock";
+  invalidLock(detail, "Restore the package whose bytes match tenet.lock before upgrading; no files were changed.");
+}
+
+function invalidLock(detail: string, fix?: string): never {
+  const words = message("TN-LOCK-INVALID", { detail });
+  throw Object.assign(new Error(words.message), {
+    code: "TN-LOCK-INVALID",
+    finding: { ...fail("TN-LOCK-INVALID", words.message, fix ?? words.fix), file: "tenet.lock" },
+  });
+}
+
 function kitPath(itemPath: string): boolean {
   return itemPath.startsWith(".tenet/kit/");
 }
@@ -352,6 +379,7 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
   const prior = await currentManifest(cwd);
   const pending = await readPendingPlan(cwd, options.environment?.localProfileRoot);
   const installedVersion = options.environment?.installedVersion ?? version;
+  await refuseDifferentLocalPackage(cwd, prior, installedVersion);
   const vendor = options.vendor ?? (
     prior?.created.some((item) => kitPath(item.path)) === true ||
     (prior !== null && (await loadPolicy({ cwd })).kit_path === ".tenet/kit")
