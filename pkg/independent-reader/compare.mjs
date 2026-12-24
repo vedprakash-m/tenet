@@ -39,6 +39,12 @@ function derive(key, a, input) {
     case 'rendered': return a.markdown ?? NONE;
     case 'allowed_actors': return input.input ? [...input.input.allowed_actors].sort() : NONE;
     case 'effective_steps_limit': return a.effective_steps_limit ?? NONE;
+    case 'schemas': return a.results ? Object.fromEntries(a.results.map((r) => [r.key, r.schema])) : NONE;
+    case 'schema': return a.schema ?? (a.results ? uniq(a.results.map((r) => r.schema)).join() : NONE);
+    case 'validated_ids': return a.results?.map((r) => r.id) ?? NONE;
+    case 'kinds': return a.results?.map((r) => r.kind) ?? NONE;
+    case 'error_code': return a.findings?.[0]?.code ?? NONE;
+    case 'file': return a.findings?.[0]?.file ?? NONE;
     default: return Object.hasOwn(a, key) ? a[key] : NONE;
   }
 }
@@ -67,6 +73,14 @@ function compare(expected, actual, input, prefix, out) {
       v.forEach((e, i) => compare(e, actual.evaluations[i] ?? { supported: false }, input, `${prefix}${k}.${i}.`, out));
     } else if (k === 'transitions') {
       diff(v, actual.transitions ?? NONE, `${prefix}${k}`, out);
+    } else if (k === 'results' && actual.results?.[0]?.key) {
+      diff(v, Object.fromEntries(actual.results.map((r) => [r.key, r.valid])), `${prefix}${k}`, out);
+    } else if (k === 'incomplete_resolve' || k === 'stale_forge') {
+      compare(v, actual[k] ?? { supported: false, why: 'absent' }, input, `${prefix}${k}.`, out);
+    } else if (k === 'observation' && actual.observation) {
+      // stale / expired / rejected are the reader's own code and status under other names.
+      const o = { stale: actual.code === 'TN-DEC-STALE', expired: actual.code === 'TN-DEC-EXPIRED', rejected: actual.status === 'rejected', ...actual.observation };
+      diff(v, o, `${prefix}${k}`, out);
     } else diff(v, derive(k, actual, input), `${prefix}${k}`, out);
   }
 }

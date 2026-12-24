@@ -7,7 +7,7 @@ export async function parseFile(file) {
   if (!/\.ya?ml$/.test(file)) return JSON.parse(text);
   return (await import('yaml')).parse(text);
 }
-export const isSchemaCase = (j) => !j.op && !(j.scenarios ?? []).some((s) => s.op) && Boolean(j.schema || j.old || j.loop || j.records || j.evidence || j.subject || (j.scenarios ?? []).some((s) => s.schema));
+export const isSchemaCase = (j) => !j.op && !(j.scenarios ?? []).some((s) => s.op) && Boolean(j.schema || j.old || j.loop || j.records || j.evidence || j.subject || j.step_assignment || (j.scenarios ?? []).some((s) => s.schema));
 export const run = (j) => (isSchemaCase(j) ? evaluateSchemas(j) : evaluate(j));
 
 if (process.argv[1]?.endsWith('cli.mjs')) {

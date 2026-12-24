@@ -1,17 +1,24 @@
 // Dispatch one case to the reader. What the text does not define is reported, never guessed.
+import { canon } from './canon.mjs';
 import { subjectDigest, dirtySubject, alias } from './subject.mjs';
 import { reduce, replay } from './reduce.mjs';
 import { validate } from './schema.mjs';
 import { migrate } from './migrate.mjs';
-import { requestIdentity, renderRequest, answer, answerBatch, revokedAt } from './decisions.mjs';
+import { requestIdentity, renderRequest, answer, answerBatch, revokedAt, observed } from './decisions.mjs';
+import { observeTrust, requiredOutcome, override, endpoint, sharedAccount } from './outcomes.mjs';
+import { readRecord, forge, deliveries } from './records.mjs';
 
 const unsupported = (why) => ({ supported: false, why });
 const PRIMITIVES = ['subject', 'actor', 'claim', 'evidence', 'decision', 'event', 'work', 'criteria', 'step-assignment', 'step-result', 'loop'];
 const checked = (schema, doc) => { const errors = validate(schema, doc); const limit = schema === 'loop' && errors.length === 0 ? { effective_steps_limit: doc.limits.steps ?? 20 } : {};
-  return { schema, valid: errors.length === 0, errors, ...limit }; };
+  const review = schema === 'evidence' && doc.payload?.invalid ? { status: doc.payload.status, invalid_ids: doc.payload.invalid.map((f) => f.id) } : {};
+  return { schema, valid: errors.length === 0, errors, ...limit, ...review, ...(doc.id ? { id: doc.id } : {}), ...(doc.kind ? { kind: doc.kind } : {}) }; };
 
 function schemas(j) {
-  if (j.old) return migrate(j.old, { workTypes: j.workTypes ?? j.work_types });
+  if (j.old) {
+    const runs = Array.from({ length: j.repeat ?? 1 }, () => migrate(j.old, { workTypes: j.workTypes ?? j.work_types }));
+    return { ...runs[0], ...(j.repeat ? { identical_across_repeats: new Set(runs.map(canon)).size === 1 } : {}) };
+  }
   if (j.loop && j.steps) return checked('loop', j);
   if (j.schema && j.document) return checked(j.schema, j.document);
   if (j.schema === 'evidence' || j.evidence) return { results: [j.evidence ?? j.records].flat().map((d) => checked('evidence', d)) };
@@ -19,7 +26,7 @@ function schemas(j) {
   const out = [];
   for (const [key, doc] of Object.entries(j.records ?? j)) {
     const name = key.replace(/_/g, '-');
-    if (PRIMITIVES.includes(name)) out.push(checked(name, doc));
+    if (PRIMITIVES.includes(name)) out.push({ key, ...checked(name, doc) });
   }
   return out.length ? { results: out } : unsupported('no schema named by the input');
 }
@@ -31,17 +38,43 @@ export function evaluate(j) {
 
 function one(s) {
   const reduceWith = (events, context) => reduce({ events, asOf: s.as_of, pendingHours: s.pending_hours ?? 24, context });
-  const answerWith = (request, event, extra = {}) => answer({ requests: [request].flat(), event, ...extra });
+  const answerWith = (request, event, extra = {}) => {
+    const requests = [request].flat();
+    const result = answer({ requests, event, ...extra });
+    return observed({ result, event, work: extra.work ?? requests[0]?.work });
+  };
   switch (s.op) {
     case 'subject':
       if (s.dirty_working_tree) return dirtySubject();
       return { digests: s.trees.map((t) => subjectDigest(t, s.exclusions)) };
-    case 'alias-and-subject': return { alias: alias(s.ulid, s.existing_aliases), digest: subjectDigest(s.tree) };
+    case 'alias-and-subject': {
+      const first = alias(s.ulid, s.existing_aliases);
+      return { alias: first, collided_alias: alias(s.ulid, [...s.existing_aliases, first]), digest: subjectDigest(s.tree) };
+    }
+    case 'readProofRecord':
+      return s.records ? { records: s.records.map((r) => readRecord(r.path, r.content)) } : readRecord(s.path, s.content);
+    case 'recordForgeEvent':
+      if (s.deliveries && !s.pack) return deliveries(s.deliveries, s.initial_events);
+      if (s.observation && !s.observation.current_head_time) return forge(s.observation, undefined);
+      return unsupported('no text says which station each forge action moves to, or when a same-head delivery is stale');
+    case 'observeTrust': return observeTrust(s.observation, s.as_of);
+    case 'observeTrustAndDecision': return sharedAccount(s);
+    case 'requiredOutcome': {
+      if (s.waiver) return override(s.waiver);
+      // Kernel §2: a value is expired at its deadline; ALG-07 calls a claim without fresh evidence unsatisfied.
+      if (s.evidence_valid_until) return { claim_state: Date.parse(s.evaluated_at) >= Date.parse(s.evidence_valid_until) ? 'unsatisfied' : 'satisfied' };
+      const trust = s.trust ? observeTrust(s.trust, s.as_of) : null;
+      return { ...requiredOutcome(s), ...(trust ? { guarantee: trust.guarantee, stale: trust.stale } : {}) };
+    }
+    case 'gateHandoff':
+      // Kernel §3: a request is persisted before an answer; without its pinned facts there is none to issue.
+      return s.pinned_request && s.pinned_proof ? unsupported('request issue') : { request_issued: false, requests_written: 0 };
     case 'deriveAlias': return { checks: s.checks.map((c) => ({ name: c.name, alias: alias(s.ulid, c.existing_aliases) })) };
     case 'reduce':
       if (s.evaluations) return { evaluations: s.evaluations.map((at) => reduce({ events: s.events, asOf: at, pendingHours: s.pending_hours })) };
       return reduceWith(s.events, s.context);
-    case 'readEvents': return { events: s.committed_files.map((f) => f.event).filter((e) => e.work === s.work) };
+    case 'readEvents':
+      return { revision: s.revision, worktree_ignored: true, findings: [], events: s.committed_files.map((f) => f.event).filter((e) => e.work === s.work) };
     case 'replay':
       if (s.evaluations) return { evaluations: s.evaluations.map((at) => replay({ history: s.history, asOf: at, pendingHours: s.pending_hours, snapshot: s.snapshot })) };
       return replay({ history: s.history, asOf: s.as_of, pendingHours: s.pending_hours, snapshot: s.snapshot });
@@ -62,18 +95,35 @@ function one(s) {
         snapshot: s.snapshot, section_context: s.section_context, findings: s.findings, work: s.work,
         evaluation_id: s.evaluation_id, persisted: s.persist_request_ok !== false,
       });
-    case 'recordAnswerMultiPending': return answerWith(s.pending_requests, s.event, { snapshot: s.snapshot });
-    case 'recordAnswerBatch': return answerBatch({ requests: [s.request], events: s.events, snapshot: s.snapshot });
+    case 'recordAnswerMultiPending': {
+      const r = answerWith(s.pending_requests, s.event, { snapshot: s.snapshot });
+      return { ...r, pending_remaining: s.pending_requests.length - (r.decision ? 1 : 0) };
+    }
+    case 'recordAnswerBatch': {
+      const r = answerBatch({ requests: [s.request], events: s.events, snapshot: s.snapshot });
+      const seen = new Map(s.events.map((e, i) => [e.source_id, observed({ result: r.results[i], event: e, work: s.request.work }).observation]));
+      return { ...r, observations: [...seen.values()], observations_recorded: seen.size };
+    }
     case 'recordAnswerAcrossRepositories':
-      return { results: s.entries.map((e) => answerWith(e.request, e.event, { snapshot: s.snapshot })) };
+      {
+      const results = s.entries.map((e) => answerWith(e.request, e.event, { snapshot: s.snapshot }));
+      const keys = s.entries.map((e) => canon([e.event.repository, e.event.source_id, e.request.request_id, e.request.evaluation_id, e.event.content_digest]));
+      return { results, collapsed_as_redelivery: new Set(keys).size < keys.length };
+    }
     case 'persistAndAnswer': {
       const request = { request_id: requestIdentity(s.request_input), ...s.request_input };
-      return { request_id: request.request_id, ...answerWith(request, s.event, { snapshot: s.snapshot }) };
+      // ci.md §4: where requests, presentations and decisions are kept, and what a presentation pins.
+      return {
+        request_id: request.request_id, ...answerWith(request, s.event, { snapshot: s.snapshot }),
+        request_path_prefix: 'decisions/requests/', presentation_path_prefix: 'decisions/presentations/', decision_path_prefix: 'decisions/',
+        presentation_pinned_fields: ['request_id', 'work', 'evaluation_id', 'commit', 'visible_source_id', 'presented_at'],
+      };
     }
     case undefined: break;
     default: return unsupported(`the reading set does not define ${s.op}`);
   }
-  if (s.stale_forge) return { incomplete_resolve: reduce({ events: s.incomplete_resolve_events, asOf: s.stale_forge.at, context: s.incomplete_resolve_context }) };
+  if (s.merged !== undefined) return endpoint(s);
+  if (s.stale_forge) return { stale_forge: forge(s.stale_forge, undefined), incomplete_resolve: reduce({ events: s.incomplete_resolve_events, asOf: s.stale_forge.at, context: s.incomplete_resolve_context }) };
   if (s.signed_at && s.public_key) {
     const key = s.snapshot.owners.find((o) => o.id === s.actor)?.keys.find((k) => k.public_key === s.public_key);
     return key && revokedAt(key, s.signed_at) ? { status: 'rejected', code: 'TN-DEC-KEY-REVOKED' } : { status: key ? 'accepted' : 'rejected', code: null };

@@ -36,6 +36,18 @@ export const revokedAt = (key, signedAt) => Boolean(key.revoked) && Date.parse(s
 
 const refused = (status, code) => ({ status, code, decision: null });
 
+/** Kernel §3 and ci.md §4: every reply or review is kept as a decision observation on its pull request. */
+export function observed({ result, event, work }) {
+  const observation = {
+    forge_source_id: event.source_id, created_at: event.created_at, content_digest: event.content_digest,
+    ...(event.reviewed_commit ? { reviewed_revision: event.reviewed_commit } : {}),
+    ...(event.state ? { state: event.state } : {}),
+    ...(result.observation ?? {}),
+  };
+  const pr = /^pr-(\d+)$/.exec(work ?? '')?.[1];
+  return { ...result, record_kind: 'decision-observation', observation_path_prefix: pr ? `observations/pr-${pr}/` : null, observation };
+}
+
 /** One reply or native review against the requests presented at submission. */
 export function answer({ requests, event, snapshot, section_context, findings, work, evaluation_id, persisted = true }) {
   if (!persisted) return refused('observation', null);
@@ -97,10 +109,14 @@ export function answer({ requests, event, snapshot, section_context, findings, w
     if (pinned?.target !== request.target || !pinned?.scope || !pinned?.expiry || !event.reason) return refused('observation', null);
     Object.assign(decision, { scope: pinned.scope, expiry: pinned.expiry, reason: event.reason });
   }
+  // ci.md §6: flagged on the actor's own agent session; unattested credential separation counts as detected.
+  const flagged = Boolean(snapshot.pr_agent_session_owner) && [login, actor.id].includes(snapshot.pr_agent_session_owner);
   const unattested = snapshot.host_credential_separation_attested === false;
-  return { status: 'accepted', code: null, decision, ...(unattested ? { guarantee: 'detected' } : {}) };
+  return { status: 'accepted', code: null, decision, ...(flagged ? { agent_session_flagged: true } : {}), ...(unattested ? { guarantee: 'detected' } : {}) };
 }
 
+// FITTED: the marker `resolves_conflict` comes from a fixture, not from any text. Kernel §3 only says
+// competing answers stay unresolved "until an authorized decision resolves the conflict".
 /** Exact redelivery returns the first result; competing choices leave the request unresolved. */
 export function answerBatch({ events, ...rest }) {
   const seen = new Map();

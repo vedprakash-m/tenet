@@ -233,7 +233,7 @@ export function replay({ history, asOf, pendingHours = 24, snapshot = {} }) {
     gate = null;
     transitions.push({ event_id: id, type: e.type, status, ...(reason ? { reason } : {}) });
   }
-  return { transitions, state: r.state && { ...r.state, endpoint: null }, justified_station: justified, tentative_moves: r.tentative_moves };
+  return { transitions, state: r.state && { ...r.state, endpoint: null }, justified_station: justified, tentative_moves: r.tentative_moves, findings: r.findings };
 }
 
 function evidenceHolds(gate, store = []) {
