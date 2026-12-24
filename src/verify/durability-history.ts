@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
-import { git, gitEnvironment, readBlobsById, readRawTree } from "../core/git.js";
+import { catFileBatch, git, gitEnvironment, readBlobsById, readRawTree } from "../core/git.js";
 import { validate } from "../core/schema.js";
 import { replayWorkGraph } from "../kernel/reduce.js";
+import { jcs, sha256 } from "../core/hash.js";
 import { match } from "../policy/selectors.js";
 import type { Selector } from "../policy/types.js";
 import type { Event } from "../types/generated.js";
@@ -360,12 +361,12 @@ export async function durabilityInputs(cwd: string): Promise<{
 }> {
   const tip = await git(["rev-parse", "--verify", "--quiet", "refs/tenet/records"], { cwd }).then((value) => value.trim(), () => "");
   if (!tip) return { integrations: [], attribution: [] };
-  const names = (await git(["ls-tree", "-r", "--name-only", tip, "--", "works/"], { cwd })).split("\n").filter((name) =>
-    /^works\/[^/]+\/events\/[^/]+\.json$/.test(name));
+  const names = await git(["ls-tree", "-r", "--name-only", tip, "--", "works/", "attribution/"], { cwd })
+    .then((value) => value.split("\n").filter(Boolean), () => []);
   const integrations: Awaited<ReturnType<typeof durabilityInputs>>["integrations"] = [];
   const attribution: Awaited<ReturnType<typeof durabilityInputs>>["attribution"] = [];
   const groups = new Map<string, Event[]>();
-  for (const name of names) {
+  for (const name of names.filter((name) => /^works\/[^/]+\/events\/[^/]+\.json$/.test(name))) {
     const raw = await git(["show", `${tip}:${name}`], { cwd });
     let event: unknown;
     try { event = JSON.parse(raw); } catch { continue; }
@@ -388,13 +389,50 @@ export async function durabilityInputs(cwd: string): Promise<{
       if (event.type === "work.integrated") {
         integrations.push({ commit, work_id: event.work, integrated_at: typeof data.integrated_at === "string" ? data.integrated_at : null, revision: event.id,
           ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
-      } else if (event.type === "attribution" && (typeof data.agent_definition === "string" || data.agent_definition === null) &&
-          typeof data.revision === "string") {
-        attribution.push({ commit, ...(event.work ? { work_id: event.work } : {}), agent_definition: data.agent_definition,
-          ...(typeof data.work_type === "string" ? { work_type: data.work_type } : {}), revision: data.revision,
-          ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
+      }
+    }
+  }
+  const records = names.filter((name) => /^attribution\/(?:[a-f0-9]{40}|[a-f0-9]{64})\.json$/.test(name));
+  if (records.length) {
+    const files = await catFileBatch(tip, records, { cwd, allowMissing: true }).catch(() => new Map<string, Buffer>());
+    for (const name of records) {
+      const raw = files.get(name);
+      if (!raw) continue;
+      const current = attributionRecord(raw, name);
+      if (!current) continue;
+      const history = await git(["log", "--format=%H", tip, "--", name], { cwd }).then((value) => value.split("\n").filter(Boolean), () => []);
+      const seen = new Set<string>();
+      const add = (item: ReturnType<typeof attributionRecord>) => {
+        if (!item || seen.has(item.revision)) return;
+        seen.add(item.revision);
+        attribution.push(item);
+      };
+      add(current);
+      for (const revision of history) {
+        const older = await git(["show", `${revision}:${name}`], { cwd }).then((value) => Buffer.from(value), () => undefined);
+        if (older) add(attributionRecord(older, name));
       }
     }
   }
   return { integrations, attribution };
+}
+
+function attributionRecord(raw: Buffer, name: string): { commit: string; work_id: string; agent_definition: string | null;
+  work_type: string | null; revision: string; supersedes: string | null; accepted: true } | null {
+  try {
+    const value: unknown = JSON.parse(raw.toString("utf8"));
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const item = value as Record<string, unknown>;
+    const commit = name.slice("attribution/".length, -".json".length);
+    if (item.schema_version !== 1 || item.integration_commit !== commit || typeof item.work !== "string" ||
+      !/^(?:pr-[1-9]\d*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$/.test(item.work) ||
+      item.accepted !== true || typeof item.revision !== "string" || !/^sha256:[a-f0-9]{64}$/.test(item.revision) ||
+      item.agent_definition !== null && (typeof item.agent_definition !== "string" || !/^[^@]+@sha256:[a-f0-9]{64}$/.test(item.agent_definition)) ||
+      item.work_type !== null && typeof item.work_type !== "string" ||
+      item.supersedes !== null && (typeof item.supersedes !== "string" || !/^sha256:[a-f0-9]{64}$/.test(item.supersedes))) return null;
+    const { revision, ...payload } = item;
+    if (revision !== "sha256:" + sha256(jcs(payload))) return null;
+    return { commit, work_id: item.work, agent_definition: item.agent_definition as string | null,
+      work_type: item.work_type as string | null, revision, supersedes: item.supersedes as string | null, accepted: true };
+  } catch { return null; }
 }

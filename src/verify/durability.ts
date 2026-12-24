@@ -90,6 +90,7 @@ export type DurabilityView = {
   cohorts: DurabilityCohort[];
   gaps: DurabilityGap[];
   message?: string;
+  unknown_author_commits: number;
 };
 
 export type DurabilityIntegration = {
@@ -320,11 +321,10 @@ export function durabilityFixture(input: {
   const reduced = reduceDurability(state, [], [], input.as_of);
   const view = durabilityView(reduced, input.as_of);
   const uncertain = reduced.cohorts.reduce((sum, item) => sum === null || item.uncertain_lines === null ? null : sum + item.uncertain_lines, 0 as number | null);
-  const known = new Set(reduced.cohorts.filter((item) => item.agent_definition !== null && item.work_type !== null)
+  const known = new Set(reduced.cohorts.filter((item) => item.agent_definition !== null)
     .map((item) => JSON.stringify([item.agent_definition, item.work_type])));
   for (const cohort of input.cohorts) {
-    if (cohort.agent_definition !== null && cohort.agent_definition !== undefined && cohort.work_type !== null &&
-        cohort.work_type !== undefined && cohort.attribution_revision &&
+    if (cohort.agent_definition !== null && cohort.agent_definition !== undefined && cohort.attribution_revision &&
         cohort.open_lines?.some((line) => line.attribution_revision && line.attribution_revision !== cohort.attribution_revision)) {
       known.add(JSON.stringify([cohort.agent_definition, cohort.work_type]));
     }
@@ -509,7 +509,15 @@ export function reduceDurability(
   for (const [sha, revisions] of attributionGroups) {
     const commit = next.commits[sha];
     if (!commit) continue;
-    const applicable = revisions.filter((item) => item.work_id === undefined || item.work_id === null || item.work_id === commit.work_id);
+    const applicable = revisions.filter((item) => item.work_id === undefined || item.work_id === null || commit.work_id === null || item.work_id === commit.work_id);
+    const workIds = new Set(applicable.map((item) => item.work_id).filter((value): value is string => typeof value === "string"));
+    if (commit.work_id === null && workIds.size > 1) {
+      commit.attribution_revision = null;
+      if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
+        next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
+      }
+      continue;
+    }
     if (!applicable.length) {
       if (!next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha)) {
         next.gaps.push({ from_commit: sha, to_commit: sha, path: null, reason: "attribution-conflict", uncertain_lines: commit.added_lines });
@@ -533,6 +541,7 @@ export function reduceDurability(
         continue;
       }
       next.gaps = next.gaps.filter((gap) => gap.reason !== "attribution-conflict" || gap.from_commit !== sha);
+      if (commit.work_id === null && workIds.size === 1) commit.work_id = workIds.values().next().value ?? null;
       commit.agent_definition = head.agent_definition;
       if (head.work_type !== undefined) commit.work_type = head.work_type;
       commit.attribution_revision = head.revision;
@@ -566,7 +575,7 @@ export function reduceDurability(
   const eligible = new Map<string, DurabilityCohort>();
   for (const [sha, commit] of Object.entries(next.commits)) {
     if (!inWindow(commit.integrated_at)) continue;
-    const known = commit.agent_definition !== null && commit.work_type !== null;
+    const known = commit.agent_definition !== null;
     const conflict = next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha);
     if (commit.added_lines === 0 && (!known || conflict)) continue;
     const target = get(known && !conflict ? commit.agent_definition : null, known && !conflict ? commit.work_type : null);
@@ -619,6 +628,13 @@ export function durabilityView(reduced: ReturnType<typeof reduceDurability>, asO
     reduced.cohorts.some((cohort) => cohort.agent_definition === null && cohort.work_type === null &&
       (cohort.eligible_lines ?? 0) > 0);
   const uncertain = reduced.gaps.length > 0;
+  const cutoff = Date.parse(asOf);
+  const unknown = Object.entries(reduced.state.commits).filter(([sha, commit]) => {
+    const time = Date.parse(commit.integrated_at ?? "");
+    return Number.isFinite(time) && time >= cutoff - 60 * day && time <= cutoff - 30 * day &&
+      (commit.added_lines === null || commit.added_lines > 0) && (commit.agent_definition === null ||
+        reduced.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha));
+  }).length;
   return { as_of: asOf, processed_head: reduced.state.processed_head, status: incomplete ? "incomplete" : uncertain ? "uncertain" : "holding",
-    complete: !incomplete && !uncertain, cohorts: reduced.cohorts, gaps: reduced.gaps };
+    complete: !incomplete && !uncertain, cohorts: reduced.cohorts, gaps: reduced.gaps, unknown_author_commits: unknown };
 }

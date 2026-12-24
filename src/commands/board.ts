@@ -541,7 +541,7 @@ export const boardCommand = {
 			const value = durabilityView(reduced, now);
 			if (!matched) value.message = "No paths matched the project policy.";
 			if (context.json) return { result: value };
-			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n${value.message ? `${value.message}\n` : ""}`);
+			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n${value.unknown_author_commits} ${value.unknown_author_commits === 1 ? "commit has" : "commits have"} no known author.\n${value.message ? `${value.message}\n` : ""}`);
 			return { value: null };
 		}
 		const resolvedSince = since
