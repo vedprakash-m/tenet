@@ -27,6 +27,7 @@ import { laneHealthChecks } from "../verify/health-record.js";
 import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/record.js";
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
+import { recordFixHints } from "../verify/fix-hints-file.js";
 import { GitEvidence } from "../verify/evidence.js";
 import { subject } from "../kernel/subjects.js";
 import { latestAcceptedResult } from "../work/assignments.js";
@@ -422,6 +423,8 @@ async function runLocalVerify(context: VerifyCommandContext) {
           card,
         }, null, 2) + "\n");
         written.push(cardPath);
+        const hintsPath = await recordFixHints(cwd, (await selectedWork(cwd, work)).packet.id, checksPolicy, decoded);
+        if (hintsPath) written.push(hintsPath);
       }
       if (context.json) {
         return {

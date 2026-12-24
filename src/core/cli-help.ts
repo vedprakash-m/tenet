@@ -75,7 +75,8 @@ export const commandHelp = {
   doctor: {
     name: "doctor",
     description: "Check the Tenet installation and required tools",
-    usage: "tenet doctor",
+    usage: "tenet doctor [--readiness]",
+    options: ["--readiness"],
     checkEnvironment: false,
   },
   escalate: {
@@ -191,8 +192,8 @@ export const commandHelp = {
   status: {
     name: "status",
     description: "Show current work state, requests, leases, and conflicts",
-    usage: "tenet status [--work <work>]",
-    options: ["--work <work>"],
+    usage: "tenet status [--work <work>] [--reviews]",
+    options: ["--work <work>", "--reviews"],
   },
   task: {
     name: "task",

@@ -932,6 +932,30 @@
               },
               "read_only": {
                 "type": "boolean"
+              },
+              "counts": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["total", "automated", "by_hand", "unresolved", "excluded"],
+                "properties": {
+                  "total": {"type": "integer", "minimum": 0},
+                  "automated": {"type": "integer", "minimum": 0},
+                  "by_hand": {"type": "integer", "minimum": 0},
+                  "unresolved": {"type": "integer", "minimum": 0},
+                  "excluded": {"type": "integer", "minimum": 0}
+                }
+              },
+              "halted": {"type": "boolean"},
+              "cost_per_outcome": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["value", "unit", "source", "status"],
+                "properties": {
+                  "value": {"type": ["number", "null"]},
+                  "unit": {"type": ["string", "null"]},
+                  "source": {"type": ["string", "null"]},
+                  "status": {"enum": ["known", "estimated", "unavailable"]}
+                }
               }
             }
           }

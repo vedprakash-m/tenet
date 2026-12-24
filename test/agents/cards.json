@@ -6,6 +6,7 @@
     "judge",
     "shaper",
     "spec-reviewer",
-    "test-writer"
+    "test-writer",
+    "verifier"
   ]
 }

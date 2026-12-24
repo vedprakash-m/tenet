@@ -18,6 +18,7 @@ import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
 import { scanText } from "../reports/scan.js";
+import { holdsCheckFixHints } from "../verify/fix-hints-file.js";
 
 type JsonObject = Record<string, unknown>;
 type AssignmentOperation = { assignment: StepAssignment; digest: string; path: string };
@@ -314,6 +315,7 @@ async function hashInput(identity: WorkIdentity, input: string, lane: string | u
     throw error;
   });
   if (bytes === undefined) return undefined;
+  if (input === "findings" && holdsCheckFixHints(bytes)) trust = "untrusted";
   return { name: input, source, trust, hash: "sha256:" + sha256(bytes) };
 }
 

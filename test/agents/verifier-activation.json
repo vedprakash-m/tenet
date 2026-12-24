@@ -1,0 +1,31 @@
+{
+  "verifier": {
+    "file": "agents/verifier.md",
+    "activate": [
+      { "case": "The change is integrated and an outcome item's observation window has closed", "trigger": "integrated work has an outcome claim to check" },
+      { "case": "A release is out and its production observation was recorded", "trigger": "integrated work has a recorded observation to check" }
+    ],
+    "do_not_activate": [
+      { "case": "A pull request is still open with an outcome item", "trigger": "the work is not yet integrated" },
+      { "case": "Merged work whose items are all functional tests", "trigger": "the work has no outcome or observation claim" },
+      { "case": "The same agent run built the change and is asked to confirm it worked", "trigger": "the verifier produced or changed the work" },
+      { "case": "Someone asks the verifier to approve or close the work", "trigger": "the request is to approve, edit or move work" }
+    ]
+  },
+  "stop-and-escalate": {
+    "file": "skills/stop-and-escalate/SKILL.md",
+    "activate": [
+      { "case": "The third evaluation of the same change fails", "trigger": "three evaluations have failed" },
+      { "case": "The same error returns a third time", "trigger": "the same failure has repeated three times" },
+      { "case": "The agent goes from approach A to B, back to A, back to B", "trigger": "you have switched between two approaches twice" },
+      { "case": "A blessed requirement forbids what the task asks for", "trigger": "a blessed requirement conflicts with the task" },
+      { "case": "The only way to green is to edit an existing test", "trigger": "passing needs a changed test, acceptance item or specification" },
+      { "case": "The session budget for the work item is used up", "trigger": "the work is over its appetite" }
+    ],
+    "do_not_activate": [
+      { "case": "A new test fails once while the code is being written", "trigger": "a check failed fewer than three times and there is a clear next step" },
+      { "case": "A typo in a specification is fixed beside the code", "trigger": "a specification change the task already asks for or allows" },
+      { "case": "A review suggests a rename inside the assigned paths", "trigger": "an ordinary review finding you can fix within your assignment" }
+    ]
+  }
+}

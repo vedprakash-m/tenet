@@ -75,7 +75,7 @@ At `intake`, there is no assignment step. `tenet next` names `tenet move --work 
 ## `tenet status`
 
 ~~~text
-tenet status [--work <work>]
+tenet status [--work <work>] [--reviews]
 ~~~
 
 Shows current work state, requests, leases and conflicts. This command is read-only.
@@ -85,6 +85,8 @@ The status view uses:
 ~~~text
 { works: [{ work, phase, attempt, step, recovery_action, lease, stop_state }] }
 ~~~
+
+`--reviews` shows the review queue instead: work waiting on a person (status `waiting-owner`, blocked on an escalation, or at a review station), oldest first, with its age in days. Areas come from the files the local work branch changes; a work item with no local branch has no area. An area with a `wip` limit is marked when more items wait than the limit. The queue reports; it stops nothing.
 
 ## `tenet move`
 
