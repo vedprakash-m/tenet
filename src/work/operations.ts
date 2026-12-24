@@ -19,6 +19,8 @@ import { factoryPurpose, recordFactoryRun } from "./factory.js";
 import { campaignChild } from "./campaign.js";
 import { factorySelectors } from "../policy/factory.js";
 import { runLink } from "./run-links.js";
+import { applyPromiseDecision, promotedPromise, verifiedPromiseDecisionEvidence, promoteContinuingPromises, recorderCloseProof } from "../verify/promise-records.js";
+import { sameLogin } from "../verify/decisions.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
   actorFor,
@@ -844,10 +846,19 @@ export async function workClose(
       ...(input.supersede ? { supersedes: input.supersede } : {}),
     }, { ...options, actor });
   }
+  const verifiedClose = (endpoint === "checked" || endpoint === "integrated") &&
+    decidingGate?.by === "tenet-recorder" && await recorderCloseProof(identity.cwd, decidingGate);
   const closure = await appendWorkEvent(identity, "work.closed", {
     station: "close",
     endpoint,
     ...(input.reason ? { reason: input.reason } : {}),
+    ...(() => {
+      const promises = promoteContinuingPromises(events, {
+        work: identity.packet.id,
+        time: utcSeconds(options.now?.() ?? new Date()), data: { endpoint },
+      }, verifiedClose);
+      return promises.length ? { "x-continuing-promises": promises } : {};
+    })(),
   }, { ...options, actor });
   const updated = await updatePacket(identity, (document) => {
     document.setIn(["stage"], "close");
@@ -984,6 +995,8 @@ export async function workDecide(
     ? requestedKind
     : decisionKind(name);
   const owners = new Set((policy.owners ?? []).flatMap((owner) => [owner.name, owner.id]));
+  const promiseOwner = (name === "replace-promise" || name === "retire-promise") &&
+    (policy.owners ?? []).some((owner) => owner.forge_accounts?.some((account) => sameLogin(account, actor)));
   const packAllowsLocal = request.data?.proof === "local";
   const rawAllowedActors = request.data?.allowed_actors;
   const requestedEvaluation = request.data?.evaluation ?? request.data?.evaluation_id;
@@ -1007,9 +1020,9 @@ export async function workDecide(
     );
   }
   const ownerSelfAcceptance = !["verify", "assure"].includes(policy.level ?? "") &&
-    owners.has(actor) && ["approve", "waive"].includes(kind) &&
+    (owners.has(actor) || promiseOwner) && ["approve", "waive"].includes(kind) &&
     locallySelfAcceptableDecision(name, kind);
-  if (packAllowsLocal && ["approve", "waive"].includes(kind) && !owners.has(actor)) {
+  if (packAllowsLocal && ["approve", "waive"].includes(kind) && !owners.has(actor) && !promiseOwner) {
     throw issue(
       "TN-WORK-AUTHORITY",
       `Only an Owner can answer a local ${kind} decision.`,
@@ -1122,6 +1135,23 @@ export async function workDecide(
       );
     }
   }
+  let promiseDecision: ReturnType<typeof applyPromiseDecision> | undefined;
+  if (name === "replace-promise" || name === "retire-promise") {
+    const id = request.data?.promise ?? request.data?.promise_id;
+    if (typeof id !== "string") throw issue("TN-WORK-STALE", "The promise decision has no promise ID.", "Bind the request to a promoted promise.");
+    const promise = promotedPromise(events, id);
+    if (!promise) throw issue("TN-WORK-STALE", `Promise ${id} is not promoted in this work.`, "Use a promoted promise ID.");
+    const prior = events.find((event) => event.type === "decision.made" &&
+      (event.data?.["x-continuing-promise"] as { promise?: string } | undefined)?.promise === id);
+    if (prior) throw issue("TN-WORK-STALE", `Promise ${id} was already replaced or retired.`, "Use the current promise.");
+    const replacement = isObject(request.data?.replacement) ? request.data.replacement : undefined;
+    promiseDecision = applyPromiseDecision(promise, {
+      name, kind, actor, at: utcSeconds(now), proof: { strength: "local" }, local: true, level: policy.level,
+      owners: policy.owners ?? [],
+      ...(replacement ? { replacement: replacement as { id: string; proving_cases: string[] } } : {}),
+      evidence: await verifiedPromiseDecisionEvidence(identity.cwd, events, id),
+    });
+  }
   const event = await appendWorkEvent(identity, "decision.made", {
     kind,
     name,
@@ -1140,6 +1170,7 @@ export async function workDecide(
     } : {}),
     ...(typeof evaluation === "string" ? { evaluation } : {}),
     ...(reason ? { reason } : {}),
+    ...(promiseDecision ? { "x-continuing-promise": promiseDecision } : {}),
     proof: {
       strength: "local",
       via: "cli",
@@ -1161,6 +1192,8 @@ const localApprovals = new Set([
   "retire-obligation",
   "campaign-approval",
   "campaign approval",
+  "replace-promise",
+  "retire-promise",
 ]);
 const localWaivers = new Set([
   "accept-findings",

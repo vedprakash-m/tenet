@@ -38,6 +38,7 @@ import { recordCandidate, validCandidateId } from "./attest.js";
 import { countsWithoutSignature } from "./person-present.js";
 import { approvalsOwed } from "./approvals-by-risk.js";
 import { campaignRecord, campaignRequestEligible, campaignRequestPending, campaignTargetLevel } from "./campaign-record.js";
+import { mergedPromiseObservations, type PromiseRecord } from "./promise-records.js";
 
 export type VerifyEvent =
   | {
@@ -83,6 +84,7 @@ type Evaluation = CardResult & {
   healthIntegration?: { areas: string[]; enforced: boolean; fact?: NonNullable<Integration["fact"]> };
   healthAdmission?: { lane: Lane; areas: string[]; issues: string[] };
   outcome?: Omit<NonNullable<RecordEntry["outcome"]>, "signed">;
+  promiseObservations?: PromiseRecord[];
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
 export type RecordOptions = {
@@ -753,6 +755,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
         at: options.now().toISOString(), card, rules: result.rules,
         ...(result.outcome ? { outcome: { ...result.outcome, signed: signedKept } } : {}),
+        ...(result.promiseObservations?.length ? { promiseObservations: result.promiseObservations } : {}),
         ...(card.overflow_ref ? { fullCard: renderCard(card) } : {}),
         ...(result.healthObservations ? { healthObservations: result.healthObservations } : {}),
         ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
@@ -1104,6 +1107,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd: project })).trim());
   let outcomeTouchesPacket: boolean | undefined;
   let careful: Careful | undefined;
+  let promiseObservations: PromiseRecord[] | undefined;
   let health: Awaited<ReturnType<typeof collectHealth>> | undefined;
   const healthPolicyProblems: string[] = [];
   let approvedHealthPolicy = false;
@@ -1213,6 +1217,18 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       const { firstSetup, ...surfaces } = await changedSurfaces(tested, policy, snapshot.cwd);
       if (mergedPush && pr && run?.conclusion === "success" && run.branch && run.branch === run.default_branch &&
           tested.commit === run.head && !snapshot.stale) {
+        if (pr.mergedAt) {
+          try {
+            const scanned = await mergedPromiseObservations({ cwd: snapshot.cwd, commit: tested.commit, records: policy.paths.records });
+            promiseObservations = scanned.admitted.map((observation) =>
+              ({ ...observation, repository: event.repository, policyRevision: decisionRevision(loaded!.ref) }));
+            notes.push(...scanned.refused.map((reason) => `unadmitted promise observation ${reason}`));
+          } catch (error) {
+            reportRecorderStorageError(recordsRef, "promise observation read failed", error);
+            host.push("not checked: merged promise observations unavailable");
+            unavailable = true;
+          }
+        }
         const recordsDir = path.posix.normalize(policy.paths.records.replaceAll("\\", "/")).replace(/\/$/, "");
         const packetRoot = recordsDir === "." ? "packets/" : `${recordsDir}/packets/`;
         const local = { cwd: snapshot.cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } };
@@ -1575,6 +1591,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         waiver_decision_ids: appliedWaivers.filter((id): id is string => id !== undefined) } } : {}),
   } : undefined;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
+    ...(promiseObservations?.length ? { promiseObservations } : {}),
     ...(admission?.hold ? { healthAdmission: admission.hold } : {}),
     ...(healthIntegration ? { healthIntegration } : {}),
     ...(healthMergeObservation ? { healthMergeObservation } : {}),

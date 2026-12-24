@@ -13,6 +13,7 @@ import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
 import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
 import { attributedStrength, storedDecisionValid } from "./person-present.js";
+import { promoteContinuingPromises } from "./promise-records.js";
 
 export type OutcomeCard = Pick<ProofCard,
   "evaluation_id" | "acceptance_digest" | "protected" | "workflow_changed"
@@ -149,15 +150,17 @@ export function deriveOutcome(input: OutcomeInput): { events: Event[] } | null {
   const precedes = new Set(history.flatMap(({ prev }) => prev));
   const prev = [...new Set(history.map(({ id }) => id).filter((id) => !precedes.has(id)))].sort();
   const reasons = careful ? carefulReasons(input, careful) : reasonsFor(input, merged);
+  const data = {
+    station: "close", endpoint: reasons.length ? "implemented-unverified" : "integrated",
+    claims: { all_satisfied: reasons.length === 0, unsatisfied: reasons },
+    evaluation_id: card.evaluation_id, tested_commit: card.tested.commit, pr: pull.number,
+    signed: !careful && (level === "verify" || level === "assure") && card.signed === true,
+    ...(careful ? { "x-careful": careful.data } : {}),
+  };
+  const promises = promoteContinuingPromises(history, { work, time, data }, reasons.length === 0);
   events.push(outcomeEvent({
     type: "work.closed", work, prev, time, by: "tenet-recorder",
-    data: {
-      station: "close", endpoint: reasons.length ? "implemented-unverified" : "integrated",
-      claims: { all_satisfied: reasons.length === 0, unsatisfied: reasons },
-      evaluation_id: card.evaluation_id, tested_commit: card.tested.commit, pr: pull.number,
-      signed: !careful && (level === "verify" || level === "assure") && card.signed === true,
-      ...(careful ? { "x-careful": careful.data } : {}),
-    },
+    data: { ...data, ...(promises.length ? { "x-continuing-promises": promises } : {}) },
   }));
   return { events };
 }

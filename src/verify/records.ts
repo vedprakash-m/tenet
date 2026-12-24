@@ -14,14 +14,17 @@ import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
+import { promiseRecordFiles, type PromiseRecord } from "./promise-records.js";
 
 import { attributeChange, attributionPath } from "./attribution.js";
 import { deriveOutcome, projectOutcomes, type OutcomeInput } from "./outcomes.js";
+export { keepPromiseObservation } from "./promise-records.js";
 
 export const recordsRef = "refs/tenet/records";
 
 export function reportRecorderStorageError(ref: string, operation: string, error: unknown): void {
-  let detail = error instanceof Error ? error.message : String(error);
+  let detail = error instanceof Error ? error.message :
+    error && typeof error === "object" && "message" in error && typeof error.message === "string" ? error.message : String(error);
   for (const variable of ["TENET_GITHUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "TENET_SIGNING_KEY"]) {
     for (const value of process.env[variable]?.split(/\r?\n|\\n/) ?? []) {
       if (value) detail = detail.replaceAll(value, "[redacted]");
@@ -52,6 +55,7 @@ export type RecordEntry = {
     /** Accounts stay in memory: attribution keeps only their kind. */
     people?: { merger?: string | undefined; owners: string[]; bots: string[] };
   };
+  promiseObservations?: PromiseRecord[];
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -90,6 +94,14 @@ export function recordsFiles(
   const existing = snapshot.files[key];
   if (existing !== undefined && existing !== content) throw new Error("record key already holds different content");
   const files: Lines = {};
+  for (const observation of entry.promiseObservations ?? []) {
+    try { Object.assign(files, promiseRecordFiles({ ...snapshot, files: { ...snapshot.files, ...files } }, [observation])); }
+    catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === "TN-SCHEMA" || code?.startsWith("TN-EV-")) report(error);
+      else throw error;
+    }
+  }
   if (entry.outcome) {
     try { Object.assign(files, outcomeFiles(entry.card, entry.outcome, snapshot, report)); }
     catch (error) {
@@ -212,6 +224,9 @@ export async function keepRecord(
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
   if (entry.outcome) paths.push("works/", "board/board.json", attributionPath(entry.card.tested.commit));
+  for (const { work, observation } of entry.promiseObservations ?? []) {
+    paths.push(`promises/${safeKey(work)}/observations/${sha256(jcs([work, observation.id]))}.json`);
+  }
   const reported = new Set<string>();
   const unattributed = (error: unknown) => reportRecorderStorageError(recordsRef, "attribution not kept", error);
   let attributed = true;
@@ -374,8 +389,11 @@ export class GitRecords implements RecordsStore {
     if (prefixes.length) {
       for (const entry of await readRawTree(oid, options)) {
         const name = entry.path.toString("utf8");
-        if (prefixes.some((prefix) => name.startsWith(prefix)) && /^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name)) {
+        if (prefixes.some((prefix) => name.startsWith(prefix)) &&
+            (/^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name) ||
+             /^promises\/(?:pr-[1-9][0-9]*|CP-[0-9A-HJKMNP-TV-Z]{4,52})\/observations\/[a-f0-9]{64}\.json$/.test(name))) {
           if (entry.mode !== "100644" && entry.mode !== "100755") {
+            if (name.startsWith("promises/")) continue;
             unreadable[name] = "";
             continue;
           }
