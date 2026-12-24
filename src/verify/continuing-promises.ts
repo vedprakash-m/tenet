@@ -36,24 +36,20 @@ function instant(value: string, label: string): number {
   throw new RangeError(`Invalid ${label} time: ${value}`);
 }
 
-/** Project an already promoted promise from observations already admitted for its scope. */
-export function projectContinuingPromise(
-  promise: ContinuingPromise,
+function observationTimeline(
+  promiseId: string,
   observations: readonly PromiseObservation[],
-  asOf: string,
-): PromiseState {
-  const start = instant(promise.promotedAt, "promotion");
-  const end = instant(asOf, "as-of");
-  if (start > end) throw new RangeError("The promise had not been promoted at the evaluation time.");
-
+  start: number,
+  end: number,
+) {
   const admitted = new Map<string, TimedObservation>();
   for (const observation of observations) {
-    if (observation.promiseId !== promise.id) continue;
+    if (observation.promiseId !== promiseId) continue;
     const time = instant(observation.observedAt, "observation");
     const prior = admitted.get(observation.id);
     if (prior && (prior.observation.observedAt !== observation.observedAt ||
         prior.observation.kind !== observation.kind)) {
-      throw new Error(`Promise ${promise.id} has a conflicting observation: ${observation.id}.`);
+      throw new Error(`Promise ${promiseId} has a conflicting observation: ${observation.id}.`);
     }
     admitted.set(observation.id, { time, observation });
   }
@@ -65,12 +61,23 @@ export function projectContinuingPromise(
     (observation.kind === "restore" ? facts.restorations : facts.contradictions).push(observation.id);
     byTime.set(time, facts);
   }
+  return [...byTime.entries()].sort(([left], [right]) => left - right);
+}
+
+/** Project an already promoted promise from observations already admitted for its scope. */
+export function projectContinuingPromise(
+  promise: ContinuingPromise,
+  observations: readonly PromiseObservation[],
+  asOf: string,
+): PromiseState {
+  const start = instant(promise.promotedAt, "promotion");
+  const end = instant(asOf, "as-of");
+  if (start > end) throw new RangeError("The promise had not been promoted at the evaluation time.");
 
   let state: PromiseState["state"] = "held";
   let since = start;
   let sources: string[] = [];
-  const timeline = [...byTime.entries()].sort(([left], [right]) => left - right);
-  for (const [time, { contradictions, restorations }] of timeline) {
+  for (const [time, { contradictions, restorations }] of observationTimeline(promise.id, observations, start, end)) {
     if (contradictions.length) {
       if (state === "held") {
         state = "defeated";
