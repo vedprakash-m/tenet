@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { boardCommand } from "../../../dist/commands/board.js";
 import { durabilityView, reduceDurability } from "../../../dist/verify/durability.js";
-import { readDurabilityHistory } from "../../../dist/verify/durability-history.js";
+import { durabilityScopeHasHistory, readDurabilityHistory } from "../../../dist/verify/durability-history.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
 const at = "2026-12-08T12:00:00Z";
@@ -80,6 +80,50 @@ test("CP0060-REVIEW: no policy or no areas is not a complete holding view", asyn
     assert.match(value.message ?? "", /no.*(paths|areas|measure)/i);
     assert.notEqual(value.gaps.length, 0);
   }
+});
+
+test("CP0060-REVIEW: configured paths with no history are incomplete in JSON and human views", async (t) => {
+  const repo = await tmpRepo("durability-empty-scope");
+  t.after(repo.cleanup);
+  await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\nareas: {docs: {paths: [\"docs/**\"]}}\n");
+  await repo.write("src/a.ts", "one\n");
+  commit(repo, origin, "base");
+  const result = await boardCommand.run(context(repo.path));
+  assert.ok(result && typeof result === "object" && "result" in result);
+  const value = result.result as { status: string; complete: boolean; cohorts: unknown[]; message?: string };
+  assert.equal(value.status, "incomplete");
+  assert.equal(value.complete, false);
+  assert.deepEqual(value.cohorts, []);
+  assert.match(value.message ?? "", /no paths matched/i);
+  let text = "";
+  await boardCommand.run({ ...context(repo.path), json: false, stdout: { write: (value: string) => { text += value; } } });
+  assert.match(text, /Durability: incomplete/);
+  assert.match(text, /no paths matched/i);
+});
+
+test("CP0060-REVIEW: configured history outside the window is a complete empty measurement", async (t) => {
+  const repo = await tmpRepo("durability-outside-scope-window");
+  t.after(repo.cleanup);
+  await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\nareas: {source: {paths: [\"src/**\"]}}\n");
+  await repo.write("src/a.ts", "one\n");
+  commit(repo, "2026-09-01T12:00:00Z", "scope existed");
+  repo.git(["rm", "src/a.ts"]);
+  commit(repo, "2026-09-02T12:00:00Z", "scope deleted");
+  const result = await boardCommand.run(context(repo.path));
+  assert.ok(result && typeof result === "object" && "result" in result);
+  const value = result.result as { status: string; complete: boolean; cohorts: unknown[]; message?: string };
+  assert.equal(value.status, "holding");
+  assert.equal(value.complete, true);
+  assert.deepEqual(value.cohorts, []);
+  assert.match(value.message ?? "", /no paths matched.*window/i);
+});
+
+test("CP0060-REVIEW: scope history limits are unknown rather than a no-match claim", async (t) => {
+  const repo = await tmpRepo("durability-scope-limit");
+  t.after(repo.cleanup);
+  await repo.write("src/a.ts", "one\n");
+  commit(repo, origin, "base");
+  assert.equal(await durabilityScopeHasHistory(repo.path, ["src/**"], { maxBytes: 1 }), null);
 });
 
 test("CP0060-REVIEW: byte limits discard partial counts as unknown", async (t) => {

@@ -29,6 +29,18 @@ function logical(text: Buffer): number {
 
 const matches = (name: string, paths: readonly Selector[]) => paths.some((selector) => match(selector, name));
 
+export async function durabilityScopeHasHistory(cwd: string, paths: readonly Selector[], options: Pick<DurabilityHistoryOptions, "maxBytes" | "maxMs"> = {}): Promise<boolean | null> {
+  const budget = historyBudget(options);
+  try {
+    const names = await gitData(["log", "--first-parent", "--diff-merges=first-parent", "--no-renames",
+      "--format=", "--name-only", "-z", "HEAD", "--"], cwd, budget);
+    return names.toString("utf8").split("\0").some((name) => name.length > 0 && matches(name, paths));
+  } catch (error) {
+    if (error instanceof HistoryUnavailable) return null;
+    throw error;
+  }
+}
+
 async function pathChanges(cwd: string, parent: string | null, commit: string, selectors: readonly Selector[], onMatch?: () => void): Promise<NonNullable<DurabilityHistory["paths"]>> {
   const paths: NonNullable<DurabilityHistory["paths"]> = {};
   const current = await readRawTree(commit, { cwd });

@@ -12,7 +12,7 @@ import { healthAreaDefinitions } from "../policy/load.js";
 import type { Selector } from "../policy/types.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
 import { durabilityView, emptyDurabilityState, reduceDurability } from "../verify/durability.js";
-import { durabilityInputs, readDurabilityHistory } from "../verify/durability-history.js";
+import { durabilityInputs, durabilityScopeHasHistory, readDurabilityHistory } from "../verify/durability-history.js";
 import type { Board } from "../types/generated.js";
 import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
 import type {
@@ -544,13 +544,19 @@ export const boardCommand = {
 			}
 			const unavailable = paths.length > 0 && !Object.keys(state.commits).length &&
 				state.gaps.some((gap) => gap.from_commit === null && gap.to_commit === state.processed_head && gap.path === null && gap.reason === "lineage-unavailable");
+			const scopeHistory = !matched && paths.length && !unavailable ? await durabilityScopeHasHistory(context.cwd, paths) : matched;
 			if (!paths.length) {
 				state.gaps.push({ from_commit: null, to_commit: state.processed_head, path: null, reason: "lineage-unavailable", uncertain_lines: null });
 			}
 			const reduced = reduceDurability(state, inputs.integrations, inputs.attribution, now);
 			const value = durabilityView(reduced, now);
+			if (paths.length && !matched && !unavailable && scopeHistory !== true) {
+				value.status = "incomplete";
+				value.complete = false;
+			}
 			if (!matched) value.message = !paths.length ? "No paths are configured to measure." :
-				unavailable ? "History is incomplete; durability is unknown." : "No paths matched the project policy.";
+				unavailable || scopeHistory === null ? "History is incomplete; durability is unknown." :
+				scopeHistory ? "No paths matched the project policy in this window." : "No paths matched the project policy.";
 			if (context.json) return { result: value };
 			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n${value.unknown_author_commits} ${value.unknown_author_commits === 1 ? "commit has" : "commits have"} no known author.\n${value.message ? `${value.message}\n` : ""}`);
 			return { value: null };
