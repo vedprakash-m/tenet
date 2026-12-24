@@ -7,6 +7,7 @@ buildVerify();
 const { expressGrant, expressLine, readExpressChange } = await import("../../dist/verify/express.js");
 const { record } = await import("../../dist/verify/record.js");
 const { decodeBundle } = await import("../../dist/verify/bundle.js");
+const { GitHubForge } = await import("../../dist/verify/forge.js");
 const { sha256 } = await import("../../dist/core/hash.js");
 const { validate } = await import("../../dist/core/schema.js");
 
@@ -140,6 +141,17 @@ test("the express key is optional and needs all three limits", () => {
   assert.equal(validate("tenet-yaml", { ...base, express: { ...limits, allow: ["**"] } }).ok, false);
 });
 
+test("the forge adapter carries only an explicit open or closed state", async () => {
+  const read = async (extra: Record<string, unknown>) => new GitHubForge("fixture/checkout", async () => ({ status: 200,
+    data: { number: 7, head: { sha: "a".repeat(40) }, base: { sha: "b".repeat(40) }, body: "", ...extra } }))
+    .getPullRequest(7);
+  assert.equal((await read({ state: "open" })).state, "open");
+  assert.equal((await read({ state: "closed" })).state, "closed");
+  for (const extra of [{}, { state: "OPEN" }, { state: "draft" }, { state: true }]) {
+    assert.equal(Object.hasOwn(await read(extra), "state"), false, JSON.stringify(extra));
+  }
+});
+
 test("the recorder grants only on an open pull request of a project that configures express", async () => {
   const repo = await tmpRepo("express-record");
   try {
@@ -159,9 +171,12 @@ test("the recorder grants only on an open pull request of a project that configu
     const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository: "fixture/checkout",
       startedAt: at, conclusion: "success" };
     const settings = { level: "observe", specs: { id_prefix: "C" }, checks: { unit: { report: "junit" } } };
-    for (const [configured, merged] of [[true, false], [false, false], [true, true]] as const) {
+    for (const [configured, kind] of [[true, "open"], [false, "open"], [true, "closed"], [true, "merged"],
+      [true, "missing"]] as const) {
+      const merged = kind === "merged";
       const records = store();
       const pull = { number: 7, head, base, body: "## Acceptance\n- [AB-1] retry once\n",
+        ...(kind === "missing" ? {} : { state: kind === "open" ? "open" as const : "closed" as const }),
         ...(merged ? { mergedAt: at, mergeCommit: "c".repeat(40) } : {}) };
       const result = await record({ kind: "workflow_run", repository: "fixture/checkout", run, base }, {
         ...emptyDeps, verifyLock: async () => {},
@@ -180,12 +195,17 @@ test("the recorder grants only on an open pull request of a project that configu
       });
       const counted = Object.keys(records.files).some((name) => name.startsWith("express/"));
       const grant = result.card["x-express"];
-      if (configured && !merged) {
+      if (configured && kind === "open") {
         assert.equal(grant?.granted, true, JSON.stringify(grant));
         assert.equal(counted, true);
+      } else if (configured && !merged) {
+        assert.equal(grant?.granted, false, kind);
+        assert.match(grant.reasons.join(), /not known to be open/, kind);
+        assert.deepEqual(grant.areas, [], kind);
+        assert.equal(counted, false, kind);
       } else {
-        assert.equal(grant, undefined);
-        assert.equal(counted, false);
+        assert.equal(grant, undefined, kind);
+        assert.equal(counted, false, kind);
       }
     }
   } finally { await repo.cleanup(); }
