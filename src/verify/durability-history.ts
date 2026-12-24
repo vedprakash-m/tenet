@@ -217,11 +217,11 @@ function parseCommit(data: Buffer): LoggedCommit {
     message, changes, hunks: patchHunks(data.subarray(offset)) };
 }
 
-async function logCommits(cwd: string, head: string, since?: number): Promise<LoggedCommit[]> {
+async function logCommits(cwd: string, head: string, parent?: string): Promise<LoggedCommit[]> {
   const args = ["-c", "core.quotepath=false", "log", "--first-parent", "--reverse", "--root", "--diff-merges=first-parent",
     "--format=%x1eTENET-COMMIT %H%x00%P%x00%ct%x00%B%x00", "--raw", "-z", "--no-abbrev", "--patch",
     "--no-ext-diff", "--no-textconv", "--no-color", "--text", "-M50%", "--unified=0",
-    ...(since === undefined ? [] : [`--since-as-filter=${new Date(since).toISOString()}`]), head];
+    parent ? `${parent}..${head}` : head];
   const child = spawn("git", args, { cwd, shell: false, windowsHide: true });
   const commits: LoggedCommit[] = [];
   let carry = Buffer.alloc(0), stderr = "", started = false;
@@ -261,15 +261,29 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
   const head = options.head ?? (await git(["rev-parse", "HEAD"], { cwd })).trim();
   const size = options.pageSize ?? 250;
   if (size < 1 || size > 250) throw new Error("durability history page size must be 1 through 250");
-  const cutoff = options.asOf === undefined ? undefined : (typeof options.asOf === "string" ? Date.parse(options.asOf) : options.asOf.getTime()) - 60 * day;
+  const asOf = options.asOf === undefined ? undefined : typeof options.asOf === "string" ? Date.parse(options.asOf) : options.asOf.getTime();
+  const cutoff = asOf === undefined ? undefined : asOf - 60 * day;
   if (cutoff !== undefined && !Number.isFinite(cutoff)) throw new Error("invalid durability as_of");
   const evidence = new Set(options.evidenceCommits ?? []);
   const shallow = (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true";
   const boundary = shallow ? (await git(["rev-list", "--first-parent", "--max-parents=0", head], { cwd })).trim().split("\n")[0] : undefined;
-  const commits = await logCommits(cwd, head, cutoff !== undefined && !evidence.size ? cutoff : undefined);
-  let start = cutoff === undefined ? 0 : commits.findIndex((item) => Date.parse(item.integrated_at) >= cutoff || evidence.has(item.commit));
-  if (start < 0) start = commits.length;
-  const selected = commits.slice(start);
+  let parent: string | undefined, selected: LoggedCommit[];
+  if (cutoff === undefined) selected = await logCommits(cwd, head);
+  else {
+    const ordered = (await git(["rev-list", "--first-parent", "--reverse", "--timestamp", head], { cwd })).trim().split("\n")
+      .filter(Boolean).map((line) => {
+        const [time, commit] = line.split(" ");
+        if (!commit || !Number.isFinite(Number(time))) throw new Error("invalid durability Git history position");
+        return { time: Number(time) * 1000, commit };
+      });
+    const end = asOf ?? Number.POSITIVE_INFINITY;
+    const index = ordered.findIndex((item) => evidence.has(item.commit) || item.time >= cutoff && item.time <= end);
+    if (index < 0) selected = [];
+    else {
+      parent = ordered[index - 1]?.commit;
+      selected = await logCommits(cwd, head, parent);
+    }
+  }
   const blobs = new Set<string>();
   for (const commit of selected) {
     if (commit.commit === boundary) continue;

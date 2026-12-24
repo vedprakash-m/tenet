@@ -55,3 +55,27 @@ test("CP0060-REBUILD: streaming rename and revert match the slow oracle", async 
 	assert.deepEqual(fast.outcomes, slow.outcomes);
 	assert.deepEqual(durabilityView(reduceDurability(fast, [], [], at), at), durabilityView(reduceDurability(slow, [], [], at), at));
 });
+
+test("CP0060-REBUILD: backward clocks keep the selected first-parent span contiguous", async (t) => {
+	const repo = await tmpRepo("durability-backward-clock");
+	t.after(repo.cleanup);
+	const commit = (date: string, message: string) => {
+		repo.git(["add", "."]);
+		assert.equal(spawnSync("git", ["commit", "-qm", message], { cwd: repo.path, env: { ...process.env,
+			GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } }).status, 0);
+		return repo.git(["rev-parse", "HEAD"]).trim();
+	};
+	await repo.write("src/a.ts", "one\ntwo\nthree\n");
+	const origin = commit("2026-10-10T12:00:00Z", "origin");
+	await repo.write("src/a.ts", "one\nchanged-two\nthree\n");
+	const middle = commit("2026-10-05T12:00:00Z", "backward middle");
+	await repo.write("src/a.ts", "one\nchanged-two\nchanged-three\n");
+	commit("2026-10-18T12:00:00Z", "successor");
+	const slow = await readDurabilityHistorySlow({ cwd: repo.path });
+	const fast = await readDurabilityHistory({ cwd: repo.path, asOf: at });
+	assert.equal(fast.commits[origin]?.added_lines, 3);
+	assert.equal(fast.commits[middle] !== undefined, true);
+	assert.deepEqual(fast.gaps, []);
+	assert.deepEqual(durabilityView(reduceDurability(fast, [], [], at), at), durabilityView(reduceDurability(slow, [], [], at), at));
+	assert.equal(durabilityView(reduceDurability(fast, [], [], at), at).cohorts[0]?.rewritten_lines, 1);
+});
