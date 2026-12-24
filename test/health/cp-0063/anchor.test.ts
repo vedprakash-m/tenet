@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import { sha256 } from "../../../dist/core/hash.js";
 import { validate } from "../../../dist/core/schema.js";
 import { decisionRevision } from "../../../dist/verify/decisions.js";
-import { readIntegrationAnchor } from "../../../dist/verify/health-anchor.js";
+import { anchorRequest, readIntegrationAnchor } from "../../../dist/verify/health-anchor.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
 const repository = "fixture/project";
@@ -110,4 +110,63 @@ test("a changed block is not covered by the earlier approval", async (t) => {
   const result = await read(await commit("move the anchor"));
   assert.equal(result.anchor, undefined);
   assert.match(result.reason!, /not approved/);
+});
+
+async function asking(t: TestContext, block: Record<string, unknown> = {}) {
+  const made = await world(t, { block });
+  const files: Record<string, string> = {};
+  const ask = (evaluation: string, head = made.added) => anchorRequest({
+    cwd: made.repo.path, pr: { number: 9, head, author: "someone" }, repository, base: made.base, evaluation,
+    policy: { level: "protect", owners, health: {} } as never, now: new Date("2026-12-23T00:00:00Z"),
+    load: async (ref) => JSON.parse(made.repo.git(["show", `${ref}:tenet.yaml`])),
+    records: { read: async () => ({ tip: "1", files: {} }), readDecisions: async () => ({ tip: "1", files }) },
+    publish: async () => ({ visible_source_id: "1", presented_at: "2026-12-23T00:00:00Z" }),
+  });
+  const shown = (request: { evaluation_id: string }) => {
+    files[`decisions/presentations/${Object.keys(files).length}.json`] = JSON.stringify(request);
+  };
+  return { ...made, ask, shown };
+}
+
+test("one request for one block and head, whatever the evaluation; a new head asks again", async (t) => {
+  const { ask, shown, commit } = await asking(t);
+  const first = (await ask("evaluation-one")).handoff!.request!;
+  shown(first);
+  assert.deepEqual(await ask("evaluation-two"), {});
+  const next = (await ask("evaluation-two", await commit("another commit"))).handoff!.request!;
+  assert.notEqual(next.evaluation_id, first.evaluation_id);
+});
+
+test("an approval of an earlier head does not count", async (t) => {
+  const { added, commit, repo, base } = await world(t);
+  const later = await commit("pushed after the approval");
+  const result = await readIntegrationAnchor({
+    cwd: repo.path, head: later, repository, default_branch: "main",
+    policy: async (ref) => JSON.parse(repo.git(["show", `${ref}:tenet.yaml`])),
+    records: { read: async () => ({ tip: "1", files: {} }), readDecisions: async () => ({ tip: "1", files: {
+      ["observations/pr-9/" + "1".repeat(64) + ".json"]: JSON.stringify({ kind: "decision-observation",
+        data: { repository, pr: 9, observation: { forge_actor: "owner-account" }, decision: { kind: "approve",
+          name: "change-policy", target: "tenet.yaml", actor: "ved",
+          subject: { kind: "commit", digest: decisionRevision(added), base: decisionRevision(base) },
+          proof: { strength: "forge-verified", via: "review", policy_revision: decisionRevision(base) } } } }) } }) },
+    forge: { getPullRequest: async () => ({ number: 9, body: "", head: later, base, author: "someone",
+      mergedAt: "2026-12-23T00:00:00Z", mergeCommit: later }) },
+  });
+  assert.equal(result.anchor, undefined);
+});
+
+test("a branch that is no branch name, or too long, is refused with a reason", async (t) => {
+  for (const branch of ["main [click](https://evil.example)", "x".repeat(70_000), "-x", "a..b"]) {
+    const { ask } = await asking(t, { default_branch: branch });
+    const result = await ask("evaluation-one");
+    assert.equal(result.handoff, undefined, branch.slice(0, 40));
+    assert.match(result.note!, /not a usable branch name/);
+  }
+});
+
+test("values from the policy are shown as literal text", async (t) => {
+  const { ask } = await asking(t, { default_branch: "release/(x)`z" });
+  const { question } = (await ask("evaluation-one")).handoff!.request!;
+  assert.match(question, /branch `release\/\(x\) z`/);
+  assert.ok(question.length < 4_000);
 });

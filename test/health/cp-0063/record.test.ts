@@ -406,3 +406,11 @@ test("what is already open at adoption is listed in the request and stays visibl
   await answer(account(), "/tenet approve");
   assert.deepEqual((await start()).known, ["payment-health waived until 2027-01-08T12:00:00Z"]);
 });
+
+test("an approval still lands after the pull request's evaluation has changed", async (t) => {
+  const { answer, start, base, records } = await opened(t);
+  await records.write(await records.read([]), { "proof/pr-7/latest":
+    JSON.stringify({ id: "77", attempt: 2, startedAt: at, evaluation_id: "after-an-edited-description" }) + "\n" }, "later");
+  await answer(account(), "/tenet approve");
+  assert.deepEqual(await start(), { anchor: { commit: base, seq: 0 }, known: [] });
+});
