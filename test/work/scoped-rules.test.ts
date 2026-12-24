@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp } from "node:fs/promises";
+import { cp, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { sha256 } from "../../dist/core/hash.js";
@@ -148,5 +148,18 @@ test("[AB-6] literal bracket and parenthesis paths and file globs do not attach 
     const assigned = await workAssign("CP-1234", { step: "work" }, { cwd: repo.repo.path });
     const names = assigned.result.assignment.inputs.filter(({ name }) => name.startsWith("scoped-rule:")).map(({ source }) => source);
     assert.deepEqual(names, expected, scope);
+  }
+});
+
+test("[AB-11] missing optional rule blobs or base trees omit all scoped inputs and warn without failing assignment", async (t) => {
+  for (const kind of ["blob", "tree"] as const) {
+    const { repo, base } = await fixture(t, "src/file.ts");
+    const id = repo.git(["rev-parse", kind === "blob" ? `${base}:src/AGENTS.md` : `${base}^{tree}`]).trim();
+    await rm(path.join(repo.path, ".git", "objects", id.slice(0, 2), id.slice(2)));
+    await repo.write("src/AGENTS.md", "rules from the change must not replace the missing base\n");
+    const assigned = await workAssign("CP-1234", { step: "work" }, { cwd: repo.path });
+    assert.deepEqual(assigned.result.assignment.inputs.filter(({ name }) => name.startsWith("scoped-rule:")), []);
+    assert.equal(assigned.findings.filter(({ severity }) => severity === "warning").length, 1);
+    assert.match(assigned.findings[0]?.message ?? "", /scoped rules.*git|scoped rules.*read/i);
   }
 });
