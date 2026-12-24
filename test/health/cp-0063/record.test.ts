@@ -4,12 +4,12 @@ import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { jcs, sha256 } from "../../../dist/core/hash.js";
 import { renderCheckSummary } from "../../../dist/verify/card.js";
-import { decisionRevision } from "../../../dist/verify/decisions.js";
+import { decisionRevision, makeRequest } from "../../../dist/verify/decisions.js";
 import { decodeBundle } from "../../../dist/verify/bundle.js";
 import { healthScopeDigest } from "../../../dist/verify/health.js";
 import { healthBasisDigest, overlayPath } from "../../../dist/verify/health-tighten.js";
 import { record } from "../../../dist/verify/record.js";
-import { persistDecisionAnswer } from "../../../dist/verify/records.js";
+import { persistDecisionAnswer, retainDecisionPresentation, retainDecisionRequest } from "../../../dist/verify/records.js";
 import { readIntegrationAnchor } from "../../../dist/verify/health-anchor.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
@@ -413,4 +413,27 @@ test("an approval still lands after the pull request's evaluation has changed", 
     JSON.stringify({ id: "77", attempt: 2, startedAt: at, evaluation_id: "after-an-edited-description" }) + "\n" }, "later");
   await answer(account(), "/tenet approve");
   assert.deepEqual(await start(), { anchor: { commit: base, seq: 0 }, known: [] });
+});
+
+test("with two requests on one pull request, approving only the other one gives no start", async (t) => {
+  const { answer, start, base, records, tested } = await opened(t);
+  const files = Object.entries((await records.readDecisions(7)).files);
+  const parsed = (prefix: string) => files.filter(([name]) => name.startsWith(prefix)).map(([, raw]) => JSON.parse(raw));
+  const [presentation] = parsed("decisions/presentations/");
+  const stored = parsed("decisions/").find((value) => value.request_id === presentation.request_id && value.question);
+  const { request_id: _, ...input } = stored;
+  const other = makeRequest({ ...input, target: "rules.health-ratchet", evaluation_id: "0123456789abcdef" });
+  assert.equal(await retainDecisionRequest(records, other), true);
+  assert.equal(await retainDecisionPresentation(records, other,
+    { ...presentation, request_id: other.request_id, evaluation_id: other.evaluation_id, visible_source_id: "2" }), true);
+  const answered = await persistDecisionAnswer({
+    pr: 7, store: records, current: { evaluation_id: other.evaluation_id, commit: tested },
+    event: { kind: "issue_comment", repository: "fixture/project", source_id: "comment-other",
+      content_digest: "sha256:" + "9".repeat(64), created_at: "2026-12-08T13:00:00Z", actor_login: account(),
+      body: `/tenet approve @${other.evaluation_id}` },
+  });
+  assert.equal(answered.result.decision?.target, "rules.health-ratchet");
+  assert.equal((await start()).anchor, undefined);
+  await answer(account(), "/tenet approve");
+  assert.deepEqual((await start()).anchor, { commit: base, seq: 0 });
 });
