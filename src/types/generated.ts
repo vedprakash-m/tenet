@@ -1155,6 +1155,14 @@ export type TenetYaml = {
 };
 };
   health?: {
+  integration_anchor?: {
+  repository: string;
+  default_branch: string;
+  commit: string;
+  sequence: 0;
+  health_floor: string;
+  approval_pr: number;
+};
   waiver_max_days?: number;
   architecture?: {
   modules: Record<string, {

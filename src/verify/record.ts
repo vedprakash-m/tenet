@@ -19,6 +19,7 @@ import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
 import { keepHealthBaseline, overlayPath, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { observeHealthMerge, readHealthIntegrationInventory, readHealthMergeWaivers, remoteCandidateRevision } from "./health-merge-record.js";
+import { readIntegrationAnchor } from "./health-anchor.js";
 import { replayIntegrations, type Integration } from "./health-integration.js";
 import { evaluateAreaReadiness, healthHoldsLane } from "./health-readiness.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
@@ -736,7 +737,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     result.card.why.push({ text: refresh.text, class: "host" });
     if (refresh.requiredControlUnavailable) result.conclusion = "failure";
   }
-  await reportHealthIntegrations(event, results, options);
+  await reportHealthIntegrations(event, results, deps, options);
   void initial;
   void lost;
   void evidenceDegraded;
@@ -744,7 +745,8 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
 }
 
-async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[], options: RecordOptions): Promise<void> {
+async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[], deps: VerifyDeps,
+  options: RecordOptions): Promise<void> {
   if (event.kind !== "workflow_run") return;
   const { run, repository } = event;
   if (run.event !== "push" || !run.default_branch || run.branch !== run.default_branch || run.repository !== repository) return;
@@ -753,10 +755,19 @@ async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[
   const report = (text: string) => {
     for (const { card } of relevant) card.why.push({ text, class: "host" });
   };
-  const anchor = options.healthIntegrationAnchor;
+  let anchor = options.healthIntegrationAnchor;
   if (!anchor) {
-    report("integration readiness: unknown · no reviewed anchor");
-    return;
+    // The policy read is the default branch's own, at the pushed commit: never the pull request under review.
+    const reviewed = await readIntegrationAnchor({
+      cwd: options.cwd, head: run.head, repository, default_branch: run.default_branch,
+      forge: options.forge, records: options.records,
+      policy: (ref) => deps.policy ? deps.policy(ref, options.cwd) : loadPolicy({ ref, cwd: options.cwd }),
+    }).catch(() => ({ anchor: undefined, reason: "the reviewed anchor could not be checked" }));
+    anchor = reviewed.anchor;
+    if (!anchor) {
+      report(`integration readiness: unknown · ${reviewed.reason}`);
+      return;
+    }
   }
   const verifyKey = options.healthIntegrationVerifyKey ?? options.signingKey;
   const { evidence } = options;
