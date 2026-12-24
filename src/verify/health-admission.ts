@@ -10,21 +10,26 @@ function laneFrom(lanes: Set<Lane>): Lane | undefined {
   return lanes.values().next().value;
 }
 
+function packetData(contents: string): { id?: unknown; lane?: unknown; title?: unknown } | undefined {
+  try {
+    const parsed = parseDocument(contents, { uniqueKeys: true });
+    return parsed.errors.length ? undefined : parsed.toJS({ maxAliasCount: 100 });
+  } catch { return undefined; }
+}
+
 async function packetLane(cwd: string, base: string, head: string, filename: string,
   approved?: (work: string, definition: string, criteria: string) => boolean): Promise<Lane | undefined> {
   const contents = await git(["show", `${head}:${filename}`], { cwd }).catch(() => undefined);
   if (contents === undefined) return undefined;
-  let packet: { id?: unknown; lane?: unknown; title?: unknown } | null | undefined;
-  try {
-    const parsed = parseDocument(contents, { uniqueKeys: true });
-    packet = parsed.errors.length ? undefined : parsed.toJS({ maxAliasCount: 100 });
-  } catch { return undefined; }
+  const packet = packetData(contents);
   const lane = packet?.lane;
   if (lane !== "express" && lane !== "quick" && lane !== "careful" && lane !== "deep") return undefined;
   if (lane === "express" || lane === "quick") return lane;
   if (typeof packet?.id !== "string" || !/^CP-(?:\d{4}|[0-9A-HJKMNP-TV-Z]{6,52})$/.test(packet.id) ||
       typeof packet.title !== "string" || !packet.title.trim()) return undefined;
-  if (await git(["cat-file", "-e", `${base}:${filename}`], { cwd }).then(() => true, () => false)) return lane;
+  const prior = await git(["show", `${base}:${filename}`], { cwd }).catch(() => undefined);
+  const priorLane = prior === undefined ? undefined : packetData(prior)?.lane;
+  if (priorLane === "careful" || priorLane === "deep") return lane;
   const folder = filename.slice(0, -"/packet.yaml".length);
   const [definition, criteria] = await Promise.all([
     git(["show", `${head}:${folder}/definition.md`], { cwd }).catch(() => ""),
@@ -55,7 +60,7 @@ export async function readHealthAdmissionScope(cwd: string, base: string, head: 
   for (const filename of packets) {
     const present = await git(["cat-file", "-e", `${head}:${filename}`], { cwd }).then(() => true, () => false);
     if (!present) continue;
-    const lane = await packetLane(cwd, base, head, filename, approved);
+    const lane = await packetLane(cwd, mergeBase, head, filename, approved);
     if (lane === undefined) { lanes.add("quick"); continue; }
     lanes.add(lane);
   }

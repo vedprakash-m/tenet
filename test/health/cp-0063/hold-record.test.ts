@@ -218,3 +218,43 @@ test("CP0063: target-only changes do not make an unrelated PR affect a declined 
   const areas = new Map([["pay", { paths: ["src/pay/**"] }]]);
   assert.deepEqual((await readHealthAdmissionScope(repo.path, target, head, "tenet", areas)).areas, []);
 });
+
+for (const [name, before, after] of [
+  ["quick to careful", "quick", "careful"],
+  ["express to deep", "express", "deep"],
+  ["malformed to careful", "[broken", "careful"],
+  ["honest careful at merge base", "careful", "careful"],
+] as const) {
+  test(`CP0063: merge-base lane trusts only an already careful/deep packet: ${name}`, async (t) => {
+    const repo = await tmpRepo("cp0063-hold-base-lane");
+    t.after(repo.cleanup);
+    await repo.write("src/pay/a.ts", "base\n");
+    await repo.write("tenet/packets/CP-0001/packet.yaml", `id: CP-0001\ntitle: Original\nlane: ${before}\n`);
+    repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+    const base = repo.git(["rev-parse", "HEAD"]).trim();
+    await repo.write("src/pay/a.ts", "changed\n");
+    await repo.write("tenet/packets/CP-0001/packet.yaml", `id: CP-0001\ntitle: Changed\nlane: ${after}\n`);
+    repo.git(["add", "."]); repo.git(["commit", "-qm", "head"]);
+    const head = repo.git(["rev-parse", "HEAD"]).trim();
+    const areas = new Map([["pay", { paths: ["src/pay/**"] }]]);
+    assert.equal((await readHealthAdmissionScope(repo.path, base, head, "tenet", areas)).lane,
+      before === "careful" ? "careful" : "quick");
+  });
+}
+
+test("CP0063: a packet added on main after the fork cannot give the PR an unapproved careful lane", async (t) => {
+  const repo = await tmpRepo("cp0063-hold-fork-lane");
+  t.after(repo.cleanup);
+  await repo.write("README.md", "base\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "fork"]);
+  const fork = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("tenet/packets/CP-0001/packet.yaml", "id: CP-0001\ntitle: Main\nlane: quick\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "main"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["checkout", "-qb", "feature", fork]);
+  await repo.write("src/pay/a.ts", "feature\n");
+  await repo.write("tenet/packets/CP-0001/packet.yaml", "id: CP-0001\ntitle: Feature\nlane: careful\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "feature"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  const areas = new Map([["pay", { paths: ["src/pay/**"] }]]);
+  assert.equal((await readHealthAdmissionScope(repo.path, base, head, "tenet", areas)).lane, "quick");
+});
