@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { commandHelp } from "../core/cli-help.js";
@@ -9,7 +9,7 @@ import { fail } from "../core/output.js";
 import { loadPolicy } from "../policy/index.js";
 import { personPresentPayload } from "../verify/attest.js";
 import { makeRequest, type DecisionRequest } from "../verify/decisions.js";
-import { keyChallengePaths } from "../verify/person-present.js";
+import { keyChallengePaths, keyRegistration, securityKeyTypes } from "../verify/person-present.js";
 import { localRecordsTip } from "../verify/records-reader.js";
 import { stringOption, usageFinding } from "./work-command.js";
 
@@ -25,7 +25,32 @@ function revision(value: string): string {
   return value.replace(/^(?:sha1|sha256):/u, "");
 }
 
-async function sign(payload: Buffer, key: string): Promise<string> {
+function keyLine(text: string): { type: string; blob: Buffer } | null {
+  const [type, encoded] = text.trim().split(/\s+/u);
+  if (!type || !encoded) return null;
+  const blob = Buffer.from(encoded, "base64");
+  return blob.length && blob.toString("base64") === encoded ? { type, blob } : null;
+}
+
+async function publicKey(filename: string): Promise<{ type: string; blob: Buffer } | null> {
+  const child = spawnSync("ssh-keygen", ["-y", "-f", filename], { encoding: "utf8", windowsHide: true });
+  if (child.status === 0) return keyLine(child.stdout);
+  try {
+    const handle = await open(filename, "r");
+    try {
+      const bytes = Buffer.alloc(512);
+      const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
+      return keyLine(bytes.toString("utf8", 0, bytesRead).split(/\r?\n/u)[0] ?? "");
+    } finally { await handle.close(); }
+  } catch { return null; }
+}
+
+function keyRefusal(actor: string, reason: string) {
+  return refusal(`The key for owner ${actor} ${reason}. Accepted types: ${securityKeyTypes.join(" and ")}. Register it under owners.${actor}.keys in tenet.yaml.`,
+    "Use an active registered security key for this owner.");
+}
+
+export async function signPayload(payload: Buffer, key: string): Promise<string> {
   const directory = await mkdtemp(path.join(tmpdir(), "tenet-decision-sign-"));
   try {
     const filename = path.join(directory, "payload");
@@ -37,7 +62,9 @@ async function sign(payload: Buffer, key: string): Promise<string> {
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
 
-export const signCommand: CommandSpec = {
+export function makeSignCommand(deps: { sign?: typeof signPayload } = {}): CommandSpec {
+  const sign = deps.sign ?? signPayload;
+  return {
   ...commandHelp.sign,
   async run(context) {
     const [raw, ...extra] = context.args;
@@ -75,8 +102,12 @@ export const signCommand: CommandSpec = {
     if (!challenge) return { findings: [refusal("No challenge was issued for this owner.", "Fetch the recorder's decision records, then retry.")] };
     const payload = personPresentPayload(request as unknown as Record<string, unknown>, choice, actor, challenge);
     const explicit = stringOption(context, "--key");
-    const registered = owner.keys?.find((item) => !item.revoked)?.public_key;
-    if (!explicit && !registered) return { findings: [refusal("No security key was supplied or registered.", "Pass --key <path> for a registered security key.")] };
+    const registered = owner.keys?.find((item) => {
+      const parsed = keyLine(item.public_key);
+      return parsed && securityKeyTypes.includes(parsed.type) &&
+        keyRegistration(policy, actor, parsed.type, parsed.blob, context.now().getTime()) === "valid";
+    })?.public_key ?? owner.keys?.[0]?.public_key;
+    if (!explicit && !registered) return { findings: [keyRefusal(actor, "is not registered")] };
     let key = explicit ? path.resolve(context.cwd, explicit) : "";
     let directory: string | undefined;
     try {
@@ -85,6 +116,11 @@ export const signCommand: CommandSpec = {
         key = path.join(directory, "key.pub");
         await writeFile(key, registered + "\n");
       }
+      const parsed = await publicKey(key);
+      if (!parsed || !securityKeyTypes.includes(parsed.type)) return { findings: [keyRefusal(actor, "is not a supported security key")] };
+      const state = keyRegistration(policy, actor, parsed.type, parsed.blob, context.now().getTime());
+      if (state !== "valid") return { findings: [keyRefusal(actor, state === "revoked" ? "is revoked" :
+        state === "future" ? "is not yet valid" : "is not registered")] };
       const signature = await sign(payload, key);
       const value = { payload: payload.toString("utf8"), signature, reply: `/tenet sign @${request.evaluation_id}` };
       return { value: context.json ? value : `${value.payload}\n${signature.trimEnd()}\n${value.reply}` };
@@ -92,4 +128,7 @@ export const signCommand: CommandSpec = {
       if (directory) await rm(directory, { recursive: true, force: true });
     }
   },
-};
+  };
+}
+
+export const signCommand = makeSignCommand();
