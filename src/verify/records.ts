@@ -54,6 +54,8 @@ export interface RecordsStore {
   readDecisions?(pr: number): Promise<RecordsSnapshot>;
   /** The filed answers, `decisions/<key>.json`, which `readDecisions` does not return. */
   readFiledDecisions?(): Promise<RecordsSnapshot>;
+  /** Every pull request's kept review deliveries, `observations/pr-<n>/<key>.json`, which `read` does not return. */
+  readObservations?(): Promise<RecordsSnapshot>;
   readHealthObservations?(months: string[]): Promise<HealthObservation[]>;
 }
 
@@ -267,14 +269,22 @@ export class GitRecords implements RecordsStore {
     })) };
   }
 
-  async readFiledDecisions(): Promise<RecordsSnapshot> {
+  readFiledDecisions(): Promise<RecordsSnapshot> {
+    return this.readNamed(/^decisions\/[a-f0-9]{64}\.json$/);
+  }
+
+  readObservations(): Promise<RecordsSnapshot> {
+    return this.readNamed(/^observations\/pr-[1-9][0-9]*\/[a-f0-9]{64}\.json$/);
+  }
+
+  private async readNamed(names: RegExp): Promise<RecordsSnapshot> {
     const tip = await this.tip();
     if (!tip) return { tip: null, files: {} };
     const options = { cwd: this.cwd };
-    const filed = (await readRawTree(tip, options)).filter(({ path: filename, mode }) =>
-      (mode === "100644" || mode === "100755") && /^decisions\/[a-f0-9]{64}\.json$/.test(filename.toString("latin1")));
-    const blobs = await readBlobsById(filed.map(({ oid }) => oid), options);
-    return { tip, files: Object.fromEntries(filed.map(({ oid, path: filename }) => {
+    const found = (await readRawTree(tip, options)).filter(({ path: filename, mode }) =>
+      (mode === "100644" || mode === "100755") && names.test(filename.toString("latin1")));
+    const blobs = await readBlobsById(found.map(({ oid }) => oid), options);
+    return { tip, files: Object.fromEntries(found.map(({ oid, path: filename }) => {
       const bytes = blobs.get(oid);
       if (!bytes) throw new Error("missing pinned decision record");
       return [filename.toString("ascii"), textDecoder.decode(bytes)];

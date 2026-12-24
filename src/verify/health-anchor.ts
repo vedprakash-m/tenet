@@ -23,7 +23,7 @@ type Input = {
   default_branch: string;
   policy: (ref: string) => Promise<Policy>;
   forge: Pick<ForgeAdapter, "getPullRequest">;
-  records: Pick<RecordsStore, "read" | "readDecisions" | "readFiledDecisions">;
+  records: Pick<RecordsStore, "read" | "readDecisions" | "readFiledDecisions" | "readObservations">;
   now?: Date;
   evidence?: Pick<RecordsStore, "read"> | undefined;
   verifyKey?: ReceiptKey | undefined;
@@ -38,12 +38,12 @@ type Receipts = {
 };
 
 /** What is still open when a start is adopted, and so must stay in sight: kernel §1. */
-export async function openAtAdoption(records: Pick<RecordsStore, "read" | "readFiledDecisions">, cwd: string,
+export async function openAtAdoption(records: Pick<RecordsStore, "read" | "readFiledDecisions" | "readObservations">, cwd: string,
   anchor: string, now: Date, receipts: Receipts): Promise<string[]> {
   const items: string[] = [];
   const filed = Object.entries((await records.readFiledDecisions?.())?.files ?? {});
   // A filed answer lasts only while the review that gave it stands.
-  const active = decisionRecordFilter(filed.length ? Object.entries((await records.read(["observations/"])).files) : [],
+  const active = decisionRecordFilter(filed.length ? Object.entries((await records.readObservations?.())?.files ?? {}) : [],
     receipts.repository);
   for (const [name, raw] of filed) {
     if (!active(name)) continue;
@@ -89,7 +89,7 @@ type RequestInput = {
   policy: Policy;
   load: (ref: string) => Promise<Policy>;
   base: string;
-  records: Pick<RecordsStore, "read" | "readDecisions" | "readFiledDecisions">;
+  records: Pick<RecordsStore, "read" | "readDecisions" | "readFiledDecisions" | "readObservations">;
   now: Date;
   evidence?: Pick<RecordsStore, "read"> | undefined;
   verifyKey?: ReceiptKey | undefined;
