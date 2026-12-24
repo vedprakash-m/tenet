@@ -16,6 +16,7 @@ export type PostMergeWork = {
 };
 export type PostMergeInput = {
   repository: string; defaultBranch: string; commit: string; firstParent: string; at: string; policyRevision?: string;
+  history?: "parent-missing" | "not-first-parent";
   integration?: { commit: string; firstParent: string; work: string[]; testedCommit?: string; source: "signed";
     repository: string; defaultBranch: string; evaluationId: string; trusted: boolean; subjectRelation?: "same-tree";
     testedTree?: string; integrationTree?: string };
@@ -34,7 +35,7 @@ export type PostMergeDispatch = {
   subject: string; testedSubject?: string; inputs: PostMergeAssignment["inputs"]; assignment: PostMergeAssignment; policyRevision?: string;
 };
 export type PostMergeWait = {
-  key: string; work?: string; claim?: string; reason: "waiting-recorder" | "waiting-window" | "waiting-host" | "unknown-impact"; at?: string;
+  key: string; work?: string; claim?: string; reason: "waiting-recorder" | "waiting-window" | "waiting-host" | "unknown-impact"; at?: string; detail?: string;
 };
 export type PostMergePlan = {
   dispatches: PostMergeDispatch[];
@@ -103,7 +104,12 @@ export function planPostMerge(input: PostMergeInput): PostMergePlan {
       integration.work.length === 0 || integration.source !== "signed" || !integration.trusted ||
       integration.repository !== input.repository || integration.defaultBranch !== input.defaultBranch ||
       !known(integration.evaluationId) || !known(input.policyRevision) || !sameSubject(input)) {
-    result.waiting.push({ key: hash(["post-merge", ...identity(input), "waiting-recorder"]), reason: "waiting-recorder" });
+    const detail = input.history === "parent-missing" || !revision.test(input.firstParent)
+      ? "The integration parent is unavailable; fetch full default-branch history."
+      : input.history === "not-first-parent" ? "This commit is not on the default branch's first-parent history."
+      : undefined;
+    result.waiting.push({ key: hash(["post-merge", ...identity(input), "waiting-recorder"]), reason: "waiting-recorder",
+      ...(detail ? { detail } : {}) });
     return result;
   }
   const completed = new Set(input.receipts);

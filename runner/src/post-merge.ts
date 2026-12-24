@@ -1,15 +1,15 @@
-import { mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { jcs, sha256 } from "@vedprakash-m/tenet";
+import { jcs, readYaml, sha256 } from "@vedprakash-m/tenet";
 import { selectAdapter } from "./adapters/index.js";
-import { loadConfig } from "./config.js";
+import { validateConfig } from "./config.js";
 import { HostLaunchStoppedError, RunnerError } from "./errors.js";
 import { isMissingPath, pathExists, writeJsonAtomic } from "./io.js";
 import { loadPostMergeInput, recordsPath } from "./post-merge-input.js";
-import type { ToolResult } from "./tools.js";
+import { git, type ToolResult } from "./tools.js";
 import type { Adapter, AdapterName } from "./types.js";
 
 type Claim = { id: string; class: string; [key: string]: unknown };
@@ -25,6 +25,7 @@ type Dispatch = { key: string; work: string; packet?: string; claim: string; rea
 type Wait = { key: string; work?: string; claim?: string; reason: string; at?: string; detail?: string };
 export type PostMergeInput = {
   repository: string; defaultBranch: string; commit: string; firstParent: string; at: string; policyRevision?: string;
+  history?: "parent-missing" | "not-first-parent";
   integration?: { commit: string; firstParent: string; work: string[]; testedCommit?: string; source: "signed";
     repository: string; defaultBranch: string; evaluationId: string; trusted: boolean; subjectRelation?: "same-tree";
     testedTree?: string; integrationTree?: string };
@@ -38,9 +39,9 @@ type Receipt = { key: string; state: "claimed" | "launched" | "accepted" | "fail
 type Report = { key: string; work: string; claim: string; reason: string; subject: string; testedSubject?: string;
   status: string; citations: string[]; summary: unknown; proposed_events: unknown[]; assignment_digest: string; at: string };
 export type PostMergeResult = Plan & { commit: string; reports: string[]; next: string; failed: boolean };
-type Options = { cwd: string; commit: string; now?: () => Date; propose?: boolean; adapter?: Adapter; adapterName?: AdapterName;
+type Options = { cwd: string; commit: string; stateHome?: string; now?: () => Date; propose?: boolean; adapter?: Adapter; adapterName?: AdapterName;
   allowUntested?: boolean; input?: () => Promise<PostMergeInput>; afterClaim?: () => Promise<void>;
-  proposeReport?: (input: { cwd: string; work: string; packet?: string; report: string; branch: string; commit: string }) => Promise<string> };
+  proposeReport?: (input: { cwd: string; stateHome: string; work: string; packet?: string; report: string; branch: string; commit: string }) => Promise<string> };
 
 const revision = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const statuses = new Set(["recovered", "partial", "no-change", "insufficient-exposure", "unknown", "held", "defeated", "abstain"]);
@@ -48,11 +49,48 @@ const safeKey = (key: string) => {
   if (!/^sha256:[a-f0-9]{64}$/.test(key)) throw new Error(`Invalid post-merge dispatch key: ${key}`);
   return key.slice(7);
 };
-const paths = (cwd: string, key: string) => ({
-  receipt: path.join(cwd, ".tenet", "runner", "post-merge", "receipts", safeKey(key) + ".json"),
-  report: path.join(cwd, ".tenet", "runner", "post-merge", "reports", safeKey(key) + ".json"),
+const paths = (stateHome: string, key: string) => ({
+  receipt: path.join(stateHome, "receipts", safeKey(key) + ".json"),
+  report: path.join(stateHome, "reports", safeKey(key) + ".json"),
 });
-const pendingPath = (cwd: string, commit: string) => path.join(cwd, ".tenet", "runner", "post-merge", "pending", commit + ".json");
+const pendingPath = (stateHome: string, commit: string) => path.join(stateHome, "pending", commit + ".json");
+
+async function stateHome(cwd: string, supplied?: string): Promise<string> {
+  const raw = supplied ?? process.env.TENET_POST_MERGE_HOME;
+  if (!raw || !path.isAbsolute(raw)) throw new RunnerError("TN-RUNNER-CONFIG",
+    "A post-merge state home is required; pass --state-home or TENET_POST_MERGE_HOME as an absolute path.",
+    { exitCode: 2, fix: "Provision a persistent directory outside the checkout and set TENET_POST_MERGE_HOME." });
+  const top = await git(cwd, ["rev-parse", "--show-toplevel"], true);
+  const checkout = await realpath(top.code === 0 && top.stdout.trim() ? top.stdout.trim() : cwd);
+  const inside = (home: string) => {
+    const relative = path.relative(checkout, home);
+    return !relative || !relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative);
+  };
+  if (inside(path.resolve(raw))) throw new RunnerError("TN-RUNNER-CONFIG", "The post-merge state home must be outside the cleaned checkout.",
+    { exitCode: 2, fix: "Choose a persistent directory outside the checkout; checkout cleaning must not remove it." });
+  const home = await realpath(raw).catch((error: unknown) => {
+    if (isMissingPath(error)) throw new RunnerError("TN-RUNNER-CONFIG", `Post-merge state home ${raw} does not exist.`,
+      { exitCode: 2, fix: "Create the persistent directory outside the checkout and put runner.yaml there." });
+    throw error;
+  });
+  if (!(await stat(home)).isDirectory()) throw new RunnerError("TN-RUNNER-CONFIG", `Post-merge state home ${raw} is not a directory.`,
+    { exitCode: 2, fix: "Use a persistent directory outside the checkout." });
+  if (inside(home)) {
+    throw new RunnerError("TN-RUNNER-CONFIG", "The post-merge state home must be outside the cleaned checkout.",
+      { exitCode: 2, fix: "Choose a persistent directory outside the checkout; checkout cleaning must not remove it." });
+  }
+  return home;
+}
+
+async function postMergeConfig(home: string) {
+  const filename = path.join(home, "runner.yaml");
+  try { return validateConfig(await readYaml(filename), filename); }
+  catch (error) {
+    if (isMissingPath(error)) throw new RunnerError("TN-RUNNER-CONFIG", `Post-merge runner configuration ${filename} is missing.`,
+      { exitCode: 2, fix: "Put the untracked runner.yaml in the persistent state home, outside the checkout." });
+    throw error;
+  }
+}
 
 async function planner(): Promise<(input: PostMergeInput) => Plan> {
   const require = createRequire(import.meta.url);
@@ -129,7 +167,7 @@ async function acceptedReport(filename: string): Promise<boolean> {
   return !!raw && typeof raw === "object" && "key" in raw && typeof raw.key === "string";
 }
 
-export async function proposeReport(input: { cwd: string; work: string; packet?: string; report: string; branch: string; commit: string },
+export async function proposeReport(input: { cwd: string; stateHome: string; work: string; packet?: string; report: string; branch: string; commit: string },
   tools?: { git: (cwd: string, args: string[], allowFailure?: boolean) => Promise<ToolResult>;
     gh: (cwd: string, args: string[], allowFailure?: boolean) => Promise<ToolResult> }): Promise<string> {
   const { git, gh } = tools ?? await import("./tools.js");
@@ -147,7 +185,7 @@ export async function proposeReport(input: { cwd: string; work: string; packet?:
   if (!folder) throw new RunnerError("TN-WORK-STALE", `The packet for ${packet} was not found at the integration.`, { exitCode: 4 });
   const key = path.basename(input.report, ".json");
   const branch = `tenet/${packet.toLowerCase()}-verifier`;
-  const directory = path.join(input.cwd, ".tenet", "runner", "post-merge", "worktrees", key + "-propose");
+  const directory = path.join(input.stateHome, "worktrees", key + "-propose");
   await mkdir(path.dirname(directory), { recursive: true });
   if (!(await pathExists(directory))) await git(input.cwd, ["worktree", "add", "--detach", directory, input.commit]);
   const current = await git(directory, ["branch", "--show-current"], true);
@@ -178,23 +216,24 @@ export async function verifyPostMerge(options: Options): Promise<PostMergeResult
   if (!revision.test(options.commit)) throw new RunnerError("TN-USAGE-RUNNER", "Pass a full merge commit after --merge.", { exitCode: 2 });
   const now = (options.now?.() ?? new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
   const cwd = options.cwd;
-  await writeJsonAtomic(pendingPath(cwd, options.commit), { commit: options.commit, at: now }, "exclusive").catch((error: unknown) => {
+  const home = await stateHome(cwd, options.stateHome);
+  await writeJsonAtomic(pendingPath(home, options.commit), { commit: options.commit, at: now }, "exclusive").catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
   });
   const input = options.input ? await options.input() : await loadPostMergeInput(cwd, options.commit, now);
   const plan = (await planner())(input);
   const result: PostMergeResult = { ...plan, commit: options.commit, reports: [], next: "No report to propose.", failed: false };
   if (!plan.dispatches.length) {
-    if (plan.waiting.length) result.next = `Waiting: ${plan.waiting.map((entry) => entry.reason).join(", ")}. Rerun the project workflow when its inputs are available.`;
+    if (plan.waiting.length) result.next = `Waiting: ${plan.waiting.map((entry) => entry.detail ? `${entry.reason}: ${entry.detail}` : entry.reason).join(", ")}. Rerun the project workflow when its inputs are available.`;
     if (plan.abstained.length) result.next = "The verifier abstained; builder identity is unknown or is also the verifier.";
     if (!plan.waiting.length && !plan.abstained.some((entry) => entry.reason === "unknown-builder"))
-      await rm(pendingPath(cwd, options.commit), { force: true });
+      await rm(pendingPath(home, options.commit), { force: true });
     return result;
   }
   let adapter = options.adapter;
   if (!adapter && !options.propose) {
-    const loaded = await loadConfig(cwd);
-    try { adapter = (await selectAdapter(loaded.config, options.adapterName, options.allowUntested ?? false)).adapter; }
+    const config = await postMergeConfig(home);
+    try { adapter = (await selectAdapter(config, options.adapterName, options.allowUntested ?? false)).adapter; }
     catch (error) {
       if (error instanceof RunnerError && ["TN-ENV-ADAPTER-MISSING", "TN-ENV-ADAPTER-UNTESTED"].includes(error.code)) {
         result.waiting.push(...plan.dispatches.map((entry) => ({ key: entry.key, work: entry.work, claim: entry.claim,
@@ -207,13 +246,13 @@ export async function verifyPostMerge(options: Options): Promise<PostMergeResult
     }
   }
   for (const dispatch of plan.dispatches) {
-    const files = paths(cwd, dispatch.key);
+    const files = paths(home, dispatch.key);
     const prior = await receiptAt(files.receipt);
     if (prior?.state === "accepted" && await acceptedReport(files.report)) {
       result.reports.push(files.report);
       if (options.propose && (!/^pr-[1-9]\d*$/.test(dispatch.work) || dispatch.packet)) {
         const proposed = options.proposeReport ?? proposeReport;
-        result.next = await proposed({ cwd, work: dispatch.work, ...(dispatch.packet ? { packet: dispatch.packet } : {}),
+        result.next = await proposed({ cwd, stateHome: home, work: dispatch.work, ...(dispatch.packet ? { packet: dispatch.packet } : {}),
           report: files.report, branch: input.defaultBranch, commit: options.commit });
       }
       continue;
@@ -249,7 +288,7 @@ export async function verifyPostMerge(options: Options): Promise<PostMergeResult
       await writeJsonAtomic(assignment, dispatch.assignment);
       let workdir = cwd;
       if (!options.input) {
-        workdir = path.join(cwd, ".tenet", "runner", "post-merge", "worktrees", safeKey(dispatch.key) + "-read");
+        workdir = path.join(home, "worktrees", safeKey(dispatch.key) + "-read");
         if (!(await pathExists(workdir))) {
           const { git } = await import("./tools.js");
           await mkdir(path.dirname(workdir), { recursive: true });
@@ -303,18 +342,19 @@ export async function verifyPostMerge(options: Options): Promise<PostMergeResult
     result.next = "Report written. Quick pull-request work gets a report file only.";
   }
   if (!result.waiting.length && (result.reports.length || result.failed))
-    await rm(pendingPath(cwd, options.commit), { force: true });
+    await rm(pendingPath(home, options.commit), { force: true });
   return result;
 }
 
 export async function verifyPending(options: Omit<Options, "commit">): Promise<{ commits: string[]; results: PostMergeResult[]; failed: boolean }> {
-  const directory = path.dirname(pendingPath(options.cwd, "a".repeat(40)));
+  const home = await stateHome(options.cwd, options.stateHome);
+  const directory = path.dirname(pendingPath(home, "a".repeat(40)));
   const entries = await readdir(directory).catch((error: unknown) => {
     if (isMissingPath(error)) return [];
     throw error;
   });
   const commits = entries.filter((entry) => revision.test(entry.slice(0, -5)) && entry.endsWith(".json")).map((entry) => entry.slice(0, -5)).sort();
   const results: PostMergeResult[] = [];
-  for (const commit of commits) results.push(await verifyPostMerge({ ...options, commit }));
+  for (const commit of commits) results.push(await verifyPostMerge({ ...options, stateHome: home, commit }));
   return { commits, results, failed: results.some((entry) => entry.failed) };
 }

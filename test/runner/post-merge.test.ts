@@ -20,11 +20,25 @@ const base = {
 };
 const fixtureWork = base.work[0];
 assert.ok(fixtureWork);
+const originalStateHome = process.env.TENET_POST_MERGE_HOME;
+const stateHomeFor = (root: string) => path.join(path.dirname(root), path.basename(root) + "-state");
 
 async function repository() {
   const root = await mkdtemp(path.join(tmpdir(), "tenet-post-merge-"));
+  const home = stateHomeFor(root);
+  await mkdir(home);
+  process.env.TENET_POST_MERGE_HOME = home;
   execFileSync("git", ["init", "-q"], { cwd: root });
   return root;
+}
+
+async function cleanup(root: string) {
+  const home = stateHomeFor(root);
+  if (process.env.TENET_POST_MERGE_HOME === home) {
+    if (originalStateHome === undefined) delete process.env.TENET_POST_MERGE_HOME;
+    else process.env.TENET_POST_MERGE_HOME = originalStateHome;
+  }
+  await Promise.all([rm(root, { recursive: true, force: true }), rm(home, { recursive: true, force: true })]);
 }
 
 function adapter(): Adapter & { calls: unknown[] } {
@@ -61,7 +75,7 @@ test("[AB-8] post-merge runner writes a report and starts the configured adapter
     assert.equal(host.calls.length, 1);
     assert.equal(second.reports.length, 1);
     assert.match(second.next, /--propose/);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await cleanup(root); }
 });
 
 test("[AB-9] post-merge runner does not re-launch an uncertain receipt", async () => {
@@ -75,7 +89,7 @@ test("[AB-9] post-merge runner does not re-launch an uncertain receipt", async (
     const second = await verifyPostMerge({ cwd: root, commit, now: () => new Date(at), input, adapter: host });
     assert.equal(host.calls.length, 0);
     assert.equal(second.waiting[0]?.reason, "waiting-host");
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await cleanup(root); }
 });
 
 test("[AB-10] post-merge runner abstains and quick work remains a report only", async () => {
@@ -93,7 +107,7 @@ test("[AB-10] post-merge runner abstains and quick work remains a report only", 
       adapter: host, propose: true });
     assert.equal(result.reports.length, 1);
     assert.doesNotMatch(result.next, /--propose/);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await cleanup(root); }
 });
 
 test("[AB-11] post-merge host receives no repository or signing credentials", async () => {
@@ -121,7 +135,7 @@ test("[AB-11] post-merge host receives no repository or signing credentials", as
     if (old.TENET_SIGNING_KEY === undefined) delete process.env.TENET_SIGNING_KEY; else process.env.TENET_SIGNING_KEY = old.TENET_SIGNING_KEY;
     if (old.PROPOSE_TOKEN === undefined) delete process.env.PROPOSE_TOKEN; else process.env.PROPOSE_TOKEN = old.PROPOSE_TOKEN;
     if (old.NPM_TOKEN === undefined) delete process.env.NPM_TOKEN; else process.env.NPM_TOKEN = old.NPM_TOKEN;
-    await rm(root, { recursive: true, force: true });
+    await cleanup(root);
   }
 });
 
@@ -142,7 +156,7 @@ test("[AB-9] two independent post-merge calls serialize before launch", async ()
     release();
     await first;
     assert.equal(host.calls.length, 1);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await cleanup(root); }
 });
 
 test("[AB-10] proposal is separate from host execution and quick work remains report-only", async () => {
@@ -157,7 +171,7 @@ test("[AB-10] proposal is separate from host execution and quick work remains re
     const after = await verifyPostMerge({ ...options, propose: true, proposeReport: async () => "fixture-pr" });
     assert.equal(after.next, "fixture-pr");
     assert.equal(host.calls.length, 1);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await cleanup(root); }
 });
 
 test("[AB-4] pending retries revisit a delayed recorder after the tip advances", async () => {
@@ -173,21 +187,21 @@ test("[AB-4] pending retries revisit a delayed recorder after the tip advances",
     const pending = await verifyPending({ cwd: root, now: () => new Date(at), input, adapter: host });
     assert.deepEqual(pending.commits, [commit]);
     assert.equal(host.calls.length, 1);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await cleanup(root); }
 });
 
 test("[AB-1] a real first-parent push without signed evidence waits", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "tenet-post-merge-git-"));
+  const root = await repository();
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   try {
-    git("init", "-q", "-b", "main");
+    git("symbolic-ref", "HEAD", "refs/heads/main");
     git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "base");
     git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "push");
     const merge = git("rev-parse", "HEAD");
     const result = await verifyPostMerge({ cwd: root, commit: merge, now: () => new Date(at) });
     assert.equal(result.waiting[0]?.reason, "waiting-recorder");
     assert.deepEqual(result.reports, []);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await cleanup(root); }
 });
 
 test("[AB-1] runner CLI refuses a short merge selector", () => {
@@ -206,7 +220,7 @@ test("[AB-10] proposal writes only a report artifact and opens a draft PR", asyn
     const report = path.join(root, "report", key + ".json");
     await mkdir(path.dirname(report), { recursive: true });
     await writeFile(report, JSON.stringify({ key, status: "defeated", by: "verifier" }));
-    const worktree = path.join(root, ".tenet", "runner", "post-merge", "worktrees", key + "-propose");
+    const worktree = path.join(stateHomeFor(root), "worktrees", key + "-propose");
     await mkdir(worktree, { recursive: true });
     const calls: string[][] = [];
     const git = async (_cwd: string, args: string[]) => {
@@ -220,12 +234,12 @@ test("[AB-10] proposal writes only a report artifact and opens a draft PR", asyn
       calls.push(["gh", ...args]);
       return { code: 0, stdout: args[1] === "list" ? "[]" : "https://example.invalid/pull/1", stderr: "" };
     };
-    const url = await proposeReport({ cwd: root, work: "CP-9001", report, branch: "main", commit }, { git, gh });
+    const url = await proposeReport({ cwd: root, stateHome: stateHomeFor(root), work: "CP-9001", report, branch: "main", commit }, { git, gh });
     assert.equal(url, "https://example.invalid/pull/1");
     assert.ok(calls.some((args) => args[0] === "git" && args[1] === "push"));
     assert.ok(calls.some((args) => args[0] === "gh" && args[1] === "pr" && args[2] === "create"));
     const add = calls.find((args) => args[0] === "git" && args[1] === "add");
     assert.match(add?.at(-1) ?? "", /^tenet\/packets\/CP-9001-example\/evidence\/post-merge\//);
     assert.doesNotMatch(add?.at(-1) ?? "", /\/events\//);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await cleanup(root); }
 });

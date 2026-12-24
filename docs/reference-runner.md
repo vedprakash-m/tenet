@@ -50,6 +50,7 @@ See [the post-merge verifier example](post-merge-verifier.md) for opt-in dispatc
 | `--cwd` | path | Use another checkout without changing the process directory. |
 | `--release-uncertain` | no value | With `stop <work>`, record the person's confirmation that the old process is gone. |
 | `--qualify` | `claude-code`, `copilot-cli` | With `doctor`, run the named host qualification fixture and write a candidate record. |
+| `--state-home` | absolute path | With `verify`, use a persistent directory outside the checkout; `TENET_POST_MERGE_HOME` is the equivalent environment setting. |
 
 Without `--json`, commands write human-readable facts to stderr. With `--json`, stdout emits:
 

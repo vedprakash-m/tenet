@@ -39,6 +39,7 @@ const valueOptions = new Set([
 	"--base",
 	"--qualify",
 	"--merge",
+	"--state-home",
 ]);
 
 export async function runCli(options: CliOptions): Promise<number> {
@@ -134,9 +135,11 @@ export async function runCli(options: CliOptions): Promise<number> {
 			if (adapter !== undefined && !["claude-code", "copilot-cli", "command"].includes(adapter))
 				throw usage("--adapter must be claude-code, copilot-cli or command");
 			const { verifyPending, verifyPostMerge } = await import("./post-merge.js");
+			const stateHome = parsed.values.get("--state-home");
 			const shared = { cwd, ...(options.now ? { now: options.now } : {}),
 				...(adapter !== undefined ? { adapterName: adapter } : {}), propose: parsed.flags.has("--propose"),
-				allowUntested: parsed.flags.has("--allow-untested") };
+				allowUntested: parsed.flags.has("--allow-untested"),
+				...(stateHome ? { stateHome } : {}) };
 			result = commit ? await verifyPostMerge({ ...shared, commit }) : await verifyPending(shared);
 			if ((result as { failed: boolean }).failed) exitCode = 1;
 		} else if (parsed.command === "status") {
@@ -312,6 +315,7 @@ export function help(): string {
 		"  doctor [--qualify <adapter>]",
 		"  verify --merge <full commit> [--propose]",
 		"  verify --pending          retry durable pending integrations",
+		"  verify --state-home <path> persistent state outside the checkout (or TENET_POST_MERGE_HOME)",
 		"",
 		"Start options:",
 		"  --adapter claude-code|copilot-cli|command",

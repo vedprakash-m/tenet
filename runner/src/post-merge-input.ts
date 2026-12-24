@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { verifyReceipt } from "@vedprakash-m/tenet";
@@ -72,9 +72,6 @@ async function defaultBranch(cwd: string): Promise<string> {
 async function readPolicy(cwd: string, commit: string): Promise<Record<string, unknown>> {
   const raw = await blob(cwd, commit, "tenet.yaml");
   if (raw === undefined) return {};
-  const filename = path.join(cwd, ".tenet", "runner", "post-merge", "policy", commit + ".yaml");
-  await mkdir(path.dirname(filename), { recursive: true });
-  await writeFile(filename, raw, { flag: "w" });
   const core = createRequire(import.meta.url);
   const sdk = core.resolve("@vedprakash-m/tenet");
   const coreRequire = createRequire(sdk);
@@ -140,8 +137,14 @@ export async function loadPostMergeInput(cwd: string, commit: string, at: string
   const firstParent = parents[1] ?? "";
   const base: PostMergeInput = { repository: repo, defaultBranch: branch, commit, firstParent, at, work: [],
     changes: {}, evidence: [], receipts: [] };
-  if (!firstParent || !revision.test(firstParent)) return base;
-  if (branch && (await git(cwd, ["merge-base", "--is-ancestor", commit, `refs/heads/${branch}`], true)) === undefined) return base;
+  if (!firstParent || !revision.test(firstParent)) return { ...base, history: "parent-missing" };
+  if ((await git(cwd, ["cat-file", "-e", `${firstParent}^{commit}`])) === undefined) return { ...base, history: "parent-missing" };
+  if (branch) {
+    const local = (await git(cwd, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
+    const ref = local ? `refs/heads/${branch}` : `refs/remotes/origin/${branch}`;
+    const firstParents = (await git(cwd, ["rev-list", "--first-parent", ref]))?.split(/\r?\n/) ?? [];
+    if (!firstParents.includes(commit)) return { ...base, history: "not-first-parent" };
+  }
   const changed = (await git(cwd, ["diff", "--name-only", "--no-renames", "-z", firstParent, commit])) ?? "";
   base.changes.paths = changed.split("\0").filter(Boolean);
   const policyRaw = await blob(cwd, firstParent, "tenet.yaml");

@@ -43,6 +43,11 @@ test("[AB-1] post-merge planner allows a separately tested subject only with a p
   assert.equal(planPostMerge({ ...base, work, integration: { ...integration, integrationTree: "e".repeat(40) } }).waiting[0]?.reason, "waiting-recorder");
 });
 
+test("[AB-18] post-merge planner names missing history and non-first-parent commits", () => {
+  assert.match(planPostMerge({ ...base, firstParent: "", history: "parent-missing" }).waiting[0]?.detail ?? "", /parent is unavailable/i);
+  assert.match(planPostMerge({ ...base, history: "not-first-parent", integration: undefined }).waiting[0]?.detail ?? "", /first-parent history/i);
+});
+
 test("[AB-2] post-merge planner dispatches exact integration once with a stable key", () => {
   const input = { ...base, work: [{ ...fixtureWork, claims: [claim] }] };
   const first = planPostMerge(input);
