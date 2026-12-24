@@ -182,3 +182,24 @@ test("an indexed receipt the evidence store lost is listed at adoption, as repla
     repository, default_branch: "main" });
   assert.deepEqual(listed, [`the indexed receipt is missing for ${base}`]);
 });
+
+test("a waiver whose review was dismissed is not listed at adoption; a standing one is", async (t) => {
+  const { repo, base } = await world(t);
+  const waiver = (target: string) => JSON.stringify({ kind: "waive", name: "accept-health-regression", target,
+    expiry: "2027-01-01T00:00:00Z" });
+  const seen = (source: string, state: string) => JSON.stringify({ kind: "decision-observation", data: { repository, pr: 1,
+    source_kind: "pull_request_review", observation: { forge_source_id: source, state, created_at: "2026-12-01T00:00:00Z",
+      content_digest: "sha256:" + sha256(state) } } });
+  const [gone, standing, later] = ["a", "b", "c"].map((digit) => digit.repeat(64));
+  const files = { [`decisions/${gone}.json`]: waiver("withdrawn"), [`decisions/${standing}.json`]: waiver("standing"),
+    [`observations/pr-1/${gone}.json`]: seen("41", "approved"), [`observations/pr-1/${standing}.json`]: seen("42", "approved"),
+    [`observations/pr-1/${later}.json`]: seen("41", "dismissed") };
+  const listed = await openAtAdoption({ read: async (paths) => ({ tip: "1",
+    files: Object.fromEntries(Object.entries(files).filter(([name]) => paths.some((prefix) => name.startsWith(prefix)))) }),
+    readFiledDecisions: async () => ({ tip: "1",
+      files: Object.fromEntries(Object.entries(files).filter(([name]) => name.startsWith("decisions/"))) }) },
+  repo.path, base, new Date("2026-12-23T00:00:00Z"), {
+    evidence: { read: async () => ({ tip: "1", files: {} }) }, verifyKey: undefined,
+    repository, default_branch: "main" });
+  assert.deepEqual(listed, ["standing waived until 2027-01-01T00:00:00Z"]);
+});

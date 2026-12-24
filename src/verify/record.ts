@@ -548,12 +548,14 @@ function readOnlyStore(store: RecordsStore): RecordsStore {
 async function definitionApprovals(options: RecordOptions, pr: number, repository: string):
   Promise<(work: string, definition: string, criteria: string) => boolean> {
   const stored = await options.records.readDecisions?.(pr).catch(() => undefined);
+  const active = decisionRecordFilter(Object.entries(stored?.files ?? {}), repository);
   const decisions = Object.entries(stored?.files ?? {}).flatMap(([name, value]) => {
     if (!name.startsWith(`observations/pr-${pr}/`)) return [];
     try {
       const entry = JSON.parse(value) as { data?: { repository?: string; decision?: Record<string, unknown> | null;
         candidate?: Record<string, unknown> } };
-      return entry.data?.repository === repository ? [entry.data.candidate ?? entry.data.decision] : [];
+      return entry.data?.repository === repository && active(name, entry.data) ?
+        [entry.data.candidate ?? entry.data.decision] : [];
     } catch { return []; }
   });
   return (work, definition, criteria) => {

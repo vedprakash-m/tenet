@@ -8,7 +8,7 @@ import { jcs, sha256 } from "../core/hash.js";
 import type { ReceiptKey } from "../core/sign.js";
 import { openIntegrations } from "./health-integration.js";
 import type { Policy } from "../policy/index.js";
-import { decisionRevision, sameLogin } from "./decisions.js";
+import { decisionRecordFilter, decisionRevision, sameLogin } from "./decisions.js";
 import type { ForgeAdapter } from "./forge.js";
 import { readHealthFloor, recordedHealthDecisions } from "./health-record.js";
 import type { GateDecisionHandoff } from "./record.js";
@@ -41,7 +41,12 @@ type Receipts = {
 export async function openAtAdoption(records: Pick<RecordsStore, "read" | "readFiledDecisions">, cwd: string,
   anchor: string, now: Date, receipts: Receipts): Promise<string[]> {
   const items: string[] = [];
-  for (const raw of Object.values((await records.readFiledDecisions?.())?.files ?? {})) {
+  const filed = Object.entries((await records.readFiledDecisions?.())?.files ?? {});
+  // A filed answer lasts only while the review that gave it stands.
+  const active = decisionRecordFilter(filed.length ? Object.entries((await records.read(["observations/"])).files) : [],
+    receipts.repository);
+  for (const [name, raw] of filed) {
+    if (!active(name)) continue;
     try {
       const decision = JSON.parse(raw);
       if (decision.name === "accept-health-regression" && decision.kind === "waive" && Date.parse(decision.expiry) > now.getTime()) {

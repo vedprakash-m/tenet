@@ -18,7 +18,7 @@ const fixture = JSON.parse(readFileSync("pkg/conformance/health/p08-native-enfor
 const finding = JSON.parse(readFileSync("pkg/conformance/health/n26-one-line-regression/report.json", "utf8"));
 const h = (value: string | Buffer) => `sha256:${sha256(value)}`;
 
-async function world(t: TestContext, setup: { approved?: boolean; level?: "verify" | "protect"; health?: boolean; rule?: "advise"; lane?: string; area?: "payments" | "docs" | "other"; opened?: string; gap?: boolean; indexed?: boolean; unreadable?: boolean } = {}) {
+async function world(t: TestContext, setup: { approved?: boolean; level?: "verify" | "protect"; health?: boolean; rule?: "advise"; lane?: string; area?: "payments" | "docs" | "other"; opened?: string; gap?: boolean; indexed?: boolean; unreadable?: boolean; review?: "standing" | "dismissed" | "edited" } = {}) {
   const repo = await tmpRepo("cp0063-hold-record");
   t.after(repo.cleanup);
   const policy = structuredClone(fixture.policy);
@@ -69,6 +69,19 @@ async function world(t: TestContext, setup: { approved?: boolean; level?: "verif
         actor: "payments", subject: { kind: "definition", digest: definition, base: decisionRevision(missing) },
         proof: { strength: "forge-verified", via: "review", policy_revision: decisionRevision(missing) },
         "x-criteria-digest": criteria } } });
+    if (setup.review) {
+      const filed = `observations/pr-8/${"2".repeat(64)}.json`;
+      const approval = JSON.parse(files[filed]!);
+      const review = { forge_source_id: "42", state: "approved", created_at: observed, content_digest: h("approved"), forge_actor: "pay-owner" };
+      Object.assign(approval.data, { source_kind: "pull_request_review", observation: review });
+      files[filed] = JSON.stringify(approval);
+      if (setup.review !== "standing") {
+        const later = setup.review === "dismissed" ? { state: "dismissed" } : { observed_at: "2026-12-23T11:00:00Z", revoked: true };
+        files[`observations/pr-8/${"3".repeat(64)}.json`] = JSON.stringify({ kind: "decision-observation",
+          data: { repository, pr: 8, source_kind: "pull_request_review", decision: null,
+            observation: { ...review, content_digest: h("later"), ...later } } });
+      }
+    }
   }
   if (setup.approved !== false) {
     const decision = { kind: "approve", name: "change-policy", target: "health.integration_anchor", actor: "payments",
@@ -147,6 +160,16 @@ test("CP0063: old PRs, unaffected areas, careful/deep lanes and missing starts s
     const { result } = await world(t, setup);
     assert.equal(result.conclusion, "success", JSON.stringify({ setup, why: result.card.why, rules: result.card.rules }));
     assert.doesNotMatch(result.card.why.map(({ text }) => text).join("\n"), /is held/);
+  }
+});
+
+test("CP0063: only a definition approval whose review still stands passes a new careful packet", async (t) => {
+  const standing = await world(t, { lane: "careful", review: "standing" });
+  assert.doesNotMatch(standing.result.card.why.map(({ text }) => text).join("\n"), /is held/);
+  for (const review of ["dismissed", "edited"] as const) {
+    const { result } = await world(t, { lane: "careful", review });
+    assert.equal(result.conclusion, "failure", review);
+    assert.match(result.card.why.map(({ text }) => text).join("\n"), /is held/, review);
   }
 });
 
