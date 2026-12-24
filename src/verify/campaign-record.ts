@@ -189,7 +189,9 @@ export async function campaignDecision(records: RecordsStore, repository: string
   const files = { ...observed?.files, ...current?.files, ...filed?.files };
   const eligible = decisions(files, repository, campaign).filter(({ decision }) =>
     decision.target === campaign.id && decision.subject.kind === "campaign" &&
-    decision.subject.digest === campaign.digest && decision.proof.policy_revision === policyRevision);
+    decision.subject.digest === campaign.digest && decision.proof.policy_revision === policyRevision &&
+    // A campaign approval is never delegable, so one that says it was delegated approves nothing.
+    !(decision.kind === "approve" && Reflect.get(decision, "x-delegation") !== undefined));
   const competing = eligible.find(({ decision }) => decision.kind !== "approve");
   if (competing) return { id: competing.decision.id ?? competing.key, kind: competing.decision.kind, name: "campaign-approval",
     campaign: campaign.id, campaign_digest: campaign.digest, actor: competing.decision.actor,
