@@ -1500,7 +1500,8 @@ function renderMarkdown(board: Board): string {
 		}
 		if (boardFlow.authorship) {
 			const { agent, person, unknown, total } = boardFlow.authorship;
-			lines.push(`  Authored by · agent ${agent} · person ${person} · unknown ${unknown} · n=${total}`);
+			lines.push(`  Authored by · agent ${agent} · owner account ${person} · unknown ${unknown} · n=${total}`);
+			lines.push("  Tenet cannot tell an owner from an agent using that account.");
 		}
 		if (boardFlow.autonomy_share) {
 			lines.push(

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { jcs, sha256 } from "../../../dist/core/hash.js";
 import { validate } from "../../../dist/core/schema.js";
 import { parseAcceptance } from "../../../dist/reports/index.js";
 import type { ProofCard } from "../../../dist/types/generated.js";
@@ -83,6 +85,33 @@ test("the board shows authorship shares that add up", () => {
   const board = projectBoard({ work_outcomes: [outcome("pr-1", "agent"), outcome("pr-2", null)] } as never,
     new Date("2026-12-23T00:00:00Z"));
   assert.deepEqual(board.flow?.authorship, { agent: 1, person: 0, unknown: 1, total: 2 });
-  assert.match(renderBoard(board).markdown, /Authored by · agent 1 · person 0 · unknown 1 · n=2/);
+  const shown = renderBoard(board).markdown;
+  assert.match(shown, /Authored by · agent 1 · owner account 0 · unknown 1 · n=2/);
+  assert.match(shown, /Tenet cannot tell an owner from an agent using that account/);
+  assert.doesNotMatch(shown, /\bperson\b/i);
   assert.equal(validate("board", board).ok, true);
+});
+
+test("the records page says what an owner account does and does not prove", () => {
+  const page = readFileSync(new URL("../../../docs/records.md", import.meta.url), "utf8");
+  assert.match(page, /## Who did what/);
+  assert.match(page, /Tenet cannot tell an owner from an agent using that account/);
+});
+
+test("a record passes the 30-day view's rules (CP-0060, 054b7ecb)", () => {
+  // The rules of `attributionRecord` in src/verify/durability-history.ts on mai/3-cp0060-rebuild, which is not here yet.
+  const digest = /^sha256:[a-f0-9]{64}$/;
+  for (const made of [attributeChange(full), attributeChange({ ...full, careful: null, work: "pr-3" })]) {
+    const item = JSON.parse(JSON.stringify(made));
+    assert.equal(item.schema_version, 1);
+    assert.equal(item.integration_commit, commit);
+    assert.match(item.work, /^(?:pr-[1-9]\d*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$/);
+    assert.equal(item.accepted, true);
+    assert.match(item.revision, digest);
+    assert.ok(item.agent_definition === null || /^[^@]+@sha256:[a-f0-9]{64}$/.test(item.agent_definition));
+    assert.ok(item.work_type === null || typeof item.work_type === "string");
+    assert.ok(item.supersedes === null || digest.test(item.supersedes));
+    const { revision, ...payload } = item;
+    assert.equal(revision, "sha256:" + sha256(jcs(payload)));
+  }
 });

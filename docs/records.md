@@ -22,6 +22,12 @@ The ref also stores:
 
 These are immutable files once a record key is written. The recorder retries a changed records tip before appending. It uses a force-with-lease push, not a blind force push.
 
+## Who did what
+
+For each merged change the recorder writes `attribution/<integration commit>.json` on the records ref. It says who authored, reviewed, authorized and released the change by kind only: an agent, an owner account or unknown. No account or name is written. A missing record means unknown.
+
+In the file, the value `person` means an owner account acted. Tenet cannot tell an owner from an agent using that account. Nothing recorded shows whether a person edited a change, so that stays unknown, and so does the autonomous share. `tenet board` shows how many changes each kind authored.
+
 ## Fetch and read the ref
 
 Fetch only when you want network data:
