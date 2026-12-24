@@ -21,7 +21,7 @@ const readTools = new Set(["read", "search"]);
 const creatorTools = new Set([...readTools, "edit_assigned_outputs", "tenet_cli"]);
 const expectedKind: Record<string, AgentCard["kind"]> = {
   drafter: "creator", "spec-reviewer": "critic", shaper: "creator", "test-writer": "creator",
-  builder: "creator", judge: "critic",
+  builder: "creator", judge: "critic", verifier: "critic",
 };
 const expectedWrites: Record<string, string[]> = {
   shaper: ["${assignment.definition}", "${assignment.spec_paths}"],
