@@ -505,6 +505,43 @@ export type Decision = {
 };
 };
 
+export type DurabilityState = {
+  schema_version: 1;
+  processed_head: string | null;
+  as_of: string | null;
+  commits: Record<string, {
+  integrated_at: string | null;
+  time_source: "receipt" | "git" | null;
+  work_id: string | null;
+  agent_definition: string | null;
+  work_type: string | null;
+  attribution_revision: string | null;
+  added_lines: number | null;
+}>;
+  open_lines: Record<string, Array<{
+  line: number;
+  origin_commit: string;
+  origin_path?: string | null;
+  origin_line?: number | null;
+  integrated_at: string | null;
+  attribution_revision?: string | null;
+}>>;
+  outcomes: Array<{
+  origin_commit: string;
+  origin_path: string | null;
+  origin_line: number | null;
+  changed_in: string;
+  kind: "rewritten" | "reverted";
+}>;
+  gaps: Array<{
+  from_commit: string | null;
+  to_commit: string | null;
+  path: string | null;
+  reason: "lineage-unavailable" | "oversize-path" | "attribution-conflict";
+  uncertain_lines: number | null;
+}>;
+};
+
 export type Event = {
   id: string;
   prev: Array<string>;
