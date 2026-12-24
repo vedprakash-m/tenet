@@ -33,3 +33,11 @@
 {"fp_key":"sha256:73f9829cf2570dc26b0e67a762b432ef3cd97a9d4e50c3685cec0dd7d78bcc96","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
 {"fp_key":"sha256:c22c47457d6ef4ee04342a64845c46ef7f7085a0ee33160203d2c01d32e01b58","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
 {"fp_key":"sha256:f9dade69f148d7c40294ec79d8447e8363f6cc98f083339d3853d33be2595679","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"indicator":"architecture-cycles","surfaced_at":"2026-12-24T05:18:41.300Z","waived":false,"work_id":"pr-288"}
+{"indicator":"changed-line-coverage","surfaced_at":"2026-12-24T05:18:41.300Z","waived":false,"work_id":"pr-288"}
+{"fp_key":"sha256:25b16a392400e259456e35e7b56a9f99010cde25ae5208c802a4b9d2eea1282b","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T05:18:41.300Z","waived":false,"work_id":"pr-288"}
+{"fp_key":"sha256:663bf7e8172a3062bd979dc1755ea3231e4f534777d4f42cdb2b3ede9c2cef10","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T05:18:41.300Z","waived":false,"work_id":"pr-288"}
+{"fp_key":"sha256:78967d7b14b7b778a286f1aa351b538ab4f1a2d33e3ae3ad9efdd0f736512f34","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T05:18:41.300Z","waived":false,"work_id":"pr-288"}
+{"fp_key":"sha256:ad5cd492d8b928287b45cbad169f0ef3a88c52435fd47fab4b798b735e36412e","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T05:18:41.300Z","waived":false,"work_id":"pr-288"}
+{"fp_key":"sha256:bcf6d9ed1d59afe050c5eb894ec8bcafac9f350af95f24fa4e52125e26b53fc0","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T05:18:41.300Z","waived":false,"work_id":"pr-288"}
+{"fp_key":"sha256:d073cbc22120312321488364f0dad2da1bb4254876d18096896b63bb53926f9c","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T05:18:41.300Z","waived":false,"work_id":"pr-288"}
