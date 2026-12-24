@@ -128,7 +128,7 @@ export function recordsFiles(
   const outcomes = entry.rules ?? entry.card.rules;
   if (outcomes.length) {
     const lines = outcomes.map(({ rule, mode, would_block }) => jcs({
-      evaluation_id: id, run: entry.run, pr: entry.work === "main" ? null : Number(entry.work.slice(3)),
+      evaluation_id: id, run: entry.run, pr: /^pr-[1-9]\d*$/.test(entry.work) ? Number(entry.work.slice(3)) : null,
       rule, mode, would_block, at: entry.at,
     }));
     files[month] = `${(snapshot.files[month] ?? "") + lines.join("\n")}\n`;

@@ -7,13 +7,13 @@ import { tmpRepo } from "../helpers/tmpRepo.ts";
 const repository = "fixture/checkout";
 const at = "2026-12-24T09:00:00Z";
 
-test("[AB-1] fallback plainly refuses merge-group recorder events", async () => {
+test("[AB-1] the capture workflow cannot claim merge-group results", async () => {
   const { recorderEvent } = await import("../../dist/commands/verify.js");
   const event = { action: "completed", repository: { full_name: repository }, workflow_run: {
-    id: 42, run_attempt: 1, name: "Tenet tests", head_sha: "a".repeat(40), run_started_at: at, event: "merge_group",
+    id: 42, run_attempt: 1, name: "Tenet decision capture", head_sha: "a".repeat(40), run_started_at: at, event: "merge_group",
   } };
   assert.throws(() => recorderEvent(event, { GITHUB_EVENT_NAME: "workflow_run", GITHUB_REPOSITORY: repository }),
-    /merge-queue results are not supported; run the tests on the pull request or push to the default branch/);
+    /expected a pull request or push workflow run/);
 });
 
 function zip(files: Array<[string, Buffer]>): Buffer {
@@ -39,6 +39,7 @@ function zip(files: Array<[string, Buffer]>): Buffer {
 test("[AB-1] a real merge_group recorder command binds and publishes the candidate and keeps merge safety", async (t) => {
   const { sha256 } = await import("../../dist/core/hash.js");
   const { GitRecords } = await import("../../dist/verify/records.js");
+  const { mergeGroupWork } = await import("../../dist/verify/merge-group.js");
   const { loadKit } = await import("../../dist/policy/kit.js");
   const { loadPolicy } = await import("../../dist/policy/index.js");
   const { run } = await import("../../dist/cli.js");
@@ -65,19 +66,24 @@ test("[AB-1] a real merge_group recorder command binds and publishes the candida
   const head = repo.git(["rev-parse", "HEAD"]).trim();
   const candidateRef = "refs/heads/queue/main/candidate-63";
   repo.git(["push", "-q", "origin", `${base}:refs/heads/main`, `${head}:${candidateRef}`, `${head}:refs/pull/7/head`]);
+  const store = new GitRecords(repo.path);
+  const sentinel = JSON.stringify({ id: "1", attempt: 1, startedAt: at, evaluation_id: "old" }) + "\n";
+  assert.equal(await store.write({ tip: null, files: {} }, { "proof/main/latest": sentinel, "proof/pr-7/latest": sentinel }, "sentinels"), true);
   const xml = Buffer.from('<testsuite><testcase name="[AB-1] passes"/></testsuite>');
+  const manifest = { schema_version: 1, "x-repository": repository,
+    run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+    tested: { commit: head, head, base, kind: "merge-candidate" },
+    "x-candidate-id": "candidate-63", "x-candidate-ref": candidateRef, "x-member-work": ["pr-7"],
+    checks: [{ name: "unit", exit_code: 0, outcome: "success", duration_ms: 1, report: "unit.xml", inputs: [], report_sha256: sha256(xml) }] };
   const artifact = zip([
-    ["bundle.json", Buffer.from(JSON.stringify({ schema_version: 1, "x-repository": repository,
-      run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
-      tested: { commit: head, head, base, kind: "merge-candidate" },
-      "x-candidate-id": "candidate-63", "x-candidate-ref": candidateRef, "x-member-work": ["pr-7"],
-      checks: [{ name: "unit", exit_code: 0, outcome: "success", duration_ms: 1, report: "unit.xml", inputs: [], report_sha256: sha256(xml) }] }))],
+    ["bundle.json", Buffer.from(JSON.stringify(manifest))],
     ["unit.xml", xml],
   ]);
+  let invalid = false;
   const full = { full_name: repository, default_branch: "main" };
   const workflow = { id: 42, run_attempt: 1, name: "Tenet tests", path: ".github/workflows/tenet-tests.yml",
     head_sha: head, head_branch: "gh-readonly-queue/main/pr-7-abc", run_started_at: at, event: "merge_group",
-    conclusion: "success", repository: full, pull_requests: [] };
+    conclusion: "success", repository: full, pull_requests: [{ number: 7 }] };
   const published: Array<{ head_sha: string; conclusion: string; output: { summary: string } }> = [];
   const calls: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: URL, options: RequestInit) => {
@@ -85,11 +91,14 @@ test("[AB-1] a real merge_group recorder command binds and publishes the candida
     calls.push(`${options.method} ${route}`);
     if (route === "/pulls/7") return Response.json({ number: 7, head: { sha: head }, base: { sha: base },
       body: "## Acceptance\n- [AB-1] passes", title: "Member", created_at: at });
-    if (route.startsWith("/commits/") && route.endsWith("/pulls")) return Response.json([]);
+    if (route.startsWith("/commits/") && route.endsWith("/pulls")) return Response.json([{ number: 7, head: { sha: head }, base: { sha: base } }]);
     if (route === "/actions/runs") return Response.json({ workflow_runs: [workflow] });
     if (route === "/actions/runs/42/artifacts") return Response.json({ artifacts: [{ id: 2, name: "tenet-bundle-test-0",
       size_in_bytes: artifact.length, expired: false, created_at: at }] });
-    if (route === "/actions/artifacts/2/zip") return new Response(new Uint8Array(artifact));
+    if (route === "/actions/artifacts/2/zip") return new Response(new Uint8Array(invalid ? zip([
+      ["bundle.json", Buffer.from(JSON.stringify({ ...manifest, tested: { ...manifest.tested, commit: "b".repeat(40) } }))],
+      ["unit.xml", xml],
+    ]) : artifact));
     if (route.endsWith("/check-runs") && options.method === "GET") return Response.json({ check_runs: [] });
     if (route.endsWith("/check-runs")) { published.push(JSON.parse(String(options.body))); return Response.json({}, { status: 201 }); }
     return Response.json({}, { status: 404 });
@@ -111,16 +120,38 @@ test("[AB-1] a real merge_group recorder command binds and publishes the candida
   assert.equal(result.result.wrote, true, io.stdout.text);
   assert.equal(published.length, 1);
   assert.equal(published[0]?.head_sha, head);
+  assert.equal(calls.filter((call) => call === "GET /pulls/7").length, 1);
+  assert.ok(!calls.some((call) => call.endsWith("/pulls") && call.startsWith("GET /commits/")));
   const { readHealthFloor } = await import("../../dist/verify/health-record.js");
   const { remoteCandidateRevision } = await import("../../dist/verify/health-merge-record.js");
   assert.ok(await readHealthFloor(base, repo.path), "missing floor");
   assert.equal(await remoteCandidateRevision(candidateRef, repo.path), head);
-  const store = new GitRecords(repo.path);
-  const proof = `proof/main/${result.result.evaluation_id}/42-1.json`;
+  const proof = `proof/${mergeGroupWork("candidate-63")}/${result.result.evaluation_id}/42-1.json`;
   const candidate = `candidates/candidate-63/${head}.json`;
-  const snapshot = await store.read([proof, candidate]);
+  const snapshot = await store.read([proof, candidate, "proof/main/latest", "proof/pr-7/latest"]);
   assert.ok(snapshot.files[proof]);
   assert.equal(JSON.parse(snapshot.files[candidate] ?? "").candidate_revision, head);
+  assert.equal(snapshot.files["proof/main/latest"], sentinel);
+  assert.equal(snapshot.files["proof/pr-7/latest"], sentinel);
   assert.match(published[0]?.output.summary ?? "", /merge safety: (detected|refused).*refresh before merging/i, calls.join("\n"));
   assert.ok(calls.includes("GET /actions/runs"), calls.join("\n"));
+  const moved = repo.git(["commit-tree", `${base}^{tree}`, "-p", base, "-m", "main moved"]).trim();
+  repo.git(["push", "-q", "origin", `${moved}:refs/heads/main`]);
+  const again = fakeTty();
+  assert.equal(await run(["--json", "verify", "--record"], { cwd: repo.path, ...again, checkEnvironment: false }), 0, again.stdout.text);
+  assert.equal(published.length, 2);
+  assert.equal(published[1]?.head_sha, head);
+  assert.match(published[1]?.output.summary ?? "", /merge safety: re-evaluate \(basis_changed\).*refresh before merging/i);
+  const latest = await store.read(["proof/main/latest", "proof/pr-7/latest", `proof/${mergeGroupWork("candidate-63")}/latest`]);
+  assert.equal(latest.files["proof/main/latest"], sentinel);
+  assert.equal(latest.files["proof/pr-7/latest"], sentinel);
+  assert.ok(latest.files[`proof/${mergeGroupWork("candidate-63")}/latest`]);
+  invalid = true;
+  const refused = fakeTty();
+  assert.equal(await run(["--json", "verify", "--record"], { cwd: repo.path, ...refused, checkEnvironment: false }), 2, refused.stdout.text);
+  assert.match(refused.stdout.text, /merge-queue candidate revision does not match the workflow run/);
+  assert.equal(published.length, 2);
+  const untouched = await store.read(["proof/main/latest", "proof/pr-7/latest"]);
+  assert.equal(untouched.files["proof/main/latest"], sentinel);
+  assert.equal(untouched.files["proof/pr-7/latest"], sentinel);
 });

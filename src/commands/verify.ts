@@ -27,6 +27,7 @@ import { renderCard, renderCheckSummary } from "../verify/card.js";
 import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
 import { requiredHealthChecks } from "../verify/health.js";
 import { laneHealthChecks } from "../verify/health-record.js";
+import { MergeGroupRefusal } from "../verify/merge-group.js";
 import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/record.js";
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
@@ -82,10 +83,9 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   const run = workflowRun({ ...raw, repository: { ...object(event.repository), ...object(raw.repository) } });
   // The capture workflow runs on a review or a reply, so its run carries that event.
   const capture = run.workflow === "Tenet decision capture" && (run.event === "issue_comment" || run.event === "pull_request_review");
-  if (run.event === "merge_group") {
-    throw new Error("merge-queue results are not supported; run the tests on the pull request or push to the default branch");
-  }
-  if (run.event && !capture && run.event !== "pull_request" && run.event !== "push") {
+  const mergeGroup = run.event === "merge_group" && run.workflow !== "Tenet decision capture" &&
+    run.path !== ".github/workflows/tenet-decision-capture.yml";
+  if (run.event && !capture && !mergeGroup && run.event !== "pull_request" && run.event !== "push") {
     throw new Error("expected a pull request or push workflow run");
   }
   if (run.event === "push" && run.branch && run.default_branch && run.branch !== run.default_branch) {
@@ -606,7 +606,7 @@ async function verify(context: VerifyCommandContext) {
         return lifecycleRecorder(lifecycle, event, token, context);
       }
     } catch (error) { return usage(error instanceof Error ? error.message : "invalid recorder event"); }
-    if (parsed.kind === "workflow_run" && !parsed.base && !parsed.policyBase) {
+    if (parsed.kind === "workflow_run" && parsed.run.event !== "merge_group" && !parsed.base && !parsed.policyBase) {
       parsed = {
         ...parsed,
         policyBase: oid((await git(["rev-parse", "HEAD^{commit}"], { cwd: context.cwd })).trim()),
@@ -644,6 +644,7 @@ async function verify(context: VerifyCommandContext) {
         }),
       };
     } catch (error) {
+      if (error instanceof MergeGroupRefusal) return usage(error.message);
       if (!(error instanceof StaleRecorderDelivery)) throw error;
       return {
         value: { evaluation_id: null, conclusion: "neutral", wrote: false },
