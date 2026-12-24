@@ -14,8 +14,18 @@ function report(context: CommandContext, status: IntakeStatus): void {
   const lines = [`${status.request}: ${status.state}`];
   if (effective) lines.push(`  ${effective.data.reason} (${effective.by}, ${effective.time}; event ${effective.id})`);
   if (status.state === "conflict") lines.push(`  competing events: ${status.heads.join(" ")}`);
+  if (status.default_branch) {
+    lines.push("  the default branch is not known here, so no decision is shown as effective; " +
+      "run git remote set-head origin <branch>");
+    if (status.heads.length) lines.push(`  recorded events: ${status.heads.join(" ")}`);
+  }
+  if (status.other_requests) {
+    lines.push("  a decision for this source exists under another request ID; the repository address may have changed: " +
+      status.other_requests.join(" "));
+  }
   if (status.draft) {
-    lines.push(`  draft ${status.draft.disposition} (event ${status.draft.id}): it does not count until it is merged into the default branch`);
+    lines.push(`  draft ${status.draft.disposition} (event ${status.draft.id}): it does not count until it is merged into the default branch` +
+      (status.draft.conflicts ? `; it conflicts with the other records, so name them all: ${status.heads.join(" ")}` : ""));
   }
   if (!context.quiet) context.stdout.write(lines.join("\n") + "\n");
 }

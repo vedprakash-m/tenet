@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "yaml";
 import { writeAtomic } from "../core/fs.js";
-import { catFileBatch, forgeRepository, git } from "../core/git.js";
+import { authoritativeBranch, catFileBatch, forgeRepository, git } from "../core/git.js";
 import { jcs, sha256, ulid } from "../core/hash.js";
 import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
@@ -19,7 +19,11 @@ export type IntakeStatus = {
   effective: IntakeDisposition | null;
   heads: string[];
   /** A head recorded here that is not on the default branch yet, so it does not count. */
-  draft?: { id: string; disposition: Disposition };
+  draft?: { id: string; disposition: Disposition; conflicts?: true };
+  /** Set when this clone cannot tell which branch is the default one; nothing is effective then. */
+  default_branch?: "unknown";
+  /** Where nothing is recorded here: records of the same source under another request ID. */
+  other_requests?: string[];
 };
 export type IntakeInput = {
   source: string;
@@ -91,18 +95,11 @@ function parseEvent(file: string, text: string, request: string): IntakeDisposit
   return event;
 }
 
-/** The default branch as origin last showed it, or the local one where there is no origin copy. */
-async function defaultBranch(cwd: string): Promise<string | undefined> {
-  for (const ref of ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master",
-    "refs/heads/main", "refs/heads/master"]) {
-    const commit = await git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], { cwd })
-      .then((value) => value.trim(), () => "");
-    if (commit) return commit;
-  }
-  return undefined;
-}
+type Stream = { events: IntakeDisposition[]; published: Set<string>; tip: string | undefined };
 
-type Stream = { events: IntakeDisposition[]; published: Set<string> };
+async function defaultBranch(cwd: string): Promise<string | undefined> {
+  return authoritativeBranch(cwd, (await loadPolicy({ cwd })).health?.integration_anchor?.default_branch);
+}
 
 /** One request's events: the default branch's together with this checkout's. */
 async function stream(cwd: string, records: string, request: string): Promise<Stream> {
@@ -126,7 +123,32 @@ async function stream(cwd: string, records: string, request: string): Promise<St
     if (merged && jcs(merged) !== jcs(event)) throw eventFinding(file, "intake-disposition", "");
     events.set(event.id, event);
   }
-  return { events: [...events.values()].sort((a, b) => a.id.localeCompare(b.id)), published };
+  return { events: [...events.values()].sort((a, b) => a.id.localeCompare(b.id)), published, tip };
+}
+
+/** Other request IDs holding a record of the same source, as after the repository address changed. */
+async function otherRequests(cwd: string, records: string, request: string, source: string, tip?: string): Promise<string[]> {
+  const found = new Set<string>();
+  const note = (text: string) => {
+    try {
+      const data = (JSON.parse(text) as { data?: { source?: unknown; request?: unknown } }).data;
+      if (data?.source === source && typeof data.request === "string" && data.request !== request &&
+          validRequestId(data.request)) found.add(data.request);
+    } catch { /* a damaged record of another request is reported when that request is read */ }
+  };
+  const directory = `${records}/intake`;
+  for (const folder of await names(path.join(cwd, ...directory.split("/")))) {
+    const events = path.join(cwd, ...directory.split("/"), folder, "events");
+    for (const name of (await names(events)).filter((item) => item.endsWith(".json"))) {
+      note(await readFile(path.join(events, name), "utf8"));
+    }
+  }
+  if (tip) {
+    const listed = await git(["ls-tree", "-r", "--name-only", "-z", tip, "--", directory + "/"], { cwd });
+    const files = listed.split("\0").filter((item) => isIntakeRecord(records, item));
+    for (const bytes of (await catFileBatch(tip, files, { cwd })).values()) note(bytes.toString("utf8"));
+  }
+  return [...found].sort();
 }
 
 export type Creation = { work: string; event: string; folder: string; here: boolean };
@@ -212,27 +234,46 @@ async function decided(cwd: string, records: string, request: string, head: Inta
   return { state: head.data.disposition, effective: head };
 }
 
-async function status(cwd: string, records: string, request: string, { events, published }: Stream): Promise<IntakeStatus> {
+async function status(
+  cwd: string, records: string, request: string, { events, published, tip }: Stream,
+): Promise<IntakeStatus> {
   const heads = headsOf(events);
-  const base = { request, effective: null, heads: heads.map(({ id }) => id).sort() };
+  const base = {
+    request, effective: null, heads: heads.map(({ id }) => id).sort(),
+    ...(tip ? {} : { default_branch: "unknown" as const }),
+  };
   const [head] = heads;
-  if (heads.length > 1) return { ...base, state: "conflict" };
   if (!head) {
     return { ...base, state: (await findCreations(cwd, records, request)).length ? "pending" : "unknown" };
   }
-  if (published.has(head.id)) return { ...base, ...await decided(cwd, records, request, head) };
-  // A draft changes nothing yet: what the default branch holds still stands.
-  const draft = { id: head.id, disposition: head.data.disposition };
+  // Without the default branch, a committed record can be neither counted nor called a draft.
+  if (!tip) return { ...base, state: "unknown" };
+  // Only the default branch's records count. Anything else here is a draft beside them.
   const merged = headsOf(events.filter((event) => published.has(event.id)));
-  if (merged.length > 1) return { ...base, state: "conflict", draft };
+  const unmerged = heads.find((event) => !published.has(event.id));
+  const draft = unmerged ? { draft: {
+    id: unmerged.id, disposition: unmerged.data.disposition, ...(heads.length > 1 ? { conflicts: true as const } : {}),
+  } } : {};
+  // With nothing merged, competing drafts are still a conflict; a merged decision stands despite a draft.
+  if (merged.length > 1 || (!merged.length && heads.length > 1)) return { ...base, state: "conflict", ...draft };
   const [standing] = merged;
-  return { ...base, ...(standing ? await decided(cwd, records, request, standing) : { state: "pending" as const }), draft };
+  return { ...base, ...(standing ? await decided(cwd, records, request, standing) : { state: "pending" as const }), ...draft };
+}
+
+/** The status, with a warning where the source is recorded only under another request ID. */
+async function reported(
+  cwd: string, records: string, request: string, source: string, found: Stream,
+): Promise<IntakeStatus> {
+  const current = await status(cwd, records, request, found);
+  if (found.events.length) return current;
+  const others = await otherRequests(cwd, records, request, source, found.tip);
+  return others.length ? { ...current, other_requests: others } : current;
 }
 
 export async function intakeStatus(cwd: string, source: string): Promise<IntakeStatus> {
   const request = await requestId(cwd, source);
   const records = await recordsDirectory(cwd);
-  return status(cwd, records, request, await stream(cwd, records, request));
+  return reported(cwd, records, request, source, await stream(cwd, records, request));
 }
 
 function same(left: unknown, right: unknown): boolean {
@@ -293,7 +334,7 @@ export async function appendDisposition(
       throw usage(`${work} was not created for this request, so it cannot be admitted; it can only be linked.`,
         `Record linked for existing work, or create work with tenet new --request ${request}.`);
     } else {
-      return { result: { ...await status(cwd, records, request, found), state: "pending", effective: null, events: [] } };
+      return { result: { ...await reported(cwd, records, request, input.source, found), state: "pending", effective: null, events: [] } };
     }
   } else if (work !== undefined && !await existingWork(cwd, records, work)) {
     throw usage(`Work ${work} does not exist here.`, "Name existing work by its alias.");

@@ -21,7 +21,10 @@ async function project(t: { after: (hook: () => Promise<void>) => void }, origin
   repo.git(["add", "tenet.yaml"]);
   repo.git(["commit", "-qm", "fixture"]);
   repo.git(["branch", "-M", "main"]);
-  if (origin) repo.git(["remote", "add", "origin", origin]);
+  if (origin) {
+    repo.git(["remote", "add", "origin", origin]);
+    repo.git(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/main"]);
+  }
   return repo;
 }
 
@@ -309,8 +312,10 @@ test("two working copies: a decision counts on the default branch, and two first
   assert.equal(show(two, "ticket/1").result.draft.disposition, "deferred");
 
   repo.git(["merge", "-q", "--no-edit", "one"]);
-  const conflicting = show(two, "ticket/1");
-  assert.equal(conflicting.result.state, "conflict", "the merged decision is seen from a branch that lacks it");
+  const stale = show(two, "ticket/1");
+  assert.equal(stale.result.state, "rejected", "a stale draft does not hide the merged decision");
+  assert.equal(stale.result.effective.id, first.result.heads[0]);
+  assert.deepEqual(stale.result.draft, { id: second.result.heads[0], disposition: "deferred", conflicts: true });
   repo.git(["merge", "-q", "--no-edit", "two"]);
   const heads = [first.result.heads[0], second.result.heads[0]].sort();
   const read = show(one, "ticket/1");
@@ -333,6 +338,48 @@ test("two working copies: a decision counts on the default branch, and two first
   const replacement = intake(two, "ticket/1", "rejected", "--supersedes", merged);
   assert.equal(replacement.result.state, "already-resolved", "a merged decision stands until its replacement is merged");
   assert.equal(replacement.result.draft.disposition, "rejected", JSON.stringify(replacement));
+});
+
+test("an unresolved default branch is reported, never guessed", async (t) => {
+  const repo = await project(t);
+  assert.equal(intake(repo, "ticket/1", "rejected").code, 0);
+  commit(repo, "records");
+  assert.equal(show(repo, "ticket/1").result.state, "rejected");
+
+  repo.git(["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"]);
+  for (const branch of ["main", "trunk"]) {
+    if (branch === "trunk") repo.git(["branch", "-M", "trunk"]);
+    const read = show(repo, "ticket/1");
+    assert.equal(read.code, 0, JSON.stringify(read));
+    assert.equal(read.result.state, "unknown", branch);
+    assert.equal(read.result.effective, null);
+    assert.equal(read.result.draft, undefined, "a committed event is not called a draft");
+    assert.equal(read.result.default_branch, "unknown");
+    assert.equal(read.result.heads.length, 1);
+  }
+  const human = spawnSync(process.execPath, [cli, "--cwd", repo.path, "intake", "--source", "ticket/1", "--show"],
+    { encoding: "utf8", windowsHide: true });
+  assert.match(human.stdout, /default branch is not known here.*git remote set-head origin/);
+  assert.doesNotMatch(human.stdout, /draft/);
+
+  repo.git(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/trunk"]);
+  assert.equal(show(repo, "ticket/1").result.state, "rejected");
+});
+
+test("a changed repository address is said, not shown as unrecorded", async (t) => {
+  const repo = await project(t);
+  const first = intake(repo, "ticket/1", "rejected");
+  assert.equal(first.code, 0);
+  commit(repo, "records");
+  repo.git(["remote", "set-url", "origin", "https://github.com/acme/renamed.git"]);
+
+  const read = show(repo, "ticket/1");
+  assert.equal(read.result.state, "unknown");
+  assert.deepEqual(read.result.other_requests, [first.result.request]);
+  const human = spawnSync(process.execPath, [cli, "--cwd", repo.path, "intake", "--source", "ticket/1", "--show"],
+    { encoding: "utf8", windowsHide: true });
+  assert.match(human.stdout, /a decision for this source exists under another request ID; the repository address may have changed/);
+  assert.equal(show(repo, "ticket/2").result.other_requests, undefined, "another source is not warned about");
 });
 
 test("deliveries running together record one event", async (t) => {
