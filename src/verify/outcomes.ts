@@ -1,4 +1,4 @@
-import type { CarefulAuthors } from "./attribution.js";
+import { nativeWorkType, type CarefulAuthors } from "./attribution.js";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
@@ -488,8 +488,7 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
   result.authors = {
     ...(typeof builder.card_digest === "string" ? { builder_card: builder.card_digest } : {}),
     judged: !!results.judge, changed_after_result: builtChanged,
-    work_type: typeof packet.work_type === "string" ? packet.work_type
-      : typeof packet.type === "string" ? packet.type : null,
+    work_type: nativeWorkType(packet),
   };
 
   const baseline = object(pin.baseline);

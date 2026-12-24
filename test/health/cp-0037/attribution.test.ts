@@ -5,7 +5,7 @@ import { jcs, sha256 } from "../../../dist/core/hash.js";
 import { validate } from "../../../dist/core/schema.js";
 import { parseAcceptance } from "../../../dist/reports/index.js";
 import type { ProofCard } from "../../../dist/types/generated.js";
-import { attributeChange, attributionShares, readAttribution } from "../../../dist/verify/attribution.js";
+import { attributeChange, attributionShares, nativeWorkType, readAttribution } from "../../../dist/verify/attribution.js";
 import { keepRecord, type RecordsStore } from "../../../dist/verify/records.js";
 import { projectBoard, renderBoard } from "../../../dist/views/board.js";
 
@@ -113,5 +113,46 @@ test("a record passes the 30-day view's rules (CP-0060, 054b7ecb)", () => {
     assert.ok(item.supersedes === null || digest.test(item.supersedes));
     const { revision, ...payload } = item;
     assert.equal(revision, "sha256:" + sha256(jcs(payload)));
+  }
+});
+
+test("a store that refuses the attribution record still keeps the proof and the outcome", async () => {
+  const at = "2026-12-22T02:00:00Z";
+  const acceptance = parseAcceptance("## Acceptance\n- [AB-2] The fixture passes");
+  let snapshot = { tip: null as string | null, files: {} as Record<string, string> };
+  let refuse = true;
+  const store: RecordsStore = {
+    async read() { return snapshot; },
+    async write(_previous, files) {
+      if (refuse && Object.keys(files).some((name) => name.startsWith("attribution/"))) return false;
+      snapshot = { tip: "saved", files: { ...snapshot.files, ...files } };
+      return true;
+    },
+  };
+  const passing = { evaluation_id: "example", tested: { commit }, acceptance_digest: acceptance.digest,
+    items: [{ id: "AB-2", result: "passed", coverage: "confirmed" }],
+    tests: { report: "ok", total: 1, failed: 0, failing: [] }, weakening: { found: false, not_checked: [] },
+    protected: [], workflow_changed: false, rules: [] };
+  const entry = { work: "pr-1", run: { id: "7", attempt: 1 }, at, startedAt: at, card: passing as unknown as ProofCard,
+    outcome: { run: { head: commit, branch: "main", default_branch: "main", conclusion: "success" },
+      pull: { number: 1, title: "Change", createdAt: at, mergedAt: at, mergeCommit: commit, lastEditedAt: null },
+      acceptance, touchesPacket: false, unavailable: false, checkFailedAfterPass: false, ruleModes: {},
+      level: "protect" as const, now: new Date("2026-12-22T04:00:00Z"), signed: false,
+      people: { merger: "owner-account", ...people } } };
+  assert.equal(await keepRecord(store, entry, async () => {}), true);
+  const names = Object.keys(snapshot.files);
+  assert.ok(names.some((name) => name.startsWith("proof/")));
+  assert.equal(names.filter((name) => name.startsWith("works/pr-1/events/")).length, 2);
+  assert.ok(!names.includes(`attribution/${commit}.json`));
+  // A later delivery writes the record it could not write then.
+  refuse = false;
+  assert.equal(await keepRecord(store, entry, async () => {}), true);
+  assert.equal(readAttribution(snapshot.files[`attribution/${commit}.json`], commit)?.work, "pr-1");
+});
+
+test("the work type is the admitted one or unknown, never the packet's type", () => {
+  assert.equal(nativeWorkType({ type: "feature", "x-work-type": "maintenance" }), "maintenance");
+  for (const packet of [{ type: "feature" }, { "x-work-type": "Ved's work" }, { "x-work-type": 7 }]) {
+    assert.equal(nativeWorkType(packet), null, JSON.stringify(packet));
   }
 });
