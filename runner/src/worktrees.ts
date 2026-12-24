@@ -24,7 +24,7 @@ export type Pause = (milliseconds: number) => Promise<unknown>;
 /**
  * Runs `git worktree list` or `add`, again after a short wait when another call's half-written registration stopped
  * it: at most five attempts within about five seconds, then Git's own error. Git reads every registration before an
- * `add` creates its folder; an `add` that nevertheless left its folder, or made a branch, is not repeated.
+ * `add` creates its folder; an `add` that nevertheless left its folder, or made the branch it was asked for, is not repeated.
  */
 async function worktreeGit(
 	checkout: string,
@@ -32,10 +32,14 @@ async function worktreeGit(
 	pause: Pause,
 	directory?: string,
 ): Promise<ToolResult> {
-	const branches = async () =>
-		(await git(checkout, ["for-each-ref", "--format=%(refname)", "refs/heads"])).stdout;
+	// Only an `add` of a named branch can make one; other works make their own branches meanwhile.
+	const branch = directory === undefined || args.includes("--detach") ? undefined : args.at(-1);
+	const tip = async () =>
+		branch === undefined
+			? ""
+			: (await git(checkout, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`])).stdout;
 	const existed = directory !== undefined && (await pathExists(directory));
-	const before = directory === undefined ? "" : await branches();
+	const before = await tip();
 	const deadline = Date.now() + 5_000;
 	for (let attempt = 1; ; attempt += 1) {
 		try {
@@ -45,7 +49,7 @@ async function worktreeGit(
 			if (!halfWritten.test(stderr) || attempt === 5 || Date.now() >= deadline) throw error;
 			if (
 				directory !== undefined &&
-				((!existed && (await pathExists(directory))) || (await branches()) !== before)
+				((!existed && (await pathExists(directory))) || (await tip()) !== before)
 			)
 				throw error;
 			await pause(100 * 2 ** attempt);

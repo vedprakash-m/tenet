@@ -50,6 +50,18 @@ test("list and add succeed once a half-written registration is completed", async
   assert.equal(await readFile(path.join(site.target("one"), "file"), "utf8"), "content\n");
 });
 
+test("a branch another work makes meanwhile does not stop the retry", async (t) => {
+  const site = await repository(t);
+  const half = await halfRegistration(site.checkout);
+  let waits = 0;
+  await newWorktree(site.checkout, "main", site.target("one"), async () => {
+    waits += 1;
+    if (waits === 1) site.git("branch", "another-work");
+    else half.finish();
+  });
+  assert.equal(waits, 2);
+});
+
 test("a registration that stays broken fails with Git's error, in bounded time, and leaves nothing", async (t) => {
   const site = await repository(t);
   await halfRegistration(site.checkout);
