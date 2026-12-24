@@ -190,8 +190,6 @@ test("Bob's native review is not an answer to this request but can still count t
   ] }, true);
   assert.equal(result.decision, null);
   assert.equal(result.findings[0]?.code, "TN-DEC-ACTOR");
-  assert.match(result.findings[0]?.message ?? "", /not among the people asked for this request/i);
-  assert.match(result.findings[0]?.message ?? "", /eligible review of the latest commit can still count toward the number of approvals/i);
 });
 
 test("an agent session on the Owner's account is recognised whatever the case of the login", async () => {

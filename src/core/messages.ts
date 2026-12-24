@@ -40,7 +40,7 @@ export const messageTemplates = {
     message: "{owner} holds a lease on {paths} until {expires}.",
     fix: "Coordinate with {owner}, or wait for the lease to end.",
   },
-  "TN-DEC-ACTOR": { message: "Forge actor {actor} is not among the people asked for this request. An eligible review of the latest commit can still count toward the number of approvals.", fix: "Have one of the people asked for this request submit the decision." },
+  "TN-DEC-ACTOR": { message: "Forge actor {actor} is not eligible to answer this request.", fix: "Have an authorized owner from allowed_actors submit the decision." },
   "TN-DEC-AMBIGUOUS": { message: "Unqualified reply matches {count} open decision requests.", fix: "Specify @<evaluation_id> or target choice on the reply." },
   "TN-DEC-CONFLICT": { message: "Competing decision choices ({choices}) leave request {id} unresolved.", fix: "Record an authorized resolve decision or issue a fresh request." },
   "TN-DEC-EXPIRED": { message: "Decision reply arrived after request {id} expired at {expires_at}.", fix: "Open a fresh decision request before replying." },

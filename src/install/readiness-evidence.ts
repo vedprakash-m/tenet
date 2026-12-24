@@ -9,9 +9,11 @@ import { authoritativeBranch, catFileBatch, git, readRawTree, readBlobsById } fr
 import { jcs, sha256 } from "../core/hash.js";
 import { readinessCommitDigest, readinessHealthIdPrefix, readinessHealthMaxAge, readinessHealthReceipt,
   type ObservedAreaHealth, type ReadinessHealth } from "../core/readiness-health.js";
+import { parse } from "yaml";
 import { validate } from "../core/schema.js";
 import type { TestRun, TestRuns } from "../core/readiness-runs.js";
 import { verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
+import { configuredWorkflowFile, matchesWorkflow } from "../core/workflow.js";
 
 const evidenceRef = "refs/tenet/evidence";
 const windowMs = 7 * 24 * 60 * 60 * 1000;
@@ -37,14 +39,16 @@ export async function protectedTarget(cwd: string, named?: string): Promise<Targ
 
 const stampOf = (time: string) => time.replace(/[-:]/g, "");
 
-/** The newest list on the evidence ref that was made by `asOf`. An older one never stands in for it. */
-export async function signedRunList(cwd: string, key: ReceiptKey, repository: string, asOf: Date): Promise<RunList> {
-  const tip = await git(["rev-parse", "--verify", "--quiet", `${evidenceRef}^{commit}`], { cwd, env: local })
+/** The newest list on the evidence ref that was made by `asOf` for the commit `tip`. An older one never stands in. */
+export async function signedRunList(
+  cwd: string, key: ReceiptKey, repository: string, asOf: Date, tip: string,
+): Promise<RunList> {
+  const evidenceTip = await git(["rev-parse", "--verify", "--quiet", `${evidenceRef}^{commit}`], { cwd, env: local })
     .then((value) => value.trim(), () => "");
   const none = { unreadable: "no list of test runs is on the local evidence ref" };
-  if (!tip) return none;
+  if (!evidenceTip) return none;
   const latest = stampOf(asOf.toISOString().replace(/\.\d{3}Z$/, "Z"));
-  const named = (await readRawTree(tip, { cwd, env: local })).flatMap((entry) => {
+  const named = (await readRawTree(evidenceTip, { cwd, env: local })).flatMap((entry) => {
     const file = entry.path.toString("utf8");
     const stamp = /(?:^|\/)test-runs-(\d{8}T\d{6}Z)\.json$/.exec(file)?.[1];
     return entry.type === "blob" && stamp && stamp <= latest ? [{ file, stamp, oid: entry.oid }] : [];
@@ -66,6 +70,11 @@ export async function signedRunList(cwd: string, key: ReceiptKey, repository: st
     if (receipt.kind !== "observation" || !validate("evidence", receipt).ok || !Array.isArray(payload.runs) ||
         stampOf(payload.window.to) !== newest) {
       return { unreadable: "the newest list of test runs is not in the expected form" };
+    }
+    // Runs after an older list was made are unseen, so only a list for this very commit speaks for it.
+    const subject = receipt.subject as { kind?: unknown; digest?: unknown };
+    if (subject.kind !== "commit" || subject.digest !== `${tip.length === 40 ? "sha1" : "sha256"}:${tip}`) {
+      return { unreadable: "no list for the current commit yet" };
     }
     if (payload.repository.toLowerCase() !== repository) {
       return { unreadable: "the newest list of test runs is for another repository" };
@@ -111,6 +120,28 @@ export async function signedAreaHealth(cwd: string, key: ReceiptKey, repository:
   }
 }
 
+/**
+ * The file of the test workflow on the default branch, given by display name, file name or path as the recorder
+ * reads it. Undefined when no file, or more than one, answers to it.
+ */
+async function workflowPath(cwd: string, tip: string, configured: string): Promise<string | undefined> {
+  const options = { cwd, env: local };
+  const files = (await git(["ls-tree", "--name-only", "-z", tip, "--", ".github/workflows/"], options))
+    .split("\0").filter((file) => /\.ya?ml$/.test(file));
+  if (configuredWorkflowFile(configured) !== undefined) {
+    return files.find((path) => matchesWorkflow({ workflow: "", path }, configured));
+  }
+  const found: string[] = [];
+  for (const [path, bytes] of await catFileBatch(tip, files, options)) {
+    let name: unknown;
+    try { name = (parse(bytes.toString("utf8")) as { name?: unknown } | null)?.name; }
+    catch { return undefined; }
+    // The forge calls a workflow without a name by its path.
+    if (matchesWorkflow({ workflow: typeof name === "string" ? name : path, path }, configured)) found.push(path);
+  }
+  return found.length === 1 ? found[0] : undefined;
+}
+
 /** Whether a run's commit is on the default branch and ran under the same policy and test workflow. */
 async function comparable(cwd: string, commit: string, target: string, files: string[]): Promise<boolean> {
   const options = { cwd, env: local };
@@ -118,7 +149,8 @@ async function comparable(cwd: string, commit: string, target: string, files: st
   for (const file of files) {
     const [then, now] = await Promise.all([commit, target].map((revision) =>
       git(["rev-parse", "--verify", "--quiet", `${revision}:${file}`], options).then((value) => value.trim(), () => "")));
-    if (then !== now) return false;
+    // A file that is missing is unknown, never equal to another missing one.
+    if (!then || then !== now) return false;
   }
   return true;
 }
@@ -128,7 +160,7 @@ const utc = (time: number) => new Date(time).toISOString().replace(/\.\d{3}Z$/, 
 export async function runEvidence(input: {
   cwd: string;
   target: Target;
-  workflow: string | undefined;
+  workflow: string;
   maxRunMinutes: number;
   found: RunList;
   asOf: Date;
@@ -159,7 +191,9 @@ export async function runEvidence(input: {
       a.run_id.localeCompare(b.run_id) || b.attempt - a.attempt)
     .slice(0, runsNeeded);
 
-  const files = ["tenet.yaml", ...(input.workflow ? [input.workflow] : [])];
+  const workflow = await workflowPath(input.cwd, input.target.commit, input.workflow);
+  if (!workflow) return unknown(`test runs: the test workflow ${input.workflow} was not found on the default branch`, listed);
+  const files = ["tenet.yaml", workflow];
   let failed = 0;
   let slow = 0;
   let other = 0;
