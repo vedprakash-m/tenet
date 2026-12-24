@@ -15,6 +15,7 @@ import type { Policy, PolicyOptions, RuleMode } from "./types.js";
 import {
   alpha0Cap,
   modeRank,
+  assureHoldout,
   rawRuleDefaults,
   ruleDefaults,
   ruleMode as resolveRuleMode,
@@ -350,6 +351,9 @@ export async function loadPolicy(options: PolicyOptions = {}): Promise<Policy> {
   }
 
   const policy = normalizePolicy(data as TenetYaml);
+  if (!assureHoldout(policy)) {
+    throw policyError("TN-POLICY-SCHEMA", message("TN-POLICY-SCHEMA", { detail: "assure requires holdout.mode external" }), { file: "tenet.yaml" });
+  }
   checkApprovals(policy);
   if (options.ref) {
     const changed = await git(["diff", "--name-only", options.ref, "HEAD", "--", "tenet.yaml"], { cwd });

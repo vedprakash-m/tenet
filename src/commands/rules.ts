@@ -13,6 +13,7 @@ import type {
 import { loadPolicy } from "../policy/index.js";
 import { anchorTarget } from "../verify/health-anchor.js";
 import { decisionRecordFilter } from "../verify/decisions.js";
+import { storedDecisionValid } from "../verify/person-present.js";
 import {
   changeRule,
   isApprovedPolicyChange,
@@ -93,6 +94,16 @@ function isStoredPolicyRecord(itemPath: string): boolean {
     /^observations\/pr-\d+\/[^/]+\.json$/.test(itemPath);
 }
 
+function isPolicyDecisionSupport(itemPath: string): boolean {
+  return itemPath.startsWith("decisions/requests/") || itemPath.startsWith("decisions/presentations/") ||
+    itemPath.startsWith("decisions/challenges/");
+}
+
+async function repositoryName(cwd: string): Promise<string> {
+  const url = await git(["config", "--get", "remote.origin.url"], { cwd }).then((value) => value.trim(), () => "");
+  return /^(?:[a-z+]+:\/\/(?:[^@/]+@)?[^/]+\/|[^@/:]+@[^:/]+:)([^/]+\/[^/]+?)(?:\.git)?\/?$/iu.exec(url)?.[1]?.toLowerCase() ?? "";
+}
+
 function nestedRecord(
   row: Record<string, unknown>,
   key: "observation" | "decision",
@@ -134,11 +145,12 @@ export async function storedPolicyDecision(
 ): Promise<PolicyDecision | undefined> {
   const tree = await recordsTree(cwd);
   if (!tree.tip) return undefined;
-  const paths = tree.paths.filter(isStoredPolicyRecord);
+  const paths = tree.paths.filter((itemPath) => isStoredPolicyRecord(itemPath) || isPolicyDecisionSupport(itemPath));
   const blobs = await catFileBatch(tree.tip, paths, { cwd });
   const parsed = [...blobs].flatMap(([itemPath, bytes]) =>
     records(bytes.toString("utf8"), itemPath).map((row) => [itemPath, row] as const));
   const active = decisionRecordFilter(parsed);
+  const repository = await repositoryName(cwd);
   const candidates: Array<{ decision: PolicyDecision; at: string }> = [];
   for (const [itemPath, row] of parsed) {
     const decision = nestedRecord(row, "decision") as PolicyDecision & {
@@ -154,6 +166,7 @@ export async function storedPolicyDecision(
     // The approval of a starting commit is about that commit only, never a rule or the level.
     if (decision.target === anchorTarget) continue;
     if (!isApprovedPolicyChange(decision) || rule && target && target !== rule) continue;
+    if (!storedDecisionValid(parsed, decision, { repository })) continue;
     if (decision.expiry && Date.parse(decision.expiry) <= now.getTime()) continue;
     if (decision.proof?.via === "review" && !active.known(itemPath, row)) {
       const finding = fail("TN-POLICY-SCHEMA", `Stored policy approval ${itemPath} is review-backed, but its review observation or state is missing.`,

@@ -28,6 +28,7 @@ import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/recor
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 import { recordFixHints } from "../verify/fix-hints-file.js";
+import { parseDecisionReply } from "../verify/decisions.js";
 import { GitEvidence } from "../verify/evidence.js";
 import { subject } from "../kernel/subjects.js";
 import { latestAcceptedResult } from "../work/assignments.js";
@@ -57,6 +58,14 @@ function usage(detail: string): { findings: Finding[]; exitCode: number } {
     findings: [{ code, severity: "error", rule: null, file: null, line: null, ...message(code, { command: "verify", detail }) }],
     exitCode: 2,
   };
+}
+
+export function isSignReply(body: string): boolean {
+  return parseDecisionReply(body)?.kind === "sign";
+}
+
+export function decisionBotAccounts(policy: { bots?: readonly { forge_accounts?: readonly string[] }[] } | null): string[] | null {
+  return policy === null ? null : policy.bots?.flatMap((bot) => bot.forge_accounts ?? []) ?? [];
 }
 
 export function recorderEvent(event: Record<string, unknown>, env: NodeJS.ProcessEnv): VerifyEvent {
@@ -523,6 +532,10 @@ async function decisionRecorder(
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
     ...(delegationPolicy ? { delegation: { policy: delegationPolicy, pr, committers: () => forge.pullRequestCommitters?.(pr.number).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
+    ...(captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
+      committers: await forge.pullRequestCommitters?.(pr.number).catch(() => null) ?? null,
+      bots: decisionBotAccounts(await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null)),
+    } : {}),
   });
   const { decision, findings } = outcome.result;
   if (!outcome.kept) {
