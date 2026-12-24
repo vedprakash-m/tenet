@@ -77,5 +77,6 @@ test("CP0060-REBUILD: backward clocks keep the selected first-parent span contig
 	assert.equal(fast.commits[middle] !== undefined, true);
 	assert.deepEqual(fast.gaps, []);
 	assert.deepEqual(durabilityView(reduceDurability(fast, [], [], at), at), durabilityView(reduceDurability(slow, [], [], at), at));
-	assert.equal(durabilityView(reduceDurability(fast, [], [], at), at).cohorts[0]?.rewritten_lines, 1);
+	assert.equal(fast.outcomes.some((item) => item.changed_in === middle), true);
+	assert.equal(durabilityView(reduceDurability(fast, [], [], at), at).cohorts[0]?.rewritten_lines, 2);
 });
