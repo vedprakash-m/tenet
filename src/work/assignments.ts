@@ -17,6 +17,7 @@ import { runBaseline } from "./baseline.js";
 import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
+import { scopedRuleBase, scopedRuleInputs } from "./scoped-rules.js";
 import { scanText } from "../reports/scan.js";
 import { holdsCheckFixHints } from "../verify/fix-hints-file.js";
 import { verifyVisualEvidence } from "../verify/visual-evidence.js";
@@ -404,6 +405,21 @@ export async function workAssign(
       }
     }
     const allowedPaths = [...new Set([...(await definitionScope(identity)), portable(identity.cwd, identity.directory) + "/**"])];
+    const recorded = await scopedRuleBase(identity.cwd, identity.packet);
+    const scoped = recorded.base ? await scopedRuleInputs(identity.cwd, recorded.base, allowedPaths).catch((error: unknown) => {
+      const detail = (error instanceof Error ? error.message : String(error)).split(/\r?\n/)[0]?.slice(0, 240) ?? "unknown Git failure";
+      return { inputs: [], omitted: [], warning: `Scoped rules omitted: Git could not read the base tree or rule blobs (${recorded.base}): ${detail}` };
+    }) : { inputs: [], omitted: [], warning: undefined };
+    inputs.push(...scoped.inputs);
+    const warning = recorded.warning ?? scoped.warning;
+    const scopedFindings = warning ? [{
+      ...problem("TN-WORK-STALE", warning, "Restore the base commit or scoped rule objects before assigning if scoped rules are needed."),
+      severity: "warning" as const,
+    }] : [];
+    scopedFindings.push(...scoped.omitted.map(({ path: filename, reason }) => ({
+      ...problem("TN-WORK-STALE", `Scoped rule ${filename} was omitted: ${reason}.`, "Review the rule or reduce the scope before assigning."),
+      severity: "warning" as const,
+    })));
     const assignmentDirectory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "assignments");
     await mkdir(assignmentDirectory, { recursive: true });
     const previous = await newestAssignment(identity, step.id);
@@ -416,7 +432,7 @@ export async function workAssign(
         findings: [{
           ...problem("TN-WORK-DUPLICATE", `Assignment ${previous.assignment.attempt} is canonical.`, "None needed."),
           severity: "warning",
-        }],
+        }, ...scopedFindings],
       };
     }
     const attempt = previous ? previous.assignment.attempt + 1 : 1;
@@ -461,7 +477,7 @@ export async function workAssign(
     await writeAtomic(path.join(assignmentDirectory, base + ".receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
     return {
       result: { assignment, digest, path: portable(identity.cwd, filename) },
-      findings: [],
+      findings: scopedFindings,
     };
   });
 }
