@@ -33,7 +33,7 @@ const signingKey = { algorithm: "ed25519" as const,
 function tenetYaml(level: string, key: TestKey, options: { holdout?: string; check?: boolean; accounts?: string[] } = {}) {
   return [
     "standard: ~0.1", `level: ${level}`,
-    "holdout:", `  mode: ${options.holdout ?? "external"}`, ...options.check === false ? [] : ["  check: hidden-cases"],
+    "holdout:", `  mode: ${options.holdout ?? "external"}`, ...options.check === false ? [] : ["  check: hidden-cases", "  app: 4242"],
     "owners:", "  - id: owner", "    name: Owner",
     `    forge_accounts: [${(options.accounts ?? ["owner-login"]).join(", ")}]`,
     "    keys:", `      - public_key: "${key.line}"`, "        added: \"2028-01-01\"",
@@ -123,11 +123,11 @@ async function world(t: TestContext, baseLevel: "protect" | "verify" | "assure",
   /** The Owner answers the newest request of `name` with a signature, as `/tenet sign` would post it. */
   const sign = async (name: string, at: string, facts?: { committers?: string[]; login?: string }) =>
     (await answer((await named(name)).at(-1)!, facts)).deliver(at);
-  const observe = async (head: string, outcome: Partial<{ complete: boolean; passed: boolean; builder_cannot_read: boolean }> = {},
+  const observe = async (head: string, outcome: Partial<{ complete: boolean; passed: boolean; isolation: string; check_run_id: number; app_id: number }> = {},
     change: Partial<{ tested_commit: string }> = {}, key = signingKey) => {
     const binding = { repository, tested_commit: head, policy_digest: (await policyDigestAt(repo.path, base))!,
       check: "hidden-cases", ...change };
-    const receipt = holdoutReceipt(binding, { complete: true, passed: true, builder_cannot_read: true, ...outcome });
+    const receipt = holdoutReceipt(binding, { complete: true, passed: true, isolation: "declared", check_run_id: 991, app_id: 4242, ...outcome });
     assert.equal(await keepEvidence(evidence, signReceipt(receipt, key), async () => {}), true);
   };
   /** Two signed vision approvals on two dates, each on its own change. */
@@ -287,7 +287,9 @@ test("external-holdout-required: missing, wrong-target, incomplete and forged ob
   const cases: Array<[string, (head: string) => Promise<void>]> = [
     ["absent", async () => {}],
     ["another revision", (head) => w.observe(head, {}, { tested_commit: w.base })],
-    ["not hidden from the builder", (head) => w.observe(head, { builder_cannot_read: false })],
+    ["isolation not declared", (head) => w.observe(head, { isolation: "proven" })],
+    ["no check run", (head) => w.observe(head, { check_run_id: 0 })],
+    ["no app", (head) => w.observe(head, { app_id: 0 })],
     ["failed", (head) => w.observe(head, { passed: false })],
     ["another key", (head) => w.observe(head, {}, {}, { algorithm: "ed25519", private_key: other })],
   ];
@@ -298,6 +300,9 @@ test("external-holdout-required: missing, wrong-target, incomplete and forged ob
     assert.match(result.reason, /external holdout check "hidden-cases"/u, name);
     assert.equal(result.conclusion, "failure", name);
   }
+  const head = await w.commit();
+  await w.observe(head);
+  assert.equal((await w.run(head, day(3))).reason, "", "a complete observation is accepted");
 });
 
 test("no-opt-in-identical: a project at verify gets no assure rule, request or note", async (t) => {

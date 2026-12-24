@@ -9,7 +9,7 @@ import { parse } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
 import { verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
-import { supportsAssure } from "../policy/modes.js";
+import { actionsAppId, supportsAssure } from "../policy/modes.js";
 import type { Policy } from "../policy/types.js";
 import { decisionRevision, makeRequest, type DecisionProof, type DecisionRequest, type DecisionRequestInput } from "./decisions.js";
 import { evidenceFilePath } from "./evidence.js";
@@ -25,7 +25,8 @@ const activationMissing = "a signed change-policy approval of this change (activ
 
 export type AssureReadinessInput = {
   /** The policy to be in force: the proposed one during activation, the protected target's afterwards. */
-  policy: { standard?: string | undefined; holdout?: { mode?: string | undefined; check?: string | undefined } | undefined };
+  policy: { standard?: string | undefined;
+    holdout?: { mode?: string | undefined; check?: string | undefined; app?: number | undefined } | undefined };
   /** Who may answer: the protected target's, never the change's. */
   owners: readonly KeyOwner[];
   bots: readonly { forge_accounts?: readonly string[] }[];
@@ -46,7 +47,13 @@ export type AssureReadinessInput = {
 
 export type HoldoutBinding = { repository: string; tested_commit: string; policy_digest: string; check: string };
 
-export function holdoutReceipt(binding: HoldoutBinding, outcome: { complete: boolean; passed: boolean; builder_cannot_read: boolean }) {
+/**
+ * The signed result of the pinned external check on the tested commit. `isolation: "declared"` is the Owner's
+ * declaration that the builder cannot read the check's source or cases; it is not proven. `app_id` is the forge App that
+ * made check run `check_run_id`.
+ */
+export function holdoutReceipt(binding: HoldoutBinding,
+  outcome: { complete: boolean; passed: boolean; isolation: "declared"; check_run_id: number; app_id: number }) {
   return {
     schema_version: 1,
     id: "external-holdout",
@@ -62,7 +69,7 @@ export function holdoutStorePath(binding: HoldoutBinding): string {
   return `refs/tenet/evidence/sha256:${sha256(jcs(binding))}/external-holdout.json`;
 }
 
-async function holdoutProblem(input: AssureReadinessInput, check: string): Promise<string | null> {
+async function holdoutProblem(input: AssureReadinessInput, check: string, app: number): Promise<string | null> {
   const binding: HoldoutBinding = { repository: input.repository, tested_commit: input.tested_commit,
     policy_digest: input.policy_digest, check };
   const absent = `a signed observation of the external holdout check "${check}" for this revision and target policy`;
@@ -79,9 +86,13 @@ async function holdoutProblem(input: AssureReadinessInput, check: string): Promi
     if (observed.type !== "external-holdout" || observed.repository !== binding.repository ||
         observed.tested_commit !== binding.tested_commit || observed.policy_digest !== binding.policy_digest ||
         observed.check !== binding.check) return `${absent} (the observation is about something else)`;
-    if (observed.complete !== true || observed.passed !== true || observed.builder_cannot_read !== true) {
-      return `${absent} (it does not say the check completed, passed and was hidden from the builder)`;
+    if (observed.complete !== true || observed.passed !== true || observed.isolation !== "declared") {
+      return `${absent} (it does not say the check completed and passed, with its isolation declared)`;
     }
+    if (!Number.isSafeInteger(observed.check_run_id) || Number(observed.check_run_id) < 1) {
+      return `${absent} (it names no check run)`;
+    }
+    if (observed.app_id !== app) return `${absent} (the check run was not made by the pinned App ${app})`;
     return null;
   } catch {
     return `${absent} (unreadable)`;
@@ -172,6 +183,8 @@ export async function assureReadiness(input: AssureReadinessInput): Promise<{ re
   if (policy.holdout?.mode !== "external") missing.push("holdout.mode external");
   const check = policy.holdout?.check;
   if (!check) missing.push("holdout.check");
+  const app = policy.holdout?.app;
+  if (app === undefined || app === actionsAppId) missing.push("holdout.app, the App that runs the external check");
   if (!input.owners.some((owner) => owner.keys?.some((key) =>
     !key.revoked && securityKeyTypes.includes(key.public_key.trim().split(/\s+/u)[0] ?? "")))) {
     missing.push("an owner with a registered security key in the protected tenet.yaml");
@@ -182,8 +195,8 @@ export async function assureReadiness(input: AssureReadinessInput): Promise<{ re
   if (input.activation && !activationApproved(input, input.activation.head)) {
     missing.push(activationMissing);
   }
-  if (check) {
-    const problem = await holdoutProblem(input, check);
+  if (check && app !== undefined && app !== actionsAppId) {
+    const problem = await holdoutProblem(input, check, app);
     if (problem) missing.push(problem);
   }
   return { ready: missing.length === 0, missing };

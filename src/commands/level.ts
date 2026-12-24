@@ -37,6 +37,7 @@ function assurePrerequisites(policy: Policy): void {
   const missing = [
     ...policy.holdout?.mode === "external" ? [] : ["holdout.mode external"],
     ...policy.holdout?.check ? [] : ["holdout.check"],
+    ...policy.holdout?.app ? [] : ["holdout.app"],
     ...policy.owners?.some((owner) => owner.keys?.some((key) => !key.revoked && key.public_key.startsWith("sk-")))
       ? [] : ["an owner with a registered security key"],
   ];

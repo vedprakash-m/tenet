@@ -51,8 +51,16 @@
         "passed": {
           "type": "boolean"
         },
-        "builder_cannot_read": {
-          "type": "boolean"
+        "isolation": {
+          "const": "declared"
+        },
+        "check_run_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [
@@ -63,7 +71,9 @@
         "check",
         "complete",
         "passed",
-        "builder_cannot_read"
+        "isolation",
+        "check_run_id",
+        "app_id"
       ]
     },
     "kind": {

@@ -42,6 +42,9 @@ export function alpha0Cap(mode: RuleMode, standard: string): RuleMode {
   return isAlpha0(standard) && mode === "enforce" ? "advise" : mode;
 }
 
+/** The forge's own Actions app: a check it made could have been written by the change's own workflow. */
+export const actionsAppId = 15368;
+
 /** The standards on which `level: assure` selects that level: not an alpha or a 0.0 one, which keep their old behaviour. */
 export function supportsAssure(standard: string): boolean {
   return !/alpha\.\d+/.test(standard) && !standard.startsWith("~0.0") && !standard.startsWith("0.0.");
