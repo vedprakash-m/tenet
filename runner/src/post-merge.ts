@@ -2,7 +2,6 @@ import { mkdir, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
 import { jcs, readYaml, sha256 } from "@vedprakash-m/tenet";
 import { selectAdapter } from "./adapters/index.js";
 import { validateConfig } from "./config.js";
@@ -93,10 +92,7 @@ async function postMergeConfig(home: string) {
 }
 
 async function planner(): Promise<(input: PostMergeInput) => Plan> {
-  const require = createRequire(import.meta.url);
-  const entry = require.resolve("@vedprakash-m/tenet");
-  const module = await import(pathToFileURL(path.join(path.dirname(entry), "verify", "post-merge.js")).href) as
-    { planPostMerge?: (input: PostMergeInput) => Plan };
+  const module = await import("@vedprakash-m/tenet") as unknown as { planPostMerge?: (input: PostMergeInput) => Plan };
   if (typeof module.planPostMerge !== "function") throw new Error("The installed Tenet core has no post-merge planner.");
   return module.planPostMerge;
 }
