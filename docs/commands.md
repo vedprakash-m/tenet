@@ -13,7 +13,7 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet check` | Reports structural, citation and integrity findings. Pass paths for a focused check or `--pack` to validate a pack. `tenet check` exits 1 with `TN-ONBOARD-REQUIRED` until a specification draft exists in an existing project. |
 | `tenet fix` | Repairs mechanical specification metadata and IDs. Use `--dry-run` for a summary or `--diff` for a unified diff. Both leave files unchanged. |
 | `tenet split <document> <section>` | Moves a section to a separate document, leaves a pointer and updates links. Use the section slug (for example `vision`, not `Vision`). |
-| `tenet board` | Groups specification sections by file and shows open conflicts, open questions and spec debt. `--all` includes clean blessed sections. In alpha.1, `--since <rev>` filters changed board data, `--fetch` reads allowed external refs, and `--open` opens the generated view. |
+| `tenet board` | Groups specification sections by file and shows open conflicts, open questions and spec debt. `--all` includes clean blessed sections. In alpha.1, `--since <rev>` filters changed board data, `--fetch` reads allowed external refs, and `--open` opens the generated view. `--durability` shows 30-day durability cohorts and gaps; the author shows as unknown for now. |
 | `tenet level` | Changes the adoption level after policy authorization. The result names the previous and current level and any rule mode changes. `tenet level` without a target exits 2; pass `observe`, `protect`, `verify` or `assure`. |
 | `tenet rules` | Lists rule modes or changes one rule mode after the required policy decision. |
 | `tenet agent check [card]` | Checks reference agent cards, permissions and references. Omit the card to check them all; add `--json` for structured output. |
@@ -30,9 +30,9 @@ These commands manage a work item and append structured effects to its history. 
 
 | Command | What it does |
 |---|---|
-| `tenet new` | Creates a work packet and branch. |
-| `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `pull-requests` from `gh issue list --json` or `gh pr list --json` output. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. `--dry-run` writes nothing. |
-| `tenet status` | Shows current work state, requests, leases and conflicts. |
+| `tenet new` | Creates a work packet and branch. For `--type factory` only, `--purpose <purpose>` says why the work is done, and `--improvement <reference>` gives the evidence for an `improvement` purpose. |
+| `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `pull-requests` from `gh issue list --json` or `gh pr list --json` output. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. `--dry-run` writes nothing. `--format folder` names the local-file import, and `--json` prints the result as JSON. |
+| `tenet status` | Shows current work state, requests, leases and conflicts. `--reviews` lists work waiting on the Owner, blocked by an escalation or at review, oldest first. |
 | `tenet next` | Shows a work item's next actions. |
 | `tenet inspect` | Inspects work events, decisions, leases, runs and pins. |
 | `tenet lease` | Takes or renews an advisory work lease. |
