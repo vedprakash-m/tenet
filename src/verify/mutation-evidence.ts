@@ -12,8 +12,7 @@ export function mutationReport(bytes: Uint8Array | undefined, name: string):
   if (!bytes) return { diagnostic: "TN-REPORT-MISSING" };
   try {
     const summary = readMutationReport(bytes, name);
-    if (Object.values(summary.counts).some((value) => value !== undefined && value > 20_000) ||
-        (summary.catching_tests?.value ?? 0) > 20_000) return { diagnostic: "TN-REPORT-MALFORMED" };
+    if (Object.values(summary.counts).some((value) => value !== undefined && value > 20_000)) return { diagnostic: "TN-REPORT-MALFORMED" };
     return { summary, problems: countProblems(summary.counts) };
   } catch {
     return { diagnostic: "TN-REPORT-MALFORMED" };

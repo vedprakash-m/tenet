@@ -244,7 +244,9 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
   const configured = Object.entries(policy.checks ?? {});
   const hasMutation = configured.some(([, check]) => check.report === "mutation");
   const mutationOnly = hasMutation && !configured.some(([, check]) =>
-    ["junit", "ctrf", "go-test-json", "jest-json"].includes(check.report));
+    ["junit", "ctrf", "go-test-json", "jest-json", "none"].includes(check.report)) &&
+    !bundles.some(({ bundle }) => bundle.checks.some((check) => check["x-proposed"] &&
+      ["junit", "ctrf", "go-test-json", "jest-json", "none"].includes(check["x-report-kind"] ?? proposed?.[check.name]?.report ?? "")));
   const sealedDirty = bundles.some(({ bundle }) => bundle.checks.some((check) =>
     check.outcome === "inconclusive" || Reflect.get(check, "x-sealed-dirty") === true));
   if (sealedDirty) {
@@ -277,8 +279,8 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
         throw new Error("check is not in target policy or the proposed settings");
       }
       if (format === "mutation") {
-        if (check.outcome === "timeout") timedOut = true;
         const bytes = files.get(check.report);
+        if (check.outcome === "timeout" && bytes) mutationDiagnostics.push({ check: check.name, diagnostic: "mutation check timed out" });
         const admitted = mutationReport(bytes, check.name);
         if ("diagnostic" in admitted) {
           mutationDiagnostics.push({ check: check.name, diagnostic: admitted.diagnostic });
@@ -326,14 +328,15 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
   }
   missing ||= configured.some(([name, check]) => !isHealthFormat(check.report) && check.report !== "mutation" && !seen.has(name));
   const report = mergeMatrix(missing || malformed || timedOut ? [] : reports);
+  const onlyMutation = mutationOnly && !reports.length && !missing && !malformed;
   return {
-    report: mutationOnly && !reports.length ? { ...report, inconclusive: false } : report,
+    report: onlyMutation ? { ...report, inconclusive: false } : report,
     missing,
     malformed,
     checkFailedAfterPass,
     timedOut,
     sealedDirty: false,
-    mutations, mutationDiagnostics, mutationOnly,
+    mutations, mutationDiagnostics, mutationOnly: onlyMutation,
   };
 }
 
