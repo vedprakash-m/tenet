@@ -17,7 +17,7 @@ function signed(evaluation: string, received_at: string, subject = digest) {
   const challenge = `challenge-${evaluation}`;
   const payload = personPresentPayload(request as unknown as Record<string, unknown>, "1", "owner", challenge).toString("utf8");
   const signature = sshsig(key, payload);
-  return { request, policy, repository: "fixture/project", received_at, pr_author: "other", challenge,
+  return { request, policy, repository: "fixture/project", received_at, pr_author: "other", challenge, committers: [], bots: [],
     decision: { kind: "approve", actor: "owner", request_id: request.request_id, evaluation_id: evaluation,
       target: request.target, name: "amend-vision", subject: { kind: "document", digest: subject }, proof: { strength: "person-present",
         "x-person-present": { payload, signature, challenge, received_at, choice_id: "1" } }, sig: signature } };

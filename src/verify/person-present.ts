@@ -54,6 +54,7 @@ export type KeyDecisionInput = {
   pr_author: string | null;
   committers?: readonly string[] | null | undefined;
   bots?: readonly string[] | null | undefined;
+  level?: string | undefined;
 };
 
 export type KeyDecisionResult =
@@ -65,7 +66,7 @@ const refuse = (reason: KeyRefusal): KeyDecisionResult => ({ accepted: false, re
 export function verifyStoredKeyDecision(input: {
   decision: { actor?: unknown; request_id?: unknown; evaluation_id?: unknown; sig?: unknown; proof?: unknown; subject?: unknown; kind?: unknown; target?: unknown; name?: unknown };
   request: DecisionRequest; policy: KeyDecisionInput["policy"]; repository: string; received_at: string;
-  pr_author: string | null; challenge: string; committers?: readonly string[] | null | undefined; bots?: readonly string[] | null | undefined;
+  pr_author: string | null; challenge: string; committers?: readonly string[] | null | undefined; bots?: readonly string[] | null | undefined; level?: string | undefined;
 }): KeyDecisionResult {
   try {
     const proof = input.decision.proof as { strength?: unknown; "x-person-present"?: unknown } | undefined;
@@ -79,7 +80,7 @@ export function verifyStoredKeyDecision(input: {
         input.decision.sig !== undefined && input.decision.sig !== stored.signature) return refuse("unreadable");
     const result = verifyKeyDecision({ request: input.request, choice_id: stored.choice_id, actor_id: String(input.decision.actor),
       challenge: input.challenge, signature: stored.signature, policy: input.policy, repository: input.repository,
-      received_at: input.received_at, pr_author: input.pr_author, committers: input.committers, bots: input.bots });
+      received_at: input.received_at, pr_author: input.pr_author, committers: input.committers, bots: input.bots, level: input.level });
     return result.accepted && result.payload === stored.payload ? result : refuse("signature");
   } catch { return refuse("unreadable"); }
 }
@@ -102,7 +103,7 @@ export function storedDecisionValid(entries: Iterable<readonly [string, unknown]
   const presentation = [...parsed].filter(([name, value]) => name.startsWith("decisions/presentations/") &&
     value.request_id === id && value.repository === context.repository && value.evaluation_id === request.evaluation_id)
     .map(([, value]) => value).sort((a, b) => String(b.presented_at).localeCompare(String(a.presented_at)))[0] as
-      { proof?: { owners?: KeyOwner[]; pr_author?: string; committers?: string[]; bots?: string[] } } | undefined;
+      { proof?: { owners?: KeyOwner[]; pr_author?: string; committers?: string[]; bots?: string[]; level?: string } } | undefined;
   const actor = typeof decision.actor === "string" ? decision.actor : "";
   if (!actor) return false;
   const challengePath = keyChallengePaths(request, actor).issued;
@@ -110,14 +111,25 @@ export function storedDecisionValid(entries: Iterable<readonly [string, unknown]
   if (!presentation?.proof?.owners || typeof challenge !== "string") return false;
   const stored = proof["x-person-present"] as { received_at?: unknown } | undefined;
   if (!stored || typeof stored !== "object") return false;
+  const signature = typeof decision.sig === "string" ? decision.sig : (stored as { signature?: unknown }).signature;
   const observed = [...parsed].filter(([name, value]) => name.startsWith("observations/") &&
-    (value.data as { request_id?: unknown; observation?: { created_at?: unknown } } | undefined)?.request_id === id)
-    .map(([, value]) => (value.data as { observation?: { created_at?: unknown } }).observation?.created_at)
-    .find((value) => typeof value === "string" && Number.isFinite(Date.parse(value)));
-  const received = context.received_at ?? (typeof observed === "string" ? observed : typeof stored.received_at === "string" ? stored.received_at : "");
+    (value.data as { request_id?: unknown } | undefined)?.request_id === id)
+    .map(([, value]) => value.data as { candidate?: Record<string, unknown>; decision?: Record<string, unknown>; observation?: Record<string, unknown> })
+    .find((data) => {
+      const candidate = data.candidate ?? data.decision;
+      const candidateProof = candidate?.proof as { "x-person-present"?: { signature?: unknown } } | undefined;
+      return candidate?.request_id === id && candidate.actor === actor && candidate.evaluation_id === decision.evaluation_id &&
+        (candidate.sig ?? candidateProof?.["x-person-present"]?.signature) === signature;
+    });
+  if (!observed) return false;
+  const received = context.received_at ?? (typeof observed.observation?.created_at === "string" ? observed.observation.created_at : "");
+  const facts = observed.observation;
+  const committers = context.committers ?? (Array.isArray(facts?.committers) ? facts.committers as string[] : presentation.proof.committers);
+  const bots = context.bots ?? (Array.isArray(facts?.bots) ? facts.bots as string[] : presentation.proof.bots);
+  const level = context.level ?? presentation.proof.level;
   return verifyStoredKeyDecision({ decision, request, policy: { owners: presentation.proof.owners },
     repository: context.repository, received_at: received, pr_author: presentation.proof.pr_author ?? null, challenge,
-    committers: context.committers ?? presentation.proof.committers, bots: context.bots ?? presentation.proof.bots }).accepted;
+    committers, bots, level }).accepted;
 }
 
 export function visionRatified(inputs: readonly Parameters<typeof verifyStoredKeyDecision>[0][], digest: string): boolean {
@@ -125,7 +137,7 @@ export function visionRatified(inputs: readonly Parameters<typeof verifyStoredKe
   for (const input of inputs) {
     const subject = input.decision.subject as { digest?: unknown } | undefined;
     if (input.request.decision_name !== "amend-vision" || input.decision.kind !== "approve" || subject?.digest !== digest ||
-        input.request.subject.digest !== digest || !verifyStoredKeyDecision(input).accepted) continue;
+        input.request.subject.digest !== digest || !verifyStoredKeyDecision({ ...input, level: "assure" }).accepted) continue;
     const day = input.received_at.slice(0, 10);
     if (requests.has(input.request.request_id)) continue;
     requests.add(input.request.request_id);
@@ -275,7 +287,8 @@ export function verifyKeyDecision(input: KeyDecisionInput): KeyDecisionResult {
     if (request.decision_kind === "approve" || request.decision_kind === "waive") {
       const accounts = owner.forge_accounts ?? [];
       const bots = input.bots ?? input.policy.bots?.flatMap((bot) => bot.forge_accounts ?? []) ?? [];
-      if (input.committers === null || input.bots === null) return refuse("unreadable");
+      if (input.committers === null || input.bots === null ||
+          input.level === "assure" && (input.committers === undefined || input.bots === undefined)) return refuse("unreadable");
       const excluded = [author, ...(input.committers ?? []), ...bots].filter((value): value is string => typeof value === "string");
       if (accounts.some((account) => excluded.some((item) => item.toLowerCase() === account.toLowerCase()))) return refuse("self");
     }

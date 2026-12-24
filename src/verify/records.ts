@@ -759,7 +759,7 @@ async function signedReply(request: DecisionRequest, presentation: DecisionPrese
     const checked = await acceptKeyDecision(adapter, { request, choice_id: choice.id, actor_id: actor.id, signature,
       policy: { owners: presentation.proof.owners }, repository: event.repository, received_at: event.created_at,
       pr_author: presentation.proof.pr_author, committers: facts.committers === undefined ? presentation.proof.committers : facts.committers,
-      bots: facts.bots === undefined ? presentation.proof.bots : facts.bots }, async () => {});
+      bots: facts.bots === undefined ? presentation.proof.bots : facts.bots, level: presentation.proof.level }, async () => {});
     if (checked.accepted) return { payload: checked.payload, signature, challenge, received_at: event.created_at, choice_id: choice.id };
   }
   return null;
@@ -871,6 +871,12 @@ export async function persistDecisionAnswer(input: {
       if (binding && reply?.kind === "sign" && !signed) {
         result.findings.push({ code: "TN-DEC-ACTOR", severity: "error", rule: null, file: null, line: null,
           ...message("TN-DEC-ACTOR", { actor: event.actor_login }) });
+      }
+      if (binding && reply?.kind === "sign") {
+        const committers = input.committers ?? binding.presentation.proof.committers;
+        const bots = input.bots ?? binding.presentation.proof.bots;
+        if (Array.isArray(committers)) result.observation.committers = committers;
+        if (Array.isArray(bots)) result.observation.bots = bots;
       }
       const revoked = event.kind === "pull_request_review" && !active(fallback, { source_kind: event.kind, repository: event.repository, observation });
       if (revoked) result = { ...result, decision: null };

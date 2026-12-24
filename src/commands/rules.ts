@@ -99,6 +99,11 @@ function isPolicyDecisionSupport(itemPath: string): boolean {
     itemPath.startsWith("decisions/challenges/");
 }
 
+async function repositoryName(cwd: string): Promise<string> {
+  const url = await git(["config", "--get", "remote.origin.url"], { cwd }).then((value) => value.trim(), () => "");
+  return /^(?:[a-z+]+:\/\/(?:[^@/]+@)?[^/]+\/|[^@/:]+@[^:/]+:)([^/]+\/[^/]+?)(?:\.git)?\/?$/iu.exec(url)?.[1]?.toLowerCase() ?? "";
+}
+
 function nestedRecord(
   row: Record<string, unknown>,
   key: "observation" | "decision",
@@ -145,6 +150,7 @@ export async function storedPolicyDecision(
   const parsed = [...blobs].flatMap(([itemPath, bytes]) =>
     records(bytes.toString("utf8"), itemPath).map((row) => [itemPath, row] as const));
   const active = decisionRecordFilter(parsed);
+  const repository = await repositoryName(cwd);
   const candidates: Array<{ decision: PolicyDecision; at: string }> = [];
   for (const [itemPath, row] of parsed) {
     const decision = nestedRecord(row, "decision") as PolicyDecision & {
@@ -160,9 +166,6 @@ export async function storedPolicyDecision(
     // The approval of a starting commit is about that commit only, never a rule or the level.
     if (decision.target === anchorTarget) continue;
     if (!isApprovedPolicyChange(decision) || rule && target && target !== rule) continue;
-    const requestId = Reflect.get(decision, "request_id");
-    const request = typeof requestId === "string" ? parsed.find(([name]) => name === `decisions/requests/${requestId}.json`)?.[1] : undefined;
-    const repository = typeof request?.repository === "string" ? request.repository : "";
     if (!storedDecisionValid(parsed, decision, { repository })) continue;
     if (decision.expiry && Date.parse(decision.expiry) <= now.getTime()) continue;
     if (decision.proof?.via === "review" && !active.known(itemPath, row)) {

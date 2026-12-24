@@ -196,6 +196,8 @@ export type DecisionObservation = {
   recorded_at?: string;
   agent_session?: "detected" | "unavailable";
   revoked?: true;
+  committers?: readonly string[];
+  bots?: readonly string[];
 };
 
 export type DecisionAnswer = {

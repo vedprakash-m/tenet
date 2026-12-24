@@ -40,7 +40,8 @@ test("[AB-B3-3] the real recorder stores a signed reply and its payload for re-v
   const signature = sshsig(key, payload);
   const event = { kind: "issue_comment" as const, repository: "fixture/project", source_id: "1", actor_login: "owner-login",
     created_at: at, body: `/tenet sign @evaluation-1\n${signature}`, content_digest: `sha256:${sha256(jcs({ body: signature }))}` };
-  const result = await persistDecisionAnswer({ pr: 1, event, store, current: { evaluation_id: "evaluation-1", commit: "c".repeat(40) }, wait: async () => {} });
+  const result = await persistDecisionAnswer({ pr: 1, event, store, current: { evaluation_id: "evaluation-1", commit: "c".repeat(40) },
+    committers: [], bots: [], wait: async () => {} });
   assert.equal(result.kept, true);
   assert.equal(result.result.decision?.proof.strength, "person-present");
   const filed = (await store.readFiledDecisions()).files[`decisions/${answerRecorderKey(request, event)}.json`];
