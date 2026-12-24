@@ -126,6 +126,9 @@ test("[AB-2] real recorder and GitRecords grant, apply and revoke a delegation w
   assert.equal(grant.result.decision?.kind, "delegate");
   const id = grant.result.decision?.id;
   assert.ok(id);
+  const direct = await persistDecisionAnswer({ pr: 7, store, current, event: event("14", "Alice",
+    "/tenet approve @eval", "2026-12-24T10:01:42Z"), delegation: context });
+  assert.equal(direct.result.decision?.["x-delegation"], undefined);
   const health = await persistDecisionAnswer({ pr: 7, store, current, event: event("12", "Alice",
     "/tenet delegate accept-health-regression bob 2026-12-24T12:00:00Z pr-7", "2026-12-24T10:01:45Z"), delegation: context });
   assert.ok(health.result.decision?.id);
@@ -138,7 +141,9 @@ test("[AB-2] real recorder and GitRecords grant, apply and revoke a delegation w
   const healthFiles = { ...globals.files, [observation]: JSON.stringify({ kind: "decision-observation", data: {
     repository: repo, pr: 7, decision: waiver, observation: { forge_actor: "Bob", created_at: "2026-12-24T10:01:46Z" },
   } }) };
-  assert.equal(recordedHealthDecisions(healthFiles, repo, 7)[0]?.account, "Alice");
+  assert.equal(recordedHealthDecisions(healthFiles, repo, 7, {
+    policyRevision: revision, owners: policy.owners, author: "author", committers: ["other"], bots: [],
+  })[0]?.account, "Alice");
   const wrongRevoke = await persistDecisionAnswer({ pr: 7, store, current, event: event("8", "Bob",
     "/tenet revoke " + id, "2026-12-24T10:01:50Z"), delegation: context });
   assert.equal(wrongRevoke.kept, false);
