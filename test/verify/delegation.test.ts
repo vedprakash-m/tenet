@@ -1,7 +1,7 @@
 // CP-0029, R-108 and R-203: a delegated decision right counts only while every condition holds.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { delegatedActors, type DelegationInput, type DelegationRecord } from "../../src/verify/delegation.ts";
+import { delegatedActors, type DelegationInput, type DelegationRecord } from "../../dist/verify/delegation.js";
 import type { Decision } from "../../src/types/generated.js";
 
 const owners = [
