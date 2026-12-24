@@ -484,6 +484,43 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "integration_anchor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repository",
+            "default_branch",
+            "commit",
+            "sequence",
+            "health_floor",
+            "approval_pr"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default_branch": {
+              "type": "string",
+              "minLength": 1
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+            },
+            "sequence": {
+              "const": 0
+            },
+            "health_floor": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "approval_pr": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
         "waiver_max_days": {
           "type": "integer",
           "minimum": 1,

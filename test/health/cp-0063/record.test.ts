@@ -9,13 +9,21 @@ import { decodeBundle } from "../../../dist/verify/bundle.js";
 import { healthScopeDigest } from "../../../dist/verify/health.js";
 import { healthBasisDigest, overlayPath } from "../../../dist/verify/health-tighten.js";
 import { record } from "../../../dist/verify/record.js";
+import { persistDecisionAnswer } from "../../../dist/verify/records.js";
+import { readIntegrationAnchor } from "../../../dist/verify/health-anchor.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
 type Change = "unrelated" | "floor" | "redelivery-floor" | "waiver-basis" | "waiver-expired" | "records-unavailable" | "policy-unavailable" | "replaced" | "target-moved";
 const at = "2026-12-08T12:00:00Z";
 const fixture = JSON.parse(readFileSync("pkg/conformance/health/p08-native-enforce/input.json", "utf8"));
 
-type IntegrationOptions = { anchor: boolean; enforced: boolean; pull?: boolean; level?: "observe" | "protect" | "verify" };
+type IntegrationOptions = { anchor: boolean; enforced: boolean; pull?: boolean; level?: "observe" | "protect" | "verify";
+  /** A block in the policy that no decision approves. */
+  unapproved?: boolean;
+  /** Every write of the integration index is refused. */
+  refuseIndex?: boolean;
+  /** The open pull request under review adds the anchor block, naming itself. */
+  adds?: { approval_pr?: number; known?: boolean } };
 
 async function candidate(t: TestContext, change: Change, integration?: IntegrationOptions) {
   const repo = await tmpRepo("cp0063-record");
@@ -36,6 +44,10 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
   const entry = floor.entries["payments::payment-health"];
   entry.scope_digest = scope;
   entry.allowed_counts = { [key]: 2 };
+  if (integration?.unapproved) {
+    policy.health.integration_anchor = { repository: "fixture/project", default_branch: "main", commit: "0".repeat(40),
+      sequence: 0, health_floor: "sha256:" + "0".repeat(64), approval_pr: 7 };
+  }
   await repo.write("tenet.yaml", JSON.stringify(policy));
   await repo.write(".tenet/health-baseline.json", JSON.stringify(floor));
   await repo.write("src/payments/a.ts", "before\n");
@@ -43,11 +55,17 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
   const base = repo.git(["rev-parse", "HEAD"]).trim();
   await repo.write("src/payments/a.ts", "after\n");
   await repo.write("test/feature.test.ts", '// [AB-1]\ntest("[AB-1] passes", () => {});\n');
+  if (integration?.adds) {
+    policy.health.integration_anchor = { repository: "fixture/project", default_branch: "main", commit: base,
+      sequence: 0, health_floor: "sha256:" + sha256(Buffer.from(JSON.stringify(floor))),
+      approval_pr: integration.adds.approval_pr ?? 7 };
+    await repo.write("tenet.yaml", JSON.stringify(policy));
+  }
   repo.git(["add", "."]); repo.git(["commit", "-qm", "tested"]);
   const tested = repo.git(["rev-parse", "HEAD"]).trim();
   const repository = "fixture/project";
   const run = { repository, id: "77", attempt: 1, head: tested, workflow: "Tenet tests",
-    event: integration ? "push" : "merge_group",
+    event: integration?.adds ? "pull_request" : integration ? "push" : "merge_group",
     ...(integration ? { branch: "main" } : {}),
     default_branch: "main", conclusion: "success", startedAt: at };
   const xml = Buffer.from('<testsuite><testcase name="[AB-1] passes"/></testsuite>');
@@ -69,6 +87,11 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
     ["health.json", bytes], ["unit.xml", xml],
   ]));
   const files: Record<string, string> = {};
+  if (integration?.adds?.known) {
+    files["decisions/" + "3".repeat(64) + ".json"] = JSON.stringify({ kind: "waive", name: "accept-health-regression",
+      target: "payment-health", expiry: "2027-01-08T12:00:00Z" });
+  }
+  const posted: string[] = [];
   if (change === "waiver-expired") {
     files["observations/pr-7/" + "1".repeat(64) + ".json"] = JSON.stringify({
       kind: "decision-observation",
@@ -87,15 +110,18 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
   let candidateReads = 0;
   let evaluations = 0;
   const published: string[] = [];
-  const pull = { number: 7, head: tested, base, body: "## Acceptance\n- [AB-1] passes\n" };
+  const pull = { number: 7, head: tested, base, body: "## Acceptance\n- [AB-1] passes\n",
+    ...(integration?.adds ? { author: "someone" } : {}) };
   const records = {
     read: async (paths: string[]) => {
       if (refreshed && change === "records-unavailable" && paths.includes(overlayPath)) throw new Error("ref cannot be read");
       return { tip: String(tip), files: { ...files } };
     },
     readDecisions: async () => ({ tip: String(tip), files: { ...files } }),
+    readFiledDecisions: async () => ({ tip: String(tip), files: { ...files } }),
     write: async (snapshot: { tip: string | null }, changed: Record<string, string>) => {
       if (snapshot.tip !== String(tip)) return false;
+      if (integration?.refuseIndex && Object.keys(changed).some((name) => name.startsWith("health/integrations/"))) return false;
       Object.assign(files, changed);
       tip++;
       return true;
@@ -125,7 +151,10 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
       return { findings: [] };
     },
     touched: async () => [], deltas: async () => [],
-    policy: async () => { if (refreshed && change === "policy-unavailable") throw new Error("policy unavailable"); return policy; },
+    policy: async (ref: string) => {
+      if (refreshed && change === "policy-unavailable") throw new Error("policy unavailable");
+      return integration?.adds ? JSON.parse(repo.git(["show", `${ref}:tenet.yaml`])) : policy;
+    },
     verifyLock: async () => {},
     specification: async () => ({ blessed: false, requirements: [], blessings_changed: [] }),
   }, {
@@ -142,16 +171,20 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
     },
     forge: {
       getPullRequest: async () => pull,
-      findPullRequests: async () => integration?.pull ? [{ ...pull, head: base, mergedAt: mergeTime, mergeCommit: tested,
+      findPullRequests: async () => integration?.adds ? [pull] : integration?.pull ? [{ ...pull, head: base, mergedAt: mergeTime, mergeCommit: tested,
         title: "merge", createdAt: "2026-12-08T11:00:00Z", lastEditedAt: null }] : [],
       latestRun: async () => run,
       downloadBundles: async () => ({ bundles: [bundle], total: 1, missing: 0 }),
       upsertCheckRun: async ({ summary }) => { published.push(summary); },
+      ...(integration?.adds ? { postDecisionRequest: async (_number: number, markdown: string) => {
+        posted.push(markdown);
+        return { visible_source_id: String(posted.length), presented_at: at };
+      } } : {}),
     },
   });
   const result = await runRecorder();
   now = new Date(now.getTime() + 86_400_000);
-  return { result, published, candidateReads, files, keptEvidence, runAgain: (time = mergeTime) => {
+  return { result, published, candidateReads, files, keptEvidence, posted, records, repo, base, tested, policy, runAgain: (time = mergeTime) => {
     mergeTime = time;
     return runRecorder();
   } };
@@ -207,6 +240,22 @@ test("absent reviewed anchor is explicitly unknown and cannot hold a lane", asyn
   assert.equal(Object.keys(files).some((name) => name.startsWith("health/integrations/")), false);
 });
 
+test("without the policy key the integration line is what it was before", async (t) => {
+  const { result, keptEvidence } = await candidate(t, "unrelated", { anchor: false, enforced: true });
+  assert.deepEqual(result.card.why.filter(({ text }) => text.startsWith("integration")).map(({ text }) => text),
+    ["integration readiness: unknown · no reviewed anchor"]);
+  assert.equal(Object.keys(keptEvidence).some((name) => name.endsWith("/work-integrated.json")), false);
+});
+
+test("an unapproved block in the default branch's policy is unknown with its reason and holds nothing", async (t) => {
+  const { result, files, keptEvidence } = await candidate(t, "unrelated", { anchor: false, enforced: true, unapproved: true });
+  const why = result.card.why.map(({ text }) => text).join("\n");
+  assert.match(why, /integration readiness: unknown · the reviewed anchor is not on the default branch's first-parent history/);
+  assert.doesNotMatch(why, /quick work held/);
+  assert.equal(Object.keys(keptEvidence).some((name) => name.endsWith("/work-integrated.json")), false);
+  assert.equal(Object.keys(files).some((name) => name.startsWith("health/integrations/")), false);
+});
+
 test("a recorded gap holds enforced readiness immediately and declines after 24 hours", async (t) => {
   const { result, runAgain, files } = await candidate(t, "unrelated", { anchor: true, enforced: true });
   const why = result.card.why.map(({ text }) => text).join("\n");
@@ -244,6 +293,12 @@ test("a competing integration receipt remains a visible provenance issue", async
   assert.match(why, /integration provenance unresolved/i);
 });
 
+test("a conflict that no index write keeps is said on the proof card", async (t) => {
+  const { runAgain } = await candidate(t, "unrelated", { anchor: true, enforced: true, pull: true, refuseIndex: true });
+  const changed = await runAgain("2026-12-08T12:01:00Z");
+  assert.match(changed.card.why.map(({ text }) => text).join("\n"), /a competing receipt was delivered and could not be recorded/);
+});
+
 test("an advisory redelivery can report a new floor while keeping the immutable proof", async (t) => {
   const { result, runAgain } = await candidate(t, "redelivery-floor");
   assert.equal(result.conclusion, "success");
@@ -269,3 +324,83 @@ for (const level of ["observe", "protect", "verify"] as const) {
     }
   });
 }
+
+const owner = "pay-owner";
+
+async function opened(t: TestContext, adds: NonNullable<IntegrationOptions["adds"]> = {}) {
+  const world = await candidate(t, "unrelated", { anchor: false, enforced: false, level: "protect", adds });
+  const request = world.posted.find((text) => text.includes("integration"));
+  const evaluation = /@([0-9a-f]+)/.exec(request ?? "")?.[1] ?? "";
+  let sent = 0;
+  const answer = (actor: string, line: string) => persistDecisionAnswer({
+    pr: 7, store: world.records, current: { evaluation_id: evaluation, commit: world.tested },
+    event: { kind: "issue_comment", repository: "fixture/project", source_id: `comment-${++sent}`,
+      content_digest: "sha256:" + String(sent).repeat(64), created_at: "2026-12-08T13:00:00Z", actor_login: actor,
+      body: `${line} @${evaluation}` },
+  });
+  // The pull request is merged by fast forward, and the next push to the default branch reads the block.
+  const start = () => readIntegrationAnchor({
+    cwd: world.repo.path, head: world.tested, repository: "fixture/project", default_branch: "main",
+    policy: async (ref) => JSON.parse(world.repo.git(["show", `${ref}:tenet.yaml`])),
+    records: world.records,
+    forge: { getPullRequest: async () => ({ number: 7, head: world.tested, base: world.base, body: "", author: "someone",
+      mergedAt: "2026-12-08T14:00:00Z", mergeCommit: world.tested }) },
+  });
+  return { ...world, request, answer, start };
+}
+
+const account = () => fixture.policy.owners[0].forge_accounts?.[0] ?? owner;
+
+test("opening the change posts one request, and its approval gives the next push a valid start", async (t) => {
+  const { request, posted, answer, start, base, runAgain } = await opened(t);
+  assert.ok(request, "no request was posted");
+  assert.match(request, /change-policy|approve/i);
+  for (const part of ["fixture/project", "main", base, "sha256:", "#7"]) assert.ok(request.includes(part), part);
+  assert.match((await start()).reason!, /not approved/);
+  await answer(account(), "/tenet approve");
+  assert.deepEqual(await start(), { anchor: { commit: base, seq: 0 }, known: [] });
+  await runAgain();
+  assert.equal(posted.filter((text) => text.includes("integration")).length, 1);
+});
+
+test("an account the policy does not allow approves nothing", async (t) => {
+  const { answer, start } = await opened(t);
+  await answer("stranger", "/tenet approve");
+  assert.match((await start()).reason!, /not approved/);
+});
+
+test("a stop answer refuses the start, also after an approval", async (t) => {
+  const { answer, start } = await opened(t);
+  await answer(account(), "/tenet approve");
+  await answer(account(), "/tenet pick 1");
+  assert.match((await start()).reason!, /refused or withdrawn/);
+});
+
+test("an approval does not cover the block after it is edited", async (t) => {
+  const { answer, start, repo, policy, tested, records, base } = await opened(t);
+  await answer(account(), "/tenet approve");
+  policy.health.integration_anchor.commit = tested;
+  await repo.write("tenet.yaml", JSON.stringify(policy));
+  repo.git(["commit", "-qam", "edit the block"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  const result = await readIntegrationAnchor({
+    cwd: repo.path, head, repository: "fixture/project", default_branch: "main", records,
+    policy: async (ref) => JSON.parse(repo.git(["show", `${ref}:tenet.yaml`])),
+    forge: { getPullRequest: async () => ({ number: 7, head, base, body: "", author: "someone",
+      mergedAt: "2026-12-08T14:00:00Z", mergeCommit: head }) },
+  });
+  assert.equal(result.anchor, undefined);
+});
+
+test("no request without a change to the block, and none for a block naming another pull request", async (t) => {
+  const plain = await candidate(t, "unrelated", { anchor: false, enforced: false, level: "protect", adds: { approval_pr: 8 } });
+  assert.equal(plain.posted.filter((text) => text.includes("integration")).length, 0);
+  assert.match(plain.result.card.why.map(({ text }) => text).join("\n"), /names pull request #8/);
+});
+
+test("what is already open at adoption is listed in the request and stays visible afterwards", async (t) => {
+  const { request, answer, start } = await opened(t, { known: true });
+  assert.match(request!, /payment-health waived until 2027-01-08/);
+  await answer(account(), "/tenet approve");
+  assert.deepEqual((await start()).known, ["payment-health waived until 2027-01-08T12:00:00Z"]);
+});

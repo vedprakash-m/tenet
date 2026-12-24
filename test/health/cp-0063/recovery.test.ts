@@ -122,12 +122,13 @@ test("a receipt chained to another predecessor does not advance the head", async
   assert.deepEqual(result.issues.map(({ kind }) => kind), ["provenance"]);
 });
 
-test("an interrupted index write grants nothing and the next run finishes it with the same receipt", async () => {
+test("an interrupted index write keeps the receipt authority and the next run writes the index", async () => {
   const { replay, records, evidence } = world();
   records.control.refuseWrites = true;
   const interrupted = await replay([commit(first, anchor.commit, fact())], 1);
-  assert.deepEqual(states(interrupted), ["unknown"]);
-  assert.deepEqual(interrupted.head, anchor);
+  // The signed receipt is the authority; the index is only a reminder of it.
+  assert.deepEqual(states(interrupted), ["verified"]);
+  assert.deepEqual(interrupted.head, { commit: first, seq: 5 });
   const signed = JSON.stringify(evidence.files);
   records.control.refuseWrites = false;
   const finished = await replay([commit(first, anchor.commit, fact())], 30);
@@ -224,4 +225,33 @@ test("a competing receipt stops the head, also under a later clean merge", async
     assert.deepEqual(result.head, anchor);
     assert.deepEqual(result.issues, [{ id: first, kind: "provenance", areas: null }]);
   }
+});
+
+test("a read-only replay uses a trusted receipt that has no index entry, and nothing else", async () => {
+  const { replay, records } = world();
+  await replay([commit(first, anchor.commit, fact())], 1);
+  delete records.files[`health/integrations/${first}.json`];
+  records.control.refuseWrites = true;
+  const read = await replay([commit(first, anchor.commit), commit(second, first)], 30);
+  assert.deepEqual(states(read), ["verified", "unknown"]);
+  assert.deepEqual(read.head, { commit: first, seq: 5 });
+  assert.equal(read.integrations[0]!.first_observed_at, at(1).toISOString());
+  assert.deepEqual(read.issues, [{ id: second, kind: "gap", areas: null, first_observed_at: null }]);
+  // A competing delivery that cannot be stored still holds the commit.
+  const competing = await replay([commit(first, anchor.commit, fact([]))], 30);
+  assert.deepEqual(states(competing), ["declined"]); // held, and first seen 29 hours ago
+  assert.deepEqual(competing.head, anchor);
+  assert.deepEqual(competing.issues, [{ id: first, kind: "provenance", areas: null }]);
+  assert.equal(competing.integrations[0]!.reason, "a competing receipt was delivered and could not be recorded");
+  assert.deepEqual(Object.keys(records.files), []);
+});
+
+test("a competing digest survives a write that another recorder beat", async () => {
+  const { replay, records } = world();
+  await replay([commit(first, anchor.commit, fact())], 1);
+  const write = records.write;
+  let refusals = 2;
+  records.write = async (snapshot, files) => refusals-- > 0 ? false : write(snapshot, files);
+  await replay([commit(first, anchor.commit, fact([]))], 2);
+  assert.equal(index(records, first).conflicts.length, 1);
 });
