@@ -22,7 +22,7 @@ export type IntakeStatus = {
   draft?: { id: string; disposition: Disposition; conflicts?: true };
   /** Set when this clone cannot tell which branch is the default one; nothing is effective then. */
   default_branch?: "unknown";
-  /** Where nothing is recorded here: records of the same source under another request ID. */
+  /** Records of the same source under another request ID, as after the repository address changed. */
   other_requests?: string[];
 };
 export type IntakeInput = {
@@ -260,12 +260,11 @@ async function status(
   return { ...base, ...(standing ? await decided(cwd, records, request, standing) : { state: "pending" as const }), ...draft };
 }
 
-/** The status, with a warning where the source is recorded only under another request ID. */
+/** The status, with a warning where the source is also recorded under another request ID. */
 async function reported(
   cwd: string, records: string, request: string, source: string, found: Stream,
 ): Promise<IntakeStatus> {
   const current = await status(cwd, records, request, found);
-  if (found.events.length) return current;
   const others = await otherRequests(cwd, records, request, source, found.tip);
   return others.length ? { ...current, other_requests: others } : current;
 }
@@ -347,7 +346,7 @@ export async function appendDisposition(
     ...(input.reviewAfter !== undefined ? { review_after: input.reviewAfter } : {}),
     ...(resolution !== undefined ? { resolution } : {}),
   };
-  const current = await status(cwd, records, request, found);
+  const current = await reported(cwd, records, request, input.source, found);
   const named = (event: IntakeDisposition) => same([...event.prev].sort(), prev);
   const heads = headsOf(events);
   // A repeat is the same event, predecessors included, or a retry of the current head. A lookalike of an older
@@ -373,5 +372,6 @@ export async function appendDisposition(
   }
   const file = path.join(cwd, ...records.split("/"), "intake", request.slice("sha256:".length), "events", id + ".json");
   await writeAtomic(file, JSON.stringify(event, null, 2) + "\n");
-  return { result: { ...await status(cwd, records, request, { ...found, events: [...events, event] }), events: [id] } };
+  const written = await reported(cwd, records, request, input.source, { ...found, events: [...events, event] });
+  return { result: { ...written, events: [id] } };
 }

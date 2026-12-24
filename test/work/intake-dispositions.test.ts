@@ -382,6 +382,31 @@ test("a changed repository address is said, not shown as unrecorded", async (t) 
   assert.equal(show(repo, "ticket/2").result.other_requests, undefined, "another source is not warned about");
 });
 
+test("writing under a changed address warns and still records", async (t) => {
+  const repo = await project(t);
+  const first = intake(repo, "ticket/1", "rejected");
+  commit(repo, "records");
+  repo.git(["remote", "set-url", "origin", "https://github.com/acme/renamed.git"]);
+
+  const second = intake(repo, "ticket/1", "rejected");
+  assert.equal(second.code, 0, JSON.stringify(second));
+  assert.equal(second.result.events.length, 1, "a warning refuses nothing");
+  assert.deepEqual(second.result.other_requests, [first.result.request]);
+});
+
+test("the earlier request ID is still named after the new one has events", async (t) => {
+  const repo = await project(t);
+  const first = intake(repo, "ticket/1", "rejected");
+  commit(repo, "records");
+  repo.git(["remote", "set-url", "origin", "https://github.com/acme/renamed.git"]);
+  intake(repo, "ticket/1", "rejected");
+  commit(repo, "records again");
+
+  const read = show(repo, "ticket/1");
+  assert.equal(read.result.state, "rejected");
+  assert.deepEqual(read.result.other_requests, [first.result.request]);
+});
+
 test("deliveries running together record one event", async (t) => {
   const repo = await project(t);
   const deliveries = Array.from({ length: 4 }, () => new Promise<number | null>((resolve) => {
