@@ -2,7 +2,7 @@
 
 Finished careful changes can now count as verified, and projects that use the standard setup get their proof for merged changes.
 
-- **Merged changes keep their proof.** With the workflow that `tenet init` installs, versions 0.4.0 to 0.4.3 could not confirm where a merge came from, so a merged change was never counted as verified. Upgrading the package fixes it; your workflow file does not change.
+- **Merged changes keep their proof.** With the workflow that `tenet init` installs, versions 0.4.0 to 0.4.3 could not confirm where a merge came from, so a merged change was never counted as verified. To get the fix, install the new version, run `tenet upgrade`, and merge the files it changes.
 - **Careful changes count as verified.** After the merge, Tenet checks your approval, the pinned tests, the proof that they failed first, and the accepted work of the test writer, builder and judge. The board marks these results as unsigned, and shows when you approved your own change or when one account held several roles. Work approved only on your computer, or started before this version, still finishes; it just does not count, and Tenet says why.
 - **Stricter approval and baseline checks.** A local approval counts only for the exact request, definition and criteria it answered. More kinds of dependency change make the "failed first" proof inconclusive instead of wrong.
 - **Code health results can be confirmed.** For a check that uses Tenet's own checker, Tenet confirms that every expected file was really analyzed, instead of trusting the report. Each such check covers one scope and needs its checker pinned. Checks from other tools work as before.
@@ -13,7 +13,7 @@ Finished careful changes can now count as verified, and projects that use the st
 
 **Known problems**
 
-- Careful changes were tried on the released packages with a stand-in for GitHub, the agent host and CI. No live project has completed one yet.
+- Careful changes were tried on packed packages with a stand-in for GitHub, the agent host and CI. No live project has completed one yet.
 - The proof that tests failed first works only for Node projects with their packages installed in your main checkout. In other projects, and in Node projects that also have a Python or similar manifest, the result is inconclusive and a careful change stops before the build. It is also inconclusive when the project's dependencies already differ from the code without the change.
 - Setup commands from `tenet.yaml` are not run for this proof. If your tests need a build, put it inside the test command; otherwise a test can fail first for the wrong reason. The check needs a test report: `junit`, `ctrf`, `go-test-json` or `jest-json`.
 - A pin and its test result are records in your own branch. They keep an agent on track; they are not proof against someone who edits those files by hand. The checks on the pull request are.

@@ -120,8 +120,9 @@ New in 0.4.5:
 
 Added in 0.4.4:
 
-- **Merged changes keep their proof.** With the standard setup, versions 0.4.0 to 0.4.3 never counted a merged change as verified. Upgrading the package fixes it.
-- **Careful changes count as verified.** `tenet board` marks them as unsigned and shows when you approved your own change.
+- **Merged changes keep their proof.** With the standard setup, versions 0.4.0 to 0.4.3 never counted a merged change as verified. Run `tenet upgrade` and merge the files it changes to get the fix.
+- **Careful changes count as verified.** `tenet board` marks them as unsigned and shows when you approved your own change. Changes approved only on your computer, or started before 0.4.4, do not count.
+- **Stricter checks.** A local approval counts only for what it answered, and Tenet can confirm that its own code health checks analyzed every expected file.
 - **The runner starts more reliably on Windows.**
 
 Added in 0.4.3:

@@ -36,6 +36,8 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 - The recorder reads the history it needs when its checkout is shallow, so a merged change in a project with the standard workflow keeps its proof.
 - A local approval counts only for the request, definition and criteria it answered.
 - The proof that tests failed first compares more of the dependency settings.
+- The runner no longer refuses to start on Windows because an old process number was reused, and it refuses while a program from an earlier run is still going.
+- Clearer wording about when the runner waits and what to do on a first run.
 
 ### Migrations
 

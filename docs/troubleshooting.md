@@ -13,7 +13,7 @@ tenet doctor
 tenet upgrade
 ~~~
 
-Review the upgrade plan and commit the regenerated lock and managed workflows. If the registry is unavailable, use `tenet init --offline` or `tenet upgrade --offline` only for a package whose integrity you have checked; the lock records local integrity.
+Review the changes with `git diff`, then commit every file it changed. After you install a new version, `TN-KIT-EDITED` before you have run `tenet upgrade` can simply mean that the lock is older than the package. If the registry is unavailable, use `tenet init --offline` or `tenet upgrade --offline` only for a package whose integrity you have checked; the lock records local integrity.
 
 ## Runner
 
