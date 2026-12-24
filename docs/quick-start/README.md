@@ -25,6 +25,16 @@ qualified host and a person.
 Tenet itself does not call a model. Its commands inspect and write local
 repository files; your coding agent provides drafting and host interaction.
 
+## Install the published release
+
+~~~sh
+npm install --global @vedprakash-m/tenet@0.4.5
+tenet --version
+~~~
+
+On the journey pages, this replaces the line that installs a tarball. Use it
+unless you are testing a release candidate.
+
 ## Use a packed candidate
 
 The proof path uses a release candidate tarball, not the published package or a
@@ -35,8 +45,13 @@ npm install --global ./vedprakash-m-tenet-<version>.tgz
 tenet --version
 ```
 
-If a global install is not available, install the candidate in the temporary
-tool directory or call the package with `npm exec --package=<tarball>`.
+If a global install is not available, install into a folder of your own,
+outside the repository, and run the command from there:
+
+~~~sh
+npm --prefix <tool-folder> install ./vedprakash-m-tenet-<version>.tgz
+<tool-folder>/node_modules/.bin/tenet --version
+~~~
 
 Do not pipe an install script into a shell. npm downloads the candidate's
 dependencies from its configured registry or mirror.
