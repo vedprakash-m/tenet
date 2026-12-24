@@ -64,7 +64,7 @@ test("the board shows a stored campaign's counts", async () => {
   const { campaignRow } = await api;
   const { projectBoard, renderBoard } = await load("views/board.js");
   const row = campaignRow(await campaign());
-  const board = projectBoard({ as_of: "2026-12-23T00:00:00Z", campaigns: [row] });
+  const board = projectBoard({ campaigns: [row] }, "2026-12-23T00:00:00Z");
   assert.deepEqual(board.campaigns[0].counts, { total: 4, automated: 1, by_hand: 1, unresolved: 1, excluded: 1 });
   const { markdown } = renderBoard(board);
   assert.match(markdown, /CP-0100 · 4 targets: 1 automated, 1 by hand, 1 unresolved, 1 excluded · cost per outcome 4\.5 usd/);
