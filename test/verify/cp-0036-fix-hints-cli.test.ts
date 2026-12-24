@@ -5,6 +5,7 @@ import test from "node:test";
 import { run } from "../../dist/cli.js";
 import { sha256 } from "../../dist/core/hash.js";
 import { workAssign, workResult } from "../../dist/work/assignments.js";
+import { writeFixHints } from "../../dist/verify/fix-hints-file.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 // npm test builds dist once before any test runs.
@@ -98,6 +99,24 @@ test("tenet verify --local --work hands SARIF hints to the fix loop and keeps wh
       assert.ok(!(await verify(repo.path)).includes(relative), mode);
       assert.equal(await read(), theirs, mode);
     }
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test("an assignment marks Tenet's check hints as untrusted input", async () => {
+  const repo = await fixture();
+  const loop = path.join(repo.path, "kit/loops/build.yaml");
+  // No station loop reads `findings` for a builder yet, so this one is given the input.
+  await repo.write("kit/loops/build.yaml",
+    (await readFile(loop, "utf8")).replace("inputs: [assignment, context, tests]", "inputs: [assignment, findings]"));
+  const trust = async () => (await workAssign("CP-1234", { step: "work" }, { cwd: repo.path, now, actor: "Builder" }))
+    .result.assignment.inputs.find((input) => input.name === "findings")?.trust;
+  try {
+    await writeFixHints(repo.path, "CP-1234", [{ rule_id: "r", path: "src/feature.ts", hint: "report prose" }]);
+    assert.equal(await trust(), "untrusted");
+    await repo.write(".tenet/runs/CP-1234/findings.json", '{"findings":[]}\n');
+    assert.equal(await trust(), "repository");
   } finally {
     await repo.cleanup();
   }

@@ -60,3 +60,10 @@ test("names counts that do not add up", () => {
   assert.equal(countProblems({ executed: 2, killed: 2, survived: 1 }).length, 1);
   assert.equal(countProblems({ generated: 2, invalid: 2, excluded: 1 }).length, 1);
 });
+
+test("names an execution breakdown that falls short when every part is known", () => {
+  assert.deepEqual(countProblems({ generated: 4, executed: 4, killed: 1, survived: 1, timed_out: 0 }), [
+    "counts do not add up: killed + survived + timed_out is less than executed",
+  ]);
+  assert.deepEqual(countProblems({ executed: 4, killed: 1, survived: 1 }), []);
+});
