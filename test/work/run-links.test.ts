@@ -56,3 +56,12 @@ test("[AB-7] any run-link query or fragment is refused before a durable event is
     await assert.rejects(recordRun("CP-1234", file, { cwd: repo.path }), (error: unknown) => (error as { code?: string; fix?: string }).code === "TN-WORK-AUTHORITY" && (error as { fix?: string }).fix?.includes("query") === true);
   }
 });
+
+test("[AB-10] matrix parameters and secret markers in path parts never enter durable events", async (t) => {
+  const repo = await fixture(t);
+  for (const [index, value] of ["https://example.test/path;sig=abc123def456", "https://example.test/path%3Bname%3Dvalue", "https://example.test/AIzaSyABC123def456ABC123def456", "https://example.test/path/token/abc", "https://example.test/path/%74oken/abc"].entries()) {
+    const file = `matrix-${index}.json`;
+    await repo.write(file, JSON.stringify({ schema_version: 1, type: "run.started", work: "CP-1234", by: "runner", run_id: `00000000-0000-4000-8000-${(index + 70).toString().padStart(12, "0")}`, seq: 0, data: { ...start, session_url: value } }));
+    await assert.rejects(recordRun("CP-1234", file, { cwd: repo.path }), (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY");
+  }
+});
