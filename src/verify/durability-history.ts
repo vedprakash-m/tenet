@@ -1,0 +1,360 @@
+import { spawn } from "node:child_process";
+import { git, readBlobsById, readRawTree } from "../core/git.js";
+import { validate } from "../core/schema.js";
+import { replayWorkGraph } from "../kernel/reduce.js";
+import type { Event } from "../types/generated.js";
+import { advanceDurability, emptyDurabilityState, inverseDurabilityPatch, type DurabilityHistory, type DurabilityState } from "./durability.js";
+
+export type DurabilityHistoryOptions = {
+  cwd?: string; head?: string; pageSize?: number;
+  /** Compatibility only: a stored state never seeds a recount. */
+  state?: DurabilityState | null;
+  asOf?: string | Date;
+  evidenceCommits?: readonly string[];
+};
+
+function logical(text: Buffer): number {
+  if (!text.length) return 0;
+  let lines = 1;
+  for (let index = 0; index < text.length; index++) if (text[index] === 10 || text[index] === 13 && text[index + 1] !== 10) lines++;
+  return text.at(-1) === 10 || text.at(-1) === 13 ? lines - 1 : lines;
+}
+
+async function pathChanges(cwd: string, parent: string | null, commit: string): Promise<NonNullable<DurabilityHistory["paths"]>> {
+  const paths: NonNullable<DurabilityHistory["paths"]> = {};
+  const current = await readRawTree(commit, { cwd });
+  const old = parent ? await readRawTree(parent, { cwd }) : [];
+  const oldBy = new Map(old.map((entry) => [entry.path.toString("utf8"), entry]));
+  const currentBy = new Map(current.map((entry) => [entry.path.toString("utf8"), entry]));
+  const names = new Set([...oldBy.keys(), ...currentBy.keys()]);
+  const renames = new Map<string, string>();
+  if (parent) {
+    const found = (await git(["diff", "--name-status", "-z", "-M50%", parent, commit, "--"], { cwd })).split("\0");
+    for (let index = 0; index < found.length; index++) {
+      const status = found[index];
+      if (status?.startsWith("R")) {
+        const from = found[index + 1], to = found[index + 2];
+        if (from && to) renames.set(to, from);
+        index += 2;
+      } else if (status) index++;
+    }
+  }
+  const blobs = await readBlobsById([...old, ...current].filter((entry) => entry.type === "blob" && entry.mode !== "160000")
+    .map((entry) => entry.oid), { cwd });
+  const diff = parent ? (await git(["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--text", "-M50%", "--unified=0",
+    parent, commit, "--"], { cwd })) : "";
+  const hunks = new Map<string, Array<{ oldStart: number; oldCount: number; newStart: number; newCount: number }>>();
+  let file = "";
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+++ b/")) { file = line.slice(6); continue; }
+    const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (match && file) {
+      const list = hunks.get(file) ?? [];
+      list.push({ oldStart: Number(match[1]), oldCount: Number(match[2] ?? 1), newStart: Number(match[3]), newCount: Number(match[4] ?? 1) });
+      hunks.set(file, list);
+    }
+  }
+  for (const name of names) {
+    if (!name.startsWith("src/") && !name.startsWith("test/")) continue;
+    if ([...renames.values()].includes(name) && !currentBy.has(name)) continue;
+    const before = oldBy.get(name), after = currentBy.get(name);
+    if (before?.oid === after?.oid) continue;
+    const oldText = before?.type === "blob" ? blobs.get(before.oid) : undefined;
+    const newText = after?.type === "blob" ? blobs.get(after.oid) : undefined;
+    if (after && after.type !== "blob" || before && before.type !== "blob") continue;
+    const oversized = (oldText && logical(oldText) > 20_000) || (newText && logical(newText) > 20_000);
+    if (oversized) { paths[name] = { oversized: true }; continue; }
+    const binary = oldText?.includes(0) || newText?.includes(0);
+    if (binary) { paths[name] = { binary: true }; continue; }
+    const found = hunks.get(name);
+    const rename = renames.get(name);
+    if (rename && !before) {
+      const original = oldBy.get(rename);
+      const originalText = original ? blobs.get(original.oid) : undefined;
+      paths[name] = { old: originalText?.toString("utf8") ?? null, current: newText?.toString("utf8") ?? null,
+        renamed_from: rename, ...(found ? { hunks: found } : {}) };
+      continue;
+    }
+    paths[name] = { old: oldText?.toString("utf8") ?? null, current: newText?.toString("utf8") ?? null,
+      ...(found ? { hunks: found } : {}) };
+  }
+  return paths;
+}
+
+export async function readDurabilityHistorySlow(options: DurabilityHistoryOptions = {}): Promise<DurabilityState> {
+  const cwd = options.cwd ?? process.cwd();
+  const head = options.head ?? (await git(["rev-parse", "HEAD"], { cwd })).trim();
+  let next = emptyDurabilityState();
+  const revisions = (await git(["rev-list", "--first-parent", "--reverse", head], { cwd }))
+    .trim().split(/\r?\n/).filter(Boolean);
+  const shallow = (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true";
+  const boundary = shallow ? revisions[0] : undefined;
+  const size = options.pageSize ?? 250;
+  if (size < 1 || size > 250) throw new Error("durability history page size must be 1 through 250");
+  for (let index = 0; index < revisions.length; index += size) {
+    const page = revisions.slice(index, index + size);
+    for (const commit of page) {
+      const info = (await git(["show", "-s", "--format=%P%n%ct%n%B", commit], { cwd })).split("\n");
+      const parent = info[0]?.split(" ")[0] || null;
+      const time = Number(info[1]);
+      if (!Number.isFinite(time)) throw new Error("invalid Git commit time");
+      const integrated_at = new Date(time * 1000).toISOString();
+      const message = info.slice(2).join("\n");
+      if (commit === boundary) {
+        next = advanceDurability(next, [{ commit, parent: null, integrated_at, message, paths: {} }]);
+        next.gaps.push({ from_commit: null, to_commit: commit, path: null, reason: "lineage-unavailable", uncertain_lines: null });
+        continue;
+      }
+      const paths = await pathChanges(cwd, parent, commit);
+      const declarations = [...message.matchAll(/^This reverts commit ([a-f0-9]{40,64})\.$/gm)];
+      let inverse: DurabilityHistory["inverse"];
+      if (declarations.length === 1 && declarations[0]?.[1]) {
+        const origin = declarations[0][1];
+        const originParents = await git(["rev-list", "-n", "1", "--parents", origin], { cwd }).then((value) => value.trim().split(" "), () => []);
+        if (originParents[0] === origin) {
+          const original = await pathChanges(cwd, originParents[1] ?? null, origin);
+          const matched = Object.entries(paths).filter(([name, change]) => {
+            const before = original[name] ?? original[change.renamed_from ?? ""];
+            return before && inverseDurabilityPatch(before, change);
+          }).map(([name]) => name);
+          if (matched.length) inverse = { commit: origin, paths: matched };
+        }
+      }
+      next = advanceDurability(next, [{ commit, parent, integrated_at, message, paths, ...(inverse ? { inverse } : {}) }]);
+    }
+  }
+  next.processed_head = head;
+  return next;
+}
+
+type RawChange = { oldMode: string; newMode: string; oldOid: string; newOid: string; status: string; oldPath: string; newPath: string };
+type Hunk = { oldStart: number; oldCount: number; newStart: number; newCount: number };
+type LoggedCommit = { commit: string; parent: string | null; integrated_at: string; message: string; changes: RawChange[]; hunks: Map<string, Hunk[]> };
+
+const commitMarker = Buffer.from("\x1eTENET-COMMIT ");
+const day = 86_400_000;
+
+function gitPath(value: string): string {
+  if (!value.startsWith("\"")) return value;
+  const bytes: number[] = [];
+  const text = value.slice(1, -1);
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]!;
+    if (char !== "\\") { bytes.push(...Buffer.from(char)); continue; }
+    const escaped = text[++index] ?? "";
+    if (/^[0-7]$/.test(escaped)) {
+      const octal = escaped + (text.slice(index + 1).match(/^[0-7]{0,2}/)?.[0] ?? "");
+      index += octal.length - 1;
+      bytes.push(Number.parseInt(octal, 8));
+    } else bytes.push(...Buffer.from(({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v", "\\": "\\", "\"": "\"" } as Record<string, string>)[escaped] ?? escaped));
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+
+function patchPath(value: string, prefix: string): string | undefined {
+  if (value === "/dev/null") return undefined;
+  const decoded = gitPath(value);
+  return decoded.startsWith(prefix) ? decoded.slice(prefix.length) : decoded;
+}
+
+function patchHunks(data: Buffer): Map<string, Hunk[]> {
+  const hunks = new Map<string, Hunk[]>();
+  let oldPath: string | undefined, newPath: string | undefined, current: Hunk[] = [];
+  const finish = () => {
+    if (!current.length) return;
+    const name = newPath ?? oldPath;
+    if (name) hunks.set(name, current);
+  };
+  for (const line of data.toString("utf8").split("\n")) {
+    if (line.startsWith("diff --git ")) { finish(); oldPath = undefined; newPath = undefined; current = []; continue; }
+    if (line.startsWith("--- ")) {
+      oldPath = patchPath(line.slice(4), "a/");
+    } else if (line.startsWith("+++ ")) {
+      newPath = patchPath(line.slice(4), "b/");
+    } else {
+      const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+      if (match) current.push({ oldStart: Number(match[1]), oldCount: Number(match[2] ?? 1), newStart: Number(match[3]), newCount: Number(match[4] ?? 1) });
+    }
+  }
+  finish();
+  return hunks;
+}
+
+function parseCommit(data: Buffer): LoggedCommit {
+  let offset = 0;
+  const field = () => {
+    const end = data.indexOf(0, offset);
+    if (end < 0) throw new Error("incomplete durability Git log header");
+    const value = data.toString("utf8", offset, end);
+    offset = end + 1;
+    return value;
+  };
+  const commit = field(), parents = field(), timestamp = field(), message = field();
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) || !Number.isFinite(Number(timestamp))) throw new Error("invalid durability Git log commit");
+  const changes: RawChange[] = [];
+  while (offset < data.length) {
+    while (data[offset] === 10 || data[offset] === 0) offset++;
+    if (data.subarray(offset, offset + 10).toString("ascii") === "diff --git") break;
+    if (data[offset] !== 58) break;
+    const end = data.indexOf(0, offset);
+    if (end < 0) throw new Error("incomplete durability Git raw entry");
+    const match = /^:(\d{6}) (\d{6}) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])(?:\d+)?$/.exec(data.toString("ascii", offset, end));
+    if (!match) throw new Error("invalid durability Git raw entry");
+    offset = end + 1;
+    const name = () => {
+      const end = data.indexOf(0, offset);
+      if (end < 0) throw new Error("incomplete durability Git raw path");
+      const value = data.toString("utf8", offset, end);
+      offset = end + 1;
+      return value;
+    };
+    const first = name();
+    const second = match[5] === "R" || match[5] === "C" ? name() : first;
+    changes.push({ oldMode: match[1]!, newMode: match[2]!, oldOid: match[3]!, newOid: match[4]!, status: match[5]!,
+      oldPath: first, newPath: second });
+  }
+  return { commit, parent: parents.split(" ")[0] || null, integrated_at: new Date(Number(timestamp) * 1000).toISOString(),
+    message, changes, hunks: patchHunks(data.subarray(offset)) };
+}
+
+async function logCommits(cwd: string, head: string, since?: number): Promise<LoggedCommit[]> {
+  const args = ["-c", "core.quotepath=false", "log", "--first-parent", "--reverse", "--root", "--diff-merges=first-parent",
+    "--format=%x1eTENET-COMMIT %H%x00%P%x00%ct%x00%B%x00", "--raw", "-z", "--no-abbrev", "--patch",
+    "--no-ext-diff", "--no-textconv", "--no-color", "--text", "-M50%", "--unified=0",
+    ...(since === undefined ? [] : [`--since-as-filter=${new Date(since).toISOString()}`]), head];
+  const child = spawn("git", args, { cwd, shell: false, windowsHide: true });
+  const commits: LoggedCommit[] = [];
+  let carry = Buffer.alloc(0), stderr = "", started = false;
+  const parts: Buffer[] = [];
+  const flush = () => {
+    if (!parts.length) return;
+    commits.push(parseCommit(Buffer.concat(parts)));
+    parts.length = 0;
+  };
+  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
+  child.stdout.on("data", (chunk: Buffer) => {
+    const data = Buffer.concat([carry, chunk]);
+    let offset = 0, marker = data.indexOf(commitMarker);
+    while (marker >= 0) {
+      if (started && marker > offset) parts.push(data.subarray(offset, marker));
+      if (started) flush();
+      started = true;
+      offset = marker + commitMarker.length;
+      marker = data.indexOf(commitMarker, offset);
+    }
+    const end = Math.max(offset, data.length - commitMarker.length + 1);
+    if (started && end > offset) parts.push(data.subarray(offset, end));
+    carry = data.subarray(end);
+  });
+  const code = await new Promise<number | null>((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
+  if (code !== 0) throw new Error(stderr.trim() || `git log exited ${code}`);
+  if (started && carry.length) parts.push(carry);
+  flush();
+  return commits;
+}
+
+const relevant = (name: string) => name.startsWith("src/") || name.startsWith("test/");
+const oid = (value: string) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value) && !/^0+$/.test(value);
+
+export async function readDurabilityHistory(options: DurabilityHistoryOptions = {}): Promise<DurabilityState> {
+  const cwd = options.cwd ?? process.cwd();
+  const head = options.head ?? (await git(["rev-parse", "HEAD"], { cwd })).trim();
+  const size = options.pageSize ?? 250;
+  if (size < 1 || size > 250) throw new Error("durability history page size must be 1 through 250");
+  const cutoff = options.asOf === undefined ? undefined : (typeof options.asOf === "string" ? Date.parse(options.asOf) : options.asOf.getTime()) - 60 * day;
+  if (cutoff !== undefined && !Number.isFinite(cutoff)) throw new Error("invalid durability as_of");
+  const evidence = new Set(options.evidenceCommits ?? []);
+  const shallow = (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true";
+  const boundary = shallow ? (await git(["rev-list", "--first-parent", "--max-parents=0", head], { cwd })).trim().split("\n")[0] : undefined;
+  const commits = await logCommits(cwd, head, cutoff !== undefined && !evidence.size ? cutoff : undefined);
+  let start = cutoff === undefined ? 0 : commits.findIndex((item) => Date.parse(item.integrated_at) >= cutoff || evidence.has(item.commit));
+  if (start < 0) start = commits.length;
+  const selected = commits.slice(start);
+  const blobs = new Set<string>();
+  for (const commit of selected) {
+    if (commit.commit === boundary) continue;
+    for (const change of commit.changes) {
+      if (!relevant(change.newPath) && !(change.status === "D" && relevant(change.oldPath))) continue;
+      if (oid(change.oldOid)) blobs.add(change.oldOid);
+      if (oid(change.newOid)) blobs.add(change.newOid);
+    }
+  }
+  const contents = await readBlobsById(blobs, { cwd });
+  let next = emptyDurabilityState();
+  if (boundary && !selected.some((item) => item.commit === boundary)) {
+    next.gaps.push({ from_commit: null, to_commit: boundary, path: null, reason: "lineage-unavailable", uncertain_lines: null });
+  }
+  const steps: DurabilityHistory[] = [];
+  for (const commit of selected) {
+    if (commit.commit === boundary) {
+      steps.push({ commit: commit.commit, parent: null, integrated_at: commit.integrated_at, message: commit.message, paths: {} });
+      next.gaps.push({ from_commit: null, to_commit: commit.commit, path: null, reason: "lineage-unavailable", uncertain_lines: null });
+      continue;
+    }
+    const paths: NonNullable<DurabilityHistory["paths"]> = {};
+    for (const change of commit.changes) {
+      if (!relevant(change.newPath) && !(change.status === "D" && relevant(change.oldPath))) continue;
+      if (change.oldMode === "160000" || change.newMode === "160000") continue;
+      const name = change.status === "D" ? change.oldPath : change.newPath;
+      if (change.oldOid === change.newOid && change.oldPath === change.newPath) continue;
+      const old = oid(change.oldOid) ? contents.get(change.oldOid) : undefined;
+      const current = oid(change.newOid) ? contents.get(change.newOid) : undefined;
+      if (old && logical(old) > 20_000 || current && logical(current) > 20_000) { paths[name] = { oversized: true }; continue; }
+      if (old?.includes(0) || current?.includes(0)) { paths[name] = { binary: true }; continue; }
+      const hunks = commit.hunks.get(name);
+      paths[name] = { old: change.status === "A" ? null : old?.toString("utf8") ?? null,
+        current: change.status === "D" ? null : current?.toString("utf8") ?? null,
+        ...(hunks?.length ? { hunks } : {}),
+        ...(change.status === "R" && change.oldPath !== change.newPath ? { renamed_from: change.oldPath } : {}) };
+    }
+    steps.push({ commit: commit.commit, parent: commit.parent, integrated_at: commit.integrated_at, message: commit.message, paths });
+  }
+  next = advanceDurability(next, steps);
+  next.processed_head = head;
+  return next;
+}
+
+export async function durabilityInputs(cwd: string): Promise<{
+  integrations: Array<{ commit: string; work_id?: string | null; integrated_at: string | null; revision?: string; accepted?: boolean; supersedes?: string | null }>;
+  attribution: Array<{ commit: string; work_id?: string | null; agent_definition: string | null; work_type?: string | null; revision: string; supersedes?: string | null; accepted?: boolean }>;
+}> {
+  const tip = await git(["rev-parse", "--verify", "--quiet", "refs/tenet/records"], { cwd }).then((value) => value.trim(), () => "");
+  if (!tip) return { integrations: [], attribution: [] };
+  const names = (await git(["ls-tree", "-r", "--name-only", tip, "--", "works/"], { cwd })).split("\n").filter((name) =>
+    /^works\/[^/]+\/events\/[^/]+\.json$/.test(name));
+  const integrations: Awaited<ReturnType<typeof durabilityInputs>>["integrations"] = [];
+  const attribution: Awaited<ReturnType<typeof durabilityInputs>>["attribution"] = [];
+  const groups = new Map<string, Event[]>();
+  for (const name of names) {
+    const raw = await git(["show", `${tip}:${name}`], { cwd });
+    let event: unknown;
+    try { event = JSON.parse(raw); } catch { continue; }
+    if (!validate("event", event).ok) continue;
+    const valid = event as Event;
+    const work = name.split("/")[1];
+    if (!work || valid.work !== work || name !== `works/${work}/events/${valid.id}.json`) continue;
+    const list = groups.get(work) ?? [];
+    list.push(valid);
+    groups.set(work, list);
+  }
+  for (const [work, events] of groups) {
+    const replayed = replayWorkGraph(events, work, {}, new Date().toISOString());
+    const applied = new Set(replayed.applied);
+    for (const event of events) {
+      const data = event.data ?? {};
+      if (!applied.has(event.id) || data.accepted !== true) continue;
+      const commit = typeof data.commit === "string" ? data.commit : typeof data.integration_commit === "string" ? data.integration_commit : null;
+      if (!commit) continue;
+      if (event.type === "work.integrated") {
+        integrations.push({ commit, work_id: event.work, integrated_at: typeof data.integrated_at === "string" ? data.integrated_at : null, revision: event.id,
+          ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
+      } else if (event.type === "attribution" && (typeof data.agent_definition === "string" || data.agent_definition === null) &&
+          typeof data.revision === "string") {
+        attribution.push({ commit, ...(event.work ? { work_id: event.work } : {}), agent_definition: data.agent_definition,
+          ...(typeof data.work_type === "string" ? { work_type: data.work_type } : {}), revision: data.revision,
+          ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
+      }
+    }
+  }
+  return { integrations, attribution };
+}

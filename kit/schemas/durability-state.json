@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/durability-state.json",
+  "title": "Durability history cache",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "processed_head", "as_of", "commits", "open_lines", "outcomes", "gaps"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "processed_head": { "type": ["string", "null"] },
+    "as_of": { "type": ["string", "null"] },
+    "commits": { "type": "object", "additionalProperties": { "$ref": "#/$defs/commit" } },
+    "open_lines": { "type": "object", "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/line" } } },
+    "outcomes": { "type": "array", "items": { "$ref": "#/$defs/outcome" } },
+    "gaps": { "type": "array", "items": { "$ref": "#/$defs/gap" } }
+  },
+  "$defs": {
+    "nullableString": { "type": ["string", "null"] },
+    "nullableNumber": { "type": ["integer", "null"], "minimum": 0 },
+    "commit": {
+      "type": "object", "additionalProperties": false,
+      "required": ["integrated_at", "time_source", "work_id", "agent_definition", "work_type", "attribution_revision", "added_lines"],
+      "properties": {
+        "integrated_at": { "$ref": "#/$defs/nullableString" },
+        "time_source": { "enum": ["receipt", "git", null] },
+        "work_id": { "$ref": "#/$defs/nullableString" },
+        "agent_definition": { "$ref": "#/$defs/nullableString" },
+        "work_type": { "$ref": "#/$defs/nullableString" },
+        "attribution_revision": { "$ref": "#/$defs/nullableString" },
+        "added_lines": { "$ref": "#/$defs/nullableNumber" }
+      }
+    },
+    "line": {
+      "type": "object", "additionalProperties": false,
+      "required": ["line", "origin_commit", "integrated_at"],
+      "properties": {
+        "line": { "type": "integer", "minimum": 1 },
+        "origin_commit": { "type": "string" },
+        "origin_path": { "$ref": "#/$defs/nullableString" },
+        "origin_line": { "type": ["integer", "null"], "minimum": 1 },
+        "integrated_at": { "$ref": "#/$defs/nullableString" },
+        "attribution_revision": { "$ref": "#/$defs/nullableString" }
+      }
+    },
+    "outcome": {
+      "type": "object", "additionalProperties": false,
+      "required": ["origin_commit", "origin_path", "origin_line", "changed_in", "kind"],
+      "properties": {
+        "origin_commit": { "type": "string" }, "origin_path": { "$ref": "#/$defs/nullableString" },
+        "origin_line": { "type": ["integer", "null"], "minimum": 1 }, "changed_in": { "type": "string" },
+        "kind": { "enum": ["rewritten", "reverted"] }
+      }
+    },
+    "gap": {
+      "type": "object", "additionalProperties": false,
+      "required": ["from_commit", "to_commit", "path", "reason", "uncertain_lines"],
+      "properties": {
+        "from_commit": { "$ref": "#/$defs/nullableString" }, "to_commit": { "$ref": "#/$defs/nullableString" },
+        "path": { "$ref": "#/$defs/nullableString" },
+        "reason": { "enum": ["lineage-unavailable", "oversize-path", "attribution-conflict"] },
+        "uncertain_lines": { "$ref": "#/$defs/nullableNumber" }
+      }
+    }
+  }
+}

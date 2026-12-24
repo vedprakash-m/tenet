@@ -23,12 +23,13 @@ export const commandHelp = {
   board: {
     name: "board",
     description: "Show specification state and spec debt",
-    usage: "tenet board [--all] [--since <ref>] [--fetch] [--open]",
+    usage: "tenet board [--all] [--since <ref>] [--fetch] [--open] [--durability]",
     options: [
       { flags: "--all" },
       { flags: "--since <ref>", description: "Show records changed since a ref" },
       { flags: "--fetch", description: "Fetch the records ref before reading" },
       { flags: "--open", description: "Publish now.md and now.html, then open it" },
+      { flags: "--durability", description: "Show 30-day durability cohorts and gaps" },
     ],
   },
   build: {
