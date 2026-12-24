@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { sha256 } from "../../../dist/core/hash.js";
+import { validate } from "../../../dist/core/schema.js";
+import { decisionRevision } from "../../../dist/verify/decisions.js";
+import { readIntegrationAnchor } from "../../../dist/verify/health-anchor.js";
+import { tmpRepo } from "../../helpers/tmpRepo.ts";
+
+const repository = "fixture/project";
+const floor = JSON.stringify({ schema_version: 1, entries: {} });
+const owners = [{ id: "ved", forge_accounts: ["Owner-Account"] }];
+
+type Setup = { level?: string; author?: string; account?: string; kind?: string; strength?: string;
+  merged?: boolean; decided?: boolean; block?: Record<string, unknown>; headOwners?: typeof owners };
+
+/** A base commit (the starting point), then a pull request that adds the block and is merged by fast forward. */
+async function world(t: TestContext, setup: Setup = {}) {
+  const repo = await tmpRepo("cp0063-anchor");
+  t.after(repo.cleanup);
+  const policy: Record<string, any> = { level: setup.level ?? "protect", owners, health: {} };
+  const commit = async (message: string) => {
+    repo.git(["add", "."]); repo.git(["commit", "--allow-empty", "-qm", message]);
+    return repo.git(["rev-parse", "HEAD"]).trim();
+  };
+  await repo.write("tenet.yaml", JSON.stringify(policy));
+  await repo.write(".tenet/health-baseline.json", floor);
+  const base = await commit("base");
+  const block = { repository, default_branch: "main", commit: base, sequence: 0,
+    health_floor: "sha256:" + sha256(Buffer.from(floor)), approval_pr: 9, ...setup.block };
+  policy.health.integration_anchor = block;
+  if (setup.headOwners) policy.owners = setup.headOwners;
+  await repo.write("tenet.yaml", JSON.stringify(policy));
+  const added = await commit("add the anchor");
+  const decision = { kind: setup.kind ?? "approve", name: "change-policy", target: "tenet.yaml", actor: "ved",
+    subject: { kind: "commit", digest: decisionRevision(added), base: decisionRevision(base) },
+    proof: { strength: setup.strength ?? "forge-verified", via: "review", policy_revision: decisionRevision(base) } };
+  const files: Record<string, string> = setup.decided === false ? {} : {
+    ["observations/pr-9/" + "1".repeat(64) + ".json"]: JSON.stringify({ kind: "decision-observation",
+      data: { repository, pr: 9, observation: { forge_actor: setup.account ?? "owner-account" }, decision } }),
+  };
+  let asked = 0;
+  const read = (head = added) => readIntegrationAnchor({
+    cwd: repo.path, head, repository, default_branch: "main",
+    policy: async (ref) => JSON.parse(repo.git(["show", `${ref}:tenet.yaml`])),
+    records: { readDecisions: async (pr) => { assert.equal(pr, 9); return { tip: "1", files }; } },
+    forge: { getPullRequest: async (number) => {
+      asked++;
+      return { number, body: "", head: added, base, author: setup.author ?? "someone",
+        ...setup.merged === false ? {} : { mergedAt: "2026-12-23T00:00:00Z", mergeCommit: added } };
+    } },
+  });
+  return { repo, policy, base, added, block, read, commit, asked: () => asked };
+}
+
+const refused = async (t: TestContext, setup: Setup, reason: RegExp) => {
+  const result = await (await world(t, setup)).read();
+  assert.equal(result.anchor, undefined, JSON.stringify(setup));
+  assert.match(result.reason!, reason, JSON.stringify(setup));
+};
+
+test("the policy schema takes the whole anchor block and nothing else", () => {
+  const block = { repository, default_branch: "main", commit: "a".repeat(40), sequence: 0,
+    health_floor: "sha256:" + "b".repeat(64), approval_pr: 1 };
+  const ok = (value: unknown) => validate("tenet-yaml", { standard: "0.1", level: "observe", health: { indicators: {}, ...value as object } }).ok;
+  const plain = validate("tenet-yaml", { standard: "0.1", level: "observe", health: { indicators: {} } });
+  assert.equal(ok({ integration_anchor: block }), plain.ok);
+  assert.equal(plain.ok, true, JSON.stringify(plain));
+  const { approval_pr: _, ...partial } = block;
+  for (const wrong of [partial, { ...block, extra: 1 }, { ...block, sequence: 1 }, { ...block, commit: "abc" },
+    { ...block, approval_pr: 0 }, { ...block, health_floor: "b".repeat(64) }]) {
+    assert.equal(ok({ integration_anchor: wrong }), false, JSON.stringify(wrong));
+  }
+});
+
+test("a project without the block has no anchor and asks the forge nothing", async (t) => {
+  const { read, base, asked } = await world(t);
+  assert.deepEqual(await read(base), { reason: "no reviewed anchor" });
+  assert.equal(asked(), 0);
+});
+
+test("an approved block starts at its commit with sequence zero", async (t) => {
+  const { read, base, commit } = await world(t);
+  assert.deepEqual(await read(), { anchor: { commit: base, seq: 0 } });
+  assert.deepEqual(await read(await commit("later work")), { anchor: { commit: base, seq: 0 } });
+});
+
+test("only an approval the earlier policy allows counts", async (t) => {
+  await refused(t, { decided: false }, /not approved/);
+  await refused(t, { kind: "reject" }, /not approved/);
+  await refused(t, { account: "stranger" }, /not approved/);
+  // The pull request cannot make its own approver.
+  await refused(t, { account: "intruder", headOwners: [{ id: "x", forge_accounts: ["intruder"] }] }, /not approved/);
+  await refused(t, { level: "verify", author: "owner-account" }, /not approved/);
+  await refused(t, { level: "assure" }, /not approved/);
+  await refused(t, { merged: false }, /not merged/);
+});
+
+test("the block must name this repository, branch, floor and first-parent history", async (t) => {
+  await refused(t, { block: { repository: "other/project" } }, /another repository/);
+  await refused(t, { block: { default_branch: "release" } }, /another repository or branch/);
+  await refused(t, { block: { health_floor: "sha256:" + "0".repeat(64) } }, /health floor/);
+  await refused(t, { block: { commit: "f".repeat(40) } }, /first-parent history/);
+});
+
+test("a changed block is not covered by the earlier approval", async (t) => {
+  const { read, repo, policy, added, commit } = await world(t);
+  policy.health.integration_anchor = { ...policy.health.integration_anchor, commit: added };
+  await repo.write("tenet.yaml", JSON.stringify(policy));
+  const result = await read(await commit("move the anchor"));
+  assert.equal(result.anchor, undefined);
+  assert.match(result.reason!, /not approved/);
+});

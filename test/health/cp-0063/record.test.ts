@@ -15,7 +15,9 @@ type Change = "unrelated" | "floor" | "redelivery-floor" | "waiver-basis" | "wai
 const at = "2026-12-08T12:00:00Z";
 const fixture = JSON.parse(readFileSync("pkg/conformance/health/p08-native-enforce/input.json", "utf8"));
 
-type IntegrationOptions = { anchor: boolean; enforced: boolean; pull?: boolean; level?: "observe" | "protect" | "verify" };
+type IntegrationOptions = { anchor: boolean; enforced: boolean; pull?: boolean; level?: "observe" | "protect" | "verify";
+  /** A block in the policy that no decision approves. */
+  unapproved?: boolean };
 
 async function candidate(t: TestContext, change: Change, integration?: IntegrationOptions) {
   const repo = await tmpRepo("cp0063-record");
@@ -36,6 +38,10 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
   const entry = floor.entries["payments::payment-health"];
   entry.scope_digest = scope;
   entry.allowed_counts = { [key]: 2 };
+  if (integration?.unapproved) {
+    policy.health.integration_anchor = { repository: "fixture/project", default_branch: "main", commit: "0".repeat(40),
+      sequence: 0, health_floor: "sha256:" + "0".repeat(64), approval_pr: 7 };
+  }
   await repo.write("tenet.yaml", JSON.stringify(policy));
   await repo.write(".tenet/health-baseline.json", JSON.stringify(floor));
   await repo.write("src/payments/a.ts", "before\n");
@@ -204,6 +210,22 @@ test("absent reviewed anchor is explicitly unknown and cannot hold a lane", asyn
   const why = result.card.why.map(({ text }) => text).join("\n");
   assert.match(why, /integration.*unknown.*no reviewed anchor/i);
   assert.doesNotMatch(why, /express and quick work held/i);
+  assert.equal(Object.keys(files).some((name) => name.startsWith("health/integrations/")), false);
+});
+
+test("without the policy key the integration line is what it was before", async (t) => {
+  const { result, keptEvidence } = await candidate(t, "unrelated", { anchor: false, enforced: true });
+  assert.deepEqual(result.card.why.filter(({ text }) => text.startsWith("integration")).map(({ text }) => text),
+    ["integration readiness: unknown · no reviewed anchor"]);
+  assert.equal(Object.keys(keptEvidence).some((name) => name.endsWith("/work-integrated.json")), false);
+});
+
+test("an unapproved block in the default branch's policy is unknown with its reason and holds nothing", async (t) => {
+  const { result, files, keptEvidence } = await candidate(t, "unrelated", { anchor: false, enforced: true, unapproved: true });
+  const why = result.card.why.map(({ text }) => text).join("\n");
+  assert.match(why, /integration readiness: unknown · the reviewed anchor is not on the default branch's first-parent history/);
+  assert.doesNotMatch(why, /quick work held/);
+  assert.equal(Object.keys(keptEvidence).some((name) => name.endsWith("/work-integrated.json")), false);
   assert.equal(Object.keys(files).some((name) => name.startsWith("health/integrations/")), false);
 });
 
