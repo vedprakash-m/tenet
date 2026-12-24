@@ -16,6 +16,7 @@ import type { Event, Loop, Packet } from "../types/generated.js";
 import { withDefinitionRequest } from "./approvals.js";
 import { defineNext } from "./define-loop.js";
 import { factoryPurpose, recordFactoryRun } from "./factory.js";
+import { campaignChild } from "./campaign.js";
 import { factorySelectors } from "../policy/factory.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
@@ -421,6 +422,7 @@ type NewWorkInput = {
   lane?: string;
   base?: string;
   parent?: string;
+  campaignTarget?: string;
   purpose?: string;
   improvement?: string;
   allowedDirty?: string[] | undefined;
@@ -463,6 +465,7 @@ async function createWork(
   const policy = await loadPolicy({ cwd });
   const records = policy.paths.records.replaceAll("\\", "/").replace(/\/+$/, "");
   const packetsRoot = path.join(cwd, ...records.split("/"), "packets");
+  const campaign = input.parent ? await campaignChild(cwd, records, input.parent, input.campaignTarget) : undefined;
   try {
     for (const entry of await readdir(packetsRoot, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.name.startsWith(".staging-")) continue;
@@ -605,7 +608,8 @@ async function createWork(
     work: alias,
     time: utcSeconds(now),
     by: actor,
-    data: { station: "intake", lane, type: input.type, work_type: input.workType, ...factoryPurpose(input) },
+    data: { station: "intake", lane, type: input.type, work_type: input.workType, ...factoryPurpose(input),
+      ...(campaign ? { parent_campaign: campaign.campaign.id, ...(campaign.target ? { "x-campaign-target": campaign.target } : {}) } : {}) },
   };
   try {
     await mkdir(path.join(staging, "events"), { recursive: true });
@@ -629,7 +633,8 @@ async function createWork(
       status: "active",
       levels: ["L3", "L4"],
       source: null,
-      ...(input.parent ? { blocked_by: [input.parent] } : {}),
+      ...(campaign ? { "x-parent-campaign": campaign.campaign.id, ...(campaign.target ? { "x-campaign-target": campaign.target } : {}) }
+        : input.parent ? { blocked_by: [input.parent] } : {}),
       appetite: { agent_hours: 0, sessions: 0, owner_minutes: 0 },
       spent: { agent_hours: 0, sessions: 0, owner_minutes: 0 },
       history: [{ at: utcMinute(now), to: "intake", by: actor, reason: "created by tenet new" }],

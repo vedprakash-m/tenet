@@ -10,7 +10,7 @@ export interface DecisionRequestInput {
   target: string;
   subject: Subject;
   decision_kind: Decision["kind"];
-  decision_name?: "accept-health-regression" | "approve-definition" | "change-policy";
+  decision_name?: "accept-health-regression" | "approve-definition" | "change-policy" | "campaign-approval";
   /** `approve-definition` only: the bytes the answer approves. */
   definition_digest?: string;
   criteria_digest?: string;
@@ -315,6 +315,9 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     result.decision = { ...base, name: request.decision_name,
       ...(reply.kind === "approve" ? { kind: "approve" as const } : { kind: "choose" as const, choice_id: reply.choice_id }) };
     Object.assign(observation, { forge_actor: event.actor_login });
+  } else if (request.decision_name === "campaign-approval") {
+    if (reply.kind !== "approve") return result;
+    result.decision = { ...base, kind: "approve", name: request.decision_name };
   } else if (reply.kind === "pick") {
     if ((request.decision_kind !== "choose" && request.decision_kind !== "approve") ||
         !request.choices.some(({ id }) => id === reply.choice_id)) return result;

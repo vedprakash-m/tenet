@@ -34,6 +34,7 @@ import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 import { countsWithoutSignature } from "./person-present.js";
+import { campaignRecord, campaignRequestEligible, campaignRequestPending } from "./campaign-record.js";
 
 export type VerifyEvent =
   | {
@@ -566,7 +567,8 @@ async function definitionApprovals(options: RecordOptions, pr: number, repositor
 }
 
 async function pullHealthAdmission(pr: PullRequest, health: Awaited<ReturnType<typeof collectHealth>>, policy: Policy,
-  level: Policy["level"], event: VerifyEvent, options: RecordOptions, readPolicy: (ref: string) => Promise<Policy>):
+  level: Policy["level"], event: VerifyEvent, options: RecordOptions, readPolicy: (ref: string) => Promise<Policy>,
+  campaign?: Awaited<ReturnType<typeof campaignRecord>>):
   Promise<{ hold?: Evaluation["healthAdmission"]; advice?: string } | undefined> {
   const block = policy.health?.integration_anchor;
   const verifyKey = options.healthIntegrationVerifyKey ?? options.signingKey;
@@ -578,7 +580,9 @@ async function pullHealthAdmission(pr: PullRequest, health: Awaited<ReturnType<t
         forge: options.forge, records: options.records, evidence: options.evidence, verifyKey, now: options.now(),
         policy: readPolicy }),
       definitionApprovals(options, pr.number, event.repository).then((approved) =>
-        readHealthAdmissionScope(options.cwd, pr.base, pr.head, policy.paths.records, health.areas, approved)),
+        readHealthAdmissionScope(options.cwd, pr.base, pr.head, policy.paths.records, health.areas,
+          (work, definition, criteria) => campaign?.child === work && campaign.inheritance.inherited ||
+            approved(work, definition, criteria))),
     ]);
     if (!reviewed.anchor) return { advice: `integration readiness: unknown · ${reviewed.reason ?? "the reviewed anchor is unavailable"}` };
     if (!scope.lane || !scope.areas.length) return undefined;
@@ -1265,6 +1269,37 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const healthRequests: GateDecisionHandoff[] = [];
   const appliedWaivers: Array<string | undefined> = [];
   const now = options.now();
+  const campaign = pr && loaded && !loaded.warning && (loaded.policy.level === "verify" || loaded.policy.level === "assure")
+    ? await campaignRecord({
+      cwd, base: tested.base, head: tested.commit, records: loaded.policy.paths.records, repository: event.repository,
+      store: options.records, pr: pr.number, ...(pr.author ? { author: pr.author } : {}),
+      ...(forge.pullRequestCommitters ? { committers: await forge.pullRequestCommitters(pr.number).catch(() => undefined) } : {}),
+      protected: subject.protected, at: now.toISOString(), policyRevision: decisionRevision(tested.base),
+    }).catch(() => undefined) : undefined;
+  if (campaign) {
+    notes.push(campaign.inheritance.inherited ? "campaign approval: inherited" :
+      campaign.unavailable ? `campaign approval: unavailable (${campaign.unavailable})` :
+      `campaign approval: not inherited (${campaign.inheritance.reason})`);
+    healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, campaign: {
+      child: campaign.child, ...(campaign.campaign ? { parent: campaign.campaign.id } : {}),
+      inheritance: campaign.inheritance, ...(campaign.unavailable ? { unavailable: campaign.unavailable } : {}),
+    } }));
+  }
+  if (campaign?.campaign && !campaign.inheritance.inherited && campaign.inheritance.reason === "no-decision" &&
+      loaded && pr?.author && !pr.mergedAt && forge.postDecisionRequest && campaignRequestEligible(campaign, subject.protected) &&
+      !await campaignRequestPending(options.records, pr.number, event.repository, campaign.campaign, evaluation)) {
+    const owners = loaded.policy.owners ?? [];
+    if (owners.length) healthRequests.push({
+      gate: { next: { action: "request-decision" } }, commit: pr.head, publish: forge.postDecisionRequest.bind(forge, pr.number),
+      request: { repository: event.repository, work, target: campaign.campaign.id,
+        subject: { kind: "campaign", digest: campaign.campaign.digest, base: decisionRevision(tested.base) },
+        decision_kind: "approve", decision_name: "campaign-approval",
+        question: `Approve campaign ${campaign.campaign.id} for its targets and scope?`, choices: [],
+        evaluation_id: evaluation, policy_revision: decisionRevision(tested.base), allowed_actors: owners.map(({ id }) => id) },
+      proof: { owners: owners.map(({ id, forge_accounts }) => ({ id, forge_accounts: forge_accounts ?? [] })),
+        level: loaded.policy.level, pr_author: pr.author, minimum_strength: "forge-verified" },
+    });
+  }
   if (health && loaded) {
     const { policy } = loaded;
     const decisions = pr?.number && options.records.readDecisions
@@ -1320,7 +1355,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       });
     }
   }
-  if (definition && loaded && pr?.author && forge.postDecisionRequest) {
+  if (definition && loaded && pr?.author && forge.postDecisionRequest &&
+      !(campaign?.child === definition.work && campaign.inheritance.inherited)) {
     const asked = await definitionRequest(definition, {
       policy: loaded.policy, pr: { number: pr.number, head: pr.head, author: pr.author }, repository: event.repository,
       tested, evaluation, records: options.records, publish: forge.postDecisionRequest.bind(forge, pr.number),
@@ -1386,7 +1422,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
   const admission = pr && health && loaded && !loaded.warning
     ? await pullHealthAdmission(pr, health, loaded.policy, level, event, options,
-      (ref) => deps.policy ? deps.policy(ref, options.cwd) : loadPolicy({ ref, cwd: options.cwd })) : undefined;
+      (ref) => deps.policy ? deps.policy(ref, options.cwd) : loadPolicy({ ref, cwd: options.cwd }), campaign) : undefined;
   if (admission?.advice) notes.push(admission.advice);
   const ruleOutcomes = checkReasons(card, reportFindings, problems, unavailable);
   const unresolvedHealthPolicy = healthPolicyProblems.filter((problem) => !approvedHealthPolicy || !problem.includes("TN-POLICY-RULE-DECISION"));
