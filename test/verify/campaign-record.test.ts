@@ -71,6 +71,7 @@ async function fixture(t: TestContext, changed: string, seed = true, level = "ve
   await repo.write("tenet.yaml", [
     "standard: 0.1.1",
     `level: ${level}`,
+    ...level === "assure" ? ["holdout: {mode: external, check: hidden-cases, app: 4242}"] : [],
     `owners: [${setup.owner ?? "{id: Owner, name: Owner, forge_accounts: [Ana]}"}]`,
     "paths: {records: tenet}",
     "specs: {id_prefix: R}",

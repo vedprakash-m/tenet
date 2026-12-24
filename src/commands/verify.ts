@@ -539,11 +539,13 @@ async function decisionRecorder(
     const latest = readProofRecord(latestPath, Buffer.from(files[latestPath]));
     evaluation_id = required(object(latest.data).evaluation_id);
   }
+  const level = await loadPolicy({ cwd: context.cwd, ref: pr.base }).then(requestedLevel, () => "assure");
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
-    level: await loadPolicy({ cwd: context.cwd, ref: pr.base }).then(requestedLevel, () => "assure"), policyDigest,
+    level, policyDigest,
     ...(delegationPolicy ? { delegation: { policy: delegationPolicy, policyDigest, pr, committers: () => forge.pullRequestCommitters?.(pr.number).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
-    ...(captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
+    // At `assure` every answer, not only a signed one, is checked against who wrote the change.
+    ...(level === "assure" || captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
       committers: await forge.pullRequestCommitters?.(pr.number).catch(() => null) ?? null,
       bots: decisionBotAccounts(await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null)),
     } : {}),

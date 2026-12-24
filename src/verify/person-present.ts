@@ -77,7 +77,9 @@ export function verifyStoredKeyDecision(input: {
         typeof input.decision.actor !== "string" || !input.decision.actor ||
         input.decision.request_id !== input.request.request_id || input.decision.evaluation_id !== input.request.evaluation_id ||
         input.decision.target !== input.request.target || jcs(input.decision.subject) !== jcs(input.request.subject) ||
-        input.request.decision_name && input.decision.name !== input.request.decision_name ||
+        // A recorded vision approval carries no name; the request it is bound to already says what it approves.
+        input.request.decision_name && input.decision.name !== input.request.decision_name &&
+          !(input.request.decision_name === "amend-vision" && input.decision.name === undefined) ||
         input.decision.sig !== undefined && input.decision.sig !== stored.signature) return refuse("unreadable");
     const result = verifyKeyDecision({ request: input.request, choice_id: stored.choice_id, actor_id: String(input.decision.actor),
       challenge: input.challenge, signature: stored.signature, policy: input.policy, repository: input.repository,

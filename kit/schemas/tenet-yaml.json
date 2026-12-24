@@ -115,6 +115,14 @@
             "external",
             "in-repo"
           ]
+        },
+        "check": {
+          "type": "string",
+          "minLength": 1
+        },
+        "app": {
+          "type": "integer",
+          "minimum": 1
         }
       },
       "required": [

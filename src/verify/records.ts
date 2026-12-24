@@ -864,15 +864,17 @@ export async function persistDecisionAnswer(input: {
       .filter((item) => item.repository === event.repository && item.work === `pr-${pr}` &&
         item.evaluation_id === reply.evaluation_id && Date.parse(item.presented_at) <= Date.parse(event.created_at))
       .sort((left, right) => Date.parse(right.presented_at) - Date.parse(left.presented_at));
-    const presentation = presentations[0];
-    if (!presentation) return;
-    const raw = snapshot.files[decisionRecordPath(presentation.request_id)];
-    if (!raw) return;
-    const request = JSON.parse(raw) as DecisionRequest;
-    const changes: Lines = {};
-    const signed = await signedReply(request, presentation, event, reply.signature, snapshot, changes,
-      { committers: input.committers, bots: input.bots });
-    prepared = { request_id: request.request_id, signed, changes };
+    // Several requests may wait on one evaluation: the signature itself says which one it answers.
+    for (const presentation of presentations) {
+      const raw = snapshot.files[decisionRecordPath(presentation.request_id)];
+      if (!raw) continue;
+      const request = JSON.parse(raw) as DecisionRequest;
+      const changes: Lines = {};
+      const signed = await signedReply(request, presentation, event, reply.signature, snapshot, changes,
+        { committers: input.committers, bots: input.bots });
+      if (signed || !prepared) prepared = { request_id: request.request_id, signed, changes };
+      if (signed) break;
+    }
   };
   const kept = await keepDecisionFiles(store, () => store.readDecisions(pr), "tenet: decision answer",
     (snapshot) => {
@@ -930,7 +932,9 @@ export async function persistDecisionAnswer(input: {
         presentation.proof.owners.some(({ id, forge_accounts }) =>
           (request.allowed_actors.includes(id) || delegated.get(request.request_id)?.actors.includes(id)) &&
           forge_accounts.some((account) => sameLogin(account, event.actor_login))));
-      const eligible = explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
+      const signedFor = prepared?.signed ? matching.filter(({ request }) => request.request_id === prepared!.request_id) : [];
+      const eligible = reply?.kind === "sign" && signedFor.length ? signedFor :
+        explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
       const binding = eligible[0] ?? (bindings.length === 1 ? bindings[0] : undefined);
       const observation = {
         forge_source_id: event.source_id, content_digest: event.content_digest, created_at: event.created_at,
@@ -963,6 +967,14 @@ export async function persistDecisionAnswer(input: {
         const bots = input.bots ?? binding.presentation.proof.bots;
         if (Array.isArray(committers)) result.observation.committers = committers;
         if (Array.isArray(bots)) result.observation.bots = bots;
+      }
+      // At `assure` unknown authorship counts as no approval: nobody can show the answer is not the author's own.
+      if ((result.decision?.kind === "approve" || result.decision?.kind === "waive") &&
+          (input.level === "assure" || proof?.level === "assure") &&
+          !(Array.isArray(proof?.committers) && Array.isArray(proof?.bots))) {
+        result = { ...result, decision: null, findings: [...result.findings,
+          { code: "TN-GATE-UNKNOWN", severity: "error", rule: null, file: null, line: null,
+            ...message("TN-GATE-UNKNOWN", { missing: "the list of the change's committers and bot accounts" }) }] };
       }
       const revoked = event.kind === "pull_request_review" && !active(fallback, { source_kind: event.kind, repository: event.repository, observation });
       if (revoked) result = { ...result, decision: null };
