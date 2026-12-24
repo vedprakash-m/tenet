@@ -7,6 +7,7 @@ import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
+import { readinessCommitDigest, readinessHealthReceipt, type ObservedAreaHealth } from "../core/readiness-health.js";
 import { signReceipt, type ReceiptKey } from "../core/sign.js";
 import { loadKit, loadPolicy, loopStep, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
@@ -95,6 +96,14 @@ type Evaluation = CardResult & {
   healthBaseline?: KeepBaselineResult;
   healthMergeObservation?: { text: string; requiredControlUnavailable: boolean };
   healthIntegration?: { areas: string[]; enforced: boolean; fact?: NonNullable<Integration["fact"]> };
+  readinessHealth?: {
+    policyDigest: string;
+    workflow: string;
+    local: Record<string, ObservedAreaHealth>;
+    replayRequired: boolean;
+    replayed?: Record<string, { state: ObservedAreaHealth }>;
+    signed?: boolean;
+  };
   healthAdmission?: { lane: Lane; areas: string[]; issues: string[] };
   outcome?: Omit<NonNullable<RecordEntry["outcome"]>, "signed">;
   promiseObservations?: PromiseRecord[];
@@ -858,6 +867,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       result.conclusion = degradedConclusion(result);
     }
     result.wrote &&= evidenceKept && candidateKept;
+    if (result.readinessHealth) result.readinessHealth.signed = signedKept;
   }
   // A live refresh can differ on redelivery even when its run and candidate proof do not.
   for (const result of results) {
@@ -867,6 +877,31 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     if (refresh.requiredControlUnavailable) result.conclusion = "failure";
   }
   await reportHealthIntegrations(event, results, deps, options);
+  const { evidence, signingKey } = options;
+  if (evidence && signingKey) {
+    for (const result of results) {
+      const { readinessHealth: health, run, card } = result;
+      if (!run || !health?.signed || !result.wrote) continue;
+      const started = Date.parse(run.startedAt);
+      const observed = options.now();
+      if (!/^[1-9]\d{0,19}$/.test(run.id) || run.attempt > 999 ||
+          !Number.isFinite(started) || started > observed.getTime()) continue;
+      const areas = Object.fromEntries(Object.entries(health.local).map(([name, state]) => [name,
+        state === "ready" && card.degraded.length ? "unknown" :
+          health.replayRequired ? health.replayed?.[name]?.state ?? (state === "declined" ? state : "unknown") : state,
+      ] satisfies [string, ObservedAreaHealth]));
+      try {
+        const signed = signReceipt(readinessHealthReceipt(card.tested.commit, {
+          repository: event.repository.toLowerCase(), policy_digest: health.policyDigest,
+          run_id: run.id, attempt: run.attempt, started_at: new Date(started).toISOString(),
+          observed_at: observed.toISOString(), areas,
+        }), signingKey);
+        await keepEvidence(evidence, signed, options.waitForRetry);
+      } catch (error) {
+        reportRecorderStorageError(evidenceRef, "keep readiness health failed", error);
+      }
+    }
+  }
   void initial;
   void lost;
   void evidenceDegraded;
@@ -881,6 +916,29 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       for (const result of results) await notSettled(result, delivery, options);
     }
     await publish(results, summaries(results, options).text, options);
+  }
+  const listed = results.find(({ wrote, readinessHealth }) => wrote && readinessHealth?.signed);
+  const defaultBranch = event.kind === "workflow_run" ? event.run.default_branch : undefined;
+  if (listed?.readinessHealth && defaultBranch && evidence && signingKey && forge.defaultBranchTestRuns) {
+    try {
+      const tip = listed.card.tested.commit;
+      const expected = `ref: refs/heads/${defaultBranch}\tHEAD\n${tip}\tHEAD`;
+      const readTip = () => git(["ls-remote", "--symref", "origin", "HEAD"], { cwd: options.cwd });
+      if ((await readTip()).trim() === expected) {
+        const payload = await forge.defaultBranchTestRuns(defaultBranch, listed.readinessHealth.workflow, options.now());
+        if ((await readTip()).trim() === expected) {
+          const stamp = payload.window.to.replace(/[-:]/g, "");
+          const subject = { kind: "commit", digest: readinessCommitDigest(tip) };
+          const signed = signReceipt({
+            id: `test-runs-${stamp}`, subject, claims: ["readiness:test-runs"], method: "observe",
+            result: "pass", producer: { source: "ci" }, kind: "observation", payload,
+          }, signingKey);
+          await keepEvidence(evidence, signed, options.waitForRetry);
+        }
+      }
+    } catch (error) {
+      reportRecorderStorageError(evidenceRef, "keep readiness test runs failed", error);
+    }
   }
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
 }
@@ -971,6 +1029,9 @@ async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[
       const health = result.healthIntegration!;
       const areas = Object.fromEntries(health.areas.map((area) => [area, "ready" as const]));
       const { areas: readiness } = evaluateAreaReadiness(areas, replayed.issues, at);
+      if (result.readinessHealth?.replayRequired) {
+        result.readinessHealth.replayed = evaluateAreaReadiness(result.readinessHealth.local, replayed.issues, at).areas;
+      }
       const states = Object.values(readiness).map(({ state }) => state);
       const state = states.includes("declined") ? "declined" :
         states.includes("unknown") || replayed.issues.length ? "unknown" : "ready";
@@ -1772,7 +1833,29 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       ? { fact: { integrated_at: pr.mergedAt, work_ids: [work], evaluation_id: evaluation,
         waiver_decision_ids: appliedWaivers.filter((id): id is string => id !== undefined) } } : {}),
   } : undefined;
+  let readinessHealth: Evaluation["readinessHealth"];
+  if (event.kind === "workflow_run" && signedEvidenceLevel(level) && run?.event === "push" && run.repository === event.repository &&
+      protectedDefaultBranchTip(run, policyBase, tested.commit) && loaded && loaded.ref === policyBase && !loaded.warning) {
+    const names = Object.keys(loaded.policy.readiness?.areas ?? {});
+    const digest = names.length ? await policyDigestAt(cwd, tested.commit) : null;
+    if (digest) {
+      const local = Object.fromEntries(names.map((name): [string, ObservedAreaHealth] => {
+        const enforced = health?.results.filter((item) => item.area === name && item.mode === "enforce" &&
+          item.status !== "not-applicable") ?? [];
+        if (unavailable || unresolvedHealthPolicy.length || tamperBlocks) return [name, "unknown"];
+        if (enforced.some((item) => item.status === "regressed" && item.blocks)) return [name, "declined"];
+        const holding = !evidence.missing && !evidence.malformed && enforced.length > 0 &&
+          enforced.every((item) => item.gateCredit > 0 && !item.coverage_unverified &&
+            (item.status === "holding" || item.status === "improved"));
+        return [name, holding ? "ready" : "unknown"];
+      }));
+      readinessHealth = {
+        policyDigest: digest, workflow, local, replayRequired: !!(options.healthIntegrationAnchor || loaded.policy.health?.integration_anchor),
+      };
+    }
+  }
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
+    ...(readinessHealth ? { readinessHealth } : {}),
     ...(promiseObservations?.length ? { promiseObservations } : {}),
     ...(admission?.hold ? { healthAdmission: admission.hold } : {}),
     ...(healthIntegration ? { healthIntegration } : {}),

@@ -6,8 +6,11 @@
  * receipt whose `payload` is a `TestRuns` and whose name carries `window.to`.
  */
 import { authoritativeBranch, catFileBatch, git, readRawTree, readBlobsById } from "../core/git.js";
-import { jcs } from "../core/hash.js";
+import { jcs, sha256 } from "../core/hash.js";
+import { readinessCommitDigest, readinessHealthIdPrefix, readinessHealthMaxAge, readinessHealthReceipt,
+  type ObservedAreaHealth, type ReadinessHealth } from "../core/readiness-health.js";
 import { validate } from "../core/schema.js";
+import type { TestRun, TestRuns } from "../core/readiness-runs.js";
 import { verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
 
 const evidenceRef = "refs/tenet/evidence";
@@ -17,21 +20,7 @@ const successesNeeded = 2;
 const local = { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
 
 export type Fact = "met" | "missing" | "unknown";
-export type TestRun = {
-  run_id: string;
-  attempt: number;
-  commit: string;
-  started_at: string;
-  completed_at: string;
-  result: string;
-};
-export type TestRuns = {
-  repository: string;
-  window: { from: string; to: string };
-  /** True only when the list has every completed run of the window. */
-  complete: boolean;
-  runs: TestRun[];
-};
+
 export type RunList = { list: TestRuns } | { unreadable: string };
 export type Target = { commit: string };
 export type RunEvidence = {
@@ -85,6 +74,41 @@ export async function signedRunList(cwd: string, key: ReceiptKey, repository: st
   }
   return lists.every((list) => jcs(list) === jcs(lists[0])) ? { list: lists[0]! }
     : { unreadable: "two different lists of test runs have the same time" };
+}
+
+/** Read the newest health result for this exact protected commit using local objects only. */
+export async function signedAreaHealth(cwd: string, key: ReceiptKey, repository: string, target: Target,
+  asOf: Date): Promise<Readonly<Record<string, ObservedAreaHealth>>> {
+  try {
+    const tip = (await git(["rev-parse", "--verify", "--quiet", `${evidenceRef}^{commit}`], { cwd, env: local })).trim();
+    const prefix = `${readinessCommitDigest(target.commit)}/${readinessHealthIdPrefix}`;
+    const latest = asOf.toISOString().replace(/[-:.]/g, "");
+    const files = (await readRawTree(tip, { cwd, env: local })).flatMap(({ path, type, oid }) => {
+      const name = path.toString("utf8");
+      if (type !== "blob" || !name.startsWith(prefix)) return [];
+      const times = /^(\d{8}T\d{9}Z)-\d{20}-\d{3}-(\d{8}T\d{9}Z)\.json$/.exec(name.slice(prefix.length));
+      return times && times[2]! <= latest ? [{ name, oid }] : [];
+    });
+    const file = files.sort((a, b) => Buffer.compare(Buffer.from(b.name), Buffer.from(a.name)))[0];
+    if (!file) return {};
+    const bytes = (await readBlobsById([file.oid], { cwd, env: local })).get(file.oid);
+    if (!bytes) return {};
+    const signed = JSON.parse(bytes.toString("utf8")) as SignedReceipt;
+    if (signed.envelope?.store_path !== `${evidenceRef}/${file.name}` || !verifyReceipt({ ...signed, key }).valid) return {};
+    const payload = signed.receipt["x-readiness-health"] as ReadinessHealth | undefined;
+    if (!payload || payload.repository !== repository.toLowerCase() ||
+        !payload.areas || typeof payload.areas !== "object" || Array.isArray(payload.areas) ||
+        Object.values(payload.areas).some((state) => state !== "ready" && state !== "unknown" && state !== "declined")) return {};
+    const policy = (await catFileBatch(target.commit, ["tenet.yaml"], { cwd, env: local, allowMissing: true })).get("tenet.yaml");
+    const start = Date.parse(payload.started_at);
+    const observed = Date.parse(payload.observed_at);
+    if (!policy || payload.policy_digest !== `sha256:${sha256(policy)}` ||
+        !(observed >= start && observed <= asOf.getTime() && start >= asOf.getTime() - readinessHealthMaxAge) ||
+        jcs(signed.receipt) !== jcs(readinessHealthReceipt(target.commit, payload))) return {};
+    return payload.areas;
+  } catch {
+    return {};
+  }
 }
 
 /** Whether a run's commit is on the default branch and ran under the same policy and test workflow. */

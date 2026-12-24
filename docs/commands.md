@@ -54,6 +54,12 @@ The reference runner has its own commands, in [reference runner](reference-runne
 
 Readiness (`tenet doctor --readiness`) and status (`tenet status`, including `--reviews`) reports do not change approvals or merge decisions.
 
+For area readiness, the recorder measures each test attempt from its earliest job start to its latest job finish.
+It uses the workflow conclusion for the latest finished attempt and includes job results from earlier attempts,
+including failures followed by a retry. It reads jobs for up to 50 runs and can use a shorter recent window when
+every omitted run finished before it. Incomplete or changing forge results leave test-run readiness unknown.
+The report does not assess the machines that ran the jobs.
+
 For a GitHub pull request, fetch the records ref and list the observations for that pull request and the filed decisions:
 
 ~~~sh
