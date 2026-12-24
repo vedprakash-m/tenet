@@ -247,7 +247,7 @@ function preflightText(result: PreflightResult, unchanged?: Set<string>): string
   const lines = [
     `Found: ${host} · ${runner} · ${plan.hosts.map(({ id, capability }) => `${id} (${capability})`).join(", ")}`,
     ...(plan.hosts.every(({ id }) => id === "agents")
-      ? ["No agent host found; skills are in .agents/skills/. Rerun with `--host claude` to set up Claude Code, then `tenet build --target claude-code` adds its agents, skills and protected-file hook."]
+      ? ["No agent host found; skills are in .agents/skills/. Rerun with `--host claude` to set up Claude Code. `tenet build --target claude-code` then adds its agents, skills and protected-file hook."]
       : []),
     "Will create:",
     ...(createRows.length > 0 ? createRows : ["- none"]),
