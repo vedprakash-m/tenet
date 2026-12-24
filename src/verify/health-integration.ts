@@ -103,7 +103,8 @@ async function replayOne(input: Input, integration: Integration, previous: strin
   const path = storePath(commit);
   // Only a time that is durably recorded is reported, so only it can start the deadline.
   let durable: string | null = null;
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+  // The last pass writes nothing: a store that refuses every write is read once more and the receipt decides.
+  for (let attempt = 0; attempt <= attempts; attempt += 1) {
     // Every attempt starts from the current tips, so a lost race is decided again from what won it.
     const records = await input.records.read([name]);
     const index = parse<Index>(records.files[name]);
@@ -171,17 +172,22 @@ async function replayOne(input: Input, integration: Integration, previous: strin
       evidence_store_path: signed ? path : null, receipt_digest: signed ? sha256(jcs(signed.receipt)) : null, conflicts,
     };
     const content = `${jcs(next)}\n`;
-    if (content !== records.files[name] &&
-        !await input.records.write(records, { [name]: content }, `tenet: integration ${commit}`)) continue;
+    let indexed = content === records.files[name];
+    if (!indexed && attempt < attempts) {
+      if (!await input.records.write(records, { [name]: content }, `tenet: integration ${commit}`)) continue;
+      indexed = true;
+    }
+    // Only a time that is written somewhere, in the index or in a receipt, is reported.
+    const firstSeen = indexed ? observed : durable ?? (data?.first_observed_at as string | undefined) ?? null;
     if (!chained) {
-      return { verified: false, provenance: true, first_observed_at: observed, reason: "it does not follow the commit before it" };
+      return { verified: false, provenance: true, first_observed_at: firstSeen, reason: "it does not follow the commit before it" };
     }
     // Conflicting authority is held: it verifies nothing until a person resolves it.
     if (conflicts.length) {
-      return { verified: false, provenance: true, first_observed_at: observed, reason: "a competing receipt was delivered" };
+      return { verified: false, provenance: true, first_observed_at: firstSeen, reason: "a competing receipt was delivered" };
     }
-    return { verified: !!signed, provenance: false, first_observed_at: observed,
-      ...signed ? {} : { reason: reason ?? "no trusted receipt" } };
+    return { verified: !!signed, provenance: false, first_observed_at: firstSeen,
+      ...signed ? {} : { reason: reason ?? (indexed ? "no trusted receipt" : "the index was not written") } };
   }
   return { verified: false, provenance: false, first_observed_at: durable, reason: "the index was not written" };
 }
