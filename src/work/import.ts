@@ -176,7 +176,16 @@ export async function importSource(
   if (!create.length) return result;
   // `tenet new` would refuse here too, but it names a --base option that import does not have.
   if (!await optional(root, ["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"])) {
-    throw importFinding("TN-USAGE-WORK", "No default base branch is available. Nothing was written.", "Run git remote set-head origin --auto, then import again.");
+    const origin = await optional(root, ["remote", "get-url", "origin"]);
+    throw importFinding(
+      "TN-USAGE-WORK",
+      origin
+        ? "No default base branch is available. Nothing was written."
+        : "Import needs an origin remote to find the default branch. Nothing was written.",
+      origin
+        ? "Run git remote set-head origin --auto, then import again."
+        : "Run git remote add origin <address>, git fetch origin and git remote set-head origin --auto, then import again. --dry-run works without origin.",
+    );
   }
   const before = await snapshot(root, records);
   try {

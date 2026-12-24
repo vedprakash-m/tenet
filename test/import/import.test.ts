@@ -306,3 +306,27 @@ test("[CP-0011] without origin/HEAD the refusal names a command that works", asy
   assert.match(branch, /^tenet\/CP-0001-/);
   assert.ok(JSON.stringify(output).includes(`You are on branch ${branch}. The imported packets are not committed.`));
 });
+
+test("[CP-0011] without an origin remote the refusal names steps that work", async (t) => {
+  const repo = await repository(t);
+  const remote = await mkdtemp(path.join(os.tmpdir(), "cp0011-remote-"));
+  t.after(() => rm(remote, { recursive: true, force: true }));
+  repo.git(["clone", "-q", "--bare", ".", remote]);
+  repo.git(["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"]);
+  repo.git(["update-ref", "-d", "refs/remotes/origin/main"]);
+  await repo.write("one.md", "# One\n");
+  assert.equal((await importSource(repo.path, "one.md", { dryRun: true })).imported.length, 1);
+  const before = state(repo);
+  await assert.rejects(importSource(repo.path, "one.md"), (error: unknown) => {
+    const text = JSON.stringify(error, Object.getOwnPropertyNames(error));
+    for (const part of ["git remote add origin <address>", "git fetch origin", "git remote set-head origin --auto", "--dry-run works without origin"]) {
+      assert.ok(text.includes(part), part);
+    }
+    return true;
+  });
+  assert.deepEqual(state(repo), before);
+  repo.git(["remote", "add", "origin", remote]);
+  repo.git(["fetch", "-q", "origin"]);
+  repo.git(["remote", "set-head", "origin", "--auto"]);
+  assert.equal((await importSource(repo.path, "one.md")).imported.length, 1);
+});
