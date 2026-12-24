@@ -520,7 +520,8 @@ export const boardCommand = {
 		if (context.options["--durability"] === true) {
 			const now = context.now().toISOString();
 			const inputs = await durabilityInputs(context.cwd);
-			const state = await readDurabilityHistory({ cwd: context.cwd });
+			const state = await readDurabilityHistory({ cwd: context.cwd, asOf: now,
+				evidenceCommits: [...inputs.integrations, ...inputs.attribution].map((item) => item.commit) });
 			const reduced = reduceDurability(state, inputs.integrations, inputs.attribution, now);
 			const value = durabilityView(reduced, now);
 			if (context.json) return { result: value };
