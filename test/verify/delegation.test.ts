@@ -28,7 +28,8 @@ function record(change: Record<string, unknown> = {}, extra: Partial<DelegationR
 function ask(records: readonly DelegationRecord[], change: Partial<DelegationInput> = {}) {
   return delegatedActors({
     records, owners, holders: ["ana"], name: "accept-risk", work: "CP-0001",
-    at: "2026-01-15T00:00:00Z", change_author: "cy-gh", required_strength: "forge-verified", ...change,
+    at: "2026-01-15T00:00:00Z", change_author: "cy-gh", required_strength: "forge-verified",
+    committers: ["cy-gh"], bots: [], policy_revision: "sha1:" + "b".repeat(40), ...change,
   });
 }
 
@@ -123,4 +124,32 @@ test("the right to delegate and changes to trust controls are never delegated", 
   for (const name of ["delegate", "change-policy", "widen-permission", "amend-vision"]) {
     assert.deepEqual(actors([record({ target: name })], { name }), [], name);
   }
+});
+
+test("neither the giver nor the delegate may have written the change", () => {
+  for (const login of ["ana-gh", "ANA-GH", "bo-gh", "Bo-GH"]) {
+    assert.deepEqual(actors([record()], { change_author: login }), [], login);
+    assert.deepEqual(actors([record()], { committers: ["cy-gh", login] }), [], login);
+  }
+  assert.equal(ask([record()], { committers: ["ana-gh"] }).ignored[0]?.reason, "own-change");
+});
+
+test("unknown authorship means the delegation does not count", () => {
+  for (const change of [{ change_author: "" }, { committers: undefined }, { committers: [] }, { committers: ["cy-gh", ""] }]) {
+    assert.deepEqual(actors([record()], change), [], JSON.stringify(change));
+  }
+});
+
+test("the giver has a forge account and is not a bot, and no bot receives", () => {
+  const rest = owners.slice(1);
+  assert.deepEqual(actors([record()], { owners: [{ id: "ana" }, ...rest] }), []);
+  assert.deepEqual(actors([record()], { owners: [{ id: "ana", forge_accounts: [] }, ...rest] }), []);
+  assert.deepEqual(actors([record()], { bots: [{ forge_accounts: ["ANA-gh"] }] }), []);
+  assert.deepEqual(actors([record()], { bots: [{ forge_accounts: ["bo-gh"] }] }), []);
+  assert.deepEqual(actors([record()], { bots: [{ forge_accounts: ["other-bot"] }, {}] }), ["bo"]);
+});
+
+test("a delegation given under another policy revision does not count", () => {
+  assert.equal(ask([record()], { policy_revision: "sha1:" + "c".repeat(40) }).ignored[0]?.reason, "policy-changed");
+  assert.deepEqual(actors([record()], { policy_revision: "" }), []);
 });

@@ -26,6 +26,12 @@ export interface DelegationInput {
   at: string;
   /** The forge login that opened the change. */
   change_author: string;
+  /** The forge logins of everyone who committed to it; unknown or empty admits nobody. */
+  committers: readonly string[] | undefined;
+  /** The base policy's bots: none gives or receives a delegation. */
+  bots: ReadonlyArray<{ forge_accounts?: readonly string[] }>;
+  /** The policy revision in force; a delegation given under another one does not count. */
+  policy_revision: string;
   /** The least proof the delegated decision itself needs. */
   required_strength: "forge-verified" | "person-present";
 }
@@ -59,6 +65,19 @@ function scopeOf(value: unknown): { to: string; work: readonly string[] | "*" } 
     ? { to, work: work as string[] } : null;
 }
 
+const sharesAccount = (accounts: readonly string[], others: readonly string[]) =>
+  accounts.some((account) => others.some((other) => sameLogin(account, other)));
+
+/** Both parties have an account, neither is a bot or wrote the change, and they are not one person. */
+function parties(input: DelegationInput, giver: readonly string[], delegate: readonly string[]): string | null {
+  const bots = input.bots.flatMap((bot) => bot.forge_accounts ?? []);
+  if (!giver.length || sharesAccount(giver, bots)) return "giver-lacks-right";
+  if (!delegate.length || sharesAccount(delegate, bots) || sharesAccount(delegate, giver)) return "no-such-delegate";
+  const writers = [input.change_author, ...(input.committers ?? [])];
+  if (!input.committers?.length || writers.some((login) => !login)) return "authorship-unknown";
+  return sharesAccount(writers, giver) || sharesAccount(writers, delegate) ? "own-change" : null;
+}
+
 export function delegatedActors(input: DelegationInput): DelegationResult {
   const result: DelegationResult = { actors: [], via: {}, ignored: [] };
   const at = instant(input.at);
@@ -86,16 +105,11 @@ export function delegatedActors(input: DelegationInput): DelegationResult {
     const strength = decision.proof.strength;
     if (strength !== "person-present" &&
         !(strength === "forge-verified" && input.required_strength === "forge-verified")) return "weak-proof";
+    if (decision.proof.policy_revision !== input.policy_revision) return "policy-changed";
     const giver = only(decision.actor);
     if (!giver || !input.holders.includes(decision.actor)) return "giver-lacks-right";
-    const delegate = only(scope.to);
-    const accounts = delegate?.forge_accounts ?? [];
-    if (!accounts.length || scope.to === decision.actor ||
-        accounts.some((account) => giver.forge_accounts?.some((other) => sameLogin(account, other)))) {
-      return "no-such-delegate";
-    }
-    if (!input.change_author || accounts.some((account) => sameLogin(account, input.change_author))) return "own-change";
-    return null;
+    if (scope.to === decision.actor) return "no-such-delegate";
+    return parties(input, giver.forge_accounts ?? [], only(scope.to)?.forge_accounts ?? []);
   };
 
   for (const record of records) {
