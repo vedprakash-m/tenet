@@ -71,10 +71,11 @@ function basePath(run: ObjectValue, id: string, seen = new Set<string>()): strin
 
 export function sarifArtifact(artifact: unknown, run: ObjectValue, portable: (value: string) => string): string {
   const direct = object(artifact);
+  if (typeof direct.uri === "string") return portable(decodeURIComponent(direct.uri));
   const index = direct.index;
   const linked = typeof index === "number" && Number.isSafeInteger(index) && index >= 0
     ? object(object(array(run.artifacts)[index]).location) : {};
-  const raw = text(direct.uri) ?? text(linked.uri);
+  const raw = text(linked.uri);
   if (!raw) throw new Error("missing SARIF artifact URI");
   const decoded = uri(raw);
   const base = text(direct.uriBaseId) ?? text(linked.uriBaseId);
@@ -88,7 +89,12 @@ export function canonicalFindings(findings: readonly HealthFinding[]): HealthFin
   for (const item of findings) {
     const key = jcs({ rule_id: item.rule_id, file: item.file, line: item.line, end_line: item.end_line,
       symbol: item.symbol ?? "", snippet_hash: item.snippet_hash });
-    if (!seen.has(key)) seen.set(key, item);
+    const prior = seen.get(key);
+    if (!prior) seen.set(key, item);
+    else if (prior.referenced_paths?.length || item.referenced_paths?.length) {
+      const referenced_paths = [...new Set([...(prior.referenced_paths ?? []), ...(item.referenced_paths ?? [])])].sort(ascii);
+      seen.set(key, { ...prior, referenced_paths });
+    }
   }
   return [...seen].sort(([left], [right]) => ascii(left, right)).map(([, item]) => item);
 }
