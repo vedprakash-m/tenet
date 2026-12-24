@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { buildAgentsMd } from "../bindings/agents-md.js";
+import { runClaudeCodeBuild } from "./build-claude-code.js";
 import { commandHelp } from "../core/cli-help.js";
 import type { CommandSpec } from "../core/commands.js";
 import { stringOption, usageFinding, workOutcome } from "./work-command.js";
@@ -22,8 +23,13 @@ async function projectSkillFallbacks(cwd: string): Promise<string[]> {
 export const buildCommand: CommandSpec = {
   ...commandHelp.build,
   async run(context) {
-    if (context.args.length || stringOption(context, "--target") !== "agents-md") {
-      return { findings: [usageFinding("build", "expected --target agents-md")] };
+    const target = stringOption(context, "--target");
+    if (!context.args.length && target === "claude-code") return runClaudeCodeBuild(context);
+    if (context.options["--remove"] === true) {
+      return { findings: [usageFinding("build", "--remove works only with --target claude-code")] };
+    }
+    if (context.args.length || target !== "agents-md") {
+      return { findings: [usageFinding("build", "expected --target agents-md or claude-code")] };
     }
     return workOutcome(async () => {
       const result = await buildAgentsMd({
