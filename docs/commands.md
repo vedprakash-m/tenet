@@ -18,7 +18,7 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet rules` | Lists rule modes or changes one rule mode after the required policy decision. |
 | `tenet sign <request>` | Prints and signs a stored decision payload with OpenSSH. It reads local `refs/tenet/records`, without fetching. Use `--actor <id>` or `--choice <id>` when more than one is offered; `--key <path>` selects a key file, otherwise OpenSSH may use a registered public key through its agent. Run it in a terminal; it waits up to two minutes for a key touch or prompt. Reply `/tenet sign @<evaluation>` with the printed SSH signature. |
 | `tenet agent check [card]` | Checks reference agent cards, permissions and references. Omit the card to check them all; add `--json` for structured output. |
-| `tenet build --target agents-md [--check]` | Regenerates managed host bindings. `--check` reports drift without writing. With `--target claude-code [--check \| --remove]` it manages the optional [Claude Code binding](claude-code.md): agents, skills and a hook that refuses file-tool writes to protected paths. |
+| `tenet build --target agents-md [--check]` | Regenerates managed host bindings. `--check` reports drift without writing. With `--target claude-code [--check \| --remove]` it manages the optional [Claude Code binding](claude-code.md): agents, skills and a hook that refuses file-tool writes to protected paths. The hook does not check shell commands or MCP tools; the pull-request check is the backstop. |
 | `tenet skill list [--host <host>]` | Lists kit and project skills for host bindings. Use `--host` to filter the list. |
 | `tenet context` | Selects relevant specification context. Use `--paths app.py,src/lib.py`, repeat `--paths` (for example `--paths app.py --paths src/lib.py`), or use separate values after one flag (`--paths app.py src/lib.py`). Use `--ids`, `--query` or `--budget-tokens` to narrow or budget the result. Add `--include-drafts` to select labeled draft text with the same rules. |
 | `tenet mcp` | Starts a local MCP server on standard input and output. It exposes context, check and status tools to a compatible host. |
@@ -32,8 +32,8 @@ These commands manage a work item and append structured effects to its history. 
 | Command | What it does |
 |---|---|
 | `tenet new` | Creates a work packet and branch. For `--type factory` only, `--purpose <purpose>` says why the work is done, and `--improvement <reference>` gives the evidence for an `improvement` purpose. |
-| `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `pull-requests` from `gh issue list --json` or `gh pr list --json` output. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. `--dry-run` writes nothing. `--format folder` names the local-file import, and `--json` prints the result as JSON. |
-| `tenet status` | Shows current work state, requests, leases and conflicts. `--reviews` lists work waiting on the Owner, blocked by an escalation or at review, oldest first. |
+| `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `--format pull-requests` from `gh issue list --json` or `gh pr list --json` output. JSON input needs the matching `--format`; `--format folder` names the local-file import. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. Real imports need an `origin` remote and a known default base branch; `--dry-run` needs neither and writes nothing. `--json` prints the result as JSON. |
+| `tenet status` | Shows current work state, requests, leases and conflicts. `--reviews` lists work waiting on the Owner, blocked by an escalation or at review, oldest first; it excludes quick pull-request work and stops nothing. |
 | `tenet next` | Shows a work item's next actions. |
 | `tenet inspect` | Inspects work events, decisions, leases, runs and pins. |
 | `tenet lease` | Takes or renews an advisory work lease. |
@@ -50,6 +50,8 @@ These commands manage a work item and append structured effects to its history. 
 | `tenet close` | Computes and closes a work item's endpoint. |
 
 The reference runner has its own commands, in [reference runner](reference-runner.md).
+
+Readiness (`tenet doctor --readiness`) and status (`tenet status`, including `--reviews`) reports do not change approvals or merge decisions.
 
 ## CI commands
 
