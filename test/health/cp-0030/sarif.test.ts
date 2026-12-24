@@ -70,7 +70,9 @@ test("CP0030: direct SARIF addresses keep the 0.4.5 decoded path and ignore base
   ];
   for (const { uri, base, bases, file } of cases) {
     const result = finding("rule", uri);
-    Object.assign(result.locations[0]!.physicalLocation.artifactLocation, { uriBaseId: base });
+    const location = result.locations[0];
+    assert.ok(location);
+    Object.assign(location.physicalLocation.artifactLocation, { uriBaseId: base });
     const actual = parse([run([result], { originalUriBaseIds: bases })]).findings[0];
     const legacy = { rule_id: "rule", file: legacyPath(uri), line: 1, end_line: 1,
       snippet_hash: "sha256:" + sha256("finding"), hint: "finding" };
@@ -78,6 +80,12 @@ test("CP0030: direct SARIF addresses keep the 0.4.5 decoded path and ignore base
     assert.deepEqual(actual, { rule_id: "rule", file, line: 1, end_line: 1,
       snippet_hash: "sha256:" + sha256("finding"), hint: "finding" });
   }
+  const direct = finding("rule", "a.ts");
+  const location = direct.locations[0];
+  assert.ok(location);
+  Object.assign(location.physicalLocation.artifactLocation, { index: 0, uriBaseId: "SRC" });
+  assert.equal(parse([run([direct], { artifacts: [{ location: { uri: "wrong.ts" } }],
+    originalUriBaseIds: { SRC: { uri: "src/" } } })]).findings[0]?.file, "a.ts");
   assert.throws(() => legacyPath(""));
   assert.throws(() => parse([run([finding("rule", "")])]), (error: { code?: string }) => error.code === "TN-REPORT-MALFORMED");
 });
