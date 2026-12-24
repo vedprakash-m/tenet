@@ -4,7 +4,7 @@ import { approvalsTable, type ApprovalsTable } from "../policy/approvals-table.j
 import { listAreas, type Area } from "../policy/areas.js";
 import { loadPolicy, ruleMode } from "../policy/index.js";
 import type { Policy } from "../policy/types.js";
-import { protectedTarget, runEvidence, signedRunList, type RunEvidence, type RunList } from "./readiness-evidence.js";
+import { protectedTarget, runEvidence, signedAreaHealth, signedRunList, type RunEvidence, type RunList } from "./readiness-evidence.js";
 
 /** R-143. Reading only: nothing here runs a check or stops work. */
 export type Criterion = "met" | "missing" | "unknown" | "not-claimed";
@@ -89,10 +89,12 @@ async function evidencedReport(
   const asOf = options.asOf ?? new Date();
   const found: RunList | undefined = options.key && governed && repository
     ? await signedRunList(cwd, options.key, repository, asOf) : undefined;
+  const observedHealth = options.key && governed && target && repository
+    ? await signedAreaHealth(cwd, options.key, repository, target, asOf) : {};
   const listed = listAreas(policy);
   const areas: AreaReport[] = [];
   for (const area of listed) {
-    const holding = health[area.name];
+    const holding = health[area.name] ?? observedHealth[area.name];
     const limit = limits[area.name]?.max_run_minutes;
     const anyPinned = Object.keys(policy.checks ?? {}).some((name) => !name.startsWith("x-"));
     const criteria: AreaReport["criteria"] = {
