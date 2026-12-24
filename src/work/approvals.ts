@@ -5,6 +5,7 @@ import { sha256 } from "../core/hash.js";
 import type { NextAction } from "../views/next.js";
 import { APPROVE_DEFINITION, definitionChoices } from "../verify/approval.js";
 import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "../verify/decisions.js";
+import { storedDelegationAllows } from "../verify/delegation-replies.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import type { Event } from "../types/generated.js";
@@ -99,14 +100,18 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
     (error: { code?: string }) => error.code === "TN-POLICY-MISSING" ? "observe" : "assure") : undefined;
 
   /** The verdict this decision gives, if it matches its request, its presentation and who may answer. */
-  const verdict = (value: Stored): Verdict | null => {
+  const verdict = (value: Stored, key?: string, time?: number | null): Verdict | null => {
     const request = requests.get(value.request_id);
     const proof = value.proof as { strength?: unknown } | undefined;
     const subject = value.subject as { digest?: unknown } | undefined;
     if (!request || value.name !== APPROVE_DEFINITION || value.target !== identity.packet.id ||
         subject?.digest !== definition || value["x-criteria-digest"] !== criteria ||
         value.evaluation_id !== request.evaluation_id ||
-        !(request.allowed_actors as unknown[] | undefined)?.includes(value.actor) ||
+        (!(request.allowed_actors as unknown[] | undefined)?.includes(value.actor) &&
+          !storedDelegationAllows(files, repository, String(request.decision_name ?? request.decision_kind),
+            String(request.work), String(request.policy_revision),
+            Array.isArray(request.allowed_actors) ? request.allowed_actors.filter((id): id is string => typeof id === "string") : [],
+            value, time ?? observed.find((item) => item.key === key)?.time ?? null)) ||
         !attributedStrength(proof?.strength, level) ||
         !presentations.some((shown) => shown.request_id === value.request_id &&
           shown.evaluation_id === request.evaluation_id && shown.work === request.work &&
@@ -126,7 +131,7 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
   const answers: Answer[] = [];
   for (const [name, value] of files) {
     const key = DECISION_FILE.exec(name)?.[1];
-    const given = key && active(key) ? verdict(value) : null;
+    const given = key && active(key) ? verdict(value, key) : null;
     if (!given) continue;
     answers.push({ verdict: given, time: observed.find((item) => item.key === key)?.time ?? null,
       ...(given === "approve" && key ? { approval: asEvent(identity, value, key) } : {}) });
@@ -134,7 +139,7 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
   // An answer that disagrees with an earlier one gets no decision file, but it still happened.
   for (const { key, candidate, time } of observed) {
     if (files.some(([name]) => name === `decisions/${key}.json`) || !candidate || !active(key)) continue;
-    const given = verdict(candidate);
+    const given = verdict(candidate, key, time);
     if (given) answers.push({ verdict: given, time });
   }
   return { requests, answers, files };
