@@ -4,7 +4,11 @@ import { replayWorkGraph } from "../kernel/reduce.js";
 import type { Event } from "../types/generated.js";
 import { advanceDurability, emptyDurabilityState, inverseDurabilityPatch, type DurabilityHistory, type DurabilityState } from "./durability.js";
 
-export type DurabilityHistoryOptions = { cwd?: string; head?: string; state?: DurabilityState | null; pageSize?: number };
+export type DurabilityHistoryOptions = {
+  cwd?: string; head?: string; pageSize?: number;
+  /** Compatibility only: a stored state never seeds a recount. */
+  state?: DurabilityState | null;
+};
 
 function logical(text: Buffer): number {
   if (!text.length) return 0;
@@ -77,15 +81,8 @@ async function pathChanges(cwd: string, parent: string | null, commit: string): 
 export async function readDurabilityHistory(options: DurabilityHistoryOptions = {}): Promise<DurabilityState> {
   const cwd = options.cwd ?? process.cwd();
   const head = options.head ?? (await git(["rev-parse", "HEAD"], { cwd })).trim();
-  const state = options.state ?? emptyDurabilityState();
-  if (state.processed_head === head) return state;
-  const current = state.processed_head;
-  let ancestor = false;
-  if (current) {
-    ancestor = await git(["merge-base", "--is-ancestor", current, head], { cwd }).then(() => true, () => false);
-  }
-  let next = ancestor ? structuredClone(state) : emptyDurabilityState();
-  const revisions = (await git(["rev-list", "--first-parent", "--reverse", ...(ancestor && current ? [`${current}..${head}`] : [head])], { cwd }))
+  let next = emptyDurabilityState();
+  const revisions = (await git(["rev-list", "--first-parent", "--reverse", head], { cwd }))
     .trim().split(/\r?\n/).filter(Boolean);
   const size = options.pageSize ?? 250;
   if (size < 1 || size > 250) throw new Error("durability history page size must be 1 through 250");

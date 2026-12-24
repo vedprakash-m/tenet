@@ -64,7 +64,7 @@ test("CP-0060: accepted receipt updates open-line time and conflicting attributi
   assert.deepEqual(emptyDurabilityState().gaps, []);
 });
 
-test("CP-0060: Git history reader pages first-parent history and caches incrementally", async (t) => {
+test("CP-0060: Git history reader pages first-parent history and ignores a prior state", async (t) => {
   const repo = await tmpRepo("durability-history");
   t.after(repo.cleanup);
   await repo.write("src/a.ts", "one\ntwo\n");
@@ -78,6 +78,8 @@ test("CP-0060: Git history reader pages first-parent history and caches incremen
   assert.equal(full.commits[base]?.added_lines, 2, JSON.stringify({ base, head, full }));
   assert.equal(full.outcomes[0]?.origin_commit, base);
   const incremental = await readDurabilityHistory({ cwd: repo.path, head: base, pageSize: 1 });
+  incremental.open_lines = {};
+  incremental.outcomes = [];
   const next = await readDurabilityHistory({ cwd: repo.path, head, state: incremental, pageSize: 1 });
   assert.deepEqual(next.outcomes, full.outcomes);
   assert.deepEqual(next.open_lines, full.open_lines);

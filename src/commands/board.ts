@@ -7,10 +7,9 @@ import { writeAtomic } from "../core/fs.js";
 import { catFileBatch, git } from "../core/git.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
-import { validate } from "../core/schema.js";
 import { loadPolicy } from "../policy/index.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
-import { durabilityView, emptyDurabilityState, reduceDurability, retainDurability, trimDurabilityLineage, type DurabilityState } from "../verify/durability.js";
+import { durabilityView, reduceDurability, retainDurability, trimDurabilityLineage } from "../verify/durability.js";
 import { durabilityInputs, readDurabilityHistory } from "../verify/durability-history.js";
 import type { Board } from "../types/generated.js";
 import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
@@ -520,22 +519,9 @@ export const boardCommand = {
 		const since = text(context.options["--since"]);
 		if (context.options["--durability"] === true) {
 			const filename = path.join(context.cwd, ".tenet", "durability-state.json");
-			const cache = await readFile(filename, "utf8").then((raw) => {
-				const value: unknown = JSON.parse(raw);
-				if (!record(value) || value.schema_version !== 1) return emptyDurabilityState();
-				const checked = validate("durability-state", value);
-				if (!checked.ok) throw new Error(`invalid durability cache: ${checked.errors.map((item) => `${item.pointer}: ${item.message}`).join("; ")}`);
-				return value as DurabilityState;
-			}, (error: NodeJS.ErrnoException) => {
-				if (error.code === "ENOENT") return emptyDurabilityState();
-				throw error;
-			});
 			const now = context.now().toISOString();
 			const inputs = await durabilityInputs(context.cwd);
-			const affected = new Set([...inputs.integrations, ...inputs.attribution].map((item) => item.commit));
-			const open = new Set(Object.values(cache.open_lines).flatMap((lines) => lines.map((line) => line.origin_commit)));
-			const rebuild = cache.as_of !== null && [...affected].some((commit) => !cache.commits[commit] || !open.has(commit));
-			const state = await readDurabilityHistory({ cwd: context.cwd, state: rebuild ? null : cache });
+			const state = await readDurabilityHistory({ cwd: context.cwd });
 			const reduced = reduceDurability(state, inputs.integrations, inputs.attribution, now);
 			const value = durabilityView(reduced, now);
 			await writeAtomic(filename, `${JSON.stringify(retainDurability(trimDurabilityLineage({ ...state, as_of: now }, now), now), null, 2)}\n`);

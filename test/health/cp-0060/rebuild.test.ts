@@ -93,3 +93,14 @@ test("CP0060-REBUILD: unreadable and old stored views are discarded and overwrit
 		assert.equal(rebuilt.commits[sha]?.added_lines, 10);
 	}
 });
+
+test("CP0060-REBUILD: durability is advisory and requests no network", async (t) => {
+	const { repo } = await fixture(t);
+	assert.equal(boardCommand.network?.({ "--durability": true }), false);
+	const result = await boardCommand.run({ args: [], options: { "--durability": true }, cwd: repo.path, json: true, quiet: false,
+		verbose: false, offline: false, stdin: process.stdin, stdout: { write: () => undefined }, stderr: { write: () => undefined },
+		now: () => new Date(at) });
+	assert.ok(result && typeof result === "object" && "result" in result);
+	assert.equal("findings" in result, false);
+	assert.equal("exitCode" in result, false);
+});
