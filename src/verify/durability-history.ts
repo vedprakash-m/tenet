@@ -1,7 +1,9 @@
 import { spawn } from "node:child_process";
-import { git, readBlobsById, readRawTree } from "../core/git.js";
+import { git, gitEnvironment, readBlobsById, readRawTree } from "../core/git.js";
 import { validate } from "../core/schema.js";
 import { replayWorkGraph } from "../kernel/reduce.js";
+import { match } from "../policy/selectors.js";
+import type { Selector } from "../policy/types.js";
 import type { Event } from "../types/generated.js";
 import { advanceDurability, emptyDurabilityState, inverseDurabilityPatch, type DurabilityHistory, type DurabilityState } from "./durability.js";
 
@@ -11,6 +13,8 @@ export type DurabilityHistoryOptions = {
   state?: DurabilityState | null;
   asOf?: string | Date;
   evidenceCommits?: readonly string[];
+  paths?: readonly Selector[];
+  onMatch?: () => void;
 };
 
 function logical(text: Buffer): number {
@@ -20,7 +24,9 @@ function logical(text: Buffer): number {
   return text.at(-1) === 10 || text.at(-1) === 13 ? lines - 1 : lines;
 }
 
-async function pathChanges(cwd: string, parent: string | null, commit: string): Promise<NonNullable<DurabilityHistory["paths"]>> {
+const matches = (name: string, paths: readonly Selector[]) => paths.some((selector) => match(selector, name));
+
+async function pathChanges(cwd: string, parent: string | null, commit: string, selectors: readonly Selector[], onMatch?: () => void): Promise<NonNullable<DurabilityHistory["paths"]>> {
   const paths: NonNullable<DurabilityHistory["paths"]> = {};
   const current = await readRawTree(commit, { cwd });
   const old = parent ? await readRawTree(parent, { cwd }) : [];
@@ -55,9 +61,34 @@ async function pathChanges(cwd: string, parent: string | null, commit: string): 
     }
   }
   for (const name of names) {
-    if (!name.startsWith("src/") && !name.startsWith("test/")) continue;
-    if ([...renames.values()].includes(name) && !currentBy.has(name)) continue;
     const before = oldBy.get(name), after = currentBy.get(name);
+    const rename = renames.get(name);
+    if (rename && !before) {
+      if (!matches(name, selectors)) continue;
+      onMatch?.();
+      const oldRelevant = matches(rename, selectors);
+      const original = oldBy.get(rename);
+      const originalText = oldRelevant && original ? blobs.get(original.oid) : undefined;
+      const newText = after?.type === "blob" ? blobs.get(after.oid) : undefined;
+      const renameHunks = hunks.get(name);
+      if (newText?.includes(0) || originalText?.includes(0)) { paths[name] = { binary: true }; continue; }
+      if ((originalText && logical(originalText) > 20_000) || (newText && logical(newText) > 20_000)) { paths[name] = { oversized: true }; continue; }
+      paths[name] = { old: oldRelevant ? originalText?.toString("utf8") ?? null : null, current: newText?.toString("utf8") ?? null,
+        ...(oldRelevant ? { renamed_from: rename } : {}), ...(renameHunks ? { hunks: renameHunks } : {}) };
+      continue;
+    }
+    if ([...renames.values()].includes(name) && !currentBy.has(name)) {
+      const target = [...renames.entries()].find(([, old]) => old === name)?.[0];
+      if (!matches(name, selectors) || target && matches(target, selectors)) continue;
+      onMatch?.();
+      const oldText = before?.type === "blob" ? blobs.get(before.oid) : undefined;
+      if (oldText?.includes(0)) { paths[name] = { binary: true }; continue; }
+      if (oldText && logical(oldText) > 20_000) { paths[name] = { oversized: true }; continue; }
+      paths[name] = { old: oldText?.toString("utf8") ?? null, current: null };
+      continue;
+    }
+    if (!matches(name, selectors)) continue;
+    onMatch?.();
     if (before?.oid === after?.oid) continue;
     const oldText = before?.type === "blob" ? blobs.get(before.oid) : undefined;
     const newText = after?.type === "blob" ? blobs.get(after.oid) : undefined;
@@ -67,14 +98,6 @@ async function pathChanges(cwd: string, parent: string | null, commit: string): 
     const binary = oldText?.includes(0) || newText?.includes(0);
     if (binary) { paths[name] = { binary: true }; continue; }
     const found = hunks.get(name);
-    const rename = renames.get(name);
-    if (rename && !before) {
-      const original = oldBy.get(rename);
-      const originalText = original ? blobs.get(original.oid) : undefined;
-      paths[name] = { old: originalText?.toString("utf8") ?? null, current: newText?.toString("utf8") ?? null,
-        renamed_from: rename, ...(found ? { hunks: found } : {}) };
-      continue;
-    }
     paths[name] = { old: oldText?.toString("utf8") ?? null, current: newText?.toString("utf8") ?? null,
       ...(found ? { hunks: found } : {}) };
   }
@@ -83,6 +106,7 @@ async function pathChanges(cwd: string, parent: string | null, commit: string): 
 
 export async function readDurabilityHistorySlow(options: DurabilityHistoryOptions = {}): Promise<DurabilityState> {
   const cwd = options.cwd ?? process.cwd();
+  const selectors = options.paths ?? ["**"];
   const head = options.head ?? (await git(["rev-parse", "HEAD"], { cwd })).trim();
   let next = emptyDurabilityState();
   const revisions = (await git(["rev-list", "--first-parent", "--reverse", head], { cwd }))
@@ -105,14 +129,14 @@ export async function readDurabilityHistorySlow(options: DurabilityHistoryOption
         next.gaps.push({ from_commit: null, to_commit: commit, path: null, reason: "lineage-unavailable", uncertain_lines: null });
         continue;
       }
-      const paths = await pathChanges(cwd, parent, commit);
+      const paths = await pathChanges(cwd, parent, commit, selectors, options.onMatch);
       const declarations = [...message.matchAll(/^This reverts commit ([a-f0-9]{40,64})\.$/gm)];
       let inverse: DurabilityHistory["inverse"];
       if (declarations.length === 1 && declarations[0]?.[1]) {
         const origin = declarations[0][1];
         const originParents = await git(["rev-list", "-n", "1", "--parents", origin], { cwd }).then((value) => value.trim().split(" "), () => []);
         if (originParents[0] === origin) {
-          const original = await pathChanges(cwd, originParents[1] ?? null, origin);
+          const original = await pathChanges(cwd, originParents[1] ?? null, origin, selectors, options.onMatch);
           const matched = Object.entries(paths).filter(([name, change]) => {
             const before = original[name] ?? original[change.renamed_from ?? ""];
             return before && inverseDurabilityPatch(before, change);
@@ -222,7 +246,7 @@ async function logCommits(cwd: string, head: string, parent?: string): Promise<L
     "--format=%x1eTENET-COMMIT %H%x00%P%x00%ct%x00%B%x00", "--raw", "-z", "--no-abbrev", "--patch",
     "--no-ext-diff", "--no-textconv", "--no-color", "--text", "-M50%", "--unified=0",
     parent ? `${parent}..${head}` : head];
-  const child = spawn("git", args, { cwd, shell: false, windowsHide: true });
+  const child = spawn("git", args, { cwd, env: gitEnvironment(), shell: false, windowsHide: true });
   const commits: LoggedCommit[] = [];
   let carry = Buffer.alloc(0), stderr = "", started = false;
   const parts: Buffer[] = [];
@@ -253,11 +277,11 @@ async function logCommits(cwd: string, head: string, parent?: string): Promise<L
   return commits;
 }
 
-const relevant = (name: string) => name.startsWith("src/") || name.startsWith("test/");
 const oid = (value: string) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value) && !/^0+$/.test(value);
 
 export async function readDurabilityHistory(options: DurabilityHistoryOptions = {}): Promise<DurabilityState> {
   const cwd = options.cwd ?? process.cwd();
+  const selectors = options.paths ?? ["**"];
   const head = options.head ?? (await git(["rev-parse", "HEAD"], { cwd })).trim();
   const size = options.pageSize ?? 250;
   if (size < 1 || size > 250) throw new Error("durability history page size must be 1 through 250");
@@ -288,7 +312,8 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
   for (const commit of selected) {
     if (commit.commit === boundary) continue;
     for (const change of commit.changes) {
-      if (!relevant(change.newPath) && !(change.status === "D" && relevant(change.oldPath))) continue;
+      if (!matches(change.newPath, selectors) && !matches(change.oldPath, selectors)) continue;
+      options.onMatch?.();
       if (oid(change.oldOid)) blobs.add(change.oldOid);
       if (oid(change.newOid)) blobs.add(change.newOid);
     }
@@ -307,19 +332,20 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
     }
     const paths: NonNullable<DurabilityHistory["paths"]> = {};
     for (const change of commit.changes) {
-      if (!relevant(change.newPath) && !(change.status === "D" && relevant(change.oldPath))) continue;
+      const newRelevant = matches(change.newPath, selectors), oldRelevant = matches(change.oldPath, selectors);
+      if (!newRelevant && !oldRelevant) continue;
       if (change.oldMode === "160000" || change.newMode === "160000") continue;
-      const name = change.status === "D" ? change.oldPath : change.newPath;
+      const name = change.status === "D" || change.status === "R" && !newRelevant ? change.oldPath : change.newPath;
       if (change.oldOid === change.newOid && change.oldPath === change.newPath) continue;
       const old = oid(change.oldOid) ? contents.get(change.oldOid) : undefined;
       const current = oid(change.newOid) ? contents.get(change.newOid) : undefined;
       if (old && logical(old) > 20_000 || current && logical(current) > 20_000) { paths[name] = { oversized: true }; continue; }
       if (old?.includes(0) || current?.includes(0)) { paths[name] = { binary: true }; continue; }
       const hunks = commit.hunks.get(name);
-      paths[name] = { old: change.status === "A" ? null : old?.toString("utf8") ?? null,
-        current: change.status === "D" ? null : current?.toString("utf8") ?? null,
+      paths[name] = { old: change.status === "A" || change.status === "R" && !oldRelevant ? null : old?.toString("utf8") ?? null,
+        current: change.status === "D" || change.status === "R" && !newRelevant ? null : current?.toString("utf8") ?? null,
         ...(hunks?.length ? { hunks } : {}),
-        ...(change.status === "R" && change.oldPath !== change.newPath ? { renamed_from: change.oldPath } : {}) };
+        ...(change.status === "R" && oldRelevant && newRelevant && change.oldPath !== change.newPath ? { renamed_from: change.oldPath } : {}) };
     }
     steps.push({ commit: commit.commit, parent: commit.parent, integrated_at: commit.integrated_at, message: commit.message, paths });
   }

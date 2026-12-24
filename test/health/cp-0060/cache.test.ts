@@ -47,7 +47,7 @@ async function board(repo: TemporaryRepository) {
 test("CP0060-6: two works for one Git commit replay identically after an earlier board run", async (t) => {
 	const repo = await tmpRepo("durability-competing-cache");
 	t.after(repo.cleanup);
-	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\nareas: {source: {paths: [\"src/**\", \"test/**\"]}}\n");
 	await repo.write(file, "one\n"); repo.git(["add", "."]);
 	assert.equal(spawnSync("git", ["commit", "-qm", "base"], { cwd: repo.path, env: { ...process.env,
 		GIT_AUTHOR_DATE: gitTime, GIT_COMMITTER_DATE: gitTime } }).status, 0);
@@ -60,7 +60,7 @@ test("CP0060-6: two works for one Git commit replay identically after an earlier
 	const warm = await board(repo);
 	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
 	await assert.rejects(readFile(cachePath), { code: "ENOENT" });
-	const cache = await readDurabilityHistory({ cwd: repo.path });
+	const cache = await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] });
 	const cold = await board(repo);
 	assert.equal(canonicalDurability(warm), canonicalDurability(cold));
 	assert.deepEqual(cold.cohorts, [{ agent_definition: null, work_type: null, eligible_lines: 1, rewritten_lines: 0, reverted_lines: 0, uncertain_lines: 2 }]);
@@ -75,14 +75,14 @@ test("CP0060-6: two works for one Git commit replay identically after an earlier
 test("CP0060-6: an older stored view is ignored and left untouched", async (t) => {
 	const repo = await tmpRepo("durability-old-cache");
 	t.after(repo.cleanup);
-	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\nareas: {source: {paths: [\"src/**\", \"test/**\"]}}\n");
 	await repo.write(file, "one\n"); repo.git(["add", "."]);
 	assert.equal(spawnSync("git", ["commit", "-qm", "base"], { cwd: repo.path, env: { ...process.env,
 		GIT_AUTHOR_DATE: gitTime, GIT_COMMITTER_DATE: gitTime } }).status, 0);
 	const sha = repo.git(["rev-parse", "HEAD"]).trim();
 	await board(repo);
 	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
-	const old = await readDurabilityHistory({ cwd: repo.path });
+	const old = await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] });
 	old.as_of = at;
 	old.commits[sha].work_id = "CP-OLD";
 	old.commits[sha].integrated_at = "2026-11-18T12:00:00Z";
@@ -99,7 +99,7 @@ test("CP0060-6: an older stored view is ignored and left untouched", async (t) =
 test("CP0060-8: the warm board retains a 54-day unattributed Git origin", async (t) => {
 	const repo = await tmpRepo("durability-unknown-trimmed");
 	t.after(repo.cleanup);
-	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\nareas: {source: {paths: [\"src/**\", \"test/**\"]}}\n");
 	await repo.write(file, "one\n"); repo.git(["add", "."]);
 	const old = "2026-10-15T12:00:00Z";
 	assert.equal(spawnSync("git", ["commit", "-qm", "base"], { cwd: repo.path, env: { ...process.env,
@@ -109,7 +109,7 @@ test("CP0060-8: the warm board retains a 54-day unattributed Git origin", async 
 	const warm = await board(repo);
 	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
 	await assert.rejects(readFile(cachePath), { code: "ENOENT" });
-	const state = await readDurabilityHistory({ cwd: repo.path });
+	const state = await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] });
 	assert.equal(state.commits[sha]?.added_lines, 1);
 	assert.equal(trimDurabilityLineage(state, at).open_lines[file], undefined);
 	const cold = await board(repo);

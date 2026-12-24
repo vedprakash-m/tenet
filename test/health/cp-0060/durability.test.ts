@@ -88,7 +88,7 @@ test("CP-0060: Git history reader pages first-parent history and ignores a prior
 test("CP-0060: board durability returns JSON without a snapshot dependency", async (t) => {
   const repo = await tmpRepo("durability-board");
   t.after(repo.cleanup);
-  await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+  await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\nareas: {source: {paths: [\"src/**\", \"test/**\"]}}\n");
   await repo.write("src/a.ts", "one\n");
   repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
   const context = { args: [], options: { "--durability": true }, cwd: repo.path, json: true, quiet: false, verbose: false,
@@ -226,7 +226,7 @@ test("CP0060-3: explicit line attribution conflict retains its declared fixture 
 test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reaches an old origin", async (t) => {
   const repo = await tmpRepo("durability-late-board");
   t.after(repo.cleanup);
-  await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+  await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\nareas: {source: {paths: [\"src/**\", \"test/**\"]}}\n");
   await repo.write(file, "one\n"); repo.git(["add", "."]);
   const old = "2026-10-20T12:00:00Z";
   assert.equal(spawnSync("git", ["commit", "-qm", "base"], { cwd: repo.path, env: { ...process.env,
@@ -239,7 +239,7 @@ test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reach
   const cachePath = `${repo.path}/.tenet/durability-state.json`;
   const fs = await import("node:fs/promises");
   await assert.rejects(fs.readFile(cachePath, "utf8"), { code: "ENOENT" });
-  assert.equal(trimDurabilityLineage(await readDurabilityHistory({ cwd: repo.path }), at).open_lines[file], undefined);
+  assert.equal(trimDurabilityLineage(await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] }), at).open_lines[file], undefined);
   const creation = "01JDF000000000000000000098";
   const integration = "01JDF000000000000000000099";
   const events = [
@@ -259,7 +259,7 @@ test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reach
   const late = await boardCommand.run(context);
   assert.ok(late && typeof late === "object" && "result" in late);
   await assert.rejects(fs.readFile(cachePath, "utf8"), { code: "ENOENT" });
-  const raw = await readDurabilityHistory({ cwd: repo.path });
+  const raw = await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] });
   assert.equal(trimDurabilityLineage(raw, at).open_lines[file], undefined);
   assert.equal(raw.commits[originCommit]?.integrated_at, new Date(old).toISOString());
   assert.equal(raw.commits[originCommit]?.time_source, "git");

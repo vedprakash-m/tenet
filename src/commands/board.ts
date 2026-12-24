@@ -8,6 +8,8 @@ import { catFileBatch, git } from "../core/git.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import { loadPolicy } from "../policy/index.js";
+import { healthAreaDefinitions } from "../policy/load.js";
+import type { Selector } from "../policy/types.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
 import { durabilityView, reduceDurability } from "../verify/durability.js";
 import { durabilityInputs, readDurabilityHistory } from "../verify/durability-history.js";
@@ -507,7 +509,7 @@ export const boardCommand = {
 		},
 		{ flags: "--durability", description: "Show 30-day durability cohorts and gaps" },
 	],
-	network: (options: CommandContext["options"]) => options["--fetch"] === true,
+	network: (options: CommandContext["options"]) => options["--fetch"] === true && options["--durability"] !== true,
 	async run(context: CommandContext) {
 		if (context.args.length > 0) {
 			const words = message("TN-USAGE-BOARD", {
@@ -518,14 +520,28 @@ export const boardCommand = {
 		}
 		const since = text(context.options["--since"]);
 		if (context.options["--durability"] === true) {
+			if (context.options["--fetch"] === true || context.options["--all"] === true || context.options["--since"] !== undefined || context.options["--open"] === true) {
+				const words = message("TN-USAGE-BOARD", { command: "board", detail: "--durability cannot be combined with --fetch, --all, --since or --open" });
+				throw fail("TN-USAGE-BOARD", words.message, words.fix);
+			}
+			let paths: Selector[] = [];
+			try {
+				const policy = await loadPolicy({ cwd: context.cwd });
+				paths = [...healthAreaDefinitions(policy).values()].map((area) => area.paths);
+			} catch (error) {
+				if ((error as { code?: string }).code !== "TN-POLICY-MISSING") throw error;
+			}
 			const now = context.now().toISOString();
 			const inputs = await durabilityInputs(context.cwd);
+			let matched = false;
 			const state = await readDurabilityHistory({ cwd: context.cwd, asOf: now,
-				evidenceCommits: [...inputs.integrations, ...inputs.attribution].map((item) => item.commit) });
+				evidenceCommits: [...inputs.integrations, ...inputs.attribution].map((item) => item.commit),
+				paths, onMatch: () => { matched = true; } });
 			const reduced = reduceDurability(state, inputs.integrations, inputs.attribution, now);
 			const value = durabilityView(reduced, now);
+			if (!matched) value.message = "No paths matched the project policy.";
 			if (context.json) return { result: value };
-			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n`);
+			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n${value.message ? `${value.message}\n` : ""}`);
 			return { value: null };
 		}
 		const resolvedSince = since

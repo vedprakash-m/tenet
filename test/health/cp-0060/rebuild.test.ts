@@ -31,7 +31,7 @@ async function board(repo: TemporaryRepository) {
 async function fixture(t: import("node:test").TestContext) {
 	const repo = await tmpRepo("durability-rebuild");
 	t.after(repo.cleanup);
-	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\nareas: {source: {paths: [\"src/**\", \"test/**\"]}}\n");
 	await repo.write(file, Array.from({ length: 10 }, (_, index) => `line-${index + 1}`).join("\n") + "\n");
 	const sha = commit(repo, old, "origin");
 	return { repo, sha, cache: path.join(repo.path, ".tenet", "durability-state.json") };
@@ -41,7 +41,7 @@ test("CP0060-REBUILD: a later commit recounts rewrites from full Git history aft
 	const { repo, cache } = await fixture(t);
 	await board(repo);
 	await assert.rejects(readFile(cache), { code: "ENOENT" });
-	assert.equal(trimDurabilityLineage(await readDurabilityHistory({ cwd: repo.path }), at).open_lines[file], undefined);
+	assert.equal(trimDurabilityLineage(await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] }), at).open_lines[file], undefined);
 	await repo.write(file, Array.from({ length: 8 }, (_, index) => `line-${index + 3}`).join("\n") + "\n");
 	commit(repo, changed, "rewrite");
 	const warm = await board(repo);
@@ -65,13 +65,13 @@ test("CP0060-REBUILD: a rewritten non-ancestor history never carries old origins
 	assert.equal(value.cohorts.length, 0);
 	assert.deepEqual(value.gaps, []);
 	await assert.rejects(readFile(cache), { code: "ENOENT" });
-	assert.equal((await readDurabilityHistory({ cwd: repo.path })).commits[sha], undefined);
+	assert.equal((await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] })).commits[sha], undefined);
 });
 
 test("CP0060-REBUILD: same head with another branch or policy cannot reuse a stored count", async (t) => {
 	const { repo, sha, cache } = await fixture(t);
 	await board(repo);
-	const saved = await readDurabilityHistory({ cwd: repo.path });
+	const saved = await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] });
 	saved.as_of = at;
 	saved.commits[sha].added_lines = 99;
 	await repo.write(".tenet/durability-state.json", JSON.stringify(saved));
@@ -79,20 +79,20 @@ test("CP0060-REBUILD: same head with another branch or policy cannot reuse a sto
 	repo.git(["symbolic-ref", "HEAD", "refs/heads/other"]);
 	assert.equal((await board(repo)).cohorts[0]?.eligible_lines, 10);
 	await repo.write(".tenet/durability-state.json", JSON.stringify(saved));
-	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: protect\n");
+	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: protect\nareas: {source: {paths: [\"src/**\", \"test/**\"]}}\n");
 	assert.equal((await board(repo)).cohorts[0]?.eligible_lines, 10);
 });
 
 test("CP0060-REBUILD: unreadable and old stored views are ignored and left untouched", async (t) => {
 	const { repo, sha, cache } = await fixture(t);
 	await board(repo);
-	const valid = { ...await readDurabilityHistory({ cwd: repo.path }), as_of: at };
+	const valid = { ...await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] }), as_of: at };
 	for (const raw of ["{broken", JSON.stringify({ ...valid, schema_version: 0 }), JSON.stringify({ ...valid, schema_version: 2 }), JSON.stringify({ ...valid, commits: null })]) {
 		await repo.write(".tenet/durability-state.json", raw);
 		const value = await board(repo);
 		assert.equal(value.cohorts[0]?.eligible_lines, 10);
 		assert.equal(await readFile(cache, "utf8"), raw);
-		assert.equal((await readDurabilityHistory({ cwd: repo.path })).commits[sha]?.added_lines, 10);
+		assert.equal((await readDurabilityHistory({ cwd: repo.path, paths: ["src/**", "test/**"] })).commits[sha]?.added_lines, 10);
 	}
 });
 

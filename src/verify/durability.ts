@@ -89,6 +89,7 @@ export type DurabilityView = {
   complete: boolean;
   cohorts: DurabilityCohort[];
   gaps: DurabilityGap[];
+  message?: string;
 };
 
 export type DurabilityIntegration = {
