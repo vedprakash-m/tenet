@@ -1282,7 +1282,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const now = options.now();
   const campaignCommitters = forge.pullRequestCommitters?.bind(forge);
   const campaignLevel = loaded?.policy.level === "verify" || loaded?.policy.level === "assure" ? loaded.policy.level :
-    loaded?.policy.findings.some(({ code }) => code === "TN-POLICY-LEVEL-UNAVAILABLE")
+    loaded?.policy.findings?.some(({ code }) => code === "TN-POLICY-LEVEL-UNAVAILABLE")
       ? await campaignTargetLevel(cwd, tested.base) : undefined;
   const campaign = pr && loaded && !loaded.warning && (campaignLevel === "verify" || campaignLevel === "assure")
     ? await campaignRecord({
