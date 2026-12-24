@@ -22,7 +22,7 @@ Additional health features have different status:
 | 30-day durability view | Not built. |
 | Merge safety report | Built in 0.4.5 for merge-queue candidates of projects with health indicators. The proof card says whether what was checked still holds. At `verify` or `assure` with `health-ratchet` enforced, the check fails if that basis changed or cannot be read. Otherwise it only reports. |
 | Merge-time atomicity | Not built. Tenet does not itself stop or make a merge. |
-| Protected runner supervision | Not built. |
+| Protected runner supervision | Built in 0.4.4 for checks that use Tenet's own checker: Tenet confirms that every expected file was analyzed. Each such check covers one scope and needs its checker pinned. Checks from other tools are not supervised. |
 
 ## Repository health on main
 
@@ -138,7 +138,7 @@ The ratchet does not allow a check change or suppression pattern to hide a regre
 
 The core health evaluator and changed-line diff mapping are built. Matrix reduction and paired-hunk reduction are also implemented and covered by tests, but protection and live CI completeness remain separate concerns.
 
-Automatic baseline overlay tightening, merge-time atomicity, durability and protected runner supervision are proposed follow-on contracts until their implementation and release proof are complete.
+Automatic baseline overlay tightening, merge-time atomicity and durability are proposed follow-on contracts until their implementation and release proof are complete.
 
 ## Set a starting commit
 
@@ -148,7 +148,7 @@ It reports only. Tenet does not itself stop or make a merge, and does not hold e
 
 1. Upgrade to 0.4.5 and merge the upgrade first. Older versions reject a `tenet.yaml` with this block.
 2. Make sure your entry under `owners` in `tenet.yaml` has `forge_accounts`, already on the default branch. At `verify` the approver must not be the person who opens the pull request.
-3. Pick a commit on the default branch that has `.tenet/health-baseline.json`. Get the digest of that file there (on Windows, use Git Bash):
+3. Pick a commit on the default branch that has `.tenet/health-baseline.json`. Setup does not create this file, and Git ignores it by default. If you do not have one yet, configure health and write the [baseline](#baseline-and-ratchet) first, add it with `git add -f .tenet/health-baseline.json`, and merge it. Then get the digest of that file there (on Windows, use Git Bash):
 
    ~~~sh
    git cat-file blob <commit>:.tenet/health-baseline.json | sha256sum

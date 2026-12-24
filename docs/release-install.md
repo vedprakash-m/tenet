@@ -22,8 +22,7 @@ Keep the core and runner on matching versions. An unavailable match is a package
 When installing a released candidate, keep the core and runner candidates paired:
 
 ~~~sh
-npm install --global ./vedprakash-m-tenet-<version>.tgz
-npm install --global ./vedprakash-m-tenet-runner-<version>.tgz
+npm install --global ./vedprakash-m-tenet-<version>.tgz ./vedprakash-m-tenet-runner-<version>.tgz
 tenet --version
 tenet-runner --version
 ~~~

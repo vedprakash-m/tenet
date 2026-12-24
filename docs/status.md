@@ -49,7 +49,7 @@ Not built:
 
 - automatic baseline tightening;
 - merge-time health atomicity (0.4.5 reports merge safety on the proof card, but Tenet does not itself stop or make a merge);
-- protected runner supervision;
+- protected supervision of checks from other tools (since 0.4.4 it covers only Tenet's own checker);
 - 30-day durability view;
 - enforced health policy for this repository.
 
