@@ -8,6 +8,7 @@ import { jcs, sha256 } from "../core/hash.js";
 import type { ReceiptKey } from "../core/sign.js";
 import { openIntegrations } from "./health-integration.js";
 import type { Policy } from "../policy/index.js";
+import { requestedLevel } from "../policy/load.js";
 import { decisionRecordFilter, decisionRevision, sameLogin } from "./decisions.js";
 import type { ForgeAdapter } from "./forge.js";
 import { readHealthFloor, recordedHealthDecisions } from "./health-record.js";
@@ -70,7 +71,7 @@ async function hasCommit(commit: string, cwd: string): Promise<boolean> {
 }
 
 /** Every kept answer, also one that lost to an earlier one: a later stop must be seen. */
-function answers(files: Record<string, string>, repository: string, pr: number) {
+function answers(files: Record<string, string>, repository: string, pr: number, level: string | undefined) {
   const latest = Object.fromEntries(Object.entries(files).map(([name, raw]) => {
     try {
       const entry = JSON.parse(raw);
@@ -78,7 +79,7 @@ function answers(files: Record<string, string>, repository: string, pr: number) 
     } catch { /* left as it is */ }
     return [name, raw];
   }));
-  return recordedHealthDecisions(latest, repository, pr);
+  return recordedHealthDecisions(latest, repository, pr, undefined, level);
 }
 
 type RequestInput = {
@@ -197,7 +198,8 @@ export async function readIntegrationAnchor(input: Input): Promise<AnchorResult>
 
   const kept = await input.records.readDecisions?.(block.approval_pr);
   let approved = false;
-  for (const { decision, account } of answers(kept?.files ?? {}, input.repository, block.approval_pr)) {
+  for (const { decision, account } of answers(kept?.files ?? {}, input.repository, block.approval_pr,
+    requestedLevel(before))) {
     // A decision about anything else neither approves nor stops the start.
     if (decision.name !== "change-policy" || decision.target !== anchorTarget || !account ||
         !allowed(account, decision.proof.strength)) continue;

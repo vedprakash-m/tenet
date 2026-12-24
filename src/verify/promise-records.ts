@@ -135,15 +135,20 @@ export async function mergedPromiseObservations(input: { cwd: string; commit: st
       refused.push(`${id}: only a verifier may admit it`);
       continue;
     }
-    const work = event.work;
-    const packet = /^packets\/([^/]+)\/events\//.exec(name.slice(root.length))?.[1];
-    if (event.id !== id || !nonempty(work) || !validWork(work) || (packet && packet !== work && !packet.startsWith(work + "-"))) {
-      invalid(`Invalid merged promise observation ${name}.`);
+    try {
+      const work = event.work;
+      const packet = /^packets\/([^/]+)\/events\//.exec(name.slice(root.length))?.[1];
+      if (event.id !== id || !nonempty(work) || !validWork(work) || (packet && packet !== work && !packet.startsWith(work + "-"))) {
+        invalid(`Invalid merged promise observation ${name}.`);
+      }
+      const observation = promiseObservation(data, id);
+      const filedBy = data["x-actor"];
+      if (!nonempty(filedBy)) invalid(`Invalid promise observation actor ${name}.`);
+      admitted.push({ work, observation, ...(nonempty(filedBy) ? { filedBy } : {}) });
+    } catch (error) {
+      // One report that cannot be read must not cost the others; it is named instead.
+      refused.push(`${id}: ${error instanceof Error ? error.message : "unreadable"}`);
     }
-    const observation = promiseObservation(data, id);
-    const filedBy = data["x-actor"];
-    if (!nonempty(filedBy)) invalid(`Invalid promise observation actor ${name}.`);
-    admitted.push({ work, observation, ...(nonempty(filedBy) ? { filedBy } : {}) });
   }
   return { admitted, refused };
 }

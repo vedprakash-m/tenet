@@ -12,6 +12,7 @@ import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
 import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
+import { mayAnswer } from "./definition-answers.js";
 import { attributedStrength, storedDecisionValid } from "./person-present.js";
 import { promoteContinuingPromises } from "./promise-records.js";
 
@@ -267,12 +268,13 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     value.work === work && ours(value) && requests.get(value.request_id)?.evaluation_id === value.evaluation_id)
     .map(([, value]) => value);
   const shown = new Set(presentations.map((value) => value.request_id));
-  const applies = (value: Stored) => {
+  const applies = (value: Stored, time: number | null) => {
     const request = requests.get(value.request_id);
     const strength = object(value.proof).strength;
     return !!request && shown.has(value.request_id) && value.name === APPROVE_DEFINITION && value.target === packet &&
       object(value.subject).digest === definition && value["x-criteria-digest"] === criteria &&
-      value.evaluation_id === request.evaluation_id && list(request.allowed_actors).includes(value.actor) &&
+      value.evaluation_id === request.evaluation_id &&
+      mayAnswer(parsed, input.repository.toLowerCase(), request, value, time) &&
       owners.has(String(value.actor)) && attributedStrength(strength, input.level) &&
       storedDecisionValid(parsed, value, { repository: input.repository, level: input.level });
   };
@@ -295,13 +297,13 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     if (!active(key, data)) continue;
     const filed = files.get(`decisions/${key}.json`);
     const decision = filed ?? object(data.candidate);
-    if (!applies(decision)) continue;
-    answers.push({ key, decision, filed: !!filed,
-      time: Date.parse(String(observation.created_at)) });
+    const time = Date.parse(String(observation.created_at));
+    if (!applies(decision, time)) continue;
+    answers.push({ key, decision, filed: !!filed, time });
   }
   for (const [name, decision] of parsed) {
     const key = /^decisions\/([a-f0-9]{64})\.json$/.exec(name)?.[1];
-    if (key && !observed.has(key) && applies(decision)) answers.push({ key, decision, filed: true, time: NaN });
+    if (key && !observed.has(key) && applies(decision, null)) answers.push({ key, decision, filed: true, time: NaN });
   }
   // An answer of unknown time cannot be placed after the merge, so it counts against the approval.
   const effective = answers.filter(({ time }) => !(time > merged));

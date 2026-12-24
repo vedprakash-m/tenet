@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { packageVersion } from "../helpers/packageVersion.ts";
@@ -9,7 +10,7 @@ buildVerify();
 const { jcs, sha256 } = await import("../../dist/core/hash.js");
 const { decodeBundle } = await import("../../dist/verify/bundle.js");
 const { campaignDigest } = await import("../../dist/verify/campaign-approval.js");
-const { campaignAt, campaignChildAt, campaignDecision, campaignRecord } = await import("../../dist/verify/campaign-record.js");
+const { campaignAt, campaignChildAt, campaignDecision, campaignRecord, campaignRequestEligible } = await import("../../dist/verify/campaign-record.js");
 const { loadPolicy } = await import("../../dist/policy/index.js");
 const { decisionRevision } = await import("../../dist/verify/decisions.js");
 const { makeRequest, recordAnswer } = await import("../../dist/verify/decisions.js");
@@ -32,7 +33,7 @@ function packet(id: string, title: string, campaign = false): string {
     "stage: intake",
     "status: active",
     "history: [{at: 2026-12-23T00:00Z, to: intake, by: Owner}]",
-    ...(campaign ? [`x-parent-campaign: ${parent}`, "x-campaign-target: svc-a"] : []),
+    ...(campaign ? [`x-parent-campaign: ${parent}`, "campaign_target: svc-a"] : []),
     "",
   ].join("\n");
 }
@@ -465,4 +466,52 @@ test("a halted campaign never grants recorder approval to a child", async (t) =>
       assert.ok(!result.card.why.some(({ text }) => text === "campaign approval: inherited"), JSON.stringify(result.card.why));
     });
   }
+});
+
+test("an excluded campaign target never inherits and is never asked for", async (t) => {
+  const config = ["targets: [svc-a]", "excluded: [{target: svc-a, reason: deferred}]", "scope: [services/**]",
+    "stop: {failed: 1}", ""].join("\n");
+  const { event, options, records } = await fixture(t, "services/a.ts", true, "verify",
+    { baseFiles: { [`tenet/packets/${parent}-parent/campaign.yaml`]: config } });
+  const found = await coverage(options, records, event.base, event.run.head);
+  assert.deepEqual(found?.inheritance, { inherited: false, reason: "target-outside" });
+  assert.equal(campaignRequestEligible(found!, []), false);
+});
+
+test("a child names its target in campaign_target, which the packet schema allows", async (t) => {
+  const named = packet(child, "Campaign child", true);
+  assert.match(named, /^campaign_target: svc-a$/m);
+  const { event, options } = await fixture(t, "services/a.ts", false);
+  assert.equal((await campaignChildAt(options.cwd, event.base, event.run.head, "tenet"))?.target, "svc-a");
+  const schema = JSON.parse(await readFile("kit/schemas/packet.json", "utf8"));
+  assert.equal(schema.properties.campaign_target?.type, "string");
+});
+
+test("a campaign state change is kept when an approved policy change is also in the card", async (t) => {
+  const tenet = ["standard: 0.1.1", "level: verify",
+    "owners: [{id: Owner, name: Owner, forge_accounts: [Ana]}]", "paths: {records: tenet}", "specs: {id_prefix: R}",
+    "health: {indicators: {}}", "checks:", "  unit: {run: 'node -e 0', report: junit, report_from: stdout}", ""].join("\n");
+  const { event, deps, options, records } = await fixture(t, "services/a.ts", false, "verify",
+    { baseFiles: { "tenet.yaml": tenet } });
+  const first = await record(event, deps, options);
+  const approved = { id: "policy-change", kind: "approve", name: "change-policy", target: "health-ratchet",
+    evaluation_id: first.card.evaluation_id, request_id: "sha256:" + "e".repeat(64), subject: { kind: "change", digest: decisionRevision(event.run.head) },
+    actor: "Ana", proof: { strength: "forge-verified", via: "reply", policy_revision: decisionRevision(event.base) } };
+  const key = sha256(jcs(approved));
+  await writeCampaignFiles(records, { [`observations/pr-1/${key}.json`]: jcs({ kind: "decision-observation",
+    schema_version: 1, data: { repository, pr: 1, source_kind: "issue_comment", decision: approved,
+      observation: { forge_source_id: key, created_at: at, content_digest: `sha256:${key}` }, findings: [] } }) + "\n" });
+  const second = await record(event, deps, options);
+  assert.equal(second.wrote, true, JSON.stringify(second.card.why));
+  const campaign = campaignAnswer(event.base);
+  const answer = sha256(jcs(campaign));
+  await writeCampaignFiles(records, { [`decisions/${answer}.json`]: jcs(campaign) + "\n",
+    [`observations/pr-1/${answer}.json`]: jcs({ kind: "decision-observation", schema_version: 1, data: { repository,
+      pr: 1, source_kind: "issue_comment", decision: campaign, observation: { forge_source_id: answer, created_at: at,
+        content_digest: `sha256:${answer}` }, findings: [] } }) + "\n" });
+  const third = await record(event, deps, options);
+  assert.ok(third.card.why.some(({ text }) => text.includes("campaign approval: inherited")), JSON.stringify(third.card.why));
+  assert.equal(third.wrote, true, JSON.stringify(third));
+  assert.notEqual((await records.read(["proof/pr-1/latest"])).files["proof/pr-1/latest"], undefined);
+  assert.ok((await records.read(["proof/pr-1/latest"])).files["proof/pr-1/latest"]!.includes(third.card.evaluation_id));
 });

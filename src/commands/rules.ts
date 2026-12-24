@@ -11,6 +11,7 @@ import type {
   PolicyDecision,
 } from "../types/cp0050-local-types.js";
 import { loadPolicy } from "../policy/index.js";
+import { requestedLevel } from "../policy/load.js";
 import { anchorTarget } from "../verify/health-anchor.js";
 import { decisionRecordFilter } from "../verify/decisions.js";
 import { storedDecisionValid } from "../verify/person-present.js";
@@ -151,6 +152,8 @@ export async function storedPolicyDecision(
     records(bytes.toString("utf8"), itemPath).map((row) => [itemPath, row] as const));
   const active = decisionRecordFilter(parsed);
   const repository = await repositoryName(cwd);
+  // A policy that cannot be read is judged by the strictest level: it grants nothing extra.
+  const level = await loadPolicy({ cwd }).then(requestedLevel, () => "assure");
   const candidates: Array<{ decision: PolicyDecision; at: string }> = [];
   for (const [itemPath, row] of parsed) {
     const decision = nestedRecord(row, "decision") as PolicyDecision & {
@@ -166,7 +169,7 @@ export async function storedPolicyDecision(
     // The approval of a starting commit is about that commit only, never a rule or the level.
     if (decision.target === anchorTarget) continue;
     if (!isApprovedPolicyChange(decision) || rule && target && target !== rule) continue;
-    if (!storedDecisionValid(parsed, decision, { repository })) continue;
+    if (!storedDecisionValid(parsed, decision, { repository, level })) continue;
     if (decision.expiry && Date.parse(decision.expiry) <= now.getTime()) continue;
     if (decision.proof?.via === "review" && !active.known(itemPath, row)) {
       const finding = fail("TN-POLICY-SCHEMA", `Stored policy approval ${itemPath} is review-backed, but its review observation or state is missing.`,

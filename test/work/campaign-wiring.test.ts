@@ -21,7 +21,7 @@ type Packet = {
   status: string;
   history: { at: string; to: string; by: string }[];
   "x-parent-campaign"?: string;
-  "x-campaign-target"?: string;
+  "campaign_target"?: string;
   blocked_by?: string[];
 };
 
@@ -89,7 +89,7 @@ async function createdPacket(repo: Awaited<ReturnType<typeof tmpRepo>>, branch: 
 test("a halted campaign refuses a new child without creating a branch", async (t) => {
   const repo = await fixture(true, packet(failedChild, "Failed campaign child", {
     "x-parent-campaign": parent,
-    "x-campaign-target": "svc-a",
+    "campaign_target": "svc-a",
     status: "cancelled",
   }));
   t.after(repo.cleanup);
@@ -108,7 +108,7 @@ test("a halted campaign refuses a new child without creating a branch", async (t
 test("an active campaign allows a child and assigns its sole target without blocking on the parent", async (t) => {
   const repo = await fixture(true, packet(failedChild, "Active campaign child", {
     "x-parent-campaign": parent,
-    "x-campaign-target": "svc-a",
+    "campaign_target": "svc-a",
   }));
   t.after(repo.cleanup);
 
@@ -116,7 +116,7 @@ test("an active campaign allows a child and assigns its sole target without bloc
   const child = await createdPacket(repo, result.branch);
   assert.equal(repo.git(["branch", "--show-current"]).trim(), result.branch);
   assert.equal(child["x-parent-campaign"], parent);
-  assert.equal(child["x-campaign-target"], "svc-a");
+  assert.equal(child["campaign_target"], "svc-a");
   assert.equal(child.blocked_by, undefined);
 });
 
@@ -129,12 +129,12 @@ test("an ordinary parent still blocks its child", async (t) => {
   assert.equal(repo.git(["branch", "--show-current"]).trim(), result.branch);
   assert.deepEqual(child.blocked_by, [parent]);
   assert.equal(child["x-parent-campaign"], undefined);
-  assert.equal(child["x-campaign-target"], undefined);
+  assert.equal(child["campaign_target"], undefined);
 });
 
 test("the board reads local campaign files and shows halted counts", async (t) => {
   const repo = await fixture(true, packet(failedChild, "Failed campaign child", {
-    "x-parent-campaign": parent, "x-campaign-target": "svc-a", status: "cancelled",
+    "x-parent-campaign": parent, "campaign_target": "svc-a", status: "cancelled",
   }));
   t.after(repo.cleanup);
   const result = await boardCommand.run({ args: [], options: {}, cwd: repo.path, json: true, quiet: false, verbose: false,

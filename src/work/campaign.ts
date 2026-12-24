@@ -51,7 +51,7 @@ export async function localCampaign(cwd: string, records: string, parent: string
 }
 
 function childTarget(packet: Record<string, unknown>, campaign: CampaignConfig): string | undefined {
-  const target = packet["x-campaign-target"];
+  const target = packet.campaign_target;
   return typeof target === "string" && target ? target : campaign.targets.length === 1 ? campaign.targets[0] : undefined;
 }
 

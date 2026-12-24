@@ -173,7 +173,7 @@ export function healthObservations(results: HealthResult[], work: string, at: st
 }
 
 export function recordedHealthDecisions(files: Record<string, string>, repository: string, pr: number,
-  context?: DelegationHealthContext) {
+  context?: DelegationHealthContext, level?: string) {
   const records: { decision: Decision; account?: string; record_key?: string }[] = [];
   const active = decisionRecordFilter(Object.entries(files), repository);
   for (const [file, raw] of Object.entries(files)) {
@@ -183,7 +183,7 @@ export function recordedHealthDecisions(files: Record<string, string>, repositor
       const decision: unknown = entry.data?.decision;
       if (entry.kind !== "decision-observation" || entry.data?.repository !== repository ||
           entry.data?.pr !== pr || !active(file, entry.data) || !validate("decision", decision).ok ||
-          !storedDecisionValid(Object.entries(files), decision as Record<string, unknown>, { repository,
+          !storedDecisionValid(Object.entries(files), decision as Record<string, unknown>, { repository, level,
             received_at: typeof entry.data.observation?.created_at === "string" ? entry.data.observation.created_at : undefined })) continue;
       const delegated = Reflect.get(decision as object, "x-delegation") !== undefined;
       const account = delegated ? delegationGiverAccount(Object.entries(files), repository, pr, decision as Decision,

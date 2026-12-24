@@ -29,6 +29,23 @@ function genuine(request: Stored): boolean {
   catch { return false; }
 }
 
+/**
+ * Whether this account may answer the request: it holds the right, or a valid grant from a holder allowed it at the
+ * time of the answer.
+ */
+export function mayAnswer(files: Array<[string, Stored]>, repository: string, request: Stored, value: Stored,
+  time: number | null): boolean {
+  const holders = holdersOf(request);
+  const proof = value.proof as { strength?: unknown } | undefined;
+  return holders.includes(String(value.actor)) ||
+    storedDelegationAllows(files, repository, String(request.decision_name ?? request.decision_kind),
+      String(request.work), String(request.policy_revision), holders, value, time,
+      proof?.strength === "person-present" ? "person-present" : "forge-verified");
+}
+
+const holdersOf = (request: Stored): string[] => Array.isArray(request.allowed_actors) ?
+  request.allowed_actors.filter((id): id is string => typeof id === "string") : [];
+
 /** This repository's requests about these definition and criteria bytes, and the valid answers to them. */
 export function definitionRecords(input: {
   files: Array<[string, Stored]>; repository: string; target: string; definition: string; criteria: string;
@@ -43,12 +60,10 @@ export function definitionRecords(input: {
     value.criteria_digest === criteria && genuine(value)).map(([, value]) => [value.request_id, value]));
   const presentations = files.filter(([name]) => name.startsWith("decisions/presentations/")).map(([, value]) => value);
 
-  const holders = (request: Stored) => Array.isArray(request.allowed_actors) ?
-    request.allowed_actors.filter((id): id is string => typeof id === "string") : [];
   /** The giver of the grant behind a delegated answer; a holder answers in their own right. */
   const giverOf = (value: Stored): { giver?: string } => {
     const request = requests.get(value.request_id);
-    if (!request || holders(request).includes(String(value.actor))) return {};
+    if (!request || holdersOf(request).includes(String(value.actor))) return {};
     const grant = files.find(([name, entry]) => name.startsWith("decisions/delegations/") &&
       entry.kind === "delegation-grant" && entry.id === value["x-delegation"])?.[1];
     const actor = (grant?.decision as { actor?: unknown } | undefined)?.actor;
@@ -63,10 +78,7 @@ export function definitionRecords(input: {
     if (!request || value.name !== APPROVE_DEFINITION || value.target !== target ||
         subject?.digest !== definition || value["x-criteria-digest"] !== criteria ||
         value.evaluation_id !== request.evaluation_id ||
-        (!holders(request).includes(String(value.actor)) &&
-          !storedDelegationAllows(files, repository, String(request.decision_name ?? request.decision_kind),
-            String(request.work), String(request.policy_revision), holders(request), value, time,
-            proof?.strength === "person-present" ? "person-present" : "forge-verified")) ||
+        !mayAnswer(files, repository, request, value, time) ||
         !attributedStrength(proof?.strength, level) ||
         !storedDecisionValid(files, value, { repository, level }) ||
         !presentations.some((shown) => shown.request_id === value.request_id &&

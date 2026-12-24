@@ -11,7 +11,7 @@ import { errorFinding, fail, version } from "../core/output.js";
 import { signingKeyFromEnvironment } from "../core/sign.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
-import { healthAreaDefinitions } from "../policy/load.js";
+import { healthAreaDefinitions, requestedLevel } from "../policy/load.js";
 import { isHealthFormat } from "../reports/health.js";
 import { check } from "../specs/check.js";
 import { deltas } from "../specs/deltas.js";
@@ -534,6 +534,7 @@ async function decisionRecorder(
   }
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
+    level: await loadPolicy({ cwd: context.cwd, ref: pr.base }).then(requestedLevel, () => "assure"),
     ...(delegationPolicy ? { delegation: { policy: delegationPolicy, pr, committers: () => forge.pullRequestCommitters?.(pr.number).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
     ...(captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
       committers: await forge.pullRequestCommitters?.(pr.number).catch(() => null) ?? null,

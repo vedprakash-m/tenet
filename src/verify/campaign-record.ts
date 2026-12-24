@@ -118,7 +118,7 @@ export async function campaignChildAt(cwd: string, base: string, head: string, r
     const data = contents === undefined ? undefined : packet(contents);
     if (!data || typeof data.id !== "string" || typeof data["x-parent-campaign"] !== "string") continue;
     found.push({ work: data.id, parent: data["x-parent-campaign"],
-      ...(typeof data["x-campaign-target"] === "string" ? { target: data["x-campaign-target"] } : {}) });
+      ...(typeof data.campaign_target === "string" ? { target: data.campaign_target } : {}) });
   }
   if (found.length !== 1) return undefined;
   const child = found[0];
@@ -214,7 +214,7 @@ export async function campaignHaltedAt(cwd: string, ref: string, records: string
     const contents = await show(cwd, ref, name);
     const data = contents === undefined ? undefined : packet(contents);
     if (!data || data["x-parent-campaign"] !== campaign.id) continue;
-    const target = typeof data["x-campaign-target"] === "string" ? data["x-campaign-target"] :
+    const target = typeof data.campaign_target === "string" ? data.campaign_target :
       campaign.targets.length === 1 ? campaign.targets[0] : undefined;
     if (!target) continue;
     children.push({ target, verified: data.endpoint === "checked" || data.endpoint === "integrated",
@@ -259,7 +259,7 @@ export async function campaignRecord(input: {
   const level = input.level ?? await campaignTargetLevel(input.cwd, input.base);
   const committers = input.committers ?? (decision?.kind === "approve" && input.loadCommitters ? await input.loadCommitters().catch(() => undefined) : undefined);
   const inheritance = inheritedApproval({
-    campaign: { id: campaign.id, targets: campaign.targets, scope: campaign.scope, digest: campaign.digest },
+    campaign: { id: campaign.id, targets: campaign.targets, excluded: campaign.excluded, scope: campaign.scope, digest: campaign.digest },
     decision: decision ? { ...decision, actor_accounts: owner?.forge_accounts ?? [] } : undefined,
     child: { work: child.work, parent_campaign: child.parent, target: target ?? "",
       paths: child.paths, author: input.author ?? "", committers,
@@ -272,7 +272,8 @@ export async function campaignRecord(input: {
 
 export function campaignRequestEligible(value: NonNullable<Awaited<ReturnType<typeof campaignRecord>>>, protectedPaths: string[]): boolean {
   const campaign = value.campaign;
-  return !!campaign && !value.halted && !!value.target && campaign.targets.includes(value.target) && !value.configChanged &&
+  return !!campaign && !value.halted && !!value.target && campaign.targets.includes(value.target) && !campaign.excluded.some(({ target }) => target === value.target) &&
+    !value.configChanged &&
     !!value.paths.length && !!campaign.scope.length && value.paths.every((path) => match(campaign.scope, path)) &&
     !protectedPaths.some((path) => value.paths.includes(path));
 }

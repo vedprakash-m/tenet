@@ -92,6 +92,12 @@ function rawDefaults(level: Level): Record<string, RuleMode> {
   return rawRuleDefaults(level);
 }
 
+/** The level the policy asks for, also when this version cannot enforce `assure` yet and loads it as `observe`. */
+export function requestedLevel(policy: { level?: string | undefined; findings?: readonly Finding[] | undefined }): string | undefined {
+  const unavailable = message("TN-POLICY-LEVEL-UNAVAILABLE", { level: "assure" }).message;
+  return policy.findings?.some((item) => item.message === unavailable) ? "assure" : policy.level;
+}
+
 function normalizePolicy(data: TenetYaml): Policy {
   const findings: Finding[] = [];
   const standard = data.standard ?? defaultStandard();

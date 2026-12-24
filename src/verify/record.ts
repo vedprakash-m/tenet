@@ -29,6 +29,7 @@ import { readHealthAdmissionScope } from "./health-admission.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
+import { requestedLevel } from "../policy/load.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { decisionRecordFilter, decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
@@ -587,7 +588,7 @@ async function pullHealthAdmission(pr: PullRequest, health: Awaited<ReturnType<t
         forge: options.forge, records: options.records, evidence: options.evidence, verifyKey, now: options.now(),
         policy: readPolicy }),
       definitionApprovals(options, pr.number, event.repository).then((approved) =>
-        readHealthAdmissionScope(options.cwd, pr.base, pr.head, policy.paths.records, health.areas,
+        readHealthAdmissionScope(options.cwd, pr.base, pr.head, policy.paths?.records ?? "tenet", health.areas,
           (work, definition, criteria) => campaign?.child === work && campaign.inheritance.inherited ||
             approved(work, definition, criteria))),
     ]);
@@ -1311,7 +1312,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       ? await campaignTargetLevel(cwd, tested.base) : undefined;
   const campaign = pr && loaded && !loaded.warning && (campaignLevel === "verify" || campaignLevel === "assure")
     ? await campaignRecord({
-      cwd, base: tested.base, head: tested.commit, records: loaded.policy.paths.records, repository: event.repository,
+      cwd, base: tested.base, head: tested.commit, records: loaded.policy.paths?.records ?? "tenet", repository: event.repository,
       store: options.records, pr: pr.number, ...(pr.author ? { author: pr.author } : {}),
       ...(campaignCommitters ? { loadCommitters: () => campaignCommitters(pr.number) } : {}),
       owners: loaded.policy.owners ?? [], level: campaignLevel,
@@ -1346,7 +1347,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     const { policy } = loaded;
     const decisions = pr?.number && options.records.readDecisions
       ? await options.records.readDecisions(pr.number).catch(() => undefined) : undefined;
-    const decisionsForChange = pr && decisions ? recordedHealthDecisions(decisions.files, event.repository, pr.number) : [];
+    const decisionsForChange = pr && decisions ? recordedHealthDecisions(decisions.files, event.repository, pr.number, undefined,
+      loaded.requiredLevel ?? requestedLevel(policy)) : [];
     approvedHealthPolicy = decisionsForChange.some(({ decision }) => decision.kind === "approve" && decision.name === "change-policy" &&
       decision.target !== anchorTarget && decision.evaluation_id === evaluation && decision.proof.policy_revision === decisionRevision(tested.base) &&
       decision.subject.digest === decisionRevision(tested.commit) &&
@@ -1357,12 +1359,14 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         const authorized = recordedHealthDecisions(decisions.files, event.repository, pr.number, {
           policyRevision: decisionRevision(tested.base), owners: policy.owners ?? [], author: pr.author,
           committers, bots: policy.bots ?? [],
-        });
+        }, loaded.requiredLevel ?? requestedLevel(policy));
         const healthNotes = applyHealthDecisions({ results: health.results, policy, areas: health.areas,
         records: authorized, tested, evaluation,
         subject: { author: pr.author, committers }, now,
         appliedWaiver: (id) => appliedWaivers.push(id) });
-        if (healthNotes.length || approvedHealthPolicy) healthDecisionKey = sha256(jcs({ healthNotes, approvedHealthPolicy }));
+        // Combined with what is there already, never over it: two states must not share one record key.
+        if (healthNotes.length || approvedHealthPolicy) healthDecisionKey = sha256(jcs({ healthNotes, approvedHealthPolicy,
+          ...(healthDecisionKey === undefined ? {} : { prior: healthDecisionKey }) }));
         notes.push(...healthNotes);
       }
     }

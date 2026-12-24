@@ -394,3 +394,30 @@ test("the board text and the announcement gate show every label of a careful row
   assert.deepEqual(gate.counts, { verified: 1, unsigned: 1, missing: 0, out_of_scope: 0 });
   assert.deepEqual(gate.rows[0]!.labels, labels);
 });
+
+test("a delegated definition approval counts for a careful outcome only with its valid grant", async () => {
+  const { repo, merge, base, shared } = await careful({ keep: true });
+  const names = Object.keys(shared);
+  const requestName = names.find((name) => name.startsWith("decisions/requests/"))!;
+  const request = JSON.parse(shared[requestName]!) as { request_id: string; policy_revision: string };
+  const id = "sha256:" + "1".repeat(64);
+  const delegated = { ...JSON.parse(shared[`decisions/${key(1)}.json`]!), actor: "deputy", "x-delegation": id,
+    "x-delegation-authorship": true };
+  delegated.proof = { ...delegated.proof, policy_revision: request.policy_revision };
+  const observation = JSON.parse(shared[`observations/pr-1/${key(1)}.json`]!);
+  observation.data.candidate = delegated;
+  const answered = { ...shared, [`decisions/${key(1)}.json`]: JSON.stringify(delegated),
+    [`observations/pr-1/${key(1)}.json`]: JSON.stringify(observation) };
+  const grant = { schema_version: 1, kind: "delegation-grant", repository: "fixture/project", pr: 1, source_id: "1",
+    content_digest: "sha256:" + "a".repeat(64), id, issued_at: at(0), giver_accounts: ["owner"],
+    decision: { id, kind: "delegate", name: "delegate", target: "approve-definition", actor: "owner",
+      subject: { kind: "change", digest: request.policy_revision }, scope: { to: "deputy", work: ["pr-1"] },
+      expiry: at(59), proof: { strength: "forge-verified", via: "reply", policy_revision: request.policy_revision } } };
+  const read = async (files: Record<string, string>) => (await readCareful({ cwd: repo.path, merge, mergedAt: at(30),
+    head: merge, base, pr: 1, repository: "fixture/project", records: "tenet", prefix: "R",
+    owners: [{ id: "owner" }, { id: "deputy" }], shared: files, judgeCards: [judgeCard] }) as Careful).reasons;
+  const withGrant = { ...answered, [`decisions/delegations/${"a".repeat(64)}.json`]: JSON.stringify(grant) };
+  assert.deepEqual(await read(withGrant), []);
+  assert.ok((await read(answered)).includes("definition-approval-unproven"));
+  await repo.cleanup();
+});

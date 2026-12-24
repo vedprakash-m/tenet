@@ -612,7 +612,7 @@ async function createWork(
     time: utcSeconds(now),
     by: actor,
     data: { station: "intake", lane, type: input.type, work_type: input.workType, ...factoryPurpose(input),
-      ...(campaign ? { parent_campaign: campaign.campaign.id, ...(campaign.target ? { "x-campaign-target": campaign.target } : {}) } : {}) },
+      ...(campaign ? { parent_campaign: campaign.campaign.id, ...(campaign.target ? { campaign_target: campaign.target } : {}) } : {}) },
   };
   try {
     await mkdir(path.join(staging, "events"), { recursive: true });
@@ -636,7 +636,7 @@ async function createWork(
       status: "active",
       levels: ["L3", "L4"],
       source: null,
-      ...(campaign ? { "x-parent-campaign": campaign.campaign.id, ...(campaign.target ? { "x-campaign-target": campaign.target } : {}) }
+      ...(campaign ? { "x-parent-campaign": campaign.campaign.id, ...(campaign.target ? { campaign_target: campaign.target } : {}) }
         : input.parent ? { blocked_by: [input.parent] } : {}),
       appetite: { agent_hours: 0, sessions: 0, owner_minutes: 0 },
       spent: { agent_hours: 0, sessions: 0, owner_minutes: 0 },

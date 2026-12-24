@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cp, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { applyPromiseDecision, keepPromiseObservation, projectStoredPromise, promiseDecisionEvidence } from "../../dist/verify/promise-records.js";
+import { applyPromiseDecision, keepPromiseObservation, mergedPromiseObservations, projectStoredPromise, promiseDecisionEvidence } from "../../dist/verify/promise-records.js";
 import { workClose } from "../../dist/work/operations.js";
 import { GitRecords, keepRecord, readProofRecord } from "../../dist/verify/records.js";
 import { workAssign, workResult } from "../../dist/work/assignments.js";
@@ -295,4 +295,23 @@ test("[AB-9] local close without recorder proof leaves continuing claims unpromo
   const event = JSON.parse(await readFile(path.join(repo.path, folder, "events", closed.result.events[0] + ".json"), "utf8"));
   assert.equal(event.data.endpoint, "checked");
   assert.equal(event.data["x-continuing-promises"], undefined);
+});
+
+test("[AB-11] one bad merged promise report does not drop its valid siblings, and it is reported", async (t) => {
+  const repo = await tmpRepo("b5-merged-sibling");
+  t.after(repo.cleanup);
+  repo.git(["commit", "--allow-empty", "-qm", "base"]);
+  const write = async (id: string, extra: Record<string, unknown>) => repo.write(`tenet/packets/CP-1234-test/events/${id}.json`,
+    JSON.stringify({ id, prev: [], type: "evidence.recorded", work: "CP-1234", by: "verifier", time: at,
+      data: { kind: "x-promise-observation", "x-id": "o-" + id.slice(-1), "x-promise": "promise", "x-kind": "failure",
+        "x-source": "audit:1", "x-observed-at": at, "x-actor": "Verifier", "x-verifier": true, ...extra } }));
+  const bad = "01ARZ3NDEKTSV4RRFFQ69G5F01", good = "01ARZ3NDEKTSV4RRFFQ69G5F02";
+  await write(bad, { "x-actor": "" });
+  await write(good, {});
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "reports"]);
+  const scanned = await mergedPromiseObservations({ cwd: repo.path, commit: repo.git(["rev-parse", "HEAD"]).trim(),
+    records: "tenet" });
+  assert.equal(scanned.admitted.length, 1);
+  assert.ok(scanned.refused.some((reason) => reason.includes(bad)), JSON.stringify(scanned.refused));
 });

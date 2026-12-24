@@ -955,6 +955,7 @@ export type Packet = {
   source?: string | null;
   stage: "intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
   status: "active" | "blocked" | "waiting-owner" | "parked" | "done" | "cancelled" | "superseded";
+  campaign_target?: string;
   blocked_by?: Array<string>;
   unblocks?: Array<string>;
   superseded_by?: string | null;

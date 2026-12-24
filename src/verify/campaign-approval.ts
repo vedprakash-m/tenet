@@ -23,7 +23,8 @@ export type CampaignDecision = {
 };
 
 export type InheritanceInput = {
-  campaign: { id: string; targets: readonly string[]; scope: readonly string[]; digest: string; halted?: boolean };
+  campaign: { id: string; targets: readonly string[]; scope: readonly string[]; digest: string; halted?: boolean;
+    excluded?: readonly { target: string }[] };
   decision: CampaignDecision | undefined;
   child: {
     work: string;
@@ -75,7 +76,9 @@ function fallback(input: InheritanceInput): FallbackReason | null {
   if (child.parent_campaign !== campaign.id) return "not-a-child";
   const digest = campaignDigest(campaign.targets, campaign.scope);
   if (campaign.digest !== digest || decision.campaign_digest !== digest) return "campaign-changed";
-  if (!campaign.targets.includes(child.target)) return "target-outside";
+  if (!campaign.targets.includes(child.target) || campaign.excluded?.some(({ target }) => target === child.target)) {
+    return "target-outside";
+  }
   const inScope = (file: string) => !file.replaceAll("\\", "/").split("/").includes("..") &&
     match([...campaign.scope], file);
   if (!campaign.scope.length || !child.paths.length || !child.paths.every(inScope)) return "outside-scope";

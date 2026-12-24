@@ -835,6 +835,8 @@ export async function persistDecisionAnswer(input: {
     evaluation_id: string; commit: string;
   }; wait?: () => Promise<unknown>; delegation?: DelegationContext;
     committers?: readonly string[] | null; bots?: readonly string[] | null;
+    /** The level the target branch asks for; a stored key claim is checked against it. */
+    level?: string | undefined;
 }): Promise<{ kept: boolean; result: DecisionAnswer; filename: string }> {
   const { pr, event, store, current } = input;
   const stem = "observations/pr-" + pr + "/";
@@ -883,7 +885,7 @@ export async function persistDecisionAnswer(input: {
         filename = original[0];
         const { decision, observation, findings, prompt_fresh_decision } = original[1].data;
         const valid = !decision || storedDecisionValid(Object.entries(snapshot.files), decision as unknown as Record<string, unknown>,
-          { repository: event.repository, received_at: observation.created_at });
+          { repository: event.repository, level: input.level, received_at: observation.created_at });
         result = { decision: !valid || event.kind === "pull_request_review" && !active(original[0], original[1].data) ? null : decision,
           observation, findings, ...(prompt_fresh_decision ? { prompt_fresh_decision } : {}) };
         return {};

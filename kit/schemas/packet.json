@@ -36,6 +36,7 @@
     "source": {"type": ["string", "null"], "description": "Where the signal came from: URL, issue, escalation or ledger ID"},
     "stage": {"$ref": "#/$defs/station"},
     "status": {"enum": ["active", "blocked", "waiting-owner", "parked", "done", "cancelled", "superseded"]},
+    "campaign_target": { "type": "string", "minLength": 1 },
     "blocked_by": {"type": "array", "items": {"type": "string", "pattern": "^(E|CP)-\\d{4}$"}},
     "unblocks": {"type": "array", "items": {"type": "string", "pattern": "^CP-\\d{4}$"}},
     "superseded_by": {"type": ["string", "null"], "pattern": "^CP-\\d{4}$"},

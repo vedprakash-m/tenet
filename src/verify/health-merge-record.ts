@@ -1,7 +1,7 @@
 import { git } from "../core/git.js";
 import { healthBasisDigest, overlayPath, readOverlay } from "./health-tighten.js";
 import { jcs, sha256 } from "../core/hash.js";
-import { healthAreaDefinitions } from "../policy/load.js";
+import { healthAreaDefinitions, requestedLevel } from "../policy/load.js";
 import { autoTighten, stricterBaseline } from "./health-effective.js";
 import type { Policy } from "../policy/index.js";
 import { decisionRevision } from "./decisions.js";
@@ -129,7 +129,7 @@ export async function readHealthMergeWaivers(input: {
     return recordedHealthDecisions(files, repository, pr, subject ? {
       policyRevision: revisions.target, owners: policy.owners ?? [], author: subject.author,
       committers: subject.committers, bots: policy.bots ?? [],
-    } : undefined);
+    } : undefined, requestedLevel(policy));
   }));
   const entries: Array<[string, string]> = [];
   for (const { decision, account, record_key } of approvals.flat()) {
