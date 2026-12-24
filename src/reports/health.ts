@@ -118,13 +118,18 @@ function sarifLocation(result: Record<string, unknown>, location: unknown, run: 
   const message = sarifMessage(result, rule.descriptor);
   const snippet = stringObject(region.snippet).text;
   const snippetHash = properties.snippet_hash;
+  const legacy = typeof result.ruleId === "string" && !!result.ruleId &&
+    typeof artifact.uri === "string" && !!artifact.uri;
+  const legacyMessage = stringObject(result.message).text;
+  const identityMessage = legacy ? (typeof legacyMessage === "string" ? legacyMessage : "") : message;
+  const hint = legacy ? legacyMessage : message;
   return {
     rule_id: rule.id, file, line, end_line: endLine,
     ...(typeof properties.symbol === "string" ? { symbol: properties.symbol } : {}),
     snippet_hash: typeof snippetHash === "string" && digest.test(snippetHash) ? snippetHash :
-      "sha256:" + sha256((typeof snippet === "string" ? snippet : typeof message === "string" ? message : "")
+      "sha256:" + sha256((typeof snippet === "string" ? snippet : typeof identityMessage === "string" ? identityMessage : "")
         .replaceAll("\r\n", "\n").replace(/[ \t]+/g, " ")),
-    ...(typeof message === "string" && message ? { hint: message } : {}),
+    ...(typeof hint === "string" && hint ? { hint } : {}),
     ...(strings(properties.referenced_paths) ? { referenced_paths: properties.referenced_paths.map(portablePath) } : {}),
   };
 }
