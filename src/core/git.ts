@@ -185,16 +185,6 @@ function refIsValid(ref: string): boolean {
   return ref.startsWith("refs/") && !ref.endsWith("/") && !ref.includes("..") && !ref.includes(" ");
 }
 
-function parentDirectory(filename: string): string {
-  const slash = filename.lastIndexOf("/");
-  return slash < 0 ? "" : filename.slice(0, slash);
-}
-
-function baseName(filename: string): string {
-  const slash = filename.lastIndexOf("/");
-  return slash < 0 ? filename : filename.slice(slash + 1);
-}
-
 /** The new blobs under one folder, by name. */
 type Changes = { files: Map<string, string>; folders: Map<string, Changes> };
 
@@ -218,14 +208,15 @@ const emptyTrees = new Set(["4b825dc642cb6eb9a060e54bf8d69288fbee4904",
 
 /**
  * Writes one folder that has changes. Only its own entries are read: a folder under it without a change keeps its
- * object ID, so the work follows the changed paths and not the size of the history. A file wins over a folder of
- * the same name.
+ * object ID, so the work follows the changed paths and not the size of the history. A file that would replace a
+ * folder, or sit under a file, is refused.
  */
 async function makeTree(
   existing: string | undefined,
   changes: Changes,
   options: Omit<GitOptions, "input">,
   preservePromised: boolean,
+  prefix = "",
 ): Promise<string> {
   const entries = new Map<string, TreeEntry>();
   if (existing) {
@@ -233,18 +224,23 @@ async function makeTree(
     const listing = await runGit(["ls-tree", "-z", "--full-tree", existing], options, true);
     for (const item of listing.toString("utf8").split("\0")) {
       if (!item) continue;
-      const match = /^(\d+) (blob|tree|commit) ([0-9a-f]+)\t(.+)$/.exec(item);
+      const match = /^(\d+) (blob|tree|commit) ([0-9a-f]+)\t(.+)$/s.exec(item);
       if (!match) throw new Error(`invalid git tree entry: ${item}`);
       const [, mode, type, oid, name] = match;
       if (mode && oid && name && !emptyTrees.has(oid)) entries.set(name, { mode, type: type as TreeEntry["type"], oid });
     }
   }
-  for (const [name, oid] of changes.files) entries.set(name, { mode: "100644", type: "blob", oid });
+  for (const [name, oid] of changes.files) {
+    if (entries.get(name)?.type === "tree") throw new Error(`invalid ref path: ${prefix}${name} would replace a folder`);
+    entries.set(name, { mode: "100644", type: "blob", oid });
+  }
   for (const [name, under] of changes.folders) {
     const current = entries.get(name);
-    if (current && current.type !== "tree") continue;
+    if (current && current.type !== "tree") {
+      throw new Error(`invalid ref path: a file would sit under the file ${prefix}${name}`);
+    }
     entries.set(name, { mode: "040000", type: "tree",
-      oid: await makeTree(current?.oid, under, options, preservePromised) });
+      oid: await makeTree(current?.oid, under, options, preservePromised, `${prefix}${name}/`) });
   }
 
   const lines = [...entries].sort(([left], [right]) => Buffer.compare(Buffer.from(left), Buffer.from(right)))
@@ -291,11 +287,8 @@ export async function writeRefFiles(
     }
   }
   for (const [rawPath, contents] of Object.entries(files)) {
-    const filename = portablePath(rawPath);
-    if (!filename || filename.startsWith("/") || filename.split("/").includes("..")) {
-      throw new Error(`invalid ref path: ${rawPath}`);
-    }
-    if (parentDirectory(filename).split("/").includes("..") || !baseName(filename)) {
+    const filename = rawPath.replaceAll("\\", "/");
+    if (filename.split("/").some((part) => part === "" || part === "." || part === "..")) {
       throw new Error(`invalid ref path: ${rawPath}`);
     }
     const oid = (
@@ -318,6 +311,7 @@ export async function writeRefFiles(
   )
     .toString("utf8")
     .trim();
-  await git(["update-ref", ref, commit, ...(oldRef ? [oldRef] : [])], gitOptions);
+  // The zero object ID says "only if it does not exist yet".
+  await git(["update-ref", ref, commit, oldRef ?? "0".repeat(commit.length)], gitOptions);
   return commit;
 }
