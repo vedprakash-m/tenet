@@ -1241,6 +1241,12 @@ export type TenetYaml = {
 }>;
   forge_accounts?: Array<string>;
 }>;
+  express?: {
+  max_files: number;
+  max_lines: number;
+  per_area_daily: number;
+  denied?: Array<string>;
+};
   lane_checks?: {
   express?: Array<string>;
   quick?: Array<string>;

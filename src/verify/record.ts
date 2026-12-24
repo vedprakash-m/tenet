@@ -16,6 +16,7 @@ import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { renderCard, SummaryOverflow } from "./card.js";
 import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type DefinitionAwaitingApproval } from "./approval.js";
+import { expressGrant, readExpressChange, type ExpressChange } from "./express.js";
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthSupervisionSubject, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
 import { keepHealthBaseline, overlayPath, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { observeHealthMerge, readHealthIntegrationInventory, readHealthMergeWaivers, remoteCandidateRevision } from "./health-merge-record.js";
@@ -1046,6 +1047,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let approvedHealthPolicy = false;
   let healthDecisionKey: string | undefined;
   let definition: DefinitionAwaitingApproval | null = null;
+  let expressChange: ExpressChange | undefined;
   const notes: string[] = [];
   if (loaded?.warning) host.push(loaded.warning);
   if (!loaded) { unavailable = true; host.push("not checked: target policy or kit unavailable"); }
@@ -1178,6 +1180,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       if (pr && !pr.mergedAt && forge.postDecisionRequest) {
         definition = await definitionAwaitingApproval(tested.base, tested.commit, policy.paths?.records ?? "tenet", snapshot.cwd)
           .catch(() => null);
+      }
+      if (policy.express && pr && !pr.mergedAt) {
+        expressChange = await readExpressChange(tested.base, tested.commit, snapshot.cwd).catch(() => undefined);
       }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {
@@ -1359,6 +1364,13 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   }
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
+  // R-092: policy from the base commit only, and only before the merge. A policy that fell back grants nothing.
+  if (loaded?.policy.express && !loaded.warning && run && pr && !pr.mergedAt) {
+    Object.assign(card, { "x-express": await expressGrant({
+      policy: loaded.policy, change: expressChange, card, checks: data.flatMap(({ bundle }) => bundle.checks),
+      run, signed: !!options.signingKey, pr: pr.number, store: options.records, wait: options.waitForRetry,
+    }) });
+  }
   const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
   const tamperBlocks = health && ruleOutcomes.some((outcome) => health.tamper.rules.some((rule) => rule === outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
   const healthFails = unresolvedHealthPolicy.length || health?.results.some(({ blocks }) => blocks) || tamperBlocks;
