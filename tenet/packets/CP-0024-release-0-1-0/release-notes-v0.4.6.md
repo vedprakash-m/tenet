@@ -7,6 +7,10 @@
 - **You can hand a decision to another owner** until a date, and take it back.
 - **Campaigns:** approve one intent over several targets once; each child change is still verified by itself, and repeated failures halt the campaign.
 - **Signed decisions with a security key** (`tenet sign`).
+- **A stricter level, `assure`,** for projects that need it: hidden tests kept outside the repository, two signed approvals of the vision on different dates, and nobody approves their own change. [How to turn it on](../../../docs/owner-controls.md#assure).
+- **Requests get their own record** (`tenet intake`): admitted, linked, deferred, rejected or already resolved, also when no work starts. `tenet new --request <id>` links new work to its request.
+- **"Ready" areas:** `tenet doctor --readiness` can show that an area is ready, from signed test runs and code health. It only reports.
+- **Merge queues:** results from a GitHub merge queue are now read, with their own proof, and the merge safety report works there.
 - **Promises that keep being checked:** what a change promised to preserve can later be reported as broken. A project can opt into a post-merge verifier workflow that starts when qualifying evidence exists; its report alone does not change a promise.
 - **Health limits can tighten themselves**, if you turn it on.
 - **A record of who did what** for each merged change, by kind only, with no names.
@@ -19,7 +23,7 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 - **Saving a record no longer slows down as history grows.**
 - **Fixed: replies now count.** In 0.4.0 to 0.4.5, Tenet refused every captured `/tenet` reply and review ("expected a pull request or push workflow run"), so an approval given as a reply was never recorded. If you approved that way, reply again after the upgrade.
 - **An approval can turn the check green by itself:** the same change is evaluated again after the approvals [owner controls](../../../docs/owner-controls.md) lists.
-- **The GitHub check conclusion controls merge under branch protection:** a failed check can still say `advisory`; an unblessed intent does not by itself cancel explicit approvals at `verify`. A dismissal also restarts the check when `approvals` is set at `verify`.
+- **The GitHub check conclusion controls merge under branch protection:** a failed check can still say `advisory`; an unblessed intent does not by itself cancel explicit approvals at `verify`. A dismissal also restarts the check when `approvals` is set at `verify` or `assure`.
 - **Fixed:** in older versions, a save started from a subfolder of your repository could drop earlier records.
 
 ## What you must do
@@ -35,10 +39,11 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 ## Known limits
 
 - None of the above has been tried on a live GitHub project; tests used stand-in forges and test keys.
-- No real security key has been tried. `assure` is still not available.
+- No real security key has been tried. The hidden-test App for `assure` must report on the exact commit Tenet tested, which for a pull request is GitHub's temporary merge commit; most ready-made Apps do not. That the builder cannot see the hidden tests is your declaration, not something Tenet proves.
 - A continuing promise alone starts no check; the opt-in workflow can start a verifier when qualifying evidence exists. A report alone does not change a promise.
 - A reply that is lost or deleted does not restart the check, an edited reply never counts as an approval, and two answers at the same moment can still need a re-run.
 - The merge safety recorder accepts live merge-queue runs; a live GitHub proof remains pending.
-- Factory dispatch, triggers and scoring are not connected. Mutation reports do not start automatic fixes or set a gate verdict. No area can be reported ready yet.
+- Factory dispatch, triggers and scoring are not connected. Mutation reports do not start automatic fixes or set a gate verdict. An area with fewer than five test runs in the last seven days is never shown as ready.
+- A request record follows the repository address: after a rename, Tenet warns about the earlier record but does not join the two.
 - Trusting other tools' health reports (CP-0064) is left out of 0.4.x.
 - The live real-sandbox careful-lane proof remains pending.

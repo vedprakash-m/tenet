@@ -4,12 +4,15 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 
 ## 0.4.6
 
-> None of this has been tried on a live GitHub project, no real security key has been tried, and `assure` is still not available. The live real-sandbox careful-lane proof remains pending.
+> None of this has been tried on a live GitHub project, and no real security key has been tried. The live real-sandbox careful-lane proof remains pending.
 
 ### Added
 
 - Approvals by risk, when `tenet.yaml` lists `approvals`; an express lane, when it has `express`; delegated decisions (`/tenet delegate`, `/tenet revoke`); campaigns (`campaign.yaml`).
 - Signed decisions with a security key: `tenet sign` and `/tenet sign`.
+- `level: assure`, with `holdout.check` and `holdout.app`: a pinned hidden-test App, two signed vision approvals on different dates, and no self-approval. The isolation of the hidden tests is declared, not proven.
+- Request records: `tenet intake` and `tenet new --request`. Area readiness from signed test runs and health, with `readiness.areas.<area>.max_run_minutes`; report only.
+- The recorder reads merge-queue test runs and keeps candidate-only proof for them.
 - Automatic health limits, only with `health.auto_tighten: true`. Continuing promises. A promise alone starts no check; projects can opt into a post-merge verifier workflow that starts when qualifying evidence exists. Its report alone does not change a promise.
 - An attribution record for every merged change; agent assignments list the `AGENTS.md` files that cover their paths; run events may carry session and preview links.
 - `tenet import`, `tenet build --target claude-code`, `tenet doctor --readiness`, `tenet status --reviews`, `tenet board --durability` improvements, SARIF rule and message handling, optional `factory.yaml` routing, a verifier agent card and a stop-and-escalate skill, and fix hints for agents.

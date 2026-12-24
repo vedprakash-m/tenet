@@ -1,6 +1,6 @@
 # Owner controls
 
-> Added in 0.4.6. Everything here was tested with stand-in forges and test keys. None of it has been tried on a live GitHub project.
+> Added in 0.4.6. Existing controls were tested with stand-in forges and test keys. No live GitHub project or real security key is claimed for the new paths below.
 
 Most of these stay off until your `tenet.yaml` asks for them. An older version rejects a `tenet.yaml` with a new key, so upgrade and merge the upgrade first.
 
@@ -86,7 +86,44 @@ git ls-tree -r --name-only refs/tenet/records -- decisions/requests/
 tenet sign <request> --actor alex --choice <id>
 ```
 
-The file name without `.json` is the request ID (`sha256:` and 64 hex digits). Read one with `git show refs/tenet/records:decisions/requests/<request>.json` to find the one you mean. Post `/tenet sign @<evaluation>` followed by the signature the command prints. **No real security key has been tried.** `assure`, the level that would require these signatures, is still not available.
+The file name without `.json` is the request ID (`sha256:` and 64 hex digits). Read one with `git show refs/tenet/records:decisions/requests/<request>.json` to find the one you mean. Post `/tenet sign @<evaluation>` followed by the signature the command prints. **No real security key has been tried.** See [assure](#assure) for its additional decision requirements.
+
+## Assure
+
+`assure` is selectable on a supported non-alpha standard. Projects that do not select it keep their existing behavior. An unsupported or incomplete request is refused and names the missing prerequisite; there is no fallback to a lower level. The setup has not been tried on a live GitHub project.
+
+1. Start at `verify`. Upgrade and merge the upgrade first; an older version rejects new policy keys.
+2. Open the first pull request at `verify`. Merge the holdout settings, the registered security key and the `approvals` policy there; do not change the level in that pull request:
+
+   ~~~yaml
+   level: verify
+   approvals: {careful: 1, deep: 2}
+   holdout:
+     mode: external
+     check: hidden-cases
+     app: 4242 # example only; replace with your numeric GitHub App ID
+   ~~~
+
+3. Register the owner's public security key as shown above, pin the external check and configure its positive integer GitHub App ID. The forge's Actions app ID `15368` is never allowed. The protected policy must declare that the builder cannot read the check's source or cases; isolation is `declared`, not proven. An in-repository check or an `external` declaration alone is insufficient.
+4. Open a second pull request that changes only `level` in `tenet.yaml`, from `verify` to `assure`. Use a reviewed `change-policy` decision to activate it; the activation decision itself requires `person-present`. Validate the proposed policy and prerequisites before approving it. If the base moves before that pull request merges, the decision is asked again.
+5. Ratify the exact current vision bytes twice with valid `person-present` `amend-vision` approvals, on distinct requests and different UTC dates. The forge's server-set creation time determines the date; the same eligible owner may give both. A changed vision digest restarts the count.
+
+The App must report on the exact commit Tenet tested. For a pull request checked as GitHub's temporary merge commit, that is `refs/pull/<n>/merge`'s SHA, not the pull request's latest head SHA. An App that reports only on the latest head never counts; most ready-made Apps will not fit. The App must be able to publish a check for the tested SHA, for example:
+
+~~~text
+POST /repos/ORG/REPO/check-runs
+{"name":"hidden-cases","head_sha":"<tested_commit>","status":"completed","conclusion":"success","completed_at":"2026-12-24T21:00:00Z"}
+~~~
+
+The recorder queries that check on the exact tested commit and keeps a signed observation that binds it to the target policy and tested revision, with successful completion, `isolation: "declared"`, a positive integer check run ID and the ID of the App that made it. It must match `holdout.app`; missing, stale or unverifiable evidence fails the evaluation. Tenet does not read the external cases or add a network path to them.
+
+If the App finishes after Tenet's check, no automatic retry is wired for that event. Re-run all jobs in the **Tenet recorder workflow** that posted the check, not the test workflow: `gh run rerun <tenet-workflow-run-id>`. It reuses the original test delivery and bundle; the recorder reads the pinned App's result again on the same tested commit and keeps the later observation beside the first proof.
+
+For every approval or waiver, including native reviews, plain replies and signed answers, resolve the owner and all configured forge accounts. None may be the pull-request author, a committer of the tested change or a listed bot. Unknown authorship or eligibility is no approval; a plain reply at `assure` does not count when committers or bot accounts are unknown. Retain separation evidence at decision time; standing approvals need current eligibility for new work.
+
+A late, out-of-order or repeated delivery does not change the forge's creation date for ratification.
+
+A solo owner may ratify twice on different UTC dates and approve eligible work opened and committed by someone else or a separate bot identity. They cannot approve or waive their own authored or committed change, use their bot as an approver, or satisfy a separately configured two-person count alone. Arrange an independent eligible approver or choose a lower level; an evaluation never silently downgrades.
 
 ## Automatic health limits
 
