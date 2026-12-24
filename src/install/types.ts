@@ -70,6 +70,8 @@ export type PreflightAnswers = {
   purpose?: string;
   kind?: ProjectKind;
   testCommand?: string;
+  /** The GitHub account that may answer approval requests; blank when skipped. */
+  approverAccount?: string;
   allowReporterEdit?: boolean;
   allowLocalHosts?: boolean;
   /** The local settings an interactive preview listed. Consent covers editing these and no others. */
@@ -165,7 +167,7 @@ export type PreflightFacts = {
     jobs: CiJobFact[];
     selected: CiJobFact | null;
   };
-  owners: Array<{ id: string; name: string; roles: ["owner"] }>;
+  owners: Array<{ id: string; name: string; roles: ["owner"]; forge_accounts?: string[] }>;
   purpose: string | null;
   kind: ProjectKind | null;
 };

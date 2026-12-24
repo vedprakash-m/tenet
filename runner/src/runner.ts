@@ -776,12 +776,12 @@ async function drive(
 		const next = await pinnedNext(work, reservation, context);
 		reservation.phase = "reading-state";
 		await saveReservation(context.checkout, reservation);
+		await captureExternalMove(work, reservation, context);
 		if (isClosed(next.work))
 			return await reachedAndReleased(work, reservation, context);
-		const human = next.next_actions.find(
-			(action) => isHumanAction(action),
-		);
+		const human = next.next_actions.find((action) => isHumanAction(action) && !advisoryWithRunnable(action, next.next_actions));
 		if (human) {
+			if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
 			if (context.until === "approval") {
 				return await reachedAndReleased(work, reservation, context);
 			}
@@ -820,7 +820,7 @@ async function drive(
 			await sleep(30_000);
 			continue;
 		}
-		const action = next.next_actions.find(isEscalation) ?? next.next_actions[0];
+		const action = next.next_actions.find(isEscalation) ?? runnableAfterAdvisory(next.next_actions) ?? next.next_actions[0];
 		if (!action) return await reachedAndReleased(work, reservation, context);
 		if (!isEscalation(action) && !reservation.publication_base && !/^pr-[1-9]\d*$/.test(work)) {
 			reservation.publication_base = await resolvePublicationBase(context.checkout, reservation.creation?.base);
@@ -846,6 +846,7 @@ async function drive(
 				});
 			}
 			moves.add(target.toLowerCase());
+			const beforeMove = await workingSnapshot(reservation.worktree);
 			if (context.core.workMove) {
 				await context.core.workMove({ ...coreStreams(context, reservation.worktree), work, target });
 			} else if (action.command.startsWith("tenet ")) {
@@ -853,6 +854,10 @@ async function drive(
 			} else {
 				throw configError(action.command, "expected a tenet move command");
 			}
+			const changed = await workingDelta(reservation.worktree, beforeMove, await workingSnapshot(reservation.worktree));
+			await assertCorePaths(changed, new Set(), work, reservation.branch, reservation.worktree);
+			reservation.move_paths = [...new Set([...(reservation.move_paths ?? []), ...changed])];
+			await saveReservation(context.checkout, reservation);
 			continue;
 		}
 		if (actionRunsHost(action)) {
@@ -868,11 +873,15 @@ async function drive(
 				acceptedStep = reservation.step;
 				const afterAcceptance = await pinnedNext(work, reservation, context);
 				if (afterAcceptance.next_actions.some(isEscalation)) continue;
-				if (context.until === "approval" && afterAcceptance.next_actions.some(isHumanAction)) {
-					return await reachedAndReleased(work, reservation, context);
+				const human = afterAcceptance.next_actions.find((action) => isHumanAction(action) && !advisoryWithRunnable(action, afterAcceptance.next_actions));
+				if (human) {
+					if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
+					if (context.until === "approval") return await reachedAndReleased(work, reservation, context);
 				}
-				const nextStep = afterAcceptance.next_actions[0]?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
-				if (nextStep === reservation.step || context.until !== "approval") return await waitingForApproval(work, reservation, context);
+				const nextAction = runnableAfterAdvisory(afterAcceptance.next_actions) ?? afterAcceptance.next_actions[0];
+				const nextStep = nextAction?.command?.match(/(?:^|\s)--step\s+(\S+)/)?.[1];
+				if (nextAction && (nextStep !== reservation.step || !nextStep)) continue;
+				if (nextStep === reservation.step) return await waitingForApproval(work, reservation, context);
 			}
 			if (
 				context.until === "pull-request" &&
@@ -930,7 +939,24 @@ async function drive(
 }
 
 function isHumanAction(action: { who: string; request?: unknown }): boolean {
-	return ["person", "owner"].includes(action.who.toLowerCase()) || action.request !== undefined;
+	return ["person", "owner", "recorder"].includes(action.who.toLowerCase()) || action.request !== undefined;
+}
+
+function isAdvisory(action: { who: string; action: string; request?: unknown }): boolean {
+	return action.who.toLowerCase() === "recorder" && action.action === "approval-detected-only" && action.request === undefined;
+}
+
+function advisoryWithRunnable(action: { who: string; action: string; request?: unknown }, actions: Array<{ who: string; action: string; command: string | null }>): boolean {
+	return isAdvisory(action) && actions.some((entry) => actionRunsHost(entry) || isPinScript(entry));
+}
+
+function runnableAfterAdvisory<T extends { who: string; action: string; command: string | null; request?: unknown }>(actions: T[]): T | undefined {
+	return actions.some(isAdvisory)
+		? actions.find((action) => action.action === "move" || actionRunsHost(action) || isPinScript(action)) : undefined;
+}
+
+function isPinScript(action: { command: string | null }): boolean {
+	return /^tenet\s+record\s+--pin-tests(?:\s|$)/.test(action.command ?? "");
 }
 
 function isEscalation(action: { action: string }): boolean {
@@ -974,22 +1000,25 @@ export async function readyEligible(
 		!context.core.workInspect || !context.core.workCriteriaBinding) return false;
 	const inspected = await context.core.workInspect({ ...coreStreams(context, reservation.worktree), work });
 	const binding = await context.core.workCriteriaBinding({ ...coreStreams(context, reservation.worktree), work });
-	// Only the latest answer counts, so a withdrawn approval never makes the change ready.
-	const latest = [...(inspected.events ?? [])].reverse().find((event) =>
-		event.type === "decision.made" && event.data?.name === "approve-definition");
-	return candidate.definition_digest === binding.definition_digest && candidate.criteria_digest === binding.criteria_digest &&
-		latest?.data?.option === "approve" &&
-		latest.data.definition_digest === binding.definition_digest && latest.data.criteria_digest === binding.criteria_digest;
+	if (candidate.definition_digest !== binding.definition_digest || candidate.criteria_digest !== binding.criteria_digest) return false;
+	const local = await git(reservation.worktree, ["rev-parse", "--verify", "--quiet", "refs/tenet/records^{commit}"], true);
+	if (local.code === 0 && local.stdout.trim() !== reservation.records_revision) return false;
+	if (local.code !== 0 && reservation.records_revision) return false;
+	if (!context.core.definitionAnswer) return false;
+	const answer = await context.core.definitionAnswer({
+		...coreStreams(context, reservation.worktree), work, branch: reservation.branch, events: inspected.events ?? [],
+	});
+	return answer.verdict === "approve";
 }
 
 async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {
-	const message = "The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here.";
+	const message = "The define change is saved. The runner is waiting for the recorder to post the Owner's approval request.";
 	reservation.phase = "accepted";
 	reservation.recovery_action = message;
 	await saveReservation(context.checkout, reservation);
 	context.onError?.(new RunnerError("TN-RUNNER-BUSY", message, {
 		exitCode: 4,
-		fix: "Careful changes stop here in this version.",
+		fix: "The recorder posts the approval request; the runner reads it from the records ref.",
 	}));
 	return { work, state: "waiting-human", attempt: reservation.attempt };
 }
@@ -1255,7 +1284,7 @@ async function executeAgentStep(
 	};
 	try {
 		const beforeHost = await workingSnapshot(reservation.worktree);
-		const corePaths = [...new Set([...assignmentCorePaths, ...await workingDelta(
+		const corePaths = [...new Set([...(reservation.move_paths ?? []), ...assignmentCorePaths, ...await workingDelta(
 			reservation.worktree,
 			beforeCore,
 			beforeHost,
@@ -1426,7 +1455,8 @@ async function executeAgentStep(
 			attempt: assignment.assignment.attempt,
 			assignment_digest: assignment.digest,
 			outputs: validatedOutputs.resultReceipts,
-			proposed_events: [],
+			proposed_events: await proposedEvents(output, assignment.assignment, work, reservation, context),
+			...(await resultEvidence(output, assignment.assignment)),
 		});
 		const resultSha256 = createHash("sha256")
 			.update(await readFile(resultFile))
@@ -1481,6 +1511,121 @@ async function executeAgentStep(
 			}
 		}
 		throw error;
+	}
+}
+
+async function proposedEvents(
+	output: { summary: unknown; proposed_events?: unknown[] },
+	assignment: AssignResult["assignment"],
+	work: string,
+	reservation: Reservation,
+	context: StartContext,
+): Promise<unknown[]> {
+	if (output.proposed_events !== undefined) {
+		if (!Array.isArray(output.proposed_events)) throw configError("adapter.proposed_events", "the host proposed_events must be an array");
+		return output.proposed_events;
+	}
+	let summary = output.summary;
+	if (typeof summary === "string") {
+		const text = summary;
+		try { summary = JSON.parse(text) as unknown; }
+		catch {
+			if (text.trim().startsWith("{") || text.trim().startsWith("[")) {
+				throw configError("adapter.summary", "the host summary looks like JSON but is malformed");
+			}
+			return [];
+		}
+	}
+	if (typeof summary !== "object" || summary === null || Array.isArray(summary)) return [];
+	const value = summary as Record<string, unknown>;
+	if (value.proposed_events !== undefined) {
+		if (!Array.isArray(value.proposed_events)) throw configError("adapter.proposed_events", "the host proposed_events must be an array");
+		return value.proposed_events;
+	}
+	if (assignment.step !== "review" || !("findings" in value)) return [];
+	if (!Array.isArray(value.findings)) throw configError("adapter.findings", "the reviewer findings must be an array");
+	if (!context.core.workCriteriaBinding) throw configError("review.findings", "the core cannot bind the reviewed definition and criteria");
+	const binding = await context.core.workCriteriaBinding({ ...coreStreams(context, reservation.worktree), work });
+	const resolved = new Set(Array.isArray(value.resolved) ? value.resolved : []);
+	const open = value.findings.some((finding) =>
+		typeof finding === "object" && finding !== null && (finding as { substantiated?: unknown }).substantiated === true &&
+		!resolved.has((finding as { id?: unknown }).id));
+	const result = typeof value.result === "string" && ["pass", "fail", "inconclusive", "skipped", "unknown"].includes(value.result)
+		? value.result : open ? "fail" : "pass";
+	const payload = {
+		round: typeof value.round === "number" ? value.round : assignment.attempt,
+		judge: typeof value.judge === "string" ? value.judge : assignment.card,
+		model_family: typeof value.model_family === "string" ? value.model_family : "unknown",
+		status: value.status === "incomplete" ? "incomplete" : "complete",
+		findings: value.findings,
+		invalid: Array.isArray(value.invalid) ? value.invalid : [],
+		resolved: Array.isArray(value.resolved) ? value.resolved : [],
+		requires_human: value.requires_human === true,
+	};
+	return [{ type: "evidence.recorded", data: {
+		kind: "review",
+		subject: { kind: "definition", digest: "sha256:" + sha256(jcs({ definition: binding.definition_digest, criteria: binding.criteria_digest })) },
+		claims: ["review-converged"], method: "review", result, producer: { source: "local" }, payload,
+	} }];
+}
+
+async function resultEvidence(
+	output: { summary: unknown; evidence?: unknown[] },
+	assignment: AssignResult["assignment"],
+): Promise<{ evidence?: string[] }> {
+	let value = output.evidence;
+	if (value === undefined && typeof output.summary === "object" && output.summary !== null && !Array.isArray(output.summary)) {
+		value = (output.summary as Record<string, unknown>).evidence as unknown[] | undefined;
+	}
+	const card = assignment.card.split(/[\\/]/).pop()?.replace(/\.md$/i, "");
+	const required = card === "test-writer" || assignment.station === "define" && assignment.step === "tests";
+	if (value === undefined) {
+		if (required) throw new RunnerError("TN-WORK-PIN", "The test writer did not return baseline failure evidence.", {
+			exitCode: 1, fix: "Return evidence naming the failing baseline case before the change.",
+		});
+		return {};
+	}
+	if (!Array.isArray(value) || value.length === 0) {
+		throw new RunnerError("TN-WORK-PIN", "The test writer returned empty or invalid baseline failure evidence.", {
+			exitCode: 1, fix: "Return a nonempty evidence array naming the failing baseline case.",
+		});
+	}
+	const evidence: string[] = [];
+	for (const entry of value) {
+		if (typeof entry !== "string" || entry.trim().length === 0) {
+			throw new RunnerError("TN-WORK-PIN", "The test writer returned empty or invalid baseline failure evidence.", {
+				exitCode: 1, fix: "Return a nonempty evidence array naming the failing baseline case.",
+			});
+		}
+		evidence.push(entry);
+	}
+	return { evidence };
+}
+
+async function captureExternalMove(work: string, reservation: Reservation, context: StartContext): Promise<void> {
+	const root = await activePacketRoot(reservation.worktree, work, reservation.branch);
+	if (!root) return;
+	const dirty = (await outstandingPaths(reservation.worktree)).filter((filename) =>
+		filename.toLowerCase().startsWith(root.toLowerCase()));
+	const packet = dirty.find((filename) => filename.toLowerCase() === `${root}packet.yaml`.toLowerCase());
+	const events = dirty.filter((filename) => filename.toLowerCase().startsWith(`${root}events/`.toLowerCase()) && filename.endsWith(".json"));
+	if (!packet || !events.length) return;
+	const parsed = await readYaml(path.join(reservation.worktree, ...packet.split("/")));
+	if (!plainObject(parsed) || (parsed.stage !== "build" && parsed.stage !== "verify")) return;
+	const matching: string[] = [];
+	for (const filename of events) {
+		const raw = await readLocalArtifact(reservation.worktree, filename, false);
+		if (!raw) continue;
+		const event = parseLocalArtifact(filename, raw);
+		if (plainObject(event) && event.type === "work.moved" && event.work === work &&
+			plainObject(event.data) && event.data.station === parsed.stage) matching.push(filename);
+	}
+	if (!matching.length) return;
+	const paths = [...new Set([...(reservation.move_paths ?? []), packet, ...matching])];
+	await assertCorePaths(paths, new Set(), work, reservation.branch, reservation.worktree);
+	if (JSON.stringify(paths) !== JSON.stringify(reservation.move_paths ?? [])) {
+		reservation.move_paths = paths;
+		await saveReservation(context.checkout, reservation);
 	}
 }
 
@@ -1732,6 +1877,10 @@ export async function completeAcceptedResult(
 	delete reservation.pending_acceptance;
 	await saveReservation(context.checkout, reservation);
 	await pushAndDraft(context.checkout, reservation, false, context.forge);
+	if (reservation.move_paths) {
+		delete reservation.move_paths;
+		await saveReservation(context.checkout, reservation);
+	}
 }
 
 export async function persistStartedRun(input: {
@@ -2476,41 +2625,41 @@ async function assertCorePaths(
 		const activePacket = packet ?? (work && segment?.toLowerCase().startsWith(`${work.toLowerCase()}-`)
 			? `tenet/packets/${segment.toLowerCase()}/` : undefined);
 		if (!allowed.has(filename) && (!activePacket || portable.split("/").includes("..") ||
-			!portable.toLowerCase().startsWith(activePacket))) {
+			!portable.toLowerCase().startsWith(activePacket.toLowerCase()))) {
 			throw configError(
 				filename,
 				"the core changed a non-packet path without a validated output receipt",
 			);
 		}
 	}
+}
 
-	async function activePacketRoot(worktree: string, work: string, branch?: string | null): Promise<string | undefined> {
-		const directory = path.join(worktree, "tenet", "packets");
-		const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
-			if (isMissingPath(error)) return [];
+async function activePacketRoot(worktree: string, work: string, branch?: string | null): Promise<string | undefined> {
+	const directory = path.join(worktree, "tenet", "packets");
+	const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
+		if (isMissingPath(error)) return [];
+		throw error;
+	});
+	const candidates = entries.filter((entry) => entry.isDirectory() && entry.name.toLowerCase().startsWith(`${work.toLowerCase()}-`));
+	const segment = branch?.replace(/^tenet\//i, "");
+	const branchMatch = segment ? candidates.find((entry) => entry.name.toLowerCase() === segment.toLowerCase()) : undefined;
+	if (branchMatch) {
+		const packet = await readYaml(path.join(directory, branchMatch.name, "packet.yaml")).catch((error) => {
+			if (isMissingPath(error)) return undefined;
 			throw error;
 		});
-		const candidates = entries.filter((entry) => entry.isDirectory() && entry.name.toLowerCase().startsWith(`${work.toLowerCase()}-`));
-		const segment = branch?.replace(/^tenet\//i, "");
-		const branchMatch = segment ? candidates.find((entry) => entry.name.toLowerCase() === segment.toLowerCase()) : undefined;
-		if (branchMatch) {
-			const packet = await readYaml(path.join(directory, branchMatch.name, "packet.yaml")).catch((error) => {
-				if (isMissingPath(error)) return undefined;
-				throw error;
-			});
-			if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() !== work.toLowerCase()) return undefined;
-			return `tenet/packets/${branchMatch.name.toLowerCase()}/`;
-		}
-		const matching: string[] = [];
-		for (const entry of candidates) {
-			const packet = await readYaml(path.join(directory, entry.name, "packet.yaml")).catch((error) => {
-				if (isMissingPath(error)) return undefined;
-				throw error;
-			});
-			if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() === work.toLowerCase()) matching.push(entry.name);
-		}
-		return matching.length === 1 ? `tenet/packets/${matching[0]?.toLowerCase()}/` : undefined;
+		if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() !== work.toLowerCase()) return undefined;
+		return `tenet/packets/${branchMatch.name}/`;
 	}
+	const matching: string[] = [];
+	for (const entry of candidates) {
+		const packet = await readYaml(path.join(directory, entry.name, "packet.yaml")).catch((error) => {
+			if (isMissingPath(error)) return undefined;
+			throw error;
+		});
+		if (plainObject(packet) && typeof packet.id === "string" && packet.id.toLowerCase() === work.toLowerCase()) matching.push(entry.name);
+	}
+	return matching.length === 1 ? `tenet/packets/${matching[0]}/` : undefined;
 }
 
 export async function validateAdapterOutputs(

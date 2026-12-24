@@ -1,8 +1,10 @@
 # Reference runner
 
-> **0.4.2.** This page describes the reference runner and how it handles careful changes. The packed core and runner report `0.4.2`; no live real-sandbox careful-lane proof is claimed.
+> **0.4.3.** This page describes the reference runner and how it handles careful changes. The packed core and runner report `0.4.3`; no live real-sandbox careful-lane proof is claimed.
 
-> **Early preview:** the runner moves careful work to `define`, starts `shape`, and accepts its result. The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here. No approval is claimed.
+> **Early preview:** the runner moves careful work to `define`, runs `shape` and `review`, and stops until the Owner answers the approval request on the pull request. Start it again after the approval: it runs the tests, pins them, builds, verifies and marks the pull request ready. This was tried with a stand-in forge, agent host and CI, not on a live project.
+
+> **0.4.3 preview:** when the core define loop offers another agent step, the runner follows `shape`, `review`, and `tests` in order. It waits for the recorder or a person when approval is needed. A reviewer may return `proposed_events` or a summary with `findings`; the runner passes them to core.
 
 The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
@@ -29,7 +31,7 @@ tenet-runner --version
 | Option | Allowed value | Meaning |
 |---|---|---|
 | `--adapter` | `claude-code`, `copilot-cli`, `command` | Select one adapter. There is no fallback. |
-| `--until` | `approval`, `pull-request`, `done` | Stop at that settled point. Default: `done`. Careful work has no definition approval request yet. |
+| `--until` | `approval`, `pull-request`, `done` | Stop at that settled point. Default: `done`. Careful work also stops until the Owner answers the approval request on the pull request. |
 | `--wait-minutes` | zero or a positive integer | Wait at a person gate. Default: `0`. CI waiting uses `limits.ci_wait_minutes`. |
 | `--parallel` | positive integer | Number of work items to run at once. Default: `1`. |
 | `--allow-untested` | no value | Permit an installed named host whose exact version/platform is absent from `tested.json`. |
@@ -39,7 +41,7 @@ tenet-runner --version
 | `--type` | non-empty text | Required with `--new`. The work command validates the project-specific value. |
 | `--work-type` | non-empty text | Required with `--new`. The work command validates the project-specific value. |
 | `--lane` | `quick`, `careful`, `deep` | New-work lane. Omit it to use the work command default. |
-| `--base` | branch name | In 0.4.2, the base and publication target for new or existing work. An explicit value works without `origin/HEAD`; omit it to use the repository default branch. |
+| `--base` | branch name | In 0.4.3, the base and publication target for new or existing work. An explicit value works without `origin/HEAD`; omit it to use the repository default branch. |
 | `--json` | no value | Emit the standard JSON envelope. |
 | `--cwd` | path | Use another checkout without changing the process directory. |
 | `--release-uncertain` | no value | With `stop <work>`, record the person's confirmation that the old process is gone. |
@@ -48,7 +50,7 @@ tenet-runner --version
 Without `--json`, commands write human-readable facts to stderr. With `--json`, stdout emits:
 
 ```json
-{"ok":false,"command":"tenet-runner start","version":"0.4.2","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
+{"ok":false,"command":"tenet-runner start","version":"0.4.3","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
 ```
 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
@@ -57,7 +59,7 @@ Without `--json`, commands write human-readable facts to stderr. With `--json`, 
 
 For careful work at `intake`, the runner moves to `define` and starts the `shape` step. With `--new`, it checks GitHub pull-request access before creating runner state or pushing the branch.
 
-In 0.4.2, the runner checks the publication base for existing careful work before launching the agent. Without `origin/HEAD`, pass `--base <branch>` to `tenet-runner start`.
+In 0.4.3, the runner checks the publication base for existing careful work before launching the agent. Without `origin/HEAD`, pass `--base <branch>` to `tenet-runner start`.
 
 Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree. The proof used a local bare origin and a fixture `gh`, not a live GitHub remote.
 
@@ -69,9 +71,13 @@ tenet-runner --json status CP-0001
 tenet-runner --json start CP-0001 --adapter command --until pull-request
 ```
 
-The fixture host changed the allowed definition and criteria files. The approval-target command accepted `shape` and published a fixture draft, then returned `waiting-human` with `TN-RUNNER-BUSY` and exit `1`: `The shaped change is saved. This version cannot create the Owner's approval request yet; careful changes stop here.` `status` returned phase `accepted`, step `shape`, and the same recovery message.
+The fixture host changed the allowed definition and criteria files. The approval-target command accepted `shape` and `review` and published a fixture draft, then returned `waiting-human` with `TN-RUNNER-BUSY` and exit `1` until the recorder posted the approval request and the Owner answered it. An answer of stop or revise, an approval withdrawn later, or an edit to the approved definition keeps the tests from starting.
 
-In a fresh proof checkout, the pull-request target also returned `waiting-human` and exit `1`. The fixture forge created draft `#1` and left it in draft (`ready:false`); it did not mark the unapproved careful change ready. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
+To answer the approval request, comment on the pull request with `/tenet approve @<code>`, `/tenet pick 1 @<code>` to stop, or `/tenet pick 2 @<code>` to revise. The request shows the code. GitHub does not let you approve a pull request you opened yourself, so use a comment. At `verify` and `assure`, the person who opened the pull request cannot approve it.
+
+Before the approval, the pull-request target also returned `waiting-human` and exit `1`. The fixture forge created draft `#1` and left it in draft (`ready:false`); it did not mark the unapproved careful change ready. After the approval, the same command ran the tests, pinned them, built, verified and marked the draft ready.
+
+Before it builds, Tenet runs the new tests on the code without the change, and each one must fail there. This needs a Node project with its packages installed in your main checkout, for the same dependencies as the code without the change. In other projects the result is inconclusive and the build does not start. A test for something new must load it inside the test case: a test file that cannot load proves nothing. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
 
 ## Configuration
 
@@ -148,6 +154,8 @@ A refusal made before a host starts does not replace the prior reservation: its 
 ## Results and records
 
 The runner submits outputs through `tenet result` and keeps accepted output only. It uses `run.started` and `run.ended` records. By default it keeps only allowlisted structured diagnostics: exit code, terminal state, duration, usage, cost, error class and changed files.
+
+For a `review` step, the runner passes host `proposed_events` to core. If the host instead returns a summary with `findings`, the runner wraps them as review evidence for the current definition and criteria.
 
 `run.started` records the runner, adapter and card in the actor chain, plus adapter host/version and platform information. `run.ended` records terminal state, usage, cost and subrun summaries; it does not carry `actor_chain`. An unavailable host version is `"unknown"`; a configured cost cap is recorded as `declared` or `unenforced`, and no configured cap is represented as `null`.
 

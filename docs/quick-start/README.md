@@ -8,7 +8,7 @@ These pages describe the two ways to try the same packed Tenet candidate:
 Before choosing a journey, read the [prerequisites and prompt](agent-prompt.md).
 The published README quick start is mirrored in
 [readme-first-screen.md](readme-first-screen.md). The reference runner is
-available. [Careful changes are an early preview: they stop after shaping.](../status.md#shipped-by-release)
+available. [Careful changes are an early preview: they have not run on a live project yet.](../status.md#shipped-by-release)
 The automated proof does not run the runner; the qualifying-host stage needs a
 qualified host and a person.
 

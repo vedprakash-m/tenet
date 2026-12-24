@@ -19,8 +19,12 @@ import { check } from "../specs/check.js";
 import { validate } from "../core/schema.js";
 import { firstLoopStep, loadPolicy } from "../policy/index.js";
 import type { Event, Packet } from "../types/generated.js";
-import { projectWorkNext } from "../views/next.js";
+import { projectWorkNext, type NextAction } from "../views/next.js";
 import { reconstructWork } from "../views/reconstruction.js";
+
+type Projected = { next_actions: NextAction[] };
+/** What the define loop adds to the next actions. The CLI supplies it: this module does not import `work`. */
+export type RefineNext = (cwd: string, work: string, projected: Projected) => Promise<Projected>;
 
 export type McpIo = {
   cwd?: string;
@@ -29,6 +33,7 @@ export type McpIo = {
   stdout?: { write(value: string | Uint8Array): unknown };
   stderr?: { write(value: string | Uint8Array): unknown };
   now?: () => Date;
+  refineNext?: RefineNext;
 };
 
 type JsonRpcId = string | number | null;
@@ -394,6 +399,7 @@ async function callTool(
   name: string,
   rawArguments: unknown,
   now: () => Date,
+  refineNext?: RefineNext,
 ): Promise<{ text: string; result: JsonObject }> {
   const args = rawArguments === undefined ? {} : object(rawArguments);
   if (args === null) throw new Error("arguments must be an object");
@@ -415,7 +421,9 @@ async function callTool(
     return { text: textForResult(name, result), result };
   }
   if (name === "tenet_next") {
-    const result = await nextTool(cwd, args);
+    const projected = await nextTool(cwd, args);
+    const result = refineNext && typeof args.work === "string"
+      ? { ...await refineNext(cwd, args.work, projected as JsonObject & Projected) } : projected;
     return { text: textForResult(name, result), result };
   }
   if (name === "tenet_reconstruct") {
@@ -470,6 +478,7 @@ async function request(
         params.name,
         params.arguments,
         io.now ?? (() => new Date()),
+        io.refineNext,
       );
       return resultResponse(id, {
         content: [{ type: "text", text }],

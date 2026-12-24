@@ -112,6 +112,8 @@ export function parseClaudeOutput(
 	const parsed: unknown = JSON.parse(stdout.trim());
 	if (!isRecord(parsed))
 		throw new Error("Claude Code output must be an object");
+	if (parsed.evidence !== undefined && !Array.isArray(parsed.evidence))
+		throw new Error("Claude Code output.evidence must be an array");
 	const cost: Cost =
 		typeof parsed.total_cost_usd === "number"
 			? { amount: parsed.total_cost_usd, unit: "USD", status: "known" }
@@ -121,6 +123,8 @@ export function parseClaudeOutput(
 		output: {
 			outputs: files,
 			summary: parsed.result ?? parsed,
+			...(Array.isArray(parsed.proposed_events) ? { proposed_events: parsed.proposed_events } : {}),
+			...(Array.isArray(parsed.evidence) ? { evidence: parsed.evidence } : {}),
 		},
 		status: {
 			state: exitCode === 0 ? ("done" as const) : ("failed" as const),

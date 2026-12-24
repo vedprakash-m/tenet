@@ -78,7 +78,7 @@ tenet-runner start <work>
 ```
 
 See [work commands](../work-commands.md) and the
-[reference runner](../reference-runner.md). [Careful changes are an early preview: they stop after shaping.](../status.md#shipped-by-release)
+[reference runner](../reference-runner.md). [Careful changes are an early preview: they have not run on a live project yet.](../status.md#shipped-by-release)
 The automated quick-start verifier does not run this stage, so it reports it
 as `PENDING`.
 

@@ -43,6 +43,9 @@ export async function sealedSubject(cwd: string): Promise<{ digest: string; dirt
   };
 }
 
+/** How long a stopped check may take to close its output before Tenet stops waiting for it. */
+const closeGraceMs = 5_000;
+
 export function executeCommand(
   command: string,
   options: { cwd: string; timeoutMs: number; ci: boolean },
@@ -64,12 +67,25 @@ export function executeCommand(
     let size = 0;
     let timedOut = false;
     let oversized = false;
+    let giveUp: NodeJS.Timeout | undefined;
+    function finish(code: number | null): void {
+      clearTimeout(timer);
+      clearTimeout(giveUp);
+      if (oversized) reject(new Error("check output exceeds 50 MB"));
+      else resolve({ exitCode: code, stdout: Buffer.concat(chunks), timedOut });
+    }
     function stop(): void {
       if (child.pid === undefined) return;
+      // A program the check left behind can keep the output open, and then "close" never comes.
+      giveUp ??= setTimeout(() => {
+        child.stdout.destroy();
+        child.unref();
+        finish(child.exitCode);
+      }, closeGraceMs);
       if (detached) {
         try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill(); }
       } else {
-        spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
+        spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true, timeout: 10_000 });
         child.kill();
       }
     }
@@ -79,12 +95,8 @@ export function executeCommand(
       if (size > bundleLimit) { oversized = true; stop(); }
       else chunks.push(chunk);
     });
-    child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("close", (code) => {
-      clearTimeout(timer);
-      if (oversized) reject(new Error("check output exceeds 50 MB"));
-      else resolve({ exitCode: code, stdout: Buffer.concat(chunks), timedOut });
-    });
+    child.once("error", (error) => { clearTimeout(timer); clearTimeout(giveUp); reject(error); });
+    child.once("close", finish);
   });
 }
 

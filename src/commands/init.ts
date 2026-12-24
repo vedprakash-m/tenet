@@ -77,6 +77,12 @@ function answerBoolean(answer: string, fallback: boolean): boolean {
   return ["y", "yes"].includes(normalized);
 }
 
+// A GitHub login: letters, digits and single hyphens; managed accounts add one "_<short code>".
+function githubLogin(answer: string): string | null {
+  const login = answer.replace(/^@/, "");
+  return login.length <= 39 && /^[a-z\d]+(?:-[a-z\d]+)*(?:_[a-z\d]+)?$/i.test(login) ? login : null;
+}
+
 function promptLabel(prompt: PreflightPrompt): string {
   if (prompt.key === "reporterEdit") return `${prompt.question} [y/N] `;
   if (prompt.key === "localHosts") return `${prompt.question} [y/N] `;
@@ -258,7 +264,9 @@ function preflightText(result: PreflightResult, unchanged?: Set<string>): string
   return lines.join("\n");
 }
 
-function successText(value: InitResult, offline: boolean, hasTestCheck: boolean, hasCommit: boolean): string {
+const noApprover = "No GitHub account can answer approval requests yet. Add `forge_accounts: [<your account>]` to your entry under owners in tenet.yaml.";
+
+function successText(value: InitResult, offline: boolean, hasTestCheck: boolean, hasCommit: boolean, needsApprover: boolean): string {
   if (value.cancelled) return "Cancelled. No files were changed.";
   const count = value.wrote.created.length + value.wrote.blocks.length +
     value.wrote.keys.length + value.wrote.local_keys.length;
@@ -277,6 +285,7 @@ function successText(value: InitResult, offline: boolean, hasTestCheck: boolean,
         ? [`First findings: ${otherFindings.map(({ message }) => message).join(" · ")}`]
         : []),
       ...(!hasTestCheck ? ["No test check configured. Add checks.test in tenet.yaml (see docs/getting-started.md#configure-your-tests)."] : []),
+      ...(needsApprover ? [noApprover] : []),
       next,
     ].join("\n");
   }
@@ -284,6 +293,7 @@ function successText(value: InitResult, offline: boolean, hasTestCheck: boolean,
     `Set up Tenet${count === 0 ? " (already current)" : ""}.`,
     findings,
     ...(!hasTestCheck ? ["No test check configured. Add checks.test in tenet.yaml (see docs/getting-started.md#configure-your-tests)."] : []),
+    ...(needsApprover ? [noApprover] : []),
     next,
   ].join("\n");
 }
@@ -336,6 +346,9 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
         let prepared = await inspect(options);
         if (prepared.diagnostics.length > 0) return { findings: prepared.diagnostics };
         const answers: PreflightAnswers = {};
+        // An existing policy already says who the owners are, so only a first setup asks.
+        const asksApprover = prepared.facts.repository.forge === "github" &&
+          !existsSync(path.join(context.cwd, "tenet.yaml"));
         let next: AsyncIterator<string> | undefined;
         const ask = async (label: string): Promise<string | null> => {
           context.stdout.write(label);
@@ -379,6 +392,15 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
             } else {
               answers.allowReporterEdit = answerBoolean(answer, false);
             }
+          }
+          if (asksApprover) {
+            const answer = await ask("Which GitHub account may answer approval requests? (blank to skip) ");
+            if (answer === null) return { findings: [noTty()] };
+            const login = answer === "" ? "" : githubLogin(answer);
+            if (login === null) {
+              return { findings: [diagnostic("init", `not one GitHub account name: ${answer}`)] };
+            }
+            answers.approverAccount = login;
           }
           const localPrompt = prepared.prompts.find(({ key }) => key === "localHosts");
           if (localPrompt) {
@@ -443,7 +465,8 @@ export function makeInitCommand(dependencies: InitDependencies = {}): CommandSpe
           }
         }
         if (!context.json) {
-          context.stdout.write(`${successText(value, offline, prepared.facts.runner !== null, prepared.facts.repository.head !== null)}\n`);
+          context.stdout.write(`${successText(value, offline, prepared.facts.runner !== null, prepared.facts.repository.head !== null,
+            asksApprover && !value.cancelled && !answers.approverAccount)}\n`);
         }
         return { result: context.json ? value : null, findings: [] };
       } catch (error) {

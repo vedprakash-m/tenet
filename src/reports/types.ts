@@ -11,9 +11,20 @@ export type TestCase = {
   duration_ms?: number;
 };
 
+export type TestSuite = {
+  name: string;
+  tests?: number;
+  failures?: number;
+  errors?: number;
+  skipped?: number;
+  cases: string[];
+  case_statuses?: TestStatus[];
+};
+
 export type TestReport = {
   runner: "junit" | "ctrf" | "go-test-json" | "jest-json" | "none";
   cases: TestCase[];
+  suites?: TestSuite[];
   teardown_failed: boolean;
   inconclusive: boolean;
 };

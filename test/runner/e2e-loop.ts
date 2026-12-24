@@ -212,6 +212,7 @@ export async function runStationLoop({ strayVerify = false } = {}): Promise<Reco
 					definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64),
 				} }] : [] };
 			},
+			async definitionAnswer() { return { verdict: approved ? "approve" : null }; },
 			async workCriteriaBinding() {
 				return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
 			},
@@ -573,6 +574,7 @@ export async function runLocalLoop(
 					definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64),
 				} }] : [] };
 			},
+			async definitionAnswer() { return { verdict: approved ? "approve" : null }; },
 			async workCriteriaBinding() {
 				return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
 			},
@@ -1283,6 +1285,7 @@ export async function runParallelLoop(): Promise<Record<string, unknown>> {
 					definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64),
 				} }] };
 			},
+			async definitionAnswer() { return { verdict: "approve" }; },
 			async workCriteriaBinding() {
 				return { definition_digest: "sha256:" + "d".repeat(64), criteria_digest: "sha256:" + "c".repeat(64) };
 			},

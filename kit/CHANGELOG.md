@@ -2,7 +2,34 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.4.3
+
+> Careful changes are an early preview: they run from shaping to a ready pull request with a stand-in forge, agent host and CI. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.
+
+### Added
+
+- The recorder asks for the Owner's approval of a careful definition, and the runner continues after the answer through tests, build and verify to a ready pull request.
+- `tenet record --pin-tests` runs the pinned tests on the code without the change. Each must fail there; the test writer's own words no longer count.
+- `tenet init` asks which GitHub account may answer approval requests on a first setup.
+
+### Changed
+
+- One check decides whether a definition is approved. A stop, a revise, a withdrawn approval or an edited definition is never read as an approval.
+- A test file with sub-tests can prove an acceptance item.
+- Re-running only the failed jobs keeps the proof of the jobs that did not run again.
+- `Tenet tests` passes with a message, and checks nothing, while the base branch has no Tenet files at all.
+- The pull request template has a visible `## Acceptance` section.
+- A damaged `.tenet/manifest.local.json` is reported with recovery steps.
+- At the `verify` and `assure` levels a local approval counts only when its request allowed local proof.
+- `tenet next` suggests a fetch of the records that Git refuses when their history was rewritten.
+
+### Migrations
+
+- None.
+
 ## 0.4.2
+
+> Never published to npm. Its changes ship in 0.4.3.
 
 > Careful changes are an early preview: they stop after shaping, because this version cannot create the Owner's approval request. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.
 

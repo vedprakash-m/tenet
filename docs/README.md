@@ -1,6 +1,6 @@
 # Tenet documentation
 
-This documentation covers careful work commands and the reference runner. [Careful changes are an early preview: they stop after shaping.](status.md#shipped-by-release)
+This documentation covers careful work commands and the reference runner. [Careful changes are an early preview: they have not run on a live project yet.](status.md#shipped-by-release)
 
 - [Getting started](getting-started.md) - install Tenet and set up a repository
 - [Commands](commands.md) - command options and output

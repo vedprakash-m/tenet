@@ -11,6 +11,9 @@ import { activeLeases } from "../kernel/leases.js";
 import { subject } from "../kernel/subjects.js";
 import { agentLoopSteps, loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
+import { definitionAnswer, localApprovalCounts } from "./approvals.js";
+import { runBaseline } from "./baseline.js";
+import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
 
@@ -226,11 +229,8 @@ async function definitionScope(identity: WorkIdentity): Promise<string[]> {
 
 async function approvedCriteria(identity: WorkIdentity) {
   const binding = await criteriaBinding(identity);
-  const approval = [...await packetEvents(identity)].reverse().find((event) =>
-    event.type === "decision.made" && event.data?.name === "approve-definition");
-  if (!approval ||
-      approval.data?.definition_digest !== binding.definition_digest ||
-      approval.data?.criteria_digest !== binding.criteria_digest) {
+  const { approval } = await definitionAnswer(identity, await packetEvents(identity));
+  if (!approval) {
     throw problem(
       "TN-WORK-STALE",
       "The definition or criteria changed after approval.",
@@ -681,6 +681,11 @@ export async function workResult(
       acceptedEvents.push(event);
       prev = [event.id];
     }
+    if (bound.assignment.station === "define" && result.step === "review") {
+      const gate = await reviewGate(identity, await loadPolicy({ cwd: identity.cwd }), allEvents, acceptedEvents,
+        resultDigest, now);
+      if (gate) acceptedEvents.push(gate);
+    }
     const accepted = { ...result, accepted_at: now.toISOString().replace(/\.\d{3}Z$/, "Z"), digest: resultDigest };
     await writeAtomic(journalPath, JSON.stringify({
       result: accepted,
@@ -766,9 +771,15 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
     const digest = "sha256:" + sha256(jcs(withoutDigest));
     if (value.digest !== digest || record.digest !== digest) continue;
     const pin = value as unknown as PinRecord;
-    const approval = [...events].reverse().find((event) =>
+    const answer = await definitionAnswer(identity, events);
+    if (answer.verdict !== null && answer.verdict !== "approve") continue;
+    const local = [...events].reverse().find((event) =>
       event.type === "decision.made" && event.data?.name === "approve-definition");
-    if (approval?.id !== pin.definition_approval) continue;
+    // An event of this work that says something other than approve is not an approval of the pins.
+    const approval = local?.id === pin.definition_approval
+      ? local.data?.option === undefined || local.data.option === "approve" ? local : undefined
+      : answer.approval?.id === pin.definition_approval ? answer.approval : undefined;
+    if (!approval || approval === local && !await localApprovalCounts(identity, events, local)) continue;
     if (approval.data?.definition_digest !== undefined &&
         approval.data?.definition_digest !== pin.definition_digest) continue;
     const definition = await readFile(path.join(identity.directory, "definition.md"));
@@ -785,6 +796,20 @@ async function currentPin(identity: WorkIdentity): Promise<{ filename: string; p
     return { filename, pin };
   }
   return undefined;
+}
+
+/** The baseline of this pin as it was recorded: the file must still be the bytes its event names. */
+async function recordedBaseline(identity: WorkIdentity, pinId: string): Promise<PinRecord["baseline"] | undefined> {
+  const text = await readFile(path.join(identity.directory, "pins", pinId + ".json"), "utf8").catch(() => undefined);
+  if (text === undefined) return undefined;
+  let pin: PinRecord;
+  try { pin = JSON.parse(text) as PinRecord; }
+  catch { return undefined; }
+  const { digest, ...rest } = pin;
+  if (digest !== "sha256:" + sha256(jcs(rest))) return undefined;
+  const recorded = (await packetEvents(identity)).some((event) => event.type === "evidence.recorded" &&
+    event.data?.kind === "pin" && event.data.pin === pinId && event.data.digest === digest);
+  return recorded ? pin.baseline : undefined;
 }
 
 export async function recordPinTests(
@@ -840,7 +865,8 @@ export async function recordPinTests(
       : error;
   }
   const definitionDigest = binding.definition_digest;
-  const cases = binding.criteria.acceptance.map((entry) => entry.id);
+  // Only a case that a test proves can be mapped to a pinned test.
+  const cases = binding.criteria.acceptance.filter((entry) => entry.methods.includes("test")).map((entry) => entry.id).sort();
   const tests: Array<{ path: string; digest: string }> = [];
   for (const output of writerResult.outputs) {
     const parsed = parseOutput(output);
@@ -868,13 +894,27 @@ export async function recordPinTests(
       .then((value) => value.trim(), async () => (await git(["rev-parse", "HEAD"], { cwd: identity.cwd })).trim());
   }
   const policy = await loadPolicy({ cwd: identity.cwd });
-  const failureId = writerResult.evidence?.find((entry) => entry.trim().length > 0);
-  baseline = {
-    subject: await subject(baseRef, { records_dir: policy.paths.records }, { cwd: identity.cwd }),
-    result: failureId ? "fail" : "inconclusive",
-    ...(failureId ? { failure_id: failureId } : {}),
-  };
   const pinId = sha256(selected.digest + definitionDigest);
+  const treeSubject = await subject(baseRef, { records_dir: policy.paths.records }, { cwd: identity.cwd });
+  const unproven: Finding[] = [];
+  // A rerun returns the same pin, so the baseline already recorded on this base is not run again.
+  const kept = await recordedBaseline(identity, pinId);
+  if (kept && kept.subject.digest === treeSubject.digest) baseline = kept;
+  else {
+    // The writer's evidence is its own words. Only a run of the pinned tests on the base proves they failed there.
+    const run = await runBaseline({
+      cwd: identity.cwd, commit: baseRef, policy, tests: tests.map((entry) => entry.path), cases,
+    });
+    baseline = {
+      subject: treeSubject,
+      ...(run.failed ? { result: "fail", failure_id: run.failure_id } : { result: "inconclusive" }),
+    };
+    if (!run.failed) {
+      unproven.push({ code: "TN-WORK-PIN", severity: "warning", rule: null, file: null, line: null,
+        message: `The baseline is inconclusive: ${run.reason}.`,
+        fix: "Correct the tests or their dependencies, then record a new test-writer attempt." });
+    }
+  }
   const withoutDigest: Omit<PinRecord, "digest"> = {
     id: pinId,
     work: identity.packet.id,
@@ -914,7 +954,7 @@ export async function recordPinTests(
           work: projectWork(identity.packet), events: [], next: null,
           pin: { id: pin.id, digest: pin.digest },
         },
-        findings: [duplicate("TN-WORK-DUPLICATE", pin.id)],
+        findings: [duplicate("TN-WORK-DUPLICATE", pin.id), ...unproven],
       };
     }
     const event = await appendWorkEvent(identity, "evidence.recorded", {
@@ -928,7 +968,7 @@ export async function recordPinTests(
         work: projectWork(identity.packet), events: [event.id], next: null,
         pin: { id: pin.id, digest: pin.digest },
       },
-      findings: [],
+      findings: unproven,
     };
   }
 
@@ -944,7 +984,7 @@ export async function recordPinTests(
       work: projectWork(identity.packet), events: [event.id], next: null,
       pin: { id: pin.id, digest: pin.digest },
     },
-    findings: [],
+    findings: unproven,
   };
 }
 

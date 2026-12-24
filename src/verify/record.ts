@@ -15,13 +15,14 @@ import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { renderCard, SummaryOverflow } from "./card.js";
+import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type DefinitionAwaitingApproval } from "./approval.js";
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
 import { keepHealthBaseline, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
-import { decisionRevision, makeRequest, renderRequest, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
+import { decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
@@ -174,27 +175,44 @@ async function checkoutTested(tested: VerificationBundle["tested"], options: { c
   return { cwd: worktree, stale, close };
 }
 
-function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, workflow: string): BundleData[] {
+async function verifiedBundles(data: BundleData[], run: WorkflowRun, base: string, workflow: string, forge: ForgeAdapter): Promise<BundleData[]> {
   const shards = new Set<string>();
-  return data.map(({ files }) => {
-    const parsed = decodeBundle(files);
+  const parsed = data.map((entry) => ({ entry, decoded: decodeBundle(entry.files) }));
+  // The latest attempt that left a bundle for each shard, which need not be the run's last attempt.
+  const newest = new Map<string, number>();
+  for (const { decoded: { bundle: { run: { job, index, attempt } } } } of parsed) {
+    newest.set(`${job}/${index}`, Math.max(attempt, newest.get(`${job}/${index}`) ?? 0));
+  }
+  const accepted: BundleData[] = [];
+  for (const { entry, decoded } of parsed) {
+    const parsed = decoded;
     const bundle = parsed.bundle;
     const shard = `${bundle.run.job}/${bundle.run.index}`;
     const candidateMetadata = ["x-candidate-id", "x-candidate-ref", "x-member-work"]
       .some((key) => Reflect.get(bundle, key) !== undefined);
     const fixedCandidate = typeof Reflect.get(bundle, "x-candidate-id") === "string";
-    if (bundle["x-repository"] !== run.repository || bundle.run.id !== run.id || bundle.run.attempt !== run.attempt ||
+    if (bundle["x-repository"] !== run.repository || bundle.run.id !== run.id || bundle.run.attempt > run.attempt ||
         !matchesWorkflow(run, workflow) || bundle.run.workflow !== run.workflow || bundle.tested.head !== run.head ||
         candidateMetadata && bundle.tested.kind !== "merge-candidate" ||
         (bundle.tested.kind === "head" || fixedCandidate) && bundle.tested.commit !== run.head ||
-        bundle.tested.base !== base || shards.has(shard)) {
+        bundle.tested.base !== base) {
       throw new Error("bundle provenance or shard differs");
     }
-    shards.add(shard);
     commit(bundle.tested.commit);
     if (bundle.tested.kind === "head" && bundle.tested.commit !== bundle.tested.head) throw new Error("tested head differs");
-    return parsed;
-  }).sort((a, b) => a.bundle.run.job.localeCompare(b.bundle.run.job) || a.bundle.run.index - b.bundle.run.index);
+    if (bundle.run.attempt < run.attempt) {
+      const reran = await forge.jobReran?.(run, bundle.run, entry.artifact_created_at);
+      if (reran === null || reran === undefined) throw new Error("bundle job rerun cannot be proven");
+      if (reran) {
+        if (bundle.run.attempt < newest.get(shard)!) continue;
+        throw new Error("bundle job ran again after its attempt");
+      }
+    }
+    if (shards.has(shard)) throw new Error("bundle provenance or shard differs");
+    shards.add(shard);
+    accepted.push(parsed);
+  }
+  return accepted.sort((a, b) => a.bundle.run.job.localeCompare(b.bundle.run.job) || a.bundle.run.index - b.bundle.run.index);
 }
 
 async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Policy["checks"]) {
@@ -812,7 +830,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           }
           return undefined;
         });
-        data = verifiedBundles(downloaded.bundles, run, base, loaded?.policy.ci?.test_workflow ?? "Tenet tests");
+        data = await verifiedBundles(downloaded.bundles, run, base, loaded?.policy.ci?.test_workflow ?? "Tenet tests", forge);
         if (!pr && data.some(({ bundle }) => bundle.tested.commit !== run?.head)) {
           throw new Error("non-PR tested revision differs from workflow run");
         }
@@ -891,6 +909,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const healthPolicyProblems: string[] = [];
   let approvedHealthPolicy = false;
   let healthDecisionKey: string | undefined;
+  let definition: DefinitionAwaitingApproval | null = null;
   const notes: string[] = [];
   if (loaded?.warning) host.push(loaded.warning);
   if (!loaded) { unavailable = true; host.push("not checked: target policy or kit unavailable"); }
@@ -996,6 +1015,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         ], local))).catch(() => null);
         if (changes) outcomeTouchesPacket = changes.some((paths) => paths.length > 0);
       }
+      if (pr && !pr.mergedAt && forge.postDecisionRequest) {
+        definition = await definitionAwaitingApproval(tested.base, tested.commit, policy.paths?.records ?? "tenet", snapshot.cwd)
+          .catch(() => null);
+      }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {
         ...emptySubject,
@@ -1083,6 +1106,18 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           pr_author: pr.author, minimum_strength: "forge-verified", waiver: { scope: { area: result.area, indicator: result.indicator }, expiry },
           finding_ids: result.findingKeys?.map((key) => result.indicator + "/" + key) ?? [] },
       });
+    }
+  }
+  if (definition && loaded && pr?.author && forge.postDecisionRequest) {
+    const asked = await definitionRequest(definition, {
+      policy: loaded.policy, pr: { number: pr.number, head: pr.head, author: pr.author }, repository: event.repository,
+      tested, evaluation, records: options.records, publish: forge.postDecisionRequest.bind(forge, pr.number),
+    });
+    if (asked.handoff) healthRequests.push(asked.handoff);
+    if (asked.note) {
+      notes.push(asked.note);
+      // A redelivery of the same run now renders a different card, so it is kept under its own key.
+      healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, definition: asked.note }));
     }
   }
   const reports = evidence.report;
@@ -1188,8 +1223,75 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       } }
       : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
-    ...(health ? { healthRequests, healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
+    ...(healthRequests.length ? { healthRequests } : {}),
+    ...(health ? { healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
     ...(healthTightening ? { healthTightening } : {}) };
+}
+
+/** The recorder's `approve-definition` request: once for these bytes under this evaluation. */
+async function definitionRequest(definition: DefinitionAwaitingApproval, input: {
+  policy: Policy; pr: { number: number; head: string; author: string }; repository: string;
+  tested: { commit: string; base: string }; evaluation: string; records: RecordsStore;
+  publish: GateDecisionHandoff["publish"];
+}): Promise<{ handoff?: GateDecisionHandoff; note?: string }> {
+  const owner = input.policy.owners?.[0];
+  if (!owner || !input.records.readDecisions) return {};
+  const stored = await input.records.readDecisions(input.pr.number).catch(() => undefined);
+  if (!stored) return {};
+  const work = `pr-${input.pr.number}`;
+  let malformed: string | undefined;
+  const parsed = (prefix: string) => Object.entries(stored.files).filter(([filename]) => filename.startsWith(prefix))
+    .flatMap(([filename, bytes]) => {
+      try { return [JSON.parse(bytes) as Record<string, string>]; }
+      catch { malformed ??= filename; return []; }
+    });
+  const shown = new Set(parsed("decisions/presentations/").map(({ request_id }) => request_id));
+  const open = parsed("decisions/requests/").some((request) => request.decision_name === APPROVE_DEFINITION &&
+    request.repository === input.repository && request.work === work && request.target === definition.work &&
+    request.definition_digest === definition.definition_digest && request.criteria_digest === definition.criteria_digest &&
+    request.evaluation_id === input.evaluation &&
+    shown.has(request.request_id));
+  const about = (decision: Record<string, unknown> | null | undefined) => decision?.name === APPROVE_DEFINITION &&
+    decision.target === definition.work && decision["x-criteria-digest"] === definition.criteria_digest &&
+    (decision.subject as { digest?: unknown }).digest === definition.definition_digest;
+  const answers = parsed(`observations/${work}/`).map((entry) => (entry as { data?: { repository?: unknown;
+    decision?: Record<string, unknown> | null; candidate?: Record<string, unknown> } }).data)
+    .filter((answer) => answer?.repository === input.repository);
+  const answered = answers.find((answer) => about(answer!.decision))?.decision;
+  // An answer that disagrees with an earlier one is kept only as a candidate.
+  const given = new Set(answers.map((answer) => answer!.candidate ?? answer!.decision).filter(about)
+    .map((decision) => `${String(decision!.kind)} ${String(decision!.choice_id ?? "")}`));
+  if (malformed) return { note: message("TN-SCHEMA", { path: malformed, schema: "records", pointer: "" }).message };
+  if (given.size > 1) {
+    return { note: "approve-definition: the answers on this definition disagree; " +
+      "change definition.md or criteria.json to get a new review and request" };
+  }
+  if (answered) {
+    return answered.kind === "approve" && answered["x-assurance"] === "detected"
+      ? { note: `approve-definition by ${String(answered.actor)}: detected, not independently verified ` +
+          `(no host binding attests credential separation) · pull request opened by ${String(answered["x-opened-by"])}` }
+      : {};
+  }
+  if (open) return {};
+  // A bot, or the Owner's own account, opening the pull request means an agent session may hold the Owner's access.
+  const sessionAccounts = [...(owner.forge_accounts ?? []), ...(input.policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? [])];
+  // The decision schema takes a commit only with its algorithm named.
+  const revision = `${input.tested.base.length === 64 ? "sha256" : "sha1"}:${input.tested.base}`;
+  return { handoff: {
+    gate: { next: { action: "request-decision" } }, commit: input.pr.head, publish: input.publish,
+    request: {
+      repository: input.repository, work, target: definition.work,
+      subject: { kind: "definition", digest: definition.definition_digest, base: revision },
+      decision_kind: "approve", decision_name: APPROVE_DEFINITION,
+      definition_digest: definition.definition_digest, criteria_digest: definition.criteria_digest,
+      question: `Approve the definition of ${definition.work} (${definition.title.replace(/[\r\n`<>@]+/g, " ")})?`,
+      choices: [...definitionChoices], evaluation_id: input.evaluation, policy_revision: revision,
+      allowed_actors: [owner.id],
+    },
+    proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [] }], level: input.policy.level,
+      pr_author: input.pr.author, minimum_strength: "forge-verified",
+      ...(sessionAccounts.some((account) => sameLogin(account, input.pr.author)) ? { agent_session_owner: owner.id } : {}) },
+  } };
 }
 
 export type GateDecisionHandoff = {

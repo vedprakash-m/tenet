@@ -285,7 +285,12 @@ test("careful readiness requires approval for the current definition and criteri
 		type: "decision.made", data: { name: "approve-definition", option: "approve", definition_digest: definition, criteria_digest: criteria },
 	});
 	const context = (events: Array<ReturnType<typeof event>>) => ({
-		core: { ...core, workInspect: async () => ({ events }), workCriteriaBinding: async () => binding },
+		core: { ...core, workInspect: async () => ({ events }), workCriteriaBinding: async () => binding,
+			definitionAnswer: async () => {
+				const latest = [...events].reverse().find((entry) => entry.type === "decision.made" && entry.data.name === "approve-definition");
+				return { verdict: latest?.data.option === "approve" && latest.data.definition_digest === binding.definition_digest &&
+					latest.data.criteria_digest === binding.criteria_digest ? "approve" : null };
+			} },
 		stdin: process.stdin, stdout: process.stdout, now: () => new Date(),
 	});
 	assert.equal(await readyEligible("CP-A", "careful", station, reservation, context([event("old", binding.criteria_digest)])), false);

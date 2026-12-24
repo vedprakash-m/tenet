@@ -181,6 +181,8 @@ export function parseCopilotOutput(
 		isRecord(finalMessage) && isRecord(finalMessage.data)
 			? finalMessage.data
 			: null;
+	if (finalData && finalData.evidence !== undefined && !Array.isArray(finalData.evidence))
+		throw new Error("Copilot CLI output.evidence must be an array");
 	const message =
 		finalData && typeof finalData.content === "string" ? finalData.content : "";
 	let summary: unknown = message;
@@ -195,6 +197,8 @@ export function parseCopilotOutput(
 		output: {
 			outputs,
 			summary,
+			...(finalData && Array.isArray(finalData.proposed_events) ? { proposed_events: finalData.proposed_events } : {}),
+			...(finalData && Array.isArray(finalData.evidence) ? { evidence: finalData.evidence } : {}),
 		},
 		status: {
 			state: reported === 0 ? ("done" as const) : ("failed" as const),

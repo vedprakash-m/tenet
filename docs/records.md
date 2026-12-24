@@ -27,8 +27,10 @@ These are immutable files once a record key is written. The recorder retries a c
 Fetch only when you want network data:
 
 ~~~sh
-git fetch --no-tags origin +refs/tenet/records:refs/tenet/records
+git fetch --no-tags origin refs/tenet/records:refs/tenet/records
 ~~~
+
+`tenet next` and `tenet record --pin-tests` read the Owner's approval of a definition from this local copy, so fetch it again after they answer. The copy is not signed: a process that can write this ref on your machine can fake an approval, as it can a local event.
 
 Read the fetched tip:
 
