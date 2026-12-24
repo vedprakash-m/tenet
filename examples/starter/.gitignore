@@ -1,4 +1,4 @@
-# tenet:begin v0.4.3
+# tenet:begin v0.4.4
 .tenet/*
 !.tenet/manifest.json
 !.tenet/manifest.local.json

@@ -54,6 +54,7 @@ export type AdapterOutput = {
 	summary: unknown;
 	proposed_events?: unknown[];
 	evidence?: unknown[];
+	"x-judge"?: unknown;
 };
 
 export type AdapterLaunch = {

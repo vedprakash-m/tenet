@@ -1,6 +1,6 @@
 # Troubleshooting
 
-This page names recorder, signing and stale-delivery findings that can appear in 0.3.0.
+This page names recorder, signing, stale-delivery and runner findings.
 
 ## Package and lock
 
@@ -13,7 +13,13 @@ tenet doctor
 tenet upgrade
 ~~~
 
-Review the upgrade plan and commit the regenerated lock and managed workflows. If the registry is unavailable, use `tenet init --offline` or `tenet upgrade --offline` only for a package whose integrity you have checked; the lock records local integrity.
+Review the changes with `git diff`, then commit every file it changed. After you install a new version, `TN-KIT-EDITED` before you have run `tenet upgrade` can simply mean that the lock is older than the package. If the registry is unavailable, use `tenet init --offline` or `tenet upgrade --offline` only for a package whose integrity you have checked; the lock records local integrity.
+
+## Runner
+
+### If the runner says it is busy
+
+`TN-RUNNER-BUSY` can mean the work is waiting for a person or the recorder, or that a runner process still owns it. Check `tenet-runner status <work>` and read its recovery message before retrying. If it says it is waiting for the recorder to post an approval request, wait; if it says it is waiting for a person, follow the named action. If the old process is still running, wait for it to finish. If the old process is gone and the runner cannot confirm that, first check that it has stopped, then use `tenet-runner stop <work> --release-uncertain`. This records your confirmation; it does not stop a live process. Do not use it while the old process is still running.
 
 ## Test reports
 

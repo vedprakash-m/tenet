@@ -46,16 +46,12 @@ jobs:
           fi
       - run: npm ci
       - run: npm run lint
-      - run: npm test
-        if: runner.os != 'Windows'
-      # One at a time, the full suite no longer fits in 60 minutes on Windows.
-      # Every file still runs; the runner tests stay one at a time.
-      - name: Test on Windows
-        if: runner.os == 'Windows'
+      # Test files run four at a time; the runner tests stay one at a time. Every file still runs.
+      - name: Run npm test
         env:
           TENET_TEST_CONCURRENCY: "4"
           TENET_TEST_SUITE_TIMEOUT_MS: "5400000"
-        run: npm run build && node scripts/test-entry.mjs
+        run: npm test
       - run: npm run check:examples
       - name: Generate Tenet verification bundle
         id: tenet-bundle

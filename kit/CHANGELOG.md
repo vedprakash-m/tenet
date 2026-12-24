@@ -2,6 +2,28 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.4.4
+
+> Careful changes are an early preview: they were tried from shaping to a merged pull request with a stand-in forge, agent host and CI. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.
+
+### Added
+
+- A merged careful change can be counted as an unsigned verified outcome. The board and the announcement gate show it as unsigned, with self-acceptance and shared roles. It never counts as signed.
+- Tenet records the accepted results of the test writer, builder and judge as `careful-result` evidence. Agents cannot propose it.
+- For a code health check that uses Tenet's own checker, Tenet can confirm that every expected file was really analyzed. Without that proof the result is `coverage_unverified`. Advisory health never blocks.
+
+### Changed
+
+- The recorder reads the history it needs when its checkout is shallow, so a merged change in a project with the standard workflow keeps its proof.
+- A local approval counts only for the request, definition and criteria it answered.
+- The proof that tests failed first compares more of the dependency settings.
+- The runner no longer refuses to start on Windows because an old process number was reused, and it refuses while a program from an earlier run is still going.
+- Clearer wording about when the runner waits and what to do on a first run.
+
+### Migrations
+
+- None.
+
 ## 0.4.3
 
 > Careful changes are an early preview: they run from shaping to a ready pull request with a stand-in forge, agent host and CI. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.

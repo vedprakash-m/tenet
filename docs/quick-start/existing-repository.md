@@ -93,6 +93,10 @@ tenet board
 
 `tenet check` exits 1 with `TN-ONBOARD-REQUIRED` until a specification draft
 exists. The board still works immediately after setup and shows what remains.
+If it says `No specifications found · run tenet onboard` after you ran
+`tenet onboard --inventory-only`, that command only wrote the inventory and
+assignment. Ask your agent to follow the installed `tenet-draft-specs` skill
+and commit the drafts; rerunning the inventory alone will not create them.
 
 The board is a view of what remains, not a replacement for review. In observe
 mode it reports findings and pending work without making advisory evidence into

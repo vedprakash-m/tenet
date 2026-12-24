@@ -8,6 +8,9 @@
     "^x-": {}
   },
   "properties": {
+    "x-judge": { "type": "object", "additionalProperties": false, "properties": {
+      "required": { "type": "boolean" }, "instruction": { "type": "string" }
+    }, "required": ["required", "instruction"] },
     "work": {
       "type": "string",
       "pattern": "^(?:pr-[1-9][0-9]*|CP-(?:[0-9]{4}|[0-9A-HJKMNP-TV-Z]{6,52}))$"

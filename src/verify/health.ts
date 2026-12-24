@@ -11,6 +11,7 @@ import {
   type PairedHunk, type PairedHunkMap, type PairedOccurrence, type PairedOutcome,
 } from "./health-paired.js";
 import { indicatorSlot, PRIMARY_SLOT, reduceHealthReports, type ShardReport } from "./health-matrix.js";
+import { admitRunnerReceipt, canonicalEdgeDigest, type SupervisionBinding } from "./health-supervision.js";
 
 type Health = NonNullable<TenetYaml["health"]>;
 export type Indicator = Health["indicators"][string];
@@ -33,6 +34,16 @@ export type ReportSlot = {
   shardId?: string;
   slot?: string;
   selector?: string[];
+  repository?: string;
+  runId?: string;
+  attempt?: number;
+  testedCommit?: string;
+  baseCommit?: string;
+  missingMetadata?: string[];
+  runnerReceipt?: unknown;
+  supervision?: SupervisionBinding;
+  supervisionRejected?: boolean;
+  supervisionReason?: string;
 };
 export type ChangedPath = {
   status: string;
@@ -66,6 +77,9 @@ export type HealthResult = {
   code?: string;
   tool?: Check["tool"];
   coverage?: { complete: boolean; analyzed_paths?: string[]; analyzed_modules?: string[] };
+  coverage_unverified?: boolean;
+  supervision_reason?: string;
+  runner_receipt_digest?: string;
   scope_digest?: string;
   excessTotal?: number;
   advisory?: string;
@@ -103,6 +117,21 @@ export function healthScopeDigest(indicator: Indicator, area: Area): string {
   return hash(indicator.kind === "scalar" ? { ...common, unit: indicator.unit } : {
     ...common, scope: indicator.scope, rule_scope: indicator.rule_scope, check: indicator.check,
   });
+}
+
+export function healthCheckScope(check: string, indicators: readonly Indicator[], areas: ReadonlyMap<string, Area>):
+  { scope?: string; conflict?: string } {
+  const scopes = new Set(indicators.map((indicator) => healthScopeDigest(indicator,
+    areas.get(indicator.area) ?? { paths: [], owners: [], source: "tenet.yaml" })));
+  if (scopes.size > 1) return { conflict: `Check ${check} has different scopes; give each scope its own check.` };
+  const scope = scopes.values().next().value;
+  return scope ? { scope } : {};
+}
+
+export function protectedHealthCheck(check: Check | undefined,
+  slots: readonly Pick<ReportSlot, "runnerReceipt" | "missingMetadata">[]): boolean {
+  return check?.tool?.name.toLowerCase() === "tenet" || slots.some((slot) =>
+    slot.runnerReceipt !== undefined || slot.missingMetadata?.includes("runner_receipt") === true);
 }
 
 export function enforceHealthScope(parent: Indicator, child: Pick<Indicator, "scope_globs" | "exclude_globs">): void {
@@ -561,6 +590,34 @@ function checkSlot(check: Check, slots: ReportSlot[]): ReportSlot & { bytes: Uin
   return { ...slot, bytes: slot.bytes };
 }
 
+function supervisionResult(slots: ReportSlot[], slot: ReportSlot & { bytes: Uint8Array }, report: HealthReport) {
+  const binding = slot.supervision;
+  if (!binding) return undefined;
+  if (!binding.executable_sha256) {
+    return { coverage: { complete: false, analyzed_paths: [], analyzed_modules: [] },
+      findings: [{ code: "TN-GATE-UNKNOWN", message: "Missing x-executable-sha256 in the pinned check.", fix: "Pin the protected executable digest." }] };
+  }
+  if (binding.expected_scope.modules.length && !binding.expected_edge_digest) {
+    return { coverage: { complete: false, analyzed_paths: [], analyzed_modules: [] },
+      findings: [{ code: "TN-GATE-UNKNOWN", message: "Missing x-expected-edge-digest for the pinned module graph.", fix: "Pin the protected edge digest." }] };
+  }
+  const receipts = slots.map((item) => item.runnerReceipt);
+  if (receipts.length > 1 && receipts.some((receipt) => receipt === undefined) ||
+      new Set(receipts.filter((receipt) => receipt !== undefined).map((receipt) => jcs(receipt))).size > 1) {
+    return { coverage: { complete: false, analyzed_paths: [], analyzed_modules: [] },
+      findings: [{ code: "TN-HEALTH-PROVENANCE", message: "Protected runner receipts conflict.", fix: "Use one canonical receipt for the pinned check." }] };
+  }
+  const receipt = slot.runnerReceipt;
+  const graph = "entries" in report ? report.entries.flatMap((entry) => entry.kind === "finding_set" && entry.architecture_graph
+    ? [entry.architecture_graph] : []) : [];
+  const edges = graph.flatMap((entry) => entry.edges.map(({ from_module, to_module }) => ({ from: from_module, to: to_module })));
+  if (graph.length && binding.expected_edge_digest && canonicalEdgeDigest(edges) !== binding.expected_edge_digest) {
+    return { coverage: { complete: false, analyzed_paths: [], analyzed_modules: [] },
+      findings: [{ code: "TN-HEALTH-PROVENANCE", message: "The report edge digest differs from the pinned protected graph.", fix: "Use the protected report and pinned edge digest." }] };
+  }
+  return admitRunnerReceipt({ name: slot.check, ...(slot.slot ? { slot: slot.slot } : {}), report_sha256: sha256(slot.bytes) }, binding, receipt);
+}
+
 /**
  * CP-0061: admit and reduce the shard reports of a matrix check, or of a check whose bundles claim shards, to the one
  * report the indicator's slot carries. Returns undefined for a plain check so the CP-0039 single-report rule applies.
@@ -591,7 +648,7 @@ function matrixReport(name: string, check: Check, indicator: string | undefined,
   return { format: report.format, report };
 }
 
-function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): HealthResult {
+function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts, scopeConflict?: string): HealthResult {
   const check = facts.policy.checks?.[indicator.check];
   const effectiveMode = mode(facts.policy, indicator, slotFormat(check, name));
   const area = facts.areas.get(indicator.area);
@@ -610,6 +667,12 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
   }
   const fail = (code: string, blocks = mandatory): HealthResult => ({ ...result, code, blocks });
   if (applies === false && !laneRequired) return { ...result, status: "not-applicable" };
+  if (scopeConflict) {
+    result.coverage_unverified = true;
+    result.advisory = "coverage_unverified";
+    result.supervision_reason = scopeConflict;
+    return fail("TN-GATE-UNKNOWN", mandatory && effectiveMode === "enforce");
+  }
   try {
     if (!check || !area || applies === undefined) return fail("TN-GATE-UNKNOWN", mandatory || effectiveMode === "enforce");
     const baseline = facts.baseline?.entries[indicator.area + "::" + name];
@@ -632,6 +695,33 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
       slot = checkSlot(check, slots);
       report = readHealthReport(slot.format, slot.bytes);
     }
+    if (slot) {
+      if (slot.supervisionRejected) {
+        result.coverage_unverified = true;
+        result.advisory = "coverage_unverified";
+        if (slot.supervisionReason) result.supervision_reason = slot.supervisionReason;
+        return fail("TN-HEALTH-PROVENANCE");
+      }
+      if (slot.supervisionReason) {
+        result.coverage_unverified = true;
+        result.advisory = "coverage_unverified";
+        result.supervision_reason = slot.supervisionReason;
+        return fail("TN-GATE-UNKNOWN");
+      }
+      const supervision = supervisionResult(slots, slot, report);
+      if (supervision) {
+        if (!supervision.coverage.complete) {
+          result.coverage = supervision.coverage;
+          result.coverage_unverified = true;
+          result.advisory = "coverage_unverified";
+          const reason = supervision.findings[0]?.message;
+          if (reason) result.supervision_reason = reason;
+          return fail(supervision.findings[0]?.code ?? "TN-GATE-UNKNOWN");
+        }
+        result.runner_receipt_digest = hash(slot.runnerReceipt);
+        result.coverage = supervision.coverage;
+      }
+    }
     if (applies === false) return { ...result, status: "not-applicable" };
     if (!resolveHealthOwners(facts.policy, area, indicator).length) return fail("TN-GATE-UNKNOWN");
     if (!check.tool) return fail("TN-HEALTH-PROVENANCE");
@@ -645,7 +735,7 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
       baseline.scope_digest !== expectedDigest || report.scope_digest !== expectedDigest ||
       baseline.config_digest !== check.tool.config_digest || baseline.tool !== check.tool.name ||
       baseline.tool_version !== check.tool.version) return fail("TN-HEALTH-CONFIG-CHANGED");
-    result.coverage = report.coverage;
+    result.coverage ??= report.coverage;
     result.scope_digest = report.scope_digest;
     if (!report.coverage.complete) return fail("TN-GATE-UNKNOWN");
     const expected = facts.expectedPaths?.(indicator.area, indicator) ?? report.coverage.analyzed_paths ?? [];
@@ -685,8 +775,19 @@ function evaluateOne(name: string, indicator: Indicator, facts: HealthFacts): He
 
 export function evaluateHealth(facts: HealthFacts): HealthResult[] {
   const indicators = Object.entries(facts.policy.health?.indicators ?? {});
+  const byCheck = new Map<string, Indicator[]>();
+  for (const [, indicator] of indicators) {
+    const group = byCheck.get(indicator.check) ?? [];
+    group.push(indicator);
+    byCheck.set(indicator.check, group);
+  }
+  const conflicts = new Map<string, string | undefined>();
+  for (const [check, group] of byCheck) {
+    const slots = facts.reports.filter((slot) => slot.check === check);
+    if (protectedHealthCheck(facts.policy.checks?.[check], slots)) conflicts.set(check, healthCheckScope(check, group, facts.areas).conflict);
+  }
   const results = indicators.sort(([a], [b]) => ascii(a, b))
-    .map(([name, indicator]) => evaluateOne(name, indicator, facts));
+    .map(([name, indicator]) => evaluateOne(name, indicator, facts, conflicts.get(indicator.check)));
   const used = new Set(indicators.map(([, indicator]) => indicator.check));
   for (const name of unique(facts.laneChecks ?? [])) {
     const check = facts.policy.checks?.[name];
@@ -722,7 +823,8 @@ export function requiredHealthChecks(policy: HealthPolicy, areas: HealthFacts["a
 export function reportSlots(bundles: readonly {
   bundle: { checks: readonly { name: string; exit_code: number | null; inputs: unknown[]; report: string;
       config_digest?: string; "x-proposed"?: boolean; base_report?: string; paired_hunks?: PairedHunkMap;
-      shard_id?: string; slot?: string; scope_globs?: string[] }[] };
+      shard_id?: string; slot?: string; scope_globs?: string[]; runner_receipt?: unknown; missing_metadata?: string[] }[];
+    run?: { id: string; attempt: number }; tested?: { commit: string; base: string }; "x-repository"?: string };
   files: Map<string, Buffer>;
 }[], policy: HealthPolicy): ReportSlot[] {
   return bundles.flatMap(({ bundle, files }) => bundle.checks.flatMap((check) => {
@@ -737,6 +839,11 @@ export function reportSlots(bundles: readonly {
       ...(check.config_digest ? { configDigest: check.config_digest } : {}), ...(bytes ? { bytes } : {}),
       ...(baseBytes ? { baseBytes } : {}), ...(check.paired_hunks ? { pairedHunks: check.paired_hunks } : {}),
       ...(check.shard_id !== undefined ? { shardId: check.shard_id } : {}), ...(check.slot !== undefined ? { slot: check.slot } : {}),
+      ...(check.runner_receipt !== undefined ? { runnerReceipt: check.runner_receipt } : {}),
+      ...(check.missing_metadata ? { missingMetadata: check.missing_metadata } : {}),
+      ...(bundle["x-repository"] ? { repository: bundle["x-repository"] } : {}),
+      ...(bundle.run ? { runId: bundle.run.id, attempt: bundle.run.attempt } : {}),
+      ...(bundle.tested ? { testedCommit: bundle.tested.commit, baseCommit: bundle.tested.base } : {}),
       ...(check.scope_globs ? { selector: check.scope_globs } : {}) }];
   }));
 }

@@ -24,7 +24,7 @@ function inside(directory: string, target: string): boolean {
 
 const lockfiles = /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|bun\.lockb?)$/;
 const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "workspaces",
-  "overrides", "resolutions", "pnpm"];
+  "overrides", "resolutions", "pnpm", "imports", "bundledDependencies", "bundleDependencies"];
 
 /** What a manifest or lockfile says about dependencies, or null when the file is absent. */
 async function dependencyText(filename: string): Promise<string | null> {
@@ -113,6 +113,17 @@ async function linkDependencies(worktree: string, checkout: string): Promise<{ l
   if (names.includes("node_modules")) return {};
   // A linked worktree, such as the runner's, usually has no packages of its own; the main checkout has them.
   const cwd = await lstat(path.join(worktree, "node_modules")).then(() => worktree, () => mainCheckout(worktree));
+  // A main checkout that is, or keeps its packages, inside another worktree would hand the change its own baseline.
+  const own = await realpath(worktree);
+  if (path.relative(own, await realpath(cwd)) !== "") {
+    for (const at of [cwd, path.join(cwd, "node_modules")]) {
+      const real = await realpath(at).catch(() => null);
+      if (real !== null && inside(own, real)) {
+        return { reason: `${at === cwd ? "the main checkout" : "the main checkout's node_modules"} leads back into ` +
+          "this worktree, so it could carry the change into the baseline" };
+      }
+    }
+  }
   const changed = await changedDependencies(cwd, checkout);
   if (changed) {
     return { reason: `${changed} asks for other dependencies than the code without the change, ` +
