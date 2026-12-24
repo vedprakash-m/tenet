@@ -74,6 +74,8 @@ export function campaignCounts(campaign: Campaign): CampaignCounts & { outside: 
 /** Halted: as many targets as the threshold have a failed child and none verified. */
 export function campaignHalted(campaign: Campaign): boolean {
   if (!campaign.stop) return false;
+  // A threshold nobody can reach, or one already reached by nothing, is a mistake: stop rather than guess.
+  if (!Number.isSafeInteger(campaign.stop.failed) || campaign.stop.failed < 1) return true;
   const excluded = new Set((campaign.excluded ?? []).map((entry) => entry.target));
   const failed = fixedTargets(campaign).filter((target) => {
     const children = campaign.children.filter((child) => child.target === target);

@@ -63,4 +63,7 @@ export {
 } from "./work/operations.js";
 export { recordPinTests, workAssign, workResult } from "./work/assignments.js";
 export { definitionAnswer, type DefinitionAnswer } from "./work/approvals.js";
+export {
+  campaignDigest, inheritedApproval, type CampaignDecision, type FallbackReason, type Inheritance, type InheritanceInput,
+} from "./verify/campaign-approval.js";
 export { buildAgentsMd, skillList } from "./bindings/agents-md.js";
