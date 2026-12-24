@@ -28,9 +28,7 @@ Visual evidence can be recorded as an `attestation` with `method: visual-runtime
 
 ## Who did what
 
-For each merged change the recorder writes `attribution/<integration commit>.json` on the records ref. It says who authored, reviewed, authorized and released the change by kind only: an agent, an owner account or unknown. No account or name is written. A missing record means unknown.
-
-In the file, the value `person` means an owner account acted. Tenet cannot tell an owner from an agent using that account. Nothing recorded shows whether a person edited a change, so that stays unknown, and so does the autonomous share. `tenet board` shows how many changes each kind authored.
+After keeping the close of an eligible merged change, verified or not, the recorder makes a best effort to write one file, `attribution/<integration commit>.json` on the records ref, which never changes afterwards, in every project; there is no setting to turn it off. It says who selected, authored, reviewed, authorized and released the change, by kind only: `agent`, `person` (an owner account acted, not proof of a human) or `null` for unknown. Tenet cannot tell an owner from an agent using that account. Selection is always unknown today. It also holds the work id and type, the agent card digest and whether the change was edited after its result. No account or person name is stored. A missing file means unknown. `tenet board` counts the outcomes it shows by author kind when at least one of them has this information.
 
 ## Fetch and read the ref
 
