@@ -15,6 +15,7 @@ const declaration = { id: "01JDF000000000000000000001", prev: [], type: "claim.s
   time: "2026-12-23T23:00:00Z", by: "Owner", data: { claim } };
 const close = { id: "01JDF000000000000000000002", prev: [declaration.id], type: "work.closed", work: "CP-1234",
   time: at, by: "tenet-recorder", data: { endpoint: "checked" } };
+const context = { repository: "fixture/checkout", policyRevision: "sha1:" + "a".repeat(40), filedBy: "Verifier" };
 
 test("[B5] verified close promotes explicit continuing claims once and leaves legacy closes alone", async () => {
   const promises = promoteContinuingPromises([declaration], close, true);
@@ -29,22 +30,33 @@ test("[B5] verified close promotes explicit continuing claims once and leaves le
 
 test("[B5] real work close records promotion in the close event", async () => {
   const repo = await tmpRepo("b5-close");
+  const origin = await tmpRepo("b5-close-origin");
   try {
+    origin.git(["config", "receive.denyCurrentBranch", "ignore"]);
+    repo.git(["remote", "add", "origin", origin.path]);
     await repo.write("tenet.yaml", "standard: 0.1.1\nlevel: observe\npaths: {records: tenet}\n");
     const folder = "tenet/packets/CP-1234-test";
     await repo.write(`${folder}/packet.yaml`, "id: CP-1234\ntitle: Test work\ntype: feature\nlane: quick\nstage: verify\nstatus: active\nhistory: []\n");
     await repo.write(`${folder}/events/${declaration.id}.json`, JSON.stringify(declaration));
     const gate = "01JDF000000000000000000003";
+    const proof = `proof/pr-1/${"a".repeat(16)}/7-1.json`;
     await repo.write(`${folder}/events/${gate}.json`, JSON.stringify({ id: gate, prev: [declaration.id], type: "gate", work: "CP-1234",
-      time: "2026-12-23T23:30:00Z", by: "verification", data: { station: "verify", verdict: "advance" } }));
+      time: "2026-12-23T23:30:00Z", by: "tenet-recorder", data: { station: "verify", verdict: "advance", "x-recorder-proof": proof } }));
     repo.git(["add", "."]);
     repo.git(["commit", "-qm", "fixture"]);
+    const expected = JSON.parse(await readFile("pkg/conformance/card/p01-clean-pass-success/expected.json", "utf8")).card;
+    const card = { ...expected, evaluation_id: "a".repeat(16) };
+    const store = new GitRecords(repo.path);
+    assert.equal(await store.write({ tip: null, files: {} }, { [proof]: JSON.stringify(card) + "\n" }, "proof"), true);
+    const tip = (await store.read([proof])).tip;
+    assert.ok(tip);
+    repo.git(["update-ref", "refs/tenet/records", tip!]);
     const closed = await workClose("CP-1234", {}, { cwd: repo.path, now: () => new Date(at), actor: "Owner" });
     assert.equal(closed.result.work?.endpoint, "checked");
     const names = await readdir(path.join(repo.path, folder, "events"));
     const event = JSON.parse(await readFile(path.join(repo.path, folder, "events", names.find((name) => name.startsWith(closed.result.events[0] ?? "")) ?? ""), "utf8"));
     assert.equal(event.data["x-continuing-promises"][0].claim_id, "keep-api");
-  } finally { await repo.cleanup(); }
+  } finally { await repo.cleanup(); await origin.cleanup(); }
 });
 
 test("[B5] only the verifier can admit a failure and real GitRecords keeps it idempotently", async () => {
@@ -57,20 +69,20 @@ test("[B5] only the verifier can admit a failure and real GitRecords keeps it id
     const observation = { id: "failure-1", promiseId: "promise-1", kind: "failure" as const, source: "test:AB-1", observedAt: at };
     await assert.rejects(keepPromiseObservation(store, "CP-1234", observation, "builder"), (error: unknown) =>
       (error as { code?: string }).code === "TN-WORK-AUTHORITY");
-    const first = await keepPromiseObservation(store, "CP-1234", observation, "verifier");
-    const second = await keepPromiseObservation(store, "CP-1234", observation, "verifier");
+    const first = await keepPromiseObservation(store, "CP-1234", observation, "verifier", context);
+    const second = await keepPromiseObservation(store, "CP-1234", observation, "verifier", context);
     assert.equal(first.path, second.path);
     assert.equal(first.kept, true);
     const stored = JSON.parse((await store.read([first.path])).files[first.path] ?? "");
     assert.equal(stored.source, "test:AB-1");
     assert.equal(stored.actor, "verifier");
-    const projected = await projectStoredPromise(store, "CP-1234", { id: "promise-1", promotedAt: "2026-12-23T23:00:00Z" }, at);
+    const projected = await projectStoredPromise(store, "CP-1234", { id: "promise-1", promotedAt: "2026-12-23T23:00:00Z" }, at, context);
     assert.equal(projected.state, "defeated");
     assert.deepEqual(projected.observations, ["failure-1"]);
-    await keepPromiseObservation(store, "CP-1234", { ...observation, id: "restore-1", kind: "restore" }, "verifier");
-    assert.equal((await projectStoredPromise(store, "CP-1234", { id: "promise-1", promotedAt: "2026-12-23T23:00:00Z" }, at)).state, "defeated");
-    await keepPromiseObservation(store, "CP-1234", { ...observation, id: "restore-2", kind: "restore", observedAt: "2026-12-24T00:01:00Z" }, "verifier");
-    assert.equal((await projectStoredPromise(store, "CP-1234", { id: "promise-1", promotedAt: "2026-12-23T23:00:00Z" }, "2026-12-24T00:01:00Z")).state, "held");
+    await keepPromiseObservation(store, "CP-1234", { ...observation, id: "restore-1", kind: "restore" }, "verifier", context);
+    assert.equal((await projectStoredPromise(store, "CP-1234", { id: "promise-1", promotedAt: "2026-12-23T23:00:00Z" }, at, context)).state, "defeated");
+    await keepPromiseObservation(store, "CP-1234", { ...observation, id: "restore-2", kind: "restore", observedAt: "2026-12-24T00:01:00Z" }, "verifier", context);
+    assert.equal((await projectStoredPromise(store, "CP-1234", { id: "promise-1", promotedAt: "2026-12-23T23:00:00Z" }, "2026-12-24T00:01:00Z", context)).state, "held");
   } finally { await runner.cleanup(); await origin.cleanup(); }
 });
 
