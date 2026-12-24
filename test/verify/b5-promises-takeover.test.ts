@@ -5,6 +5,7 @@ import test from "node:test";
 import { applyPromiseDecision, keepPromiseObservation, projectStoredPromise } from "../../dist/verify/promise-records.js";
 import { GitRecords } from "../../dist/verify/records.js";
 import { workAssign, workResult } from "../../dist/work/assignments.js";
+import { continuingPromiseImpact } from "../../dist/verify/continuing-promises.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const at = "2026-12-24T01:00:00Z";
@@ -70,4 +71,8 @@ test("[AB-3] verifier work results admit promise observations and builder result
   const value = Object.values(global.files).map((raw) => JSON.parse(raw))[0];
   assert.equal(value?.actor, "verifier");
   assert.equal(value?.source, "audit:1");
+});
+
+test("[AB-4] a null area list is unknown rather than unaffected", () => {
+  assert.equal(continuingPromiseImpact({ area: { name: "src" } }, { areas: null } as never), "unknown");
 });
