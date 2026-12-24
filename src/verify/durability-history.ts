@@ -321,7 +321,11 @@ async function logCommits(cwd: string, head: string, expected: readonly string[]
     checkBudget(budget);
     const marker = Buffer.from(`\0${id}\0`);
     let found = data.indexOf(marker, offset), header: ReturnType<typeof headerAt> = null;
-    while (found >= 0 && !(header = headerAt(data, found))) found = data.indexOf(marker, found + 1);
+    while (found >= 0) {
+      header = headerAt(data, found);
+      if (header) break;
+      found = data.indexOf(marker, found + 1);
+    }
     if (found < 0 || !header) throw new HistoryUnavailable("incomplete durability Git log header");
     headers.push({ start: found, header });
     offset = header.end;
