@@ -4,6 +4,7 @@ import { match } from "../policy/index.js";
 import { ruleMode } from "../policy/modes.js";
 import type { TenetYaml } from "../types/generated.js";
 import { ascii, resolveHealthOwners, type ChangedPath, type HealthFacts, type HealthResult, type Indicator } from "./health.js";
+import { attributedStrength } from "./person-present.js";
 
 const day = 86_400_000;
 
@@ -47,7 +48,7 @@ export function evaluateHealthWaiver(input: WaiverInput): WaiverResult {
   }
   if (claim.status !== "regressed" || decision.kind !== "waive" || decision.name !== "accept-health-regression" ||
     decision.target !== claim.id || decision.scope.indicator !== claim.id || decision.scope.area !== claim.area ||
-    !decision.reason.trim() || !["forge-verified", "person-present"].includes(decision.proof.strength)) {
+    !decision.reason.trim() || !attributedStrength(decision.proof.strength, policy.level)) {
     return { code: "TN-DEC-ACTOR" };
   }
   const self = [subject.author, ...subject.committers, ...subject.bots].includes(decision.actor.forge_account);

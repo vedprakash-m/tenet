@@ -84,7 +84,7 @@ test("careful outcome: a bare person-present approval is not an approval at assu
   } finally { await work.repo.cleanup(); }
 });
 
-test("definition approval: a recorded bare person-present does not approve at assure", async () => {
+test("definition approval: a recorded bare person-present needs a level that is known and below assure", async () => {
   const work = await packet();
   try {
     const { repo } = work;
@@ -98,7 +98,8 @@ test("definition approval: a recorded bare person-present does not approve at as
       for (const level of levels) {
         await repo.write("tenet.yaml", `standard: ~0.1\nlevel: ${level}\n`);
         const answer = await definitionAnswer(identity as never, []);
-        assert.equal(answer.verdict, strength === "forge-verified" || level !== "assure" ? "approve" : null, `${level} ${strength}`);
+        // `assure` is not an available level yet: tenet.yaml asking for it loads as `observe`, here as everywhere.
+        assert.equal(answer.verdict, "approve", `${level} ${strength}`);
       }
       // A policy that cannot be read proves nothing about the level.
       await repo.write("tenet.yaml", "level: [\n");

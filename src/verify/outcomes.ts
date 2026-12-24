@@ -11,6 +11,7 @@ import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
 import { makeRequest, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
+import { attributedStrength } from "./person-present.js";
 
 export type OutcomeCard = Pick<ProofCard,
   "evaluation_id" | "acceptance_digest" | "protected" | "workflow_changed"
@@ -188,6 +189,8 @@ export type CarefulInput = {
   /** The forge's head and base of the pull request. */
   head: string; base: string;
   pr: number; repository: string; records: string;
+  /** The target policy's level. */
+  level?: string | undefined;
   /** The policy's requirement ID prefix. */
   prefix: string;
   owners: ReadonlyArray<{ id: string; forge_accounts?: readonly string[] }>;
@@ -264,7 +267,7 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     return !!request && shown.has(value.request_id) && value.name === APPROVE_DEFINITION && value.target === packet &&
       object(value.subject).digest === definition && value["x-criteria-digest"] === criteria &&
       value.evaluation_id === request.evaluation_id && list(request.allowed_actors).includes(value.actor) &&
-      owners.has(String(value.actor)) && (strength === "forge-verified" || strength === "person-present");
+      owners.has(String(value.actor)) && attributedStrength(strength, input.level);
   };
   const approves = (value: Stored) => value.kind === "approve" ||
     definitionChoices.find(({ id }) => id === value.choice_id)?.label === "approve";

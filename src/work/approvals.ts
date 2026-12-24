@@ -10,6 +10,7 @@ import { fail } from "../core/output.js";
 import type { Event } from "../types/generated.js";
 import { loadPolicy } from "../policy/index.js";
 import type { WorkIdentity } from "./records.js";
+import { attributedStrength } from "../verify/person-present.js";
 
 type Work = Pick<WorkIdentity, "cwd" | "directory" | "packet">;
 
@@ -89,6 +90,13 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
     value.criteria_digest === criteria && genuine(value)).map(([, value]) => [value.request_id, value]));
   const presentations = files.filter(([name]) => name.startsWith("decisions/presentations/")).map(([, value]) => value);
 
+  // Only a bare "person-present" depends on the level, so the policy is read only when one is there. A policy that
+  // cannot be read proves nothing about the level.
+  const claimed = files.some(([, value]) => [value, (value.data as { candidate?: Stored } | undefined)?.candidate]
+    .some((entry) => (entry?.proof as { strength?: unknown } | undefined)?.strength === "person-present"));
+  const level = claimed ? await loadPolicy({ cwd: identity.cwd }).then((policy) => policy.level,
+    (error: { code?: string }) => error.code === "TN-POLICY-MISSING" ? "observe" : "assure") : undefined;
+
   /** The verdict this decision gives, if it matches its request, its presentation and who may answer. */
   const verdict = (value: Stored): Verdict | null => {
     const request = requests.get(value.request_id);
@@ -98,7 +106,7 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
         subject?.digest !== definition || value["x-criteria-digest"] !== criteria ||
         value.evaluation_id !== request.evaluation_id ||
         !(request.allowed_actors as unknown[] | undefined)?.includes(value.actor) ||
-        proof?.strength !== "forge-verified" && proof?.strength !== "person-present" ||
+        !attributedStrength(proof?.strength, level) ||
         !presentations.some((shown) => shown.request_id === value.request_id &&
           shown.evaluation_id === request.evaluation_id && shown.work === request.work &&
           String(shown.repository).toLowerCase() === repository)) return null;

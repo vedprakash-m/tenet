@@ -12,6 +12,20 @@ import type { RecordsStore } from "./records.js";
 
 const namespace = "tenet-decision";
 const types = ["sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"];
+/** A security-key signature is a few hundred characters; anything far longer is not read at all. */
+const signatureLimit = 8192;
+
+/** A UTC instant, or NaN. Date.parse rolls 30 February over to March; such a date is malformed, not later. */
+function instant(value: unknown): number {
+  const match = typeof value === "string" ? /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d{1,3})?Z$/u.exec(value) : null;
+  if (!match) return Number.NaN;
+  const time = Date.parse(match[0]);
+  return Number.isFinite(time) && new Date(time).toISOString().startsWith(match[1] as string) ? time : Number.NaN;
+}
+
+/** A key's `added` or `revoked`: the tenet.yaml schema writes a day, which starts at midnight UTC. */
+const keyDate = (value: unknown): number =>
+  instant(typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) ? `${value}T00:00:00Z` : value);
 
 export type KeyRefusal =
   | "unreadable" | "request" | "actor" | "key" | "revoked" | "signature" | "presence" | "expired" | "self"
@@ -74,6 +88,7 @@ function base64(text: string): Buffer {
 
 /** The parts of an armoured `SSHSIG` block. */
 function readSignature(armoured: string) {
+  if (typeof armoured !== "string" || armoured.length > signatureLimit) throw new Error("not an SSH signature");
   const found = /^-----BEGIN SSH SIGNATURE-----\r?\n([A-Za-z0-9+/=\r\n]+)\r?\n-----END SSH SIGNATURE-----(?:\r?\n)?$/u
     .exec(armoured);
   if (!found) throw new Error("not an SSH signature");
@@ -113,6 +128,8 @@ function readKey(blob: Buffer) {
 }
 
 function integer(value: Buffer): Buffer {
+  // A leading zero is only there to keep the next byte's top bit from reading as a sign.
+  if (value[0] === 0 && !((value[1] ?? 0) & 0x80)) throw new Error("bad integer");
   const trimmed = value[0] === 0 ? value.subarray(1) : value;
   if (!value.length || value[0]! & 0x80 || trimmed.length > 32) throw new Error("bad integer");
   return Buffer.concat([Buffer.alloc(32 - trimmed.length), trimmed]);
@@ -146,28 +163,30 @@ function checkAuthenticator(parsed: ReturnType<typeof readSignature>, key: NonNu
   return { presence: (flags & 0x01) === 0x01, valid, counter };
 }
 
-/** The registered entries for this exact key. Any revoked or unreadable entry counts against it. */
-function registration(policy: KeyDecisionInput["policy"], actor: string, blob: Buffer, at: number): KeyRefusal | null {
-  const holds = (line: string) => {
-    const [type, encoded] = line.trim().split(/\s+/u);
-    return types.includes(type ?? "") && encoded === blob.toString("base64");
-  };
-  const all = (policy.owners ?? []).flatMap((owner) => (owner.keys ?? []).filter(({ public_key }) => holds(public_key))
-    .map((entry) => ({ owner: owner.id, entry })));
-  const own = all.filter(({ owner }) => owner === actor);
+/**
+ * The registered entries for this exact key. A line counts for the key only when it names the key's own type; a revoked
+ * or unreadable revocation counts against it however the line is labelled.
+ */
+function registration(policy: KeyDecisionInput["policy"], actor: string, type: string, blob: Buffer,
+  at: number): KeyRefusal | null {
+  const all = (policy.owners ?? []).flatMap((owner) => (owner.keys ?? []).flatMap((entry) => {
+    const [label, encoded] = entry.public_key.trim().split(/\s+/u);
+    return encoded === blob.toString("base64") ? [{ owner: owner.id, label, entry }] : [];
+  }));
+  const own = all.filter(({ owner, label }) => owner === actor && label === type);
   if (!own.length) return "key";
   for (const { entry } of all) {
-    if (entry.revoked !== undefined && !(at < Date.parse(entry.revoked))) return "revoked";
+    if (entry.revoked !== undefined && !(at < keyDate(entry.revoked))) return "revoked";
   }
-  return own.every(({ entry }) => at >= Date.parse(entry.added)) ? null : "key";
+  return own.every(({ entry }) => at >= keyDate(entry.added)) ? null : "key";
 }
 
 export function verifyKeyDecision(input: KeyDecisionInput): KeyDecisionResult {
   try {
     const { request, actor_id: actor, choice_id: choice, challenge } = input;
-    const at = Date.parse(input.received_at);
+    const at = instant(input.received_at);
     // A request without an expiry cannot carry a person-present answer.
-    const expires = Date.parse(request.expires_at ?? "");
+    const expires = instant(request.expires_at);
     const author = input.pr_author;
     if (!Number.isFinite(at) || !Number.isFinite(expires) || author !== null && (typeof author !== "string" || !author)) {
       return refuse("unreadable");
@@ -184,7 +203,7 @@ export function verifyKeyDecision(input: KeyDecisionInput): KeyDecisionResult {
     if (parsed.space !== namespace || parsed.reserved.length) return refuse("signature");
     const key = readKey(parsed.publicKey);
     if (!key) return refuse("key");
-    const registered = registration(input.policy, actor, parsed.publicKey, at);
+    const registered = registration(input.policy, actor, key.type, parsed.publicKey, at);
     if (registered) return refuse(registered);
     const payload = personPresentPayload(request as unknown as Record<string, unknown>, choice, actor, challenge);
     const checked = checkAuthenticator(parsed, key, payload);
@@ -268,4 +287,12 @@ export async function acceptKeyDecision(store: ChallengeStore, input: Omit<KeyDe
  */
 export function countsWithoutSignature(strength: string, level: string | undefined): boolean {
   return level !== "assure" && (strength === "person-present" || strength === "forge-verified");
+}
+
+/**
+ * For a reader that needs only `forge-verified`: at `assure` a bare "person-present" is a claim nobody checked, so it
+ * counts for nothing. `forge-verified` counts at every level.
+ */
+export function attributedStrength(strength: unknown, level: string | undefined): boolean {
+  return strength === "forge-verified" || strength === "person-present" && level !== "assure";
 }
