@@ -47,11 +47,18 @@ Works now:
 - Visual attestations refuse missing files, files over 50 MiB, digest mismatches and more than 200 artifacts.
 - At `verify`, an enforced `health-ratchet` and an approved starting commit are required for merge admission. A missing merge-record gap over 24 hours holds new express and quick pull requests in affected areas opened after that boundary; careful and deep work cannot bypass it by relabelling.
 
-In the code, but off or not connected to a command or loop:
+Also works on `main`, for projects that ask for it ([owner controls](owner-controls.md)); none of it has been tried on a live GitHub project:
 
-- delegation of a decision, campaigns and continuing promises;
-- automatic tightening of the health baseline;
-- signed decisions with a security key; `assure` itself is not available;
+- approvals by risk, the express lane, delegating a decision, and campaigns;
+- signed decisions with a security key. No real security key has been tried, and `assure` itself is not available;
+- automatic tightening of the health limits, off unless `health.auto_tighten` is `true`;
+- continuing promises. Nothing starts the check of a promise by itself;
+- an attribution record for each merged change, and the `AGENTS.md` files that cover an agent step's paths.
+
+An approval or reply given after a check does not run the check again.
+
+In the code, but not connected to a command or loop:
+
 - factory dispatch, triggers, scoring and comparison-suite execution; the optional routing itself is deterministic, and no check uses the mutation reader yet;
 - fix hints for agents: `tenet verify --local --work` writes them; no automatic handoff is connected, but an explicit repair assignment can receive them as untrusted;
 - an independent reader of the specification, which is not in the npm package and is unfinished: it agrees with 83 of the 91 stored cases.
@@ -69,6 +76,10 @@ See [Records](records.md).
 The core health evaluator is built. It can compare committed baselines, reports and changed lines. This does not mean every indicator is enforced.
 
 PR [#236](https://github.com/vedprakash-m/tenet/pull/236) merged the repository baseline and advisory health configuration. Coverage, complexity and architecture report findings, but none enforce or block.
+
+Left out of 0.4.x:
+
+- trusting other tools' health reports (CP-0064). A tool cannot prove which files it read, so the Owner left it out on 2026-12-24. It may be reopened for one named tool a project needs.
 
 Not built:
 

@@ -7,6 +7,7 @@ This documentation covers careful work commands and the reference runner. [Caref
 - [Work commands](work-commands.md) - careful-lane work, refusals and `assign --step`
 - [Reference runner](reference-runner.md) - the runner; the live real-sandbox proof is still pending
 - [Release install](release-install.md) - installing a release and checking it
+- [Owner controls](owner-controls.md) - approvals, delegation, campaigns, signing and more, coming in 0.4.6
 - [Records](records.md) - the records ref, fetching and board/MCP reads
 - [Health indicators](health.md) - baselines, modes, waivers and changed-line coverage
 - [What works today](status.md) - shipped, advisory and not-built capabilities

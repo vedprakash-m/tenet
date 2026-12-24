@@ -115,6 +115,8 @@ flowchart LR
 - **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
+Coming in 0.4.6, not yet on npm: approvals by risk, an express lane, delegated decisions, campaigns, security-key signing, continuing promises, imports and a Claude Code binding. See [owner controls](docs/owner-controls.md) and [what works today](docs/status.md).
+
 New in 0.4.5:
 
 - **Merge safety reports more,** and you can set a starting commit for merge records. It reports; Tenet does not itself stop or make a merge, and does not hold express or quick work. At `observe` and `protect` it only reports, and at `assure` a starting commit cannot be approved yet. See [set a starting commit](docs/health.md#set-a-starting-commit). Not yet tried on a live GitHub project.

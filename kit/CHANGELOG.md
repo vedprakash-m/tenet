@@ -2,6 +2,30 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.4.6
+
+> None of this has been tried on a live GitHub project, no real security key has been tried, and `assure` is still not available. The live real-sandbox careful-lane proof remains pending.
+
+### Added
+
+- Approvals by risk, when `tenet.yaml` lists `approvals`; an express lane, when it has `express`; delegated decisions (`/tenet delegate`, `/tenet revoke`); campaigns (`campaign.yaml`).
+- Signed decisions with a security key: `tenet sign` and `/tenet sign`.
+- Automatic health limits, only with `health.auto_tighten: true`. Continuing promises. Nothing starts a promise check by itself.
+- An attribution record for every merged change; agent assignments list the `AGENTS.md` files that cover their paths; run events may carry session and preview links.
+- `tenet import`, `tenet build --target claude-code`, `tenet doctor --readiness`, `tenet status --reviews`, `tenet board --durability` improvements, SARIF rule and message handling, optional `factory.yaml` routing, a verifier agent card and a stop-and-escalate skill, and fix hints for agents.
+
+### Changed
+
+- An approval stops counting when its review is edited or dismissed.
+- Visual attestations refuse missing files, files over 50 MiB, digest mismatches and more than 200 artifacts.
+- At `verify`, with `health-ratchet` enforced and an approved starting commit, a missing merge record older than 24 hours holds new express and quick pull requests in the affected areas.
+- `tenet upgrade` at the same version refuses package bytes that differ from the locally pinned ones.
+- A root `factory.yaml` is a protected file, also when it belongs to another tool.
+
+### Migrations
+
+- None. Older versions reject a `tenet.yaml` with the new keys: upgrade first.
+
 ## 0.4.5
 
 > Merge safety and the starting commit have not been tried on a live GitHub project.

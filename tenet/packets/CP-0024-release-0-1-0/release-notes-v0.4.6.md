@@ -1,0 +1,37 @@
+# Tenet 0.4.6
+
+Draft. Not published: the current release on npm is 0.4.5.
+
+## What you gain
+
+- **You decide how much review risk needs.** List `approvals` in `tenet.yaml` and, from `verify`, a change waits for the human decisions its lane calls for.
+- **Small changes can take an express lane**, within limits you set.
+- **You can hand a decision to another owner** until a date, and take it back.
+- **Campaigns:** approve one intent over several targets once; each child change is still verified by itself, and repeated failures halt the campaign.
+- **Signed decisions with a security key** (`tenet sign`).
+- **Promises that keep being checked:** what a change promised to preserve can later be reported as broken.
+- **Health limits can tighten themselves**, if you turn it on.
+- **A record of who did what** for each merged change, by kind only, with no names.
+- **Also:** `tenet import`, an optional Claude Code binding, readiness and review reports, better SARIF handling, fix hints for agents, and stricter handling of withdrawn reviews and visual evidence.
+
+Details and examples: [owner controls](../../../docs/owner-controls.md).
+
+## What you must do
+
+1. Install 0.4.6, run `tenet upgrade` in the repository and merge that before adding any new `tenet.yaml` key. If you use the runner, install the same version of it.
+2. Turn on only what you want. `approvals`, `express` and `health.auto_tighten` change nothing until added.
+3. Before adding `approvals`, check that enough people other than the pull-request author can approve. Careful changes need one, deep changes two.
+4. To turn automatic health limits off again, set `false`; do not delete the key.
+5. After an approval or reply, push again or re-run the check.
+6. If a root `factory.yaml` of another tool exists, expect it to be treated as protected.
+
+## Known limits
+
+- None of the above has been tried on a live GitHub project; tests used stand-in forges and test keys.
+- No real security key has been tried. `assure` is still not available.
+- Nothing starts the check of a continuing promise by itself.
+- An approval given after a check does not restart the check.
+- Factory dispatch, triggers and scoring are not connected. No check uses the mutation reader. No area can be reported ready yet.
+- The independent specification reader is not in the package and is unfinished.
+- Trusting other tools' health reports (CP-0064) is left out of 0.4.x.
+- The live real-sandbox careful-lane proof remains pending.
