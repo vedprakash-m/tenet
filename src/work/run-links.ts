@@ -5,6 +5,7 @@ export function runLink(value: unknown, secretMarker: RegExp): string | undefine
   let url: URL;
   try { url = new URL(value); } catch { return undefined; }
   if (url.username || url.password) return undefined;
+  if (value.includes("?") || value.includes("#")) return undefined;
   if (url.protocol !== "https:" && !(url.protocol === "http:" &&
       (url.hostname === "localhost" || url.hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(url.hostname)))) return undefined;
   function sensitive(text: string): boolean {
@@ -17,10 +18,7 @@ export function runLink(value: unknown, secretMarker: RegExp): string | undefine
     return false;
   }
   try {
-    if (sensitive(url.pathname) || sensitive(url.hash)) return undefined;
-    for (const [key, item] of url.searchParams) {
-      if (sensitive(key) || sensitive(item)) return undefined;
-    }
+    if (sensitive(url.pathname)) return undefined;
   } catch { return undefined; }
   return value;
 }

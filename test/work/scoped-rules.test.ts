@@ -65,6 +65,12 @@ test("[AB-5] absent and branch-only bases omit rules and the packet cannot move 
   const assigned = await workAssign("CP-1234", { step: "work" }, { cwd: missing.repo.path });
   assert.deepEqual(assigned.result.assignment.inputs.filter(({ name }) => name.startsWith("scoped-rule:")), []);
   assert.ok(assigned.findings.some(({ message, severity }) => severity === "warning" && /base commit/i.test(message)));
+  const missingPacket = "tenet/packets/CP-1234-test/packet.yaml";
+  const missingBytes = await import("node:fs/promises").then((fs) => fs.readFile(path.join(missing.repo.path, missingPacket), "utf8"));
+  await missing.repo.write(missingPacket, missingBytes.replace("history: []", "candidate: {base: main}\nhistory: []"));
+  const branch = await workAssign("CP-1234", { step: "work" }, { cwd: missing.repo.path });
+  assert.deepEqual(branch.result.assignment.inputs.filter(({ name }) => name.startsWith("scoped-rule:")), []);
+  assert.ok(branch.findings.some(({ message, severity }) => severity === "warning" && /base commit/i.test(message)));
 
   const fixed = await fixture(t);
   const packet = "tenet/packets/CP-1234-test/packet.yaml";
@@ -92,7 +98,7 @@ test("[AB-6] literal bracket and parenthesis paths and file globs do not attach 
     ["pages/[id]/page.ts", ["AGENTS.md", "pages/[id]/AGENTS.md"]],
     ["app/(group)/page.tsx", ["AGENTS.md", "app/(group)/AGENTS.md"]],
     ["src/*", ["AGENTS.md", "src/AGENTS.md"]],
-    ["**/*.md", ["AGENTS.md", "app/(group)/AGENTS.md", "docs/AGENTS.md", "docs/deep/AGENTS.md", "pages/[id]/AGENTS.md", "pages/i/AGENTS.md", "src/AGENTS.md", "src/deep/AGENTS.md"]],
+    ["**/*.md", ["AGENTS.md", "docs/AGENTS.md", "src/AGENTS.md", "app/(group)/AGENTS.md", "docs/deep/AGENTS.md", "pages/[id]/AGENTS.md", "pages/i/AGENTS.md", "src/deep/AGENTS.md"]],
   ] as const) {
     await repo.repo.write(packet, `---\nallowed_paths: ['${scope}']\n---\n# Definition\n`);
     const assigned = await workAssign("CP-1234", { step: "work" }, { cwd: repo.repo.path });

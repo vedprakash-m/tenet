@@ -1733,7 +1733,7 @@ function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknow
       const link = runLink(value, secretMarker);
       if (link === undefined) {
         throw issue("TN-WORK-AUTHORITY", `Run event ${type} field ${key} is not a safe URL.`,
-          "Use HTTPS, or HTTP on localhost, without credentials or secret markers.");
+          "Use HTTPS, or HTTP on localhost, without credentials, secret markers, a query string or a fragment.");
       }
       sanitized[key] = link;
     }
