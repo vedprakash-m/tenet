@@ -4,12 +4,13 @@ import path from "node:path";
 import test from "node:test";
 import { applyPromiseDecision, keepPromiseObservation, projectStoredPromise, promiseDecisionEvidence } from "../../dist/verify/promise-records.js";
 import { workClose } from "../../dist/work/operations.js";
-import { GitRecords } from "../../dist/verify/records.js";
+import { GitRecords, keepRecord, readProofRecord } from "../../dist/verify/records.js";
 import { workAssign, workResult } from "../../dist/work/assignments.js";
 import { continuingPromiseImpact } from "../../dist/verify/continuing-promises.js";
 import { record } from "../../dist/verify/record.js";
 import { decodeBundle } from "../../dist/verify/bundle.js";
 import { sha256 } from "../../dist/core/hash.js";
+import { parseAcceptance } from "../../dist/reports/index.js";
 import { emptyDeps } from "./build.ts";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
@@ -198,6 +199,16 @@ test("[AB-6] stored observations bind repository, active policy and provenance a
     context)).state, "defeated");
   assert.deepEqual((await projectStoredPromise(store, "CP-1234", { id: "promise", promotedAt: "2026-12-24T00:00:00Z" }, at,
     { ...context, repository: "other/checkout" })).observations, []);
+  const changedPolicy = { ...context, policyRevision: "sha1:" + "b".repeat(40) };
+  assert.equal((await projectStoredPromise(store, "CP-1234", { id: "promise", promotedAt: "2026-12-24T00:00:00Z" }, at,
+    changedPolicy)).state, "defeated");
+  assert.equal((await projectStoredPromise(store, "CP-1234", { id: "promise", promotedAt: "2026-12-24T00:00:00Z" }, at,
+    { repository: context.repository })).state, "defeated");
+  const restored = "2026-12-24T02:00:00Z";
+  await keepPromiseObservation(store, "CP-1234", { ...observation, id: "restore", kind: "restore", observedAt: restored },
+    "verifier", changedPolicy);
+  assert.equal((await projectStoredPromise(store, "CP-1234", { id: "promise", promotedAt: "2026-12-24T00:00:00Z" }, restored,
+    changedPolicy)).state, "held");
   const filename = "promises/CP-1234/observations/" + "b".repeat(64) + ".json";
   const snapshot = await store.read([kept.path]);
   assert.equal(await store.write(snapshot, { [filename]: JSON.stringify({ ...observation, actor: "verifier",
@@ -205,6 +216,40 @@ test("[AB-6] stored observations bind repository, active policy and provenance a
   await assert.rejects(projectStoredPromise(store, "CP-1234", { id: "promise", promotedAt: "2026-12-24T00:00:00Z" }, at, context),
     (error: unknown) => (error as { code?: string; message?: string }).code === "TN-SCHEMA" &&
       /Invalid stored promise observation/.test((error as { message: string }).message));
+});
+
+test("[AB-10] conflicting promise records never discard proof or outcome and do not block other observations", async (t) => {
+  const origin = await tmpRepo("b5-conflict-origin");
+  const repo = await tmpRepo("b5-conflict");
+  t.after(origin.cleanup);
+  t.after(repo.cleanup);
+  origin.git(["config", "receive.denyCurrentBranch", "ignore"]);
+  repo.git(["remote", "add", "origin", origin.path]);
+  const store = new GitRecords(repo.path);
+  const context = { repository: "fixture/checkout", policyRevision: "sha1:" + "a".repeat(40), filedBy: "Verifier" };
+  const observation = { id: "conflict", promiseId: "promise", kind: "failure" as const, source: "audit:1", observedAt: at };
+  const prior = await keepPromiseObservation(store, "CP-1234", observation, "verifier", context);
+  const expected = JSON.parse(await readFile("pkg/conformance/card/p01-clean-pass-success/expected.json", "utf8")).card;
+  const acceptance = parseAcceptance("## Acceptance\n- [AB-1] passes");
+  const head = "a".repeat(40);
+  const evaluation = "a".repeat(16);
+  const card = { ...expected, evaluation_id: evaluation, acceptance_digest: acceptance.digest,
+    tested: { ...expected.tested, commit: head, head, base: head } };
+  const now = new Date("2026-12-24T02:00:00Z");
+  assert.equal(await keepRecord(store, {
+    work: "pr-1", run: { id: "7", attempt: 1 }, startedAt: at, at: now.toISOString(), card,
+    outcome: { run: { head, branch: "main", default_branch: "main", conclusion: "success" },
+      pull: { number: 1, title: "Merged change", createdAt: "2026-12-23T23:00:00Z", mergedAt: at, mergeCommit: head, lastEditedAt: null },
+      acceptance, touchesPacket: false, unavailable: false, checkFailedAfterPass: false, ruleModes: {}, level: "protect", now, signed: false },
+    promiseObservations: [{ work: "CP-1234", observation: { ...observation, source: "audit:changed" }, ...context },
+      { work: "CP-1234", observation: { ...observation, id: "other" }, ...context }],
+  }, async () => {}), true);
+  const proof = `proof/pr-1/${evaluation}/7-1.json`;
+  const snapshot = await store.read([proof, prior.path, "works/", "board/board.json", "promises/"]);
+  assert.equal(readProofRecord(proof, Buffer.from(snapshot.files[proof] ?? "")).kind, "proof");
+  assert.ok(Object.values(snapshot.files).some((raw) => raw.includes("work.closed")));
+  assert.equal(JSON.parse(snapshot.files[prior.path] ?? "").source, "audit:1");
+  assert.ok(Object.values(snapshot.files).some((raw) => raw.includes('"id":"other"')));
 });
 
 test("[AB-7] owner decisions reject unconfigured and duplicate names and local proof at verify", () => {
