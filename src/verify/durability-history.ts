@@ -84,6 +84,8 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
   let next = emptyDurabilityState();
   const revisions = (await git(["rev-list", "--first-parent", "--reverse", head], { cwd }))
     .trim().split(/\r?\n/).filter(Boolean);
+  const shallow = (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true";
+  const boundary = shallow ? revisions[0] : undefined;
   const size = options.pageSize ?? 250;
   if (size < 1 || size > 250) throw new Error("durability history page size must be 1 through 250");
   for (let index = 0; index < revisions.length; index += size) {
@@ -94,8 +96,13 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
       const time = Number(info[1]);
       if (!Number.isFinite(time)) throw new Error("invalid Git commit time");
       const integrated_at = new Date(time * 1000).toISOString();
-      const paths = await pathChanges(cwd, parent, commit);
       const message = info.slice(2).join("\n");
+      if (commit === boundary) {
+        next = advanceDurability(next, [{ commit, parent: null, integrated_at, message, paths: {} }]);
+        next.gaps.push({ from_commit: null, to_commit: commit, path: null, reason: "lineage-unavailable", uncertain_lines: null });
+        continue;
+      }
+      const paths = await pathChanges(cwd, parent, commit);
       const declarations = [...message.matchAll(/^This reverts commit ([a-f0-9]{40,64})\.$/gm)];
       let inverse: DurabilityHistory["inverse"];
       if (declarations.length === 1 && declarations[0]?.[1]) {
