@@ -108,10 +108,15 @@ async function fixture(t: TestContext, changed: string, seed = true, level = "ve
     subject: { kind: "campaign", digest }, actor: "Ana",
     proof: { strength: "forge-verified", via: "reply", policy_revision: decisionRevision(base) },
   };
-  const filename = `decisions/${sha256(jcs(decision))}.json`;
+  const key = sha256(jcs(decision));
+  const filename = `decisions/${key}.json`;
   const empty = await records.read([]);
   if (seed) {
-    assert.equal(await records.write(empty, { [filename]: jcs(decision) + "\n" }, "file campaign approval"), true);
+    const observation = `observations/pr-1/${key}.json`;
+    assert.equal(await records.write(empty, { [filename]: jcs(decision) + "\n",
+      [observation]: jcs({ kind: "decision-observation", schema_version: 1, data: { repository, pr: 1,
+        source_kind: "issue_comment", decision, observation: { forge_source_id: key, created_at: at,
+          content_digest: `sha256:${key}` }, findings: [] } }) + "\n" }, "file campaign approval"), true);
     assert.ok(repo.git(["ls-remote", "origin", recordsRef]).trim());
     assert.deepEqual((await records.readFiledDecisions()).files, { [filename]: jcs(decision) + "\n" });
   }
@@ -265,7 +270,7 @@ test("campaign owner payments cannot inherit when alice authored or committed th
     await t.test(label, async (t) => {
       const { event, deps, options, records, pull } = await fixture(t, "services/a.ts", false, "verify", { owner: paymentsOwner });
       const decision = campaignAnswer(event.base, { actor: "payments" });
-      await writeCampaignFiles(records, { [`decisions/${sha256(jcs(decision))}.json`]: jcs(decision) + "\n" });
+      await writeCampaignFiles(records, answerFiles(campaignRequest(event.base), decision, sha256(jcs(decision))));
       pull.author = author;
       options.forge.pullRequestCommitters = async () => [...committers];
       const campaign = await campaignAt(options.cwd, event.base, "tenet", parent);
@@ -285,7 +290,7 @@ test("bare person-present campaign approval does not inherit at assure", async (
   const { event, deps, options, records } = await fixture(t, "services/a.ts", false, "assure");
   const decision = campaignAnswer(event.base, { proof: { strength: "person-present", via: "manual",
     policy_revision: decisionRevision(event.base) } });
-  await writeCampaignFiles(records, { [`decisions/${sha256(jcs(decision))}.json`]: jcs(decision) + "\n" });
+  await writeCampaignFiles(records, answerFiles(campaignRequest(event.base), decision, sha256(jcs(decision))));
   const direct = await coverage(options, records, event.base, event.run.head);
   assert.deepEqual(direct?.inheritance, { inherited: false, reason: "weak-proof" });
   const result = await record(event, deps, options);
