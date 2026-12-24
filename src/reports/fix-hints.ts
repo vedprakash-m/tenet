@@ -9,8 +9,7 @@ const maximum = 200;
 const longest = 500;
 
 function clean(text: string): string {
-  // eslint-disable-next-line no-control-regex
-  return text.slice(0, longest * 4).replace(/[\s\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
+  return text.slice(0, longest * 4).replace(/[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
 }
 
 export function fixHints(reports: Array<{ format: string; bytes: Uint8Array }>): FixHint[] {
