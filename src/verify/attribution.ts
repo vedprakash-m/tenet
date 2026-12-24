@@ -22,7 +22,7 @@ export type Attribution = {
 /** The work type `tenet new` admitted, or unknown: the packet's own `type` is something else. */
 export function nativeWorkType(packet: Readonly<Record<string, unknown>>): string | null {
   const value = packet["x-work-type"];
-  return typeof value === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(value) ? value : null;
+  return typeof value === "string" && value.length > 0 && value.length <= 64 && !/\p{Cc}/u.test(value) ? value : null;
 }
 
 export const attributionPath = (commit: string) => `attribution/${commit}.json`;

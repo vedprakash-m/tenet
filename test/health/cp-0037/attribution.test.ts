@@ -151,8 +151,11 @@ test("a store that refuses the attribution record still keeps the proof and the 
 });
 
 test("the work type is the admitted one or unknown, never the packet's type", () => {
-  assert.equal(nativeWorkType({ type: "feature", "x-work-type": "maintenance" }), "maintenance");
-  for (const packet of [{ type: "feature" }, { "x-work-type": "Ved's work" }, { "x-work-type": 7 }]) {
+  for (const admitted of ["maintenance", "customer_request", "Customer request", "x".repeat(64)]) {
+    assert.equal(nativeWorkType({ type: "feature", "x-work-type": admitted }), admitted);
+  }
+  for (const packet of [{ type: "feature" }, { "x-work-type": "" }, { "x-work-type": "two\nlines" },
+    { "x-work-type": "x".repeat(65) }, { "x-work-type": 7 }]) {
     assert.equal(nativeWorkType(packet), null, JSON.stringify(packet));
   }
 });
