@@ -71,6 +71,49 @@ function tuple(data: Record<string, unknown>): string {
   return jcs(immutable);
 }
 
+type Stored = { commit: string; index: string | undefined; receipt: string | undefined; verifyKey: ReceiptKey | undefined };
+
+/** Whether this is a signed `work.integrated` receipt for the commit, at its own place in the store. */
+function trustedReceipt(value: SignedReceipt | null, commit: string, verifyKey: ReceiptKey): boolean {
+  return !!value?.receipt && !!value.envelope && value.envelope.store_path === storePath(commit) &&
+    verifyReceipt({ ...value, key: verifyKey }).valid && isIntegration(value.receipt, commit);
+}
+
+/** Why what is already kept for a commit cannot be believed. Replay and the adoption list ask the same question. */
+function keptProblem({ commit, index, receipt, verifyKey }: Stored): string | undefined {
+  const entry = parse<Index>(index);
+  if (index !== undefined && entry?.integration_commit !== commit) return "the index entry is unreadable";
+  if (receipt === undefined) return entry?.receipt_digest ? "the indexed receipt is missing" : undefined;
+  if (!verifyKey) return "the receipt could not be checked";
+  return trustedReceipt(parse<SignedReceipt>(receipt), commit, verifyKey) ? undefined : "the receipt does not verify";
+}
+
+/** Everything replay would call a gap or a conflict among the commits up to a start, newest first. */
+export async function openIntegrations(input: {
+  commits: readonly { commit: string; first_parent: string }[];
+  records: Pick<RecordsStore, "read">; evidence: Pick<RecordsStore, "read"> | undefined;
+  verifyKey: ReceiptKey | undefined; repository: string; default_branch: string;
+}): Promise<string[]> {
+  const records = await input.records.read(input.commits.map(({ commit }) => indexPath(commit)));
+  const files = input.commits.map(({ commit }) => evidenceFilePath(storePath(commit)));
+  const evidence = await input.evidence?.read(files);
+  return input.commits.flatMap(({ commit, first_parent }) => {
+    const index = records.files[indexPath(commit)];
+    const receipt = evidence?.files[evidenceFilePath(storePath(commit))];
+    if (index === undefined && receipt === undefined) return [];
+    const entry = parse<Index>(index);
+    const data = parse<SignedReceipt>(receipt)?.receipt?.data as Record<string, unknown> | undefined;
+    const problem = !evidence && entry?.receipt_digest ? "the receipt could not be checked"
+      : keptProblem({ commit, index, receipt, verifyKey: input.verifyKey }) ??
+        (entry?.conflicts?.length ? "a competing receipt was delivered"
+          : !data ? "no trusted receipt"
+          : data.repository !== input.repository || data.default_branch !== input.default_branch ||
+            data.first_parent_commit !== first_parent || data.prev_integration_commit !== first_parent
+            ? "it does not follow the commit before it" : undefined);
+    return problem ? [`${problem} for ${commit}`] : [];
+  });
+}
+
 export async function replayIntegrations(input: Input): Promise<{ integrations: Row[]; head: Head; issues: ReadinessIssue[] }> {
   const integrations: Row[] = [];
   const issues: ReadinessIssue[] = [];
@@ -108,22 +151,13 @@ async function replayOne(input: Input, integration: Integration, previous: strin
     // Every attempt starts from the current tips, so a lost race is decided again from what won it.
     const records = await input.records.read([name]);
     const index = parse<Index>(records.files[name]);
-    if (records.files[name] !== undefined && index?.integration_commit !== commit) {
-      return { verified: false, provenance: true, first_observed_at: null, reason: "the index entry is unreadable" };
-    }
     const file = evidenceFilePath(path);
     const stored = (await input.evidence.read([file])).files[file];
     let signed = parse<SignedReceipt>(stored);
-    const trusted = (value: SignedReceipt | null) => !!value?.receipt && !!value.envelope &&
-      value.envelope.store_path === path && verifyReceipt({ ...value, key: input.verifyKey }).valid &&
-      isIntegration(value.receipt, commit);
-    if (stored !== undefined && !trusted(signed)) {
-      return { verified: false, provenance: true, first_observed_at: index?.first_observed_at ?? null,
-        reason: "the receipt does not verify" };
-    }
-    if (stored === undefined && index?.receipt_digest) {
-      return { verified: false, provenance: true, first_observed_at: index.first_observed_at,
-        reason: "the indexed receipt is missing" };
+    const trusted = (value: SignedReceipt | null) => trustedReceipt(value, commit, input.verifyKey);
+    const problem = keptProblem({ commit, index: records.files[name], receipt: stored, verifyKey: input.verifyKey });
+    if (problem) {
+      return { verified: false, provenance: true, first_observed_at: index?.first_observed_at ?? null, reason: problem };
     }
     const kept = signed?.receipt.data as Record<string, unknown> | undefined;
     // The first trusted observation is never replaced: the index holds it, or the receipt made before the index was.

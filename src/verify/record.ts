@@ -762,6 +762,7 @@ async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[
     const reviewed = await readIntegrationAnchor({
       cwd: options.cwd, head: run.head, repository, default_branch: run.default_branch,
       forge: options.forge, records: options.records,
+      evidence: options.evidence, verifyKey: options.healthIntegrationVerifyKey ?? options.signingKey,
       policy: (ref) => deps.policy ? deps.policy(ref, options.cwd) : loadPolicy({ ref, cwd: options.cwd }),
     }).catch(() => ({ anchor: undefined, reason: "the reviewed anchor could not be checked" }));
     anchor = reviewed.anchor;
@@ -1281,6 +1282,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     const asked = await anchorRequest({
       cwd, pr: { number: pr.number, head: pr.head, author: pr.author }, repository: event.repository,
       policy: loaded.policy, base: tested.base, records: options.records, now,
+      evidence: options.evidence, verifyKey: options.healthIntegrationVerifyKey ?? options.signingKey,
       load: (ref) => deps.policy ? deps.policy(ref, cwd) : loadPolicy({ ref, cwd }),
       publish: forge.postDecisionRequest.bind(forge, pr.number),
     }).catch(() => ({ handoff: undefined, note: "reviewed anchor: the approval request could not be prepared" }));

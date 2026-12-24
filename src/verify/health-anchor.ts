@@ -5,6 +5,8 @@
  */
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
+import type { ReceiptKey } from "../core/sign.js";
+import { openIntegrations } from "./health-integration.js";
 import type { Policy } from "../policy/index.js";
 import { decisionRevision, sameLogin } from "./decisions.js";
 import type { ForgeAdapter } from "./forge.js";
@@ -22,14 +24,21 @@ type Input = {
   forge: Pick<ForgeAdapter, "getPullRequest">;
   records: Pick<RecordsStore, "read" | "readDecisions" | "readFiledDecisions">;
   now?: Date;
+  evidence?: Pick<RecordsStore, "read"> | undefined;
+  verifyKey?: ReceiptKey | undefined;
 };
 export type AnchorResult = { anchor?: { commit: string; seq: number }; reason?: string; known?: string[] };
 
 export const anchorTarget = "health.integration_anchor";
 
+type Receipts = {
+  evidence: Pick<RecordsStore, "read"> | undefined; verifyKey: ReceiptKey | undefined;
+  repository: string; default_branch: string;
+};
+
 /** What is still open when a start is adopted, and so must stay in sight: kernel §1. */
 export async function openAtAdoption(records: Pick<RecordsStore, "read" | "readFiledDecisions">, cwd: string,
-  anchor: string, now: Date): Promise<string[]> {
+  anchor: string, now: Date, receipts: Receipts): Promise<string[]> {
   const items: string[] = [];
   for (const raw of Object.values((await records.readFiledDecisions?.())?.files ?? {})) {
     try {
@@ -39,17 +48,9 @@ export async function openAtAdoption(records: Pick<RecordsStore, "read" | "readF
       }
     } catch { continue; }
   }
-  const commits = (await git(["rev-list", "--first-parent", anchor], { cwd })).split("\n").filter(Boolean);
-  const index = await records.read(commits.map((commit) => `health/integrations/${commit}.json`));
-  for (const [name, raw] of Object.entries(index.files)) {
-    const commit = /health\/integrations\/([0-9a-f]+)\.json$/.exec(name)?.[1];
-    if (!commit) continue;
-    try {
-      const entry = JSON.parse(raw);
-      if (entry.conflicts?.length) items.push(`conflicting integration receipts for ${commit}`);
-      else if (!entry.receipt_digest) items.push(`no integration receipt for ${commit}`);
-    } catch { items.push(`unreadable integration entry for ${commit}`); }
-  }
+  const commits = (await git(["rev-list", "--first-parent", "--parents", anchor], { cwd })).split("\n").filter(Boolean)
+    .map((line) => { const [commit, first_parent] = line.split(" "); return { commit: commit!, first_parent: first_parent ?? "" }; });
+  items.push(...await openIntegrations({ commits, records, ...receipts }));
   return [...new Set(items)].sort();
 }
 
@@ -84,6 +85,8 @@ type RequestInput = {
   base: string;
   records: Pick<RecordsStore, "read" | "readDecisions" | "readFiledDecisions">;
   now: Date;
+  evidence?: Pick<RecordsStore, "read"> | undefined;
+  verifyKey?: ReceiptKey | undefined;
   publish: (markdown: string) => Promise<{ visible_source_id: string; presented_at: string }>;
 };
 
@@ -121,7 +124,9 @@ export async function anchorRequest(input: RequestInput): Promise<{ handoff?: Ga
   if (shown) return {};
   const revision = decisionRevision(input.base);
   const subject = decisionRevision(pr.head);
-  const known = await openAtAdoption(input.records, cwd, block.commit, input.now).catch(() => null);
+  const known = await openAtAdoption(input.records, cwd, block.commit, input.now, {
+    evidence: input.evidence, verifyKey: input.verifyKey,
+    repository: block.repository, default_branch: block.default_branch }).catch(() => null);
   // Shown as literal text, and bounded.
   const literal = (value: string) => "`" + value.replace(/[\r\n`]+/g, " ").slice(0, 255) + "`";
   const listed = known === null ? "could not be read" : !known.length ? "nothing recorded"
@@ -191,6 +196,7 @@ export async function readIntegrationAnchor(input: Input): Promise<AnchorResult>
     approved = true;
   }
   return approved ? { anchor: { commit: block.commit, seq: block.sequence },
-    known: await openAtAdoption(input.records, cwd, block.commit, input.now ?? new Date()) }
+    known: await openAtAdoption(input.records, cwd, block.commit, input.now ?? new Date(), {
+      evidence: input.evidence, verifyKey: input.verifyKey, repository: input.repository, default_branch: input.default_branch }) }
     : invalid(`is not approved: pull request #${block.approval_pr} has no approved change-policy decision for this block`);
 }
