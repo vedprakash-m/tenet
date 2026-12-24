@@ -46,6 +46,8 @@ The adoption level describes your setup. The rule mode says what Tenet does with
 | Depends on your agent or host | Whether the host reads context, follows skills or restricts access. |
 | Not done by Tenet's core | Running agents, dispatching work and running fleets. |
 
+Factory routing is optional and deterministic. It selects a worker from `factory.yaml` by lane, role or complexity; the most specific matching rules win, and ties must name the same worker. An optional default applies when no rule matches. It does not run a worker: dispatch, triggers, scoring and comparison suites are not connected.
+
 ## Sources
 
 - [PRD](../tenet/specs/prd.md)

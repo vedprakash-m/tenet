@@ -43,16 +43,17 @@ Works now:
 - `tenet import` creates unapproved work from Markdown files and folders, and from saved GitHub issue or pull-request lists.
 - Findings from SARIF security-scan reports.
 - `tenet board --durability` shows what lasted for 30 days, and says what it cannot see.
-- An approval stops counting when its review is edited or dismissed. In 0.4.5 a dismissed review still counts.
-- At `verify` and `assure`, with health enforced and an approved starting commit, a gap in the merge records older than 24 hours holds back new express and quick pull requests in the affected area.
+- An approval stops counting when its review is edited or dismissed; another review remains independent, and dismissal itself does not restart the check. In 0.4.5 a dismissed review still counts.
+- Visual attestations refuse missing files, files over 50 MiB, digest mismatches and more than 200 artifacts.
+- At `verify`, an enforced `health-ratchet` and an approved starting commit are required for merge admission. A missing merge-record gap over 24 hours holds new express and quick pull requests in affected areas opened after that boundary; careful and deep work cannot bypass it by relabelling.
 
 In the code, but off or not connected to a command or loop:
 
 - delegation of a decision, campaigns and continuing promises;
 - automatic tightening of the health baseline;
 - signed decisions with a security key; `assure` itself is not available;
-- routing of factory work, and reading mutation-test reports;
-- fix hints for agents: `tenet verify --local --work` writes them, but no agent reads them yet;
+- factory dispatch, triggers, scoring and comparison-suite execution; the optional routing itself is deterministic, and no check uses the mutation reader yet;
+- fix hints for agents: `tenet verify --local --work` writes them; no automatic handoff is connected, but an explicit repair assignment can receive them as untrusted;
 - an independent reader of the specification, which is not in the npm package and is unfinished: it agrees with 83 of the 91 stored cases.
 
 ## Records
