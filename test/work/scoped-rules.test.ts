@@ -6,7 +6,8 @@ import { sha256 } from "../../dist/core/hash.js";
 import { workAssign } from "../../dist/work/assignments.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
-async function fixture(t: { after: (cleanup: () => Promise<void>) => void }, scope = "src/**") {
+async function fixture(t: { after: (cleanup: () => Promise<void>) => void }, scope = "src/**",
+  options: { base?: boolean; files?: Record<string, string> } = {}) {
   const repo = await tmpRepo("cp0038-scoped-rules");
   t.after(repo.cleanup);
   await cp(path.resolve("kit"), path.join(repo.path, "kit"), { recursive: true });
@@ -16,13 +17,14 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }, sco
   await repo.write("src/deep/AGENTS.md", "deep rules\n");
   await repo.write("docs/AGENTS.md", "unrelated rules\n");
   await repo.write("src/file.ts", "export const a = 1;\n");
+  for (const [filename, content] of Object.entries(options.files ?? {})) await repo.write(filename, content);
   const target = repo.git(["hash-object", "-w", "--stdin"], "../../AGENTS.md").trim();
   repo.git(["add", "."]);
   repo.git(["update-index", "--add", "--cacheinfo", `120000,${target},src/link/AGENTS.md`]);
   repo.git(["commit", "-qm", "base"]);
   const base = repo.git(["rev-parse", "HEAD"]).trim();
   await repo.write("tenet/packets/CP-1234-test/packet.yaml",
-    `id: CP-1234\ntitle: Test work\ntype: feature\nlane: quick\nstage: build\nstatus: active\nx-base-commit: ${base}\nhistory: []\n`);
+    `id: CP-1234\ntitle: Test work\ntype: feature\nlane: quick\nstage: build\nstatus: active\n${options.base === false ? "" : `x-base-commit: ${base}\n`}history: []\n`);
   await repo.write("tenet/packets/CP-1234-test/definition.md",
     `---\nallowed_paths: [${scope}]\n---\n# Definition\n`);
   repo.git(["add", "tenet"]);
@@ -52,15 +54,49 @@ test("[AB-4] exact assigned files attach only their ancestors and omitted oversi
   assert.deepEqual(assigned.result.assignment.inputs.filter((item) => item.name.startsWith("scoped-rule:")).map(({ source }) => source), ["AGENTS.md", "src/AGENTS.md"]);
   assert.notEqual(base, repo.git(["rev-parse", "HEAD"]).trim());
 
-  const large = await fixture(t);
-  await large.repo.write("src/large/AGENTS.md", "x".repeat(17_000));
-  large.repo.git(["add", "src/large/AGENTS.md"]);
-  large.repo.git(["commit", "-qm", "large"]);
-  const commit = large.repo.git(["rev-parse", "HEAD"]).trim();
-  const packet = "tenet/packets/CP-1234-test/packet.yaml";
-  const original = await import("node:fs/promises").then((fs) => fs.readFile(path.join(large.repo.path, packet), "utf8"));
-  await large.repo.write(packet, original.replace(large.base, commit));
+  const large = await fixture(t, "src/**", { files: { "src/large/AGENTS.md": "x".repeat(17_000) } });
   const bounded = await workAssign("CP-1234", { step: "work" }, { cwd: large.repo.path });
   assert.ok(!bounded.result.assignment.inputs.some(({ source }) => source === "src/large/AGENTS.md"));
   assert.ok(bounded.findings.some(({ message }) => message.includes("src/large/AGENTS.md")));
+});
+
+test("[AB-5] absent and branch-only bases omit rules and the packet cannot move its recorded base", async (t) => {
+  const missing = await fixture(t, "src/**", { base: false });
+  const assigned = await workAssign("CP-1234", { step: "work" }, { cwd: missing.repo.path });
+  assert.deepEqual(assigned.result.assignment.inputs.filter(({ name }) => name.startsWith("scoped-rule:")), []);
+  assert.ok(assigned.findings.some(({ message, severity }) => severity === "warning" && /base commit/i.test(message)));
+
+  const fixed = await fixture(t);
+  const packet = "tenet/packets/CP-1234-test/packet.yaml";
+  await fixed.repo.write("src/AGENTS.md", "rules supplied by the change\n");
+  fixed.repo.git(["add", "src/AGENTS.md"]);
+  fixed.repo.git(["commit", "-qm", "change"]);
+  const head = fixed.repo.git(["rev-parse", "HEAD"]).trim();
+  const bytes = await import("node:fs/promises").then((fs) => fs.readFile(path.join(fixed.repo.path, packet), "utf8"));
+  await fixed.repo.write(packet, bytes.replace(fixed.base, head));
+  const changed = await workAssign("CP-1234", { step: "work" }, { cwd: fixed.repo.path });
+  assert.equal(changed.result.assignment.inputs.find(({ source }) => source === "src/AGENTS.md")?.hash, `sha256:${sha256("source rules\n")}`);
+  assert.ok(changed.findings.some(({ message, severity }) => severity === "warning" && /base commit/i.test(message)));
+});
+
+test("[AB-6] literal bracket and parenthesis paths and file globs do not attach sibling rules", async (t) => {
+  const repo = await fixture(t, "pages/[id]/**", { files: {
+    "pages/[id]/AGENTS.md": "literal\n", "pages/[id]/page.ts": "literal\n",
+    "pages/i/AGENTS.md": "sibling\n", "pages/i/page.ts": "sibling\n",
+    "app/(group)/AGENTS.md": "group\n", "app/(group)/page.tsx": "group\n",
+    "docs/deep/AGENTS.md": "docs\n", "docs/deep/readme.md": "docs\n",
+  } });
+  const packet = "tenet/packets/CP-1234-test/definition.md";
+  for (const [scope, expected] of [
+    ["pages/[id]/**", ["AGENTS.md", "pages/[id]/AGENTS.md"]],
+    ["pages/[id]/page.ts", ["AGENTS.md", "pages/[id]/AGENTS.md"]],
+    ["app/(group)/page.tsx", ["AGENTS.md", "app/(group)/AGENTS.md"]],
+    ["src/*", ["AGENTS.md", "src/AGENTS.md"]],
+    ["**/*.md", ["AGENTS.md", "app/(group)/AGENTS.md", "docs/AGENTS.md", "docs/deep/AGENTS.md", "pages/[id]/AGENTS.md", "pages/i/AGENTS.md", "src/AGENTS.md", "src/deep/AGENTS.md"]],
+  ] as const) {
+    await repo.repo.write(packet, `---\nallowed_paths: ['${scope}']\n---\n# Definition\n`);
+    const assigned = await workAssign("CP-1234", { step: "work" }, { cwd: repo.repo.path });
+    const names = assigned.result.assignment.inputs.filter(({ name }) => name.startsWith("scoped-rule:")).map(({ source }) => source);
+    assert.deepEqual(names, expected, scope);
+  }
 });

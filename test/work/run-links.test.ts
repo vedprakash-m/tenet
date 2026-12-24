@@ -47,3 +47,12 @@ test("[AB-2] invalid and sensitive run links refuse without writing events", asy
     await assert.rejects(recordRun("CP-1234", file, { cwd: repo.path }), (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY");
   }
 });
+
+test("[AB-7] any run-link query or fragment is refused before a durable event is written", async (t) => {
+  const repo = await fixture(t);
+  for (const [index, value] of ["https://example.test/?auth=abc123def456", "https://example.test/?sig=abc&X-Amz-Signature=deadbeef", "https://example.test/?key=AIzaSyABC", "https://example.test/?safe=1", "https://example.test/#fragment"].entries()) {
+    const file = `query-${index}.json`;
+    await repo.write(file, JSON.stringify({ schema_version: 1, type: "run.started", work: "CP-1234", by: "runner", run_id: `00000000-0000-4000-8000-${(index + 50).toString().padStart(12, "0")}`, seq: 0, data: { ...start, preview_url: value } }));
+    await assert.rejects(recordRun("CP-1234", file, { cwd: repo.path }), (error: unknown) => (error as { code?: string; fix?: string }).code === "TN-WORK-AUTHORITY" && (error as { fix?: string }).fix?.includes("query") === true);
+  }
+});
