@@ -39,6 +39,11 @@ function commit(repo: TemporaryRepository, message: string) {
   repo.git(["add", "-A", "tenet"]);
   repo.git(["commit", "-qm", message]);
 }
+/** Commit the records and put them on the default branch. */
+function publish(repo: TemporaryRepository) {
+  commit(repo, "records");
+  if (repo.git(["branch", "--show-current"]).trim() !== "main") repo.git(["branch", "-f", "main", "HEAD"]);
+}
 
 test("deferred-before-packet: a request is recorded without any work and is read back", async (t) => {
   const repo = await project(t);
@@ -52,8 +57,13 @@ test("deferred-before-packet: a request is recorded without any work and is read
 
   const written = intake(repo, "ticket/1", "deferred", "--review-after", later);
   assert.equal(written.code, 0, JSON.stringify(written));
-  assert.equal(written.result.state, "deferred");
+  assert.equal(written.result.state, "pending");
+  assert.equal(written.result.effective, null);
+  assert.equal(written.result.draft.disposition, "deferred");
+  assert.equal(show(repo, "ticket/1").result.draft.disposition, "deferred");
+  publish(repo);
   const read = show(repo, "ticket/1");
+  assert.equal(read.result.draft, undefined);
   assert.equal(read.result.request, before.result.request);
   assert.equal(read.result.state, "deferred");
   assert.equal(read.result.effective.data.review_after, later);
@@ -116,7 +126,7 @@ test("unsafe or misplaced values are refused and nothing is written", async (t) 
 test("reject-with-no-work: redelivery adds nothing and a change names what it replaces", async (t) => {
   const repo = await project(t);
   const first = intake(repo, "ticket/1", "rejected");
-  assert.equal(first.result.state, "rejected", JSON.stringify(first));
+  assert.equal(first.result.draft.disposition, "rejected", JSON.stringify(first));
   const again = intake(repo, "ticket/1", "rejected");
   assert.equal(again.code, 0, JSON.stringify(again));
   assert.equal(again.errors[0]!.code, "TN-WORK-DUPLICATE");
@@ -125,10 +135,11 @@ test("reject-with-no-work: redelivery adds nothing and a change names what it re
   const silent = intake(repo, "ticket/1", "deferred", "--review-after", later);
   assert.equal(silent.code, 2, JSON.stringify(silent));
   assert.match(silent.errors[0]!.message, /--supersedes/);
-  const head = first.result.effective.id;
+  const head = first.result.heads[0];
   const replaced = intake(repo, "ticket/1", "deferred", "--review-after", later, "--supersedes", head);
-  assert.equal(replaced.result.state, "deferred", JSON.stringify(replaced));
-  assert.deepEqual(replaced.result.effective.prev, [head]);
+  assert.equal(replaced.result.draft.disposition, "deferred", JSON.stringify(replaced));
+  publish(repo);
+  assert.deepEqual(show(repo, "ticket/1").result.effective.prev, [head]);
   assert.equal((await eventFiles(repo, first.result.request)).length, 2);
   const redelivered = intake(repo, "ticket/1", "deferred", "--review-after", later, "--supersedes", head);
   assert.equal(redelivered.errors[0]!.code, "TN-WORK-DUPLICATE");
@@ -140,13 +151,16 @@ test("existing-work-link and resolved-reference", async (t) => {
   const repo = await project(t);
   assert.equal(create(repo, "Existing change").code, 0);
   const linked = intake(repo, "ticket/1", "linked", "--work", "CP-0001");
-  assert.equal(linked.result.state, "linked", JSON.stringify(linked));
-  assert.equal(linked.result.effective.data.work, "CP-0001");
-  assert.equal(linked.result.effective.data.work_created_event, undefined);
+  assert.equal(linked.result.draft.disposition, "linked", JSON.stringify(linked));
   const resolved = intake(repo, "ticket/2", "already-resolved", "--resolution", "release/0.4.5");
-  assert.equal(resolved.result.effective.data.resolution, "release/0.4.5", JSON.stringify(resolved));
+  assert.equal(resolved.code, 0, JSON.stringify(resolved));
   const byWork = intake(repo, "ticket/3", "already-resolved", "--work", "CP-0001");
-  assert.equal(byWork.result.state, "already-resolved", JSON.stringify(byWork));
+  assert.equal(byWork.code, 0, JSON.stringify(byWork));
+  publish(repo);
+  assert.equal(show(repo, "ticket/1").result.effective.data.work, "CP-0001");
+  assert.equal(show(repo, "ticket/1").result.effective.data.work_created_event, undefined);
+  assert.equal(show(repo, "ticket/2").result.effective.data.resolution, "release/0.4.5");
+  assert.equal(show(repo, "ticket/3").result.state, "already-resolved");
 });
 
 test("admission is pending until the named creation exists, then links it", async (t) => {
@@ -164,16 +178,18 @@ test("admission is pending until the named creation exists, then links it", asyn
   assert.equal(show(repo, "ticket/1").result.state, "pending", "the creation alone admits nothing");
 
   const admitted = intake(repo, "ticket/1", "admitted", "--work", "CP-0001");
-  assert.equal(admitted.result.state, "admitted", JSON.stringify(admitted));
-  assert.equal(admitted.result.effective.data.work, "CP-0001");
-  assert.equal(admitted.result.effective.data.work_created_event, made.result.work.id);
+  assert.equal(admitted.result.draft.disposition, "admitted", JSON.stringify(admitted));
 
   commit(repo, "admitted");
   repo.git(["switch", "-q", "main"]);
   const elsewhere = show(repo, "ticket/1");
-  assert.equal(elsewhere.result.state, "pending", "the work exists on its branch; this tree holds no disposition");
+  assert.equal(elsewhere.result.state, "pending", "the work exists on its branch; the decision is not merged");
+  assert.equal(elsewhere.result.effective, null);
   repo.git(["merge", "-q", "--no-ff", "--no-edit", "tenet/CP-0001-admitted-change"]);
-  assert.equal(show(repo, "ticket/1").result.state, "admitted", "reopening keeps the link");
+  const merged = show(repo, "ticket/1");
+  assert.equal(merged.result.state, "admitted", "reopening keeps the link");
+  assert.equal(merged.result.effective.data.work, "CP-0001");
+  assert.equal(merged.result.effective.data.work_created_event, made.result.work.id);
 });
 
 test("only the work made for a request can be admitted, and only once", async (t) => {
@@ -226,7 +242,11 @@ test("deleted work leaves an admission pending", async (t) => {
   const repo = await project(t);
   const request = show(repo, "ticket/1").result.request as string;
   assert.equal(create(repo, "Admitted change", "--request", request).code, 0);
-  assert.equal(intake(repo, "ticket/1", "admitted", "--work", "CP-0001").result.state, "admitted");
+  assert.equal(intake(repo, "ticket/1", "admitted", "--work", "CP-0001").code, 0);
+  repo.git(["add", "tenet/intake"]);
+  repo.git(["commit", "-qm", "decision only"]);
+  repo.git(["branch", "-f", "main", "HEAD"]);
+  assert.equal(show(repo, "ticket/1").result.state, "admitted");
   await rm(path.join(repo.path, "tenet", "packets"), { recursive: true });
   const read = show(repo, "ticket/1");
   assert.equal(read.result.state, "pending", JSON.stringify(read));
@@ -246,12 +266,73 @@ test("concurrent-dispositions conflict until one entry names every head", async 
   const read = show(repo, "ticket/1");
   assert.equal(read.result.state, "conflict", JSON.stringify(read));
   assert.equal(read.result.effective, null);
-  const heads = [first.result.effective.id, second.result.effective.id].sort();
+  const heads = [first.result.heads[0], second.result.heads[0]].sort();
   assert.deepEqual(read.result.heads, heads);
   assert.equal(intake(repo, "ticket/1", "rejected", "--supersedes", heads[0]!).code, 2);
   const settled = intake(repo, "ticket/1", "rejected", "--supersedes", ...heads);
-  assert.equal(settled.result.state, "rejected", JSON.stringify(settled));
-  assert.deepEqual([...settled.result.effective.prev].sort(), heads);
+  assert.equal(settled.result.draft.disposition, "rejected", JSON.stringify(settled));
+  publish(repo);
+  const after = show(repo, "ticket/1");
+  assert.equal(after.result.state, "rejected", JSON.stringify(after));
+  assert.deepEqual([...after.result.effective.prev].sort(), heads);
+});
+
+test("a lookalike of an earlier decision is not a repeat", async (t) => {
+  const repo = await project(t);
+  const deferred = intake(repo, "ticket/1", "deferred", "--review-after", later);
+  const rejected = intake(repo, "ticket/1", "rejected", "--supersedes", deferred.result.heads[0]);
+  assert.equal(rejected.code, 0, JSON.stringify(rejected));
+  const lookalike = intake(repo, "ticket/1", "deferred", "--review-after", later);
+  assert.equal(lookalike.code, 2, JSON.stringify(lookalike));
+  assert.match(lookalike.errors[0]!.message, new RegExp("--supersedes " + rejected.result.heads[0]));
+  const retried = intake(repo, "ticket/1", "rejected");
+  assert.equal(retried.errors[0]!.code, "TN-WORK-DUPLICATE", "a retry of the current head adds nothing");
+  assert.equal((await eventFiles(repo, deferred.result.request)).length, 2);
+});
+
+test("two working copies: a decision counts on the default branch, and two first decisions conflict", async (t) => {
+  const repo = await project(t);
+  const trees = ["one", "two"].map((branch) => ({ branch, path: `${repo.path}-${branch}` }));
+  for (const tree of trees) repo.git(["worktree", "add", "-q", "-b", tree.branch, tree.path, "main"]);
+  t.after(async () => {
+    for (const tree of trees) await rm(tree.path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  const [one, two] = trees.map((tree): TemporaryRepository => ({
+    ...repo, path: tree.path, git: (args) => repo.git(["-C", tree.path, ...args]),
+  })) as [TemporaryRepository, TemporaryRepository];
+
+  const first = intake(one, "ticket/1", "rejected");
+  const second = intake(two, "ticket/1", "deferred", "--review-after", later);
+  assert.equal(second.code, 0, JSON.stringify(second));
+  commit(one, "one");
+  commit(two, "two");
+  assert.equal(show(two, "ticket/1").result.draft.disposition, "deferred");
+
+  repo.git(["merge", "-q", "--no-edit", "one"]);
+  const conflicting = show(two, "ticket/1");
+  assert.equal(conflicting.result.state, "conflict", "the merged decision is seen from a branch that lacks it");
+  repo.git(["merge", "-q", "--no-edit", "two"]);
+  const heads = [first.result.heads[0], second.result.heads[0]].sort();
+  const read = show(one, "ticket/1");
+  assert.equal(read.result.state, "conflict", JSON.stringify(read));
+  assert.deepEqual(read.result.heads, heads);
+  const lone = intake(one, "ticket/1", "rejected");
+  assert.equal(lone.code, 2, JSON.stringify(lone));
+  assert.match(lone.errors[0]!.message, new RegExp("--supersedes " + heads.join(" ")));
+
+  const settled = intake(one, "ticket/1", "linked", "--work", "CP-0001", "--supersedes", ...heads);
+  assert.equal(settled.code, 2, "linked still needs real work");
+  const decided = intake(one, "ticket/1", "already-resolved", "--resolution", "release/1", "--supersedes", ...heads);
+  assert.equal(decided.result.state, "conflict", "the default branch still holds both until the merge");
+  assert.equal(decided.result.draft.disposition, "already-resolved", JSON.stringify(decided));
+  commit(one, "settled");
+  repo.git(["merge", "-q", "--no-edit", "one"]);
+  assert.equal(show(two, "ticket/1").result.state, "already-resolved");
+
+  const merged = show(two, "ticket/1").result.heads[0];
+  const replacement = intake(two, "ticket/1", "rejected", "--supersedes", merged);
+  assert.equal(replacement.result.state, "already-resolved", "a merged decision stands until its replacement is merged");
+  assert.equal(replacement.result.draft.disposition, "rejected", JSON.stringify(replacement));
 });
 
 test("deliveries running together record one event", async (t) => {
@@ -298,7 +379,8 @@ test("the human report says what happened in plain words", async (t) => {
   assert.match(pending.stdout, /Nothing was recorded/);
   assert.match(pending.stdout, /tenet new --request sha256:/);
   const done = human(["--disposition", "rejected", "--reason", "not wanted"]);
-  assert.match(done.stdout, /rejected/);
+  assert.match(done.stdout, /draft rejected .*until it is merged into the default branch/);
+  assert.doesNotMatch(done.stdout, /Nothing was recorded/);
   const help = spawnSync(process.execPath, [cli, "intake", "--help"], { encoding: "utf8", windowsHide: true });
   assert.match(help.stdout, /--supersedes/);
 });

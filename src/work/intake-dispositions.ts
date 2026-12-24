@@ -2,7 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "yaml";
 import { writeAtomic } from "../core/fs.js";
-import { git } from "../core/git.js";
+import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256, ulid } from "../core/hash.js";
 import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
@@ -19,6 +19,8 @@ export type IntakeStatus = {
   state: "unknown" | "pending" | "conflict" | Disposition;
   effective: IntakeDisposition | null;
   heads: string[];
+  /** A head recorded here that is not on the default branch yet, so it does not count. */
+  draft?: { id: string; disposition: Disposition };
 };
 export type IntakeInput = {
   source: string;
@@ -78,22 +80,54 @@ async function names(directory: string): Promise<string[]> {
   });
 }
 
-async function stream(cwd: string, records: string, request: string): Promise<IntakeDisposition[]> {
+function parseEvent(file: string, text: string, request: string): IntakeDisposition {
+  let value: unknown;
+  try { value = JSON.parse(text); }
+  catch { throw eventFinding(file, "intake-disposition", ""); }
+  const checked = validate("intake-disposition", value, { propertyPointers: true });
+  if (!checked.ok) throw eventFinding(file, "intake-disposition", checked.errors[0]?.pointer ?? "");
+  const event = value as IntakeDisposition;
+  if (file.slice(file.lastIndexOf("/") + 1) !== event.id + ".json") throw eventFinding(file, "intake-disposition", "/id");
+  if (event.data.request !== request) throw eventFinding(file, "intake-disposition", "/data/request");
+  return event;
+}
+
+/** The default branch as origin last showed it, or the local one where there is no origin copy. */
+async function defaultBranch(cwd: string): Promise<string | undefined> {
+  for (const ref of ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master",
+    "refs/heads/main", "refs/heads/master"]) {
+    const commit = await git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], { cwd })
+      .then((value) => value.trim(), () => "");
+    if (commit) return commit;
+  }
+  return undefined;
+}
+
+type Stream = { events: IntakeDisposition[]; published: Set<string> };
+
+/** One request's events: the default branch's together with this checkout's. */
+async function stream(cwd: string, records: string, request: string): Promise<Stream> {
   const relative = `${records}/intake/${request.slice("sha256:".length)}/events`;
-  const events: IntakeDisposition[] = [];
+  const events = new Map<string, IntakeDisposition>();
+  const tip = await defaultBranch(cwd);
+  if (tip) {
+    const listed = await git(["ls-tree", "-r", "--name-only", "-z", tip, "--", relative + "/"], { cwd });
+    const files = listed.split("\0").filter((item) => item.endsWith(".json"));
+    for (const [file, bytes] of await catFileBatch(tip, files, { cwd })) {
+      const event = parseEvent(file, bytes.toString("utf8"), request);
+      events.set(event.id, event);
+    }
+  }
+  const published = new Set(events.keys());
   for (const name of (await names(path.join(cwd, ...relative.split("/")))).filter((item) => item.endsWith(".json"))) {
     const file = `${relative}/${name}`;
-    let value: unknown;
-    try { value = JSON.parse(await readFile(path.join(cwd, ...file.split("/")), "utf8")); }
-    catch { throw eventFinding(file, "intake-disposition", ""); }
-    const checked = validate("intake-disposition", value, { propertyPointers: true });
-    if (!checked.ok) throw eventFinding(file, "intake-disposition", checked.errors[0]?.pointer ?? "");
-    const event = value as IntakeDisposition;
-    if (name !== event.id + ".json") throw eventFinding(file, "intake-disposition", "/id");
-    if (event.data.request !== request) throw eventFinding(file, "intake-disposition", "/data/request");
-    events.push(event);
+    const event = parseEvent(file, await readFile(path.join(cwd, ...file.split("/")), "utf8"), request);
+    const merged = events.get(event.id);
+    // An event is never edited: a checkout that disagrees with the default branch is damaged.
+    if (merged && jcs(merged) !== jcs(event)) throw eventFinding(file, "intake-disposition", "");
+    events.set(event.id, event);
   }
-  return events;
+  return { events: [...events.values()].sort((a, b) => a.id.localeCompare(b.id)), published };
 }
 
 export type Creation = { work: string; event: string; folder: string; here: boolean };
@@ -161,22 +195,39 @@ async function existingWork(cwd: string, records: string, work: string): Promise
   return false;
 }
 
-async function status(cwd: string, records: string, request: string, events: IntakeDisposition[]): Promise<IntakeStatus> {
+function headsOf(events: IntakeDisposition[]): IntakeDisposition[] {
   const replaced = new Set(events.flatMap((event) => event.prev));
-  const heads = events.filter((event) => !replaced.has(event.id));
+  return events.filter((event) => !replaced.has(event.id));
+}
+
+type Decided = Pick<IntakeStatus, "state" | "effective">;
+
+async function decided(cwd: string, records: string, request: string, head: IntakeDisposition): Promise<Decided> {
+  if (head.data.disposition === "admitted") {
+    const created = await findCreations(cwd, records, request);
+    const [only] = created;
+    if (created.length > 1) return { state: "conflict", effective: null };
+    if (!only || !("work_created_event" in head.data) || only.event !== head.data.work_created_event ||
+        only.work !== head.data.work) return { state: "pending", effective: null };
+  }
+  return { state: head.data.disposition, effective: head };
+}
+
+async function status(cwd: string, records: string, request: string, { events, published }: Stream): Promise<IntakeStatus> {
+  const heads = headsOf(events);
   const base = { request, effective: null, heads: heads.map(({ id }) => id).sort() };
   const [head] = heads;
   if (heads.length > 1) return { ...base, state: "conflict" };
   if (!head) {
     return { ...base, state: (await findCreations(cwd, records, request)).length ? "pending" : "unknown" };
   }
-  if (head.data.disposition === "admitted") {
-    const created = await findCreations(cwd, records, request);
-    const [only] = created;
-    if (created.length > 1) return { ...base, state: "conflict" };
-    if (!only || !("work_created_event" in head.data) || only.event !== head.data.work_created_event || only.work !== head.data.work) return { ...base, state: "pending" };
-  }
-  return { ...base, state: head.data.disposition, effective: head };
+  if (published.has(head.id)) return { ...base, ...await decided(cwd, records, request, head) };
+  // A draft changes nothing yet: what the default branch holds still stands.
+  const draft = { id: head.id, disposition: head.data.disposition };
+  const merged = headsOf(events.filter((event) => published.has(event.id)));
+  if (merged.length > 1) return { ...base, state: "conflict", draft };
+  const [standing] = merged;
+  return { ...base, ...(standing ? await decided(cwd, records, request, standing) : { state: "pending" as const }), draft };
 }
 
 export async function intakeStatus(cwd: string, source: string): Promise<IntakeStatus> {
@@ -221,7 +272,8 @@ export async function appendDisposition(
 
   const request = await requestId(cwd, input.source);
   const records = await recordsDirectory(cwd);
-  const events = await stream(cwd, records, request);
+  const found = await stream(cwd, records, request);
+  const { events } = found;
   const prev = [...new Set(input.supersedes ?? [])].sort();
 
   let createdEvent: string | undefined;
@@ -242,7 +294,7 @@ export async function appendDisposition(
       throw usage(`${work} was not created for this request, so it cannot be admitted; it can only be linked.`,
         `Record linked for existing work, or create work with tenet new --request ${request}.`);
     } else {
-      return { result: { ...await status(cwd, records, request, events), state: "pending", effective: null, events: [] } };
+      return { result: { ...await status(cwd, records, request, found), state: "pending", effective: null, events: [] } };
     }
   } else if (work !== undefined && !await existingWork(cwd, records, work)) {
     throw usage(`Work ${work} does not exist here.`, "Name existing work by its alias.");
@@ -255,10 +307,15 @@ export async function appendDisposition(
     ...(input.reviewAfter !== undefined ? { review_after: input.reviewAfter } : {}),
     ...(resolution !== undefined ? { resolution } : {}),
   };
-  const delivered = events.find((event) => same(event.data, data) && (!prev.length || same([...event.prev].sort(), prev)));
-  if (delivered) return { result: { ...await status(cwd, records, request, events), events: [] }, duplicate: delivered.id };
+  const current = await status(cwd, records, request, found);
+  const named = (event: IntakeDisposition) => same([...event.prev].sort(), prev);
+  const heads = headsOf(events);
+  // A repeat is the same event, predecessors included, or a retry of the current head. A lookalike of an older
+  // decision is a new decision and must say what it replaces.
+  const delivered = events.find((event) => same(event.data, data) &&
+    (prev.length ? named(event) : heads.length === 1 && heads[0] === event));
+  if (delivered) return { result: { ...current, events: [] }, duplicate: delivered.id };
 
-  const current = await status(cwd, records, request, events);
   if (!same(current.heads, prev)) {
     throw usage(current.heads.length
       ? `This request already has a disposition; name what you replace with --supersedes ${current.heads.join(" ")}.`
@@ -276,5 +333,5 @@ export async function appendDisposition(
   }
   const file = path.join(cwd, ...records.split("/"), "intake", request.slice("sha256:".length), "events", id + ".json");
   await writeAtomic(file, JSON.stringify(event, null, 2) + "\n");
-  return { result: { ...await status(cwd, records, request, [...events, event]), events: [id] } };
+  return { result: { ...await status(cwd, records, request, { ...found, events: [...events, event] }), events: [id] } };
 }

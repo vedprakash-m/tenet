@@ -14,6 +14,9 @@ function report(context: CommandContext, status: IntakeStatus): void {
   const lines = [`${status.request}: ${status.state}`];
   if (effective) lines.push(`  ${effective.data.reason} (${effective.by}, ${effective.time}; event ${effective.id})`);
   if (status.state === "conflict") lines.push(`  competing events: ${status.heads.join(" ")}`);
+  if (status.draft) {
+    lines.push(`  draft ${status.draft.disposition} (event ${status.draft.id}): it does not count until it is merged into the default branch`);
+  }
   if (!context.quiet) context.stdout.write(lines.join("\n") + "\n");
 }
 
@@ -45,7 +48,7 @@ export const intakeCommand: CommandSpec = {
       }, { cwd: context.cwd, now: context.now });
       if (context.json) return recorded;
       report(context, recorded.result);
-      if (recorded.result.state === "pending" && !recorded.result.events.length && !context.quiet) {
+      if (recorded.result.state === "pending" && !recorded.result.events.length && !recorded.findings.length && !context.quiet) {
         context.stdout.write(`  Nothing was recorded: ${work} does not exist yet. ` +
           `Run tenet new --request ${recorded.result.request}, then run this command again.\n`);
       }
