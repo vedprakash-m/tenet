@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
+import { importCommand } from "../../dist/commands/import.js";
 import { importSource } from "../../dist/work/import.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
@@ -278,4 +279,30 @@ test("[CP-0011] a repository whose default branch is not main can import", async
   await repo.write("one.md", "# One\n");
   const result = await importSource(repo.path, "one.md");
   assert.equal(result.imported.length, 1);
+});
+
+test("[CP-0011] without origin/HEAD the refusal names a command that works", async (t) => {
+  const repo = await repository(t);
+  const remote = await mkdtemp(path.join(os.tmpdir(), "cp0011-remote-"));
+  t.after(() => rm(remote, { recursive: true, force: true }));
+  repo.git(["clone", "-q", "--bare", ".", remote]);
+  repo.git(["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"]);
+  repo.git(["remote", "add", "origin", remote]);
+  repo.git(["fetch", "-q", "origin"]);
+  // Newer Git sets origin/HEAD while fetching.
+  repo.git(["remote", "set-head", "origin", "--delete"]);
+  await repo.write("one.md", "# One\n");
+  const before = state(repo);
+  await assert.rejects(importSource(repo.path, "one.md"), (error: unknown) => {
+    const text = JSON.stringify(error, Object.getOwnPropertyNames(error));
+    assert.ok(text.includes("git remote set-head origin --auto"));
+    assert.ok(!text.includes("--base"));
+    return true;
+  });
+  assert.deepEqual(state(repo), before);
+  repo.git(["remote", "set-head", "origin", "--auto"]);
+  const output = await importCommand.run({ args: ["one.md"], options: {}, cwd: repo.path, json: false, now: () => new Date() } as never);
+  const branch = repo.git(["branch", "--show-current"]).trim();
+  assert.match(branch, /^tenet\/CP-0001-/);
+  assert.ok(JSON.stringify(output).includes(`You are on branch ${branch}. The imported packets are not committed.`));
 });

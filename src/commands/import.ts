@@ -29,6 +29,7 @@ export const importCommand: CommandSpec = {
         `${value.dry_run ? "Would import" : "Imported"} ${value.imported.length} work item(s); skipped ${value.skipped.length}.`,
         ...value.imported.map((item) => `- ${item.work}: ${item.title}`),
         ...value.skipped.map((item) => `- skipped (${item.reason}): ${display(item.path ?? item.title ?? "")}`),
+        ...(value.branch ? [`You are on branch ${display(value.branch)}. The imported packets are not committed.`] : []),
       ];
       return { value: lines.join("\n") };
     });

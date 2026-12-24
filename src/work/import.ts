@@ -20,6 +20,8 @@ export type ImportResult = {
   /** For each created item, the files that hold its source bytes. */
   round_trip: Array<{ work: string; files: string[] }>;
   dry_run: boolean;
+  /** Set when packets were written: the branch left checked out, with nothing committed. */
+  branch?: string;
 };
 
 type Known = Map<string, Set<string>>;
@@ -172,6 +174,10 @@ export async function importSource(
     return result;
   }
   if (!create.length) return result;
+  // `tenet new` would refuse here too, but it names a --base option that import does not have.
+  if (!await optional(root, ["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"])) {
+    throw importFinding("TN-USAGE-WORK", "No default base branch is available. Nothing was written.", "Run git remote set-head origin --auto, then import again.");
+  }
   const before = await snapshot(root, records);
   try {
     for (const item of create) {
@@ -183,5 +189,6 @@ export async function importSource(
     await undo(root, records, before, create.map((item) => neutralTitle(item.source).mark));
     throw error;
   }
+  result.branch = await optional(root, ["symbolic-ref", "--short", "-q", "HEAD"]);
   return result;
 }
