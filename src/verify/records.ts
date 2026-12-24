@@ -7,6 +7,7 @@ import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { reduce, type ReplayPack } from "../kernel/reduce.js";
 import { decisionRecordFilter, decisionRevision, answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
+import { delegationActors, delegationNeeded, persistDelegationReply, type DelegationContext } from "./delegation-replies.js";
 import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
@@ -54,6 +55,7 @@ export interface RecordsStore {
   readDecisions?(pr: number): Promise<RecordsSnapshot>;
   /** The filed answers, `decisions/<key>.json`, which `readDecisions` does not return. */
   readFiledDecisions?(): Promise<RecordsSnapshot>;
+  readDelegations?(): Promise<RecordsSnapshot>;
   /** Every pull request's kept review deliveries, `observations/pr-<n>/<key>.json`, which `read` does not return. */
   readObservations?(): Promise<RecordsSnapshot>;
   readHealthObservations?(months: string[]): Promise<HealthObservation[]>;
@@ -259,18 +261,30 @@ export class GitRecords implements RecordsStore {
       if (mode !== "100644" && mode !== "100755") return false;
       const value = filename.toString("utf8");
       return value.startsWith("observations/pr-" + pr + "/") || value.startsWith("decisions/requests/") ||
-        value.startsWith("decisions/presentations/") || value === "proof/pr-" + pr + "/latest";
+        value.startsWith("decisions/presentations/") || value.startsWith("decisions/delegations/") ||
+        value === "proof/pr-" + pr + "/latest";
     });
-    const blobs = await readBlobsById(candidates.map(({ oid }) => oid), options);
-    return { tip, files: Object.fromEntries(candidates.flatMap(({ oid, path: filename }) => {
+    const regular = candidates.filter(({ path: filename }) => !filename.toString("utf8").startsWith("decisions/delegations/"));
+    const blobs = await readBlobsById(regular.map(({ oid }) => oid), options);
+    const files = Object.fromEntries(regular.flatMap(({ oid, path: filename }) => {
       const bytes = blobs.get(oid);
       if (!bytes) throw new Error("missing pinned decision record");
       return [[filename.toString("utf8"), textDecoder.decode(bytes)]];
-    })) };
+    }));
+    const optional = candidates.filter(({ path: filename }) => filename.toString("utf8").startsWith("decisions/delegations/"));
+    const delegationBlobs = await catFileBatch(tip, optional.map(({ path: filename }) => filename.toString("utf8")), { ...options, allowMissing: true });
+    for (const [name, bytes] of delegationBlobs) {
+      try { files[name] = textDecoder.decode(bytes); } catch { /* unreadable delegations grant nothing */ }
+    }
+    return { tip, files };
   }
 
   readFiledDecisions(): Promise<RecordsSnapshot> {
     return this.readNamed(/^decisions\/[a-f0-9]{64}\.json$/);
+  }
+
+  readDelegations(): Promise<RecordsSnapshot> {
+    return this.readNamed(/^decisions\/delegations\/[a-f0-9]{64}\.json$/);
   }
 
   readObservations(): Promise<RecordsSnapshot> {
@@ -693,9 +707,11 @@ function orderedImmutable(snapshot: RecordsSnapshot, wanted: Lines): Lines {
 }
 
 async function keepDecisionFiles(store: Pick<RecordsStore, "write">, read: () => Promise<RecordsSnapshot>,
-  message: string, plan: (snapshot: RecordsSnapshot) => Lines, wait: () => Promise<unknown>): Promise<boolean> {
+  message: string, plan: (snapshot: RecordsSnapshot) => Lines, wait: () => Promise<unknown>,
+  prepare?: (snapshot: RecordsSnapshot) => Promise<void>): Promise<boolean> {
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await read();
+    if (prepare) await prepare(snapshot);
     const changes = plan(snapshot);
     if (Object.keys(changes).length === 0 || await store.write(snapshot, changes, message)) return true;
     if (retry < 8) await wait();
@@ -729,22 +745,28 @@ export async function retainDecisionPresentation(store: RecordsStore, request: D
 
 export type DecisionStore = Pick<RecordsStore, "write"> & {
   readDecisions(pr: number): Promise<RecordsSnapshot>;
+  readDelegations?(): Promise<RecordsSnapshot>;
 };
 
 export async function persistDecisionAnswer(input: {
   pr: number; event: DecisionAnswerEvent; store: DecisionStore; current: {
     evaluation_id: string; commit: string;
-  }; wait?: () => Promise<unknown>;
+  }; wait?: () => Promise<unknown>; delegation?: DelegationContext;
 }): Promise<{ kept: boolean; result: DecisionAnswer; filename: string }> {
   const { pr, event, store, current } = input;
   const stem = "observations/pr-" + pr + "/";
   if (!Number.isSafeInteger(pr) || pr < 1) throw new Error("invalid pull request number");
+  const reply = event.kind === "issue_comment" ? parseDecisionReply(event.body) : null;
+  if (reply?.kind === "delegate" || reply?.kind === "revoke") {
+    return persistDelegationReply(store, event, reply, input.delegation, input.wait ?? decisionRetry);
+  }
   const eventKey = sha256(jcs({
     repository: event.repository, source_id: event.source_id, kind: event.kind, content_digest: event.content_digest,
   }));
   const fallback = stem + eventKey + ".json";
   let filename = fallback;
   let result: DecisionAnswer;
+  let committers: readonly string[] | undefined;
   const kept = await keepDecisionFiles(store, () => store.readDecisions(pr), "tenet: decision answer",
     (snapshot) => {
       const stored = Object.entries(snapshot.files).filter(([key]) => key.startsWith(stem)).map(([key, bytes]) =>
@@ -781,7 +803,6 @@ export async function persistDecisionAnswer(input: {
       const latest = snapshot.files[latestPath];
       const evaluation = latest ? object(readProofRecord(latestPath, Buffer.from(latest)).data).evaluation_id : current.evaluation_id;
       const currentEvaluation = typeof evaluation === "string" ? evaluation : "";
-      const reply = event.kind === "issue_comment" ? parseDecisionReply(event.body) : null;
       const explicit = reply && "evaluation_id" in reply ? reply.evaluation_id : undefined;
       const matching = bindings.filter(({ request, presentation }) =>
         (explicit !== undefined ? presentation.evaluation_id === explicit
@@ -791,8 +812,14 @@ export async function persistDecisionAnswer(input: {
         (reply?.kind !== "bless" || request.target === reply.doc + "#" + reply.section) &&
         (reply?.kind !== "waive" || request.target === reply.indicator && request.decision_name === "accept-health-regression") &&
         (reply?.kind !== "not-useful" || presentation.proof.finding_ids?.includes(reply.finding_id)));
+      const delegated = new Map<string, { actors: string[]; via: Record<string, string> }>();
+      for (const { request, presentation } of matching) {
+        delegated.set(request.request_id, delegationActors(snapshot, input.delegation, request, event.created_at,
+          presentation.proof.minimum_strength, committers));
+      }
       const eligibleForActor = matching.filter(({ request, presentation }) =>
-        presentation.proof.owners.some(({ id, forge_accounts }) => request.allowed_actors.includes(id) &&
+        presentation.proof.owners.some(({ id, forge_accounts }) =>
+          (request.allowed_actors.includes(id) || delegated.get(request.request_id)?.actors.includes(id)) &&
           forge_accounts.some((account) => sameLogin(account, event.actor_login))));
       const eligible = explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
       const binding = eligible[0] ?? (bindings.length === 1 ? bindings[0] : undefined);
@@ -805,6 +832,8 @@ export async function persistDecisionAnswer(input: {
       result = binding ? recordAnswer(binding.request, event, {
         current_evaluation_id: currentEvaluation, current_tested_commit: current.commit,
         presentation: binding.presentation, eligible_count: eligible.length,
+        delegated_actors: delegated.get(binding.request.request_id)?.actors ?? [],
+        delegation_via: delegated.get(binding.request.request_id)?.via ?? {},
       }) : { decision: null, observation, findings: [] };
       const revoked = event.kind === "pull_request_review" && !active(fallback, { source_kind: event.kind, repository: event.repository, observation });
       if (revoked) result = { ...result, decision: null };
@@ -836,6 +865,10 @@ export async function persistDecisionAnswer(input: {
         files[filename] = jcs(entry) + "\n";
       }
       return orderedImmutable(snapshot, files);
-    }, input.wait ?? decisionRetry);
+    }, input.wait ?? decisionRetry, async (snapshot) => {
+      if (!input.delegation || !delegationNeeded(snapshot, event.repository, "pr-" + pr)) return;
+      const source = input.delegation.committers;
+      committers = typeof source === "function" ? await source().catch(() => []) : source;
+    });
   return { kept, filename, result: kept ? result! : { ...result!, decision: null } };
 }

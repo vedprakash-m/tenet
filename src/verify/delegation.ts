@@ -47,6 +47,8 @@ export interface DelegationResult {
 /** The right to delegate, and changes to the trust controls, stay with their holders. */
 const neverDelegated = new Set(["delegate", "change-policy", "widen-permission", "amend-vision"]);
 
+export function canDelegate(name: string): boolean { return !neverDelegated.has(name); }
+
 function instant(value: unknown): number {
   const match = typeof value === "string" ? /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d{1,3})?Z$/u.exec(value) : null;
   if (!match) return Number.NaN;

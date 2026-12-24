@@ -512,6 +512,7 @@ async function decisionRecorder(
   const captured = await forge.decisionCapture(parsed.run, capture).catch(() => null);
   if (!captured) return { value: { decision: null, degraded: ["decision needed"] } };
   const pr = await forge.getPullRequest(captured.number);
+  const delegationPolicy = await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => undefined);
   const latestPath = "proof/pr-" + pr.number + "/latest";
   const { files } = await records.read([latestPath]);
   let evaluation_id = "";
@@ -521,14 +522,16 @@ async function decisionRecorder(
   }
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
+    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, pr, committers: () => forge.pullRequestCommitters?.(pr.number).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
   });
   const { decision, findings } = outcome.result;
   if (!outcome.kept) {
     const policy = await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null);
-    const failure = !policy || policy.level === "verify" || policy.level === "assure";
+    const failure = findings.some(({ severity }) => severity === "error") ||
+      !policy || policy.level === "verify" || policy.level === "assure";
     return {
       value: { decision: null, wrote: false, conclusion: failure ? "failure" : "neutral", degraded: ["results not kept"] },
-      exitCode: failure ? 1 : 0,
+      findings, exitCode: failure ? 1 : 0,
     };
   }
   // The card shows an accepted waiver, and that a definition's approval is only detected.

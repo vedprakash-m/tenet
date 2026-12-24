@@ -111,11 +111,24 @@ export type DecisionReply =
   | { kind: "pick"; choice_id: string; evaluation_id?: string }
   | { kind: "bless"; doc: string; section: string; evaluation_id?: string }
   | { kind: "waive"; indicator: string; evaluation_id: string; reason: string }
-  | { kind: "not-useful"; finding_id: string; reason: string };
+  | { kind: "not-useful"; finding_id: string; reason: string }
+  | { kind: "delegate"; decision: string; owner: string; expiry: string; work: string }
+  | { kind: "revoke"; id: string };
+
+export function validDelegationExpiry(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().replace(".000Z", "Z") === value;
+}
 
 export function parseDecisionReply(body: string): DecisionReply | null {
   const line = body.trim();
   if (/[\r\n]/u.test(line)) return null;
+  const delegate = /^\/tenet[ \t]+delegate[ \t]+(\S+)[ \t]+(\S+)[ \t]+(\S+)[ \t]+(\S+)$/u.exec(line);
+  if (delegate?.[1] && delegate[2] && delegate[3] && delegate[4] && validDelegationExpiry(delegate[3])) {
+    return { kind: "delegate", decision: delegate[1], owner: delegate[2], expiry: delegate[3], work: delegate[4] };
+  }
+  const revoke = /^\/tenet[ \t]+revoke[ \t]+(\S+)$/u.exec(line);
+  if (revoke?.[1]) return { kind: "revoke", id: revoke[1] };
   const notUseful = /^\/tenet[ \t]+not-useful[ \t]+(\S+)[ \t]+(.+)$/u.exec(line);
   if (notUseful?.[1] && notUseful[2]) {
     return { kind: "not-useful", finding_id: notUseful[1], reason: notUseful[2] };
@@ -169,6 +182,8 @@ export type DecisionSnapshot = {
   current_tested_commit: string;
   presentation: DecisionPresentation | null;
   eligible_count: number;
+  delegated_actors?: readonly string[];
+  delegation_via?: Record<string, string>;
 };
 
 export type DecisionObservation = {
@@ -236,7 +251,8 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   if (request.decision_name === "accept-health-regression" && reply.kind !== "waive" && reply.kind !== "not-useful") return result;
   const requestedEval = "evaluation_id" in reply ? reply.evaluation_id : undefined;
   const proof = presentation.proof;
-  const owner = proof.owners.filter((candidate) => request.allowed_actors.includes(candidate.id) &&
+  const owner = proof.owners.filter((candidate) => (request.allowed_actors.includes(candidate.id) ||
+    snapshot.delegated_actors?.includes(candidate.id)) &&
     candidate.forge_accounts.some((account) => sameLogin(account, event.actor_login)));
   const [authorized] = owner;
   if (!authorized || owner.length !== 1) {
@@ -338,6 +354,9 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     result.decision = { ...base, kind: "approve" };
   }
   if (result.decision?.kind === "approve" && self) result.decision.proof.self_accepted = true;
+  if (result.decision && snapshot.delegation_via?.[actor]) {
+    Object.assign(result.decision, { "x-delegation": snapshot.delegation_via[actor], "x-delegation-authorship": true });
+  }
   return result;
 }
 
