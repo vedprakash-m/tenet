@@ -37,7 +37,8 @@ The section "New in 0.4.6" names what that release added.
 
 Works now:
 
-- `tenet doctor --readiness` reports what each area still misses, and `tenet status --reviews` lists work waiting for a person. No area can be reported ready yet, because some facts it needs are still unknown.
+- `tenet doctor --readiness` reports what each area still misses, and `tenet status --reviews` lists work waiting for a person. No area is reported ready without the required facts; a few runs never qualify. See [readiness](#readiness).
+- Intake [request records](records.md#intake-request-records) describe how to track admitted, linked, deferred, rejected and already-resolved requests independently of work creation.
 - A verifier agent card and its stop-and-escalate skill. The reference runner can start it after integration when a project copies the optional [post-merge workflow](post-merge-verifier.md); no standard loop starts it.
 - `tenet build --target claude-code` writes the files Claude Code needs, with a guard for protected files. The guard covers file edits, not shell commands.
 - `tenet import` creates unapproved work from Markdown files and folders, and from saved GitHub issue or pull-request lists.
@@ -53,7 +54,7 @@ Works now:
 Also works, for projects that ask for it ([owner controls](owner-controls.md)); none of it has been tried on a live GitHub project:
 
 - approvals by risk, the express lane, delegating a decision, and campaigns;
-- signed decisions with a security key. No real security key has been tried, and `assure` itself is not available;
+- signed decisions with a security key; [assure](owner-controls.md#assure) is documented for supported non-alpha standards. <!-- needs GPT --> Signed-result writing is not confirmed. No real security key or live GitHub project has been tried;
 - automatic tightening of the health limits, off unless `health.auto_tighten` is `true`;
 - continuing promises. A promise alone starts no check; the optional [post-merge workflow](post-merge-verifier.md) can start a verifier when qualifying evidence exists. A report alone does not change a promise;
 - an attribution record for each merged change, and the `AGENTS.md` files that cover an agent step's paths.
@@ -64,6 +65,23 @@ In the code, but not connected to a command or loop:
 
 - factory dispatch, triggers, scoring and comparison-suite execution; the optional routing itself is deterministic. Mutation reports are advisory; they do not start an automatic fix or set a gate verdict;
 - fix hints for agents: `tenet verify --local --work` writes them; no automatic handoff is connected, but an explicit repair assignment can receive them as untrusted.
+
+## Readiness
+
+`tenet doctor --readiness` reports each area on the protected target: `ready` when every required criterion is `met`, `declined` when a health decline is known, and not proven when a criterion is `missing` or `unknown`. It shows the mode, sample window and missing facts. It is a report only: it does not automatically defer or reject requests, change a lane, or alter approvals or merge decisions. Areas come from `areas` in `tenet.yaml`, or one per CODEOWNERS pattern if absent.
+
+Set a whole-run limit per area, as an integer of at least `1`:
+
+~~~yaml
+readiness:
+  areas:
+    src:
+      max_run_minutes: 15
+~~~
+
+Speed and stability need the latest five completed default-branch runs of the test workflow in the last seven UTC days, under the same policy and test workflow as the branch tip. All five must succeed and finish within `max_run_minutes`; at least two successful runs must have distinct run IDs. The whole run ends when its last job ends; do not average or skip failed attempts. A shorter listed window counts only when it already proves the same facts. A failed or timed-out attempt makes stability `missing`; a gap, insufficient samples, an unconfigured limit, a stale identity or unavailable protected evidence stays `unknown`. Missing evidence is not a failure and does not prove readiness. This says nothing about the machine.
+
+Readiness also needs a configured owner that resolves, pinned required checks and protected paths, and applicable health holding. A protection rule alone does not prove that its required paths are covered. Health uses the protected area result and applicable readiness holds; if either cannot be evaluated, health is `unknown`.
 
 ## Records
 

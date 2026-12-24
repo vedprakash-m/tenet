@@ -8,6 +8,12 @@ Tenet work commands manage a work item and add structured effects to its event h
 
 For quick pull-request work named `pr-<n>`, every work command refuses locally with `TN-USAGE-WORK` before a local write except `record --run`, `status`, `next` and `inspect`. Use the pull request itself for work mutations. `decide` prints the forge reply to post on the pull request.
 
+## Intake requests
+
+Use `tenet new --request <request-id>` when creating work from an intake request. The request record is separate from the work event stream: it can record an outcome even when no work is created. An admission is pending until its referenced `work.created` event exists and names the same request; retry resumes that creation instead of duplicating it. Only one work item can be admitted for a request.
+
+See [intake request records](records.md#intake-request-records) for dispositions, the default-branch rule and conflicts. A disposition does not authorize merge or reassign work already in flight.
+
 ## Careful work: from intake to a draft pull request
 
 The following commands were run against an empty Git repository with packed core and runner from the combined careful-lane branch. The scratch used a local bare `origin` and a fixture `gh`; it did not open a live GitHub pull request. The work item is `CP-0001`; use the alias and branch returned by `new` in your own project.
