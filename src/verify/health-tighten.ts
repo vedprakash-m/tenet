@@ -184,6 +184,8 @@ export function tightenHealthBaseline(committedFloor: { sha256: string; baseline
   for (const [key, entry] of sorted(floor)) {
     const floorSeq = entry.reset_seq ?? 0;
     const prior = active?.entries[key];
+    // A reviewed floor older than the active epoch belongs to a late run: it must not tighten across a reset.
+    if (prior && prior.reset_seq > floorSeq) return refuse(admitted, "stale-epoch", key);
     // A higher authorized floor epoch replaces the lagging overlay entry; the overlay may miss eligible runs.
     if (!prior) {
       entries[key] = { ...entry, reset_seq: floorSeq };
