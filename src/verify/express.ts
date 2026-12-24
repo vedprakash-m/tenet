@@ -109,12 +109,35 @@ function touchedAreas(policy: Policy, change: ExpressChange): string[] {
 
 type Line = { pr: number; head: string; areas: Record<string, number> };
 
+const positive = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) > 0;
+
+function plain(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Exactly what takeSlots writes; anything else is damage. */
+function isLine(value: unknown): value is Line {
+  if (!plain(value) || Object.keys(value).sort().join() !== "areas,head,pr") return false;
+  const { pr, head, areas } = value;
+  if (!positive(pr) || typeof head !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) return false;
+  if (!plain(areas)) return false;
+  const counts = Object.entries(areas);
+  return counts.length > 0 && counts.every(([name, count]) => name !== "" && positive(count));
+}
+
+/** Every line is checked before any is used or added to: one bad line refuses the whole day. */
 function readLines(text: string): Line[] {
+  // A file cut short would also damage whatever is appended to it.
+  if (text && !text.endsWith("\n")) throw new Error("damaged express count");
+  const seen = new Map<string, string>();
   return text.split("\n").filter(Boolean).map((raw) => {
-    const line = JSON.parse(raw) as Line;
-    if (!Number.isSafeInteger(line.pr) || typeof line.head !== "string" || !line.areas || typeof line.areas !== "object") {
-      throw new Error("damaged express count");
-    }
+    const line: unknown = JSON.parse(raw);
+    if (!isLine(line)) throw new Error("damaged express count");
+    // A later push writes its own line; two lines for the same push must say the same.
+    const push = `${line.pr} ${line.head}`;
+    const said = jcs(line);
+    if ((seen.get(push) ?? said) !== said) throw new Error("damaged express count");
+    seen.set(push, said);
     return line;
   });
 }
