@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vedprakash-m.github.io/tenet/schemas/0.1/factory.json",
+  "title": "Tenet factory definition (factory.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": { "^x-": {} },
+  "properties": {
+    "schema_version": { "const": 1 },
+    "workers": { "type": "object", "minProperties": 1, "additionalProperties": false, "patternProperties": { "^[A-Za-z0-9][A-Za-z0-9_.-]*$": { "$ref": "#/$defs/worker" } } },
+    "routing": { "$ref": "#/$defs/routing" },
+    "environments": { "$ref": "#/$defs/named" },
+    "identities": { "$ref": "#/$defs/named" },
+    "channels": { "$ref": "#/$defs/named" },
+    "triggers": { "$ref": "#/$defs/named" },
+    "scorers": { "$ref": "#/$defs/named" },
+    "comparison_suites": { "$ref": "#/$defs/named" },
+    "critic_model_families": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
+    "engine_adapter": { "$ref": "#/$defs/adapter" }
+  },
+  "required": ["workers"],
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" },
+    "named": { "type": "object", "additionalProperties": { "anyOf": [{ "type": "object", "additionalProperties": {} }, { "type": "string" }] }, "propertyNames": { "$ref": "#/$defs/id" } },
+    "strings": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
+    "worker": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "role": { "$ref": "#/$defs/text" },
+        "agent_definition": { "$ref": "#/$defs/text" },
+        "model": { "$ref": "#/$defs/text" },
+        "harness": { "$ref": "#/$defs/text" },
+        "skills": { "$ref": "#/$defs/strings" },
+        "tool_grants": { "$ref": "#/$defs/strings" },
+        "environment": { "$ref": "#/$defs/id" },
+        "identity": { "$ref": "#/$defs/id" },
+        "channels": { "$ref": "#/$defs/strings" }
+      },
+      "required": ["role", "agent_definition"],
+      "allOf": [{ "if": { "not": { "anyOf": [{ "properties": { "model": {} }, "required": ["model"] }, { "properties": { "harness": {} }, "required": ["harness"] }] } }, "then": { "properties": { "model": {} }, "required": ["model"] } }]
+    },
+    "routing": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "default": { "$ref": "#/$defs/id" },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/route" } }
+      }
+    },
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "worker": { "$ref": "#/$defs/id" },
+        "lane": { "enum": ["express", "quick", "careful", "deep"] },
+        "role": { "$ref": "#/$defs/text" },
+        "complexity": { "$ref": "#/$defs/text" }
+      },
+      "required": ["worker"],
+      "allOf": [{ "if": { "not": { "anyOf": [{ "properties": { "lane": {} }, "required": ["lane"] }, { "properties": { "role": {} }, "required": ["role"] }, { "properties": { "complexity": {} }, "required": ["complexity"] }] } }, "then": { "properties": { "lane": {} }, "required": ["lane"] } }]
+    },
+    "adapter": {
+      "anyOf": [
+        { "$ref": "#/$defs/text" },
+        { "type": "object", "additionalProperties": true, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/text" } } }
+      ]
+    }
+  }
+}

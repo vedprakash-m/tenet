@@ -33,6 +33,7 @@
         "experiment",
         "ops",
         "agent",
+        "factory",
         null
       ]
     },
@@ -47,6 +48,10 @@
         }
       ]
     },
+    "purpose": {
+      "enum": ["improvement", "mandatory-replacement", "containment", "restoration"]
+    },
+    "improvement": { "type": "string", "minLength": 1 },
     "created": {
       "type": "string",
       "format": "date-time",
@@ -233,7 +238,8 @@
               "spec",
               "experiment",
               "ops",
-              "agent"
+              "agent",
+              "factory"
             ]
           },
           "work_type": {
@@ -242,6 +248,14 @@
           }
         }
       }
+    },
+    {
+      "if": {"properties": {"type": {"const": "factory"}}, "required": ["type"]},
+      "then": {"properties": {"purpose": {}}, "required": ["purpose"]}
+    },
+    {
+      "if": {"properties": {"type": {"const": "factory"}, "purpose": {"const": "improvement"}}, "required": ["type", "purpose"]},
+      "then": {"properties": {"improvement": {}}, "required": ["improvement"]}
     }
   ]
 }

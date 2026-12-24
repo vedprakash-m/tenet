@@ -122,8 +122,8 @@ export const commandHelp = {
   new: {
     name: "new",
     description: "Create a work packet and branch",
-    usage: "tenet new --title <text> --type <type> --work-type <type> [--lane <lane>] [--base <branch>] [--parent <work>]",
-    options: ["--title <text>", "--type <type>", "--work-type <type>", "--lane <lane>", "--base <branch>", "--parent <work>"],
+    usage: "tenet new --title <text> --type <type> --work-type <type> [--lane <lane>] [--base <branch>] [--parent <work>] [--purpose <purpose>] [--improvement <reference>]",
+    options: ["--title <text>", "--type <type>", "--work-type <type>", "--lane <lane>", "--base <branch>", "--parent <work>", "--purpose <purpose>", "--improvement <reference>"],
   },
   next: {
     name: "next",

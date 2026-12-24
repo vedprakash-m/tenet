@@ -14,6 +14,7 @@ export {
   ruleMode as resolveRuleMode,
 } from "./modes.js";
 export { match } from "./selectors.js";
+export { loadFactory, routeFactory, validateFactory } from "./factory.js";
 export type {
   Change,
   Policy,

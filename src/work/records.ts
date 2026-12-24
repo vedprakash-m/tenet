@@ -232,6 +232,10 @@ function validPacket(value: unknown): value is Packet {
   return typeof packet.id === "string" &&
     typeof packet.title === "string" &&
     typeof packet.type === "string" &&
+    (packet.type !== "factory" || (
+      ["improvement", "mandatory-replacement", "containment", "restoration"].includes(String(packet.purpose)) &&
+      (packet.purpose !== "improvement" || typeof packet.improvement === "string" && packet.improvement.trim().length > 0)
+    )) &&
     typeof packet.stage === "string" &&
     typeof packet.status === "string" &&
     Array.isArray(packet.history);

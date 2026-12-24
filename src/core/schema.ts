@@ -15,6 +15,7 @@ const schemaNames = [
   "decision",
   "event",
   "evidence",
+  "factory",
   "finding",
   "health-baseline",
   "health-input",
@@ -49,6 +50,42 @@ export type ValidationResult = {
   errors: SchemaError[];
 };
 
+function factoryReferences(value: unknown): SchemaError[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const factory = value as Record<string, unknown>;
+  const workers = factory.workers;
+  if (!workers || typeof workers !== "object" || Array.isArray(workers)) return [];
+  const routing = factory.routing;
+  const errors: SchemaError[] = [];
+  const error = (pointer: string, message: string) => errors.push({ pointer, keyword: "reference", message });
+  const exists = (value: unknown, key: string) => value !== null && typeof value === "object" &&
+    !Array.isArray(value) && Object.hasOwn(value, key);
+  const worker = (id: unknown, pointer: string) => {
+    if (typeof id === "string" && !exists(workers, id)) error(pointer, `unknown worker ${id}`);
+  };
+  if (routing && typeof routing === "object" && !Array.isArray(routing)) {
+    const routes = routing as Record<string, unknown>;
+    worker(routes.default, "/routing/default");
+    if (Array.isArray(routes.rules)) routes.rules.forEach((rule: unknown, index) => {
+      if (rule && typeof rule === "object" && !Array.isArray(rule)) worker((rule as Record<string, unknown>).worker, `/routing/rules/${index}/worker`);
+    });
+  }
+  for (const [id, item] of Object.entries(workers)) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    for (const [field, collection] of [["environment", "environments"], ["identity", "identities"]] as const) {
+      const reference = entry[field];
+      if (typeof reference === "string" && !exists(factory[collection], reference)) {
+        error(`/workers/${id}/${field}`, `unknown ${field} ${reference}`);
+      }
+    }
+    if (Array.isArray(entry.channels)) for (const channel of entry.channels) {
+      if (typeof channel === "string" && !exists(factory.channels, channel)) error(`/workers/${id}/channels`, `unknown channel ${channel}`);
+    }
+  }
+  return errors;
+}
+
 type JsonSchema = {
   $id?: string;
   $defs?: Record<string, JsonSchema>;
@@ -80,7 +117,10 @@ export function validate(name: SchemaName, data: unknown, options: { propertyPoi
   const validator = ajv.getSchema(name);
   if (!validator) throw new RangeError(`Unknown schema: ${name}`);
   const ok = validator(data);
-  if (ok) return { ok: true, errors: [] };
+  if (ok) {
+    const errors = name === "factory" ? factoryReferences(data) : [];
+    return { ok: errors.length === 0, errors };
+  }
   return {
     ok: false,
     errors: (validator.errors ?? []).map((error) => {

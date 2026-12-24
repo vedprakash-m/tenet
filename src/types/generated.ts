@@ -542,6 +542,42 @@ export type Evidence = {
 };
 };
 
+export type Factory = {
+  schema_version?: 1;
+  workers: {
+  [key: string]: {
+  role: string;
+  agent_definition: string;
+  model?: string;
+  harness?: string;
+  skills?: Array<string>;
+  tool_grants?: Array<string>;
+  environment?: string;
+  identity?: string;
+  channels?: Array<string>;
+};
+};
+  routing?: {
+  default?: string;
+  rules?: Array<{
+  worker: string;
+  lane?: "express" | "quick" | "careful" | "deep";
+  role?: string;
+  complexity?: string;
+}>;
+};
+  environments?: Record<string, Record<string, unknown> | string>;
+  identities?: Record<string, Record<string, unknown> | string>;
+  channels?: Record<string, Record<string, unknown> | string>;
+  triggers?: Record<string, Record<string, unknown> | string>;
+  scorers?: Record<string, Record<string, unknown> | string>;
+  comparison_suites?: Record<string, Record<string, unknown> | string>;
+  critic_model_families?: Array<string>;
+  engine_adapter?: string | {
+  id: string;
+};
+};
+
 export type Finding = {
   code: string;
   severity: "error" | "warning" | "advise";
@@ -840,7 +876,9 @@ export type Pack = {
 export type Packet = {
   id: string;
   title: string;
-  type: "feature" | "defect" | "risk" | "debt" | "spec" | "experiment" | "ops" | "agent";
+  type: "feature" | "defect" | "risk" | "debt" | "spec" | "experiment" | "ops" | "agent" | "factory";
+  purpose?: "improvement" | "mandatory-replacement" | "containment" | "restoration";
+  improvement?: string;
   lane?: "express" | "quick" | "careful" | "deep" | null;
   intent_kind?: "deliver" | "prototype" | "findings-only";
   risk?: {
@@ -1266,8 +1304,10 @@ export type Work = {
   alias: string;
   ulid: string;
   title: string;
-  type: "feature" | "defect" | "risk" | "debt" | "spec" | "experiment" | "ops" | "agent" | null;
+  type: "feature" | "defect" | "risk" | "debt" | "spec" | "experiment" | "ops" | "agent" | "factory" | null;
   work_type: string | null;
+  purpose?: "improvement" | "mandatory-replacement" | "containment" | "restoration";
+  improvement?: string;
   created: string;
   parent_campaign?: string;
   lane?: "express" | "quick" | "careful" | "deep" | null;
