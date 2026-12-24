@@ -38,7 +38,7 @@ export function sshsig(key: TestKey, message: Buffer | string, options: {
     str(createHash("sha512").update(message).digest())]);
   const data = Buffer.concat([sha(options.application ?? key.application), Buffer.from([flags]), u32(counter), sha(signed)]);
   let inner: Buffer;
-  if (key.type.startsWith("sk-ssh-ed25519")) inner = str(sign(null, data, key.privateKey));
+  if (key.privateKey.asymmetricKeyType === "ed25519") inner = str(sign(null, data, key.privateKey));
   else {
     const raw = sign("sha256", data, { key: key.privateKey, dsaEncoding: "ieee-p1363" });
     inner = str(Buffer.concat([mpint(raw.subarray(0, 32)), mpint(raw.subarray(32))]));

@@ -103,6 +103,24 @@
         }
       }
     },
+    "holdout": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "mode": {
+          "enum": [
+            "external",
+            "in-repo"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
     "owners": {
       "type": "array",
       "items": {

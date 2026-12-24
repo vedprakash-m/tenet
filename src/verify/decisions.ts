@@ -262,7 +262,7 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     return result;
   }
   if (snapshot.eligible_count !== 1 || (!review && !requestedEval &&
-      proof.level === "assure" && (reply.kind === "approve" || reply.kind === "pick"))) {
+      proof.level === "assure" && (reply.kind === "approve" || reply.kind === "pick" || reply.kind === "bless"))) {
     result.prompt_fresh_decision = true;
     result.findings.push(decisionFinding("TN-DEC-AMBIGUOUS", { count: snapshot.eligible_count }));
     return result;

@@ -1116,6 +1116,9 @@ export type TenetYaml = {
   budget?: number;
 }>;
 };
+  holdout?: {
+  mode: "external" | "in-repo";
+};
   owners?: Array<{
   id: string;
   name: string;

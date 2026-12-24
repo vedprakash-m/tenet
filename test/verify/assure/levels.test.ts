@@ -47,7 +47,7 @@ test("at assure a waiver that only claims person-present does not apply", async 
   const read = (level: string) => readHealthMergeWaivers({
     records: { readDecisions: async () => ({ tip: null, files: { [`observations/pr-4/${"0".repeat(64)}.json`]: JSON.stringify(entry) } }) } as never,
     policy: { level, owners: [{ id: "owner", forge_accounts: ["person"] }],
-      health: { indicators: { lint: { owners: ["owner"] } } } } as never,
+      health: { indicators: { lint: { owner: "owner" } } } } as never,
     repository: "fixture/project", target: "b".repeat(40), at: new Date("2029-01-01T00:00:00Z"),
     candidate: { tested_commit: "a".repeat(40), member_work: ["pr-4"] } as never,
   });
