@@ -56,7 +56,7 @@ Also works, for projects that ask for it ([owner controls](owner-controls.md)); 
 - continuing promises. Nothing starts the check of a promise by itself;
 - an attribution record for each merged change, and the `AGENTS.md` files that cover an agent step's paths.
 
-An approval or reply given after a check does not run the check again.
+An approval given after a check evaluates the change again in the cases [owner controls](owner-controls.md) lists; other replies do not. This has not been tried on a live GitHub project.
 
 In the code, but not connected to a command or loop:
 

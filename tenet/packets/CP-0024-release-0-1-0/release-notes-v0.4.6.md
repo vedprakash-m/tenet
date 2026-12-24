@@ -15,6 +15,8 @@
 Details and examples: [owner controls](../../../docs/owner-controls.md).
 
 - **Saving a record no longer slows down as history grows.**
+- **Fixed: replies now count.** In 0.4.0 to 0.4.5, Tenet refused every captured `/tenet` reply and review ("expected a pull request or push workflow run"), so an approval given as a reply was never recorded. If you approved that way, reply again after the upgrade.
+- **An approval can turn the check green by itself:** the same change is evaluated again after the approvals [owner controls](../../../docs/owner-controls.md) lists.
 - **Fixed:** in older versions, a save started from a subfolder of your repository could drop earlier records.
 
 ## What you must do
@@ -23,7 +25,7 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 2. Turn on only what you want. `approvals`, `express` and `health.auto_tighten` change nothing until added.
 3. Before adding `approvals`, check that enough people other than the pull-request author can approve. Careful changes need one, deep changes two.
 4. To turn automatic health limits off again, set `false`; do not delete the key.
-5. After an approval or reply, push again or re-run the check.
+5. After a reply that does not restart the check, such as a delegation, push again or re-run the check.
 6. If a root `factory.yaml` of another tool exists, expect it to be treated as protected.
 
 ## Known limits
@@ -31,7 +33,7 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 - None of the above has been tried on a live GitHub project; tests used stand-in forges and test keys.
 - No real security key has been tried. `assure` is still not available.
 - Nothing starts the check of a continuing promise by itself.
-- An approval given after a check does not restart the check.
+- A reply that is lost, deleted or edited does not restart the check, and two answers at the same moment can still need a re-run.
 - Factory dispatch, triggers and scoring are not connected. No check uses the mutation reader. No area can be reported ready yet.
 - The independent specification reader is not in the package and is unfinished.
 - Trusting other tools' health reports (CP-0064) is left out of 0.4.x.

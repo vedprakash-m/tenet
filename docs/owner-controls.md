@@ -4,7 +4,7 @@
 
 Most of these stay off until your `tenet.yaml` asks for them. An older version rejects a `tenet.yaml` with a new key, so upgrade and merge the upgrade first.
 
-Replies are comments on the pull request. An edited comment is not read. Nothing runs the check again after somebody replies or approves: push again or re-run the check.
+Replies are comments on the pull request. An edited comment is not read. With both Tenet workflows installed, Tenet evaluates the same change again, from its latest test results, after an accepted definition, policy or campaign approval or a health waiver. With `approvals` set, at `verify`, it also does so after an owner's review, or its dismissal. After any other reply, such as a delegation, push again or re-run the check. If answers keep changing meanwhile, the check says "not settled, run the check again".
 
 Every owner who approves, delegates, receives a delegation or answers a campaign needs a GitHub account in `tenet.yaml`, merged on the default branch first. Without it their answers count for nothing:
 
