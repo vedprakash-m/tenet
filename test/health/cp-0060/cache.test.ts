@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFile, unlink } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { boardCommand } from "../../../dist/commands/board.js";
+import { canonicalDurability } from "../../../dist/verify/durability.js";
+import type { DurabilityCohort, DurabilityGap } from "../../../dist/verify/durability.js";
+import { tmpRepo, type TemporaryRepository } from "../../helpers/tmpRepo.ts";
+
+const at = "2026-12-08T12:00:00Z";
+const gitTime = "2026-10-29T12:00:00Z";
+const file = "src/a.ts";
+const ids = ["01JDF000000000000000000001", "01JDF000000000000000000002", "01JDF000000000000000000003", "01JDF000000000000000000004"];
+
+function context(repo: TemporaryRepository) {
+	return { args: [], options: { "--durability": true }, cwd: repo.path, json: true, quiet: false, verbose: false,
+		offline: false, stdin: process.stdin, stdout: { write: () => undefined }, stderr: { write: () => undefined },
+		now: () => new Date(at) };
+}
+
+function records(repo: TemporaryRepository, works: Array<{ work: string; commit: string; time: string }>) {
+	const blob = (value: unknown) => repo.git(["hash-object", "-w", "--stdin"], JSON.stringify(value)).trim();
+	const tree = (entries: Array<[string, string, string, string]>) =>
+		repo.git(["mktree"], entries.map(([mode, kind, object, name]) => `${mode} ${kind} ${object}\t${name}`).join("\n") + "\n").trim();
+	const workTrees = works.map(({ work, commit, time }, index) => {
+		const creation = ids[index * 2]!;
+		const integration = ids[index * 2 + 1]!;
+		const events = [
+			{ id: creation, prev: [], type: "work.created", work, data: { station: "build" } },
+			{ id: integration, prev: [creation], type: "work.integrated", work, data: { commit, integrated_at: time, accepted: true } },
+		];
+		const eventTree = tree(events.map((event) => ["100644", "blob", blob(event), `${event.id}.json`]));
+		return ["040000", "tree", tree([["040000", "tree", eventTree, "events"]]), work] as [string, string, string, string];
+	});
+	const root = tree([["040000", "tree", tree(workTrees), "works"]]);
+	repo.git(["update-ref", "refs/tenet/records", repo.git(["commit-tree", root, "-m", "records"]).trim()]);
+}
+
+async function board(repo: TemporaryRepository) {
+	const result = await boardCommand.run(context(repo));
+	assert.ok(result && typeof result === "object" && "result" in result);
+	return result.result as { status: string; cohorts: DurabilityCohort[]; gaps: DurabilityGap[] };
+}
+
+test("CP0060-6: two works for one Git commit replay identically after the board cache was written", async (t) => {
+	const repo = await tmpRepo("durability-competing-cache");
+	t.after(repo.cleanup);
+	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+	await repo.write(file, "one\n"); repo.git(["add", "."]);
+	assert.equal(spawnSync("git", ["commit", "-qm", "base"], { cwd: repo.path, env: { ...process.env,
+		GIT_AUTHOR_DATE: gitTime, GIT_COMMITTER_DATE: gitTime } }).status, 0);
+	const sha = repo.git(["rev-parse", "HEAD"]).trim();
+	const first = { work: "CP-0001", commit: sha, time: "2026-11-18T12:00:00Z" };
+	const second = { work: "CP-0002", commit: sha, time: "2026-11-05T12:00:00Z" };
+	records(repo, [first]);
+	await board(repo);
+	records(repo, [first, second]);
+	const warm = await board(repo);
+	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
+	const cache = JSON.parse(await readFile(cachePath, "utf8"));
+	await unlink(cachePath);
+	const cold = await board(repo);
+	assert.equal(canonicalDurability(warm), canonicalDurability(cold));
+	assert.deepEqual(cold.cohorts, [{ agent_definition: null, work_type: null, eligible_lines: 1, rewritten_lines: 0, reverted_lines: 0, uncertain_lines: 2 }]);
+	assert.equal(cold.gaps.some((gap) => gap.reason === "lineage-unavailable"), true);
+	assert.equal(cache.schema_version, 1);
+	assert.equal(cache.commits[sha]?.work_id, null);
+	assert.equal(cache.commits[sha]?.integrated_at, new Date(gitTime).toISOString());
+	assert.equal(cache.commits[sha]?.time_source, "git");
+	assert.deepEqual(cache.gaps, []);
+});
+
+test("CP0060-6: an older board cache is rebuilt, never half-read", async (t) => {
+	const repo = await tmpRepo("durability-old-cache");
+	t.after(repo.cleanup);
+	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+	await repo.write(file, "one\n"); repo.git(["add", "."]);
+	assert.equal(spawnSync("git", ["commit", "-qm", "base"], { cwd: repo.path, env: { ...process.env,
+		GIT_AUTHOR_DATE: gitTime, GIT_COMMITTER_DATE: gitTime } }).status, 0);
+	const sha = repo.git(["rev-parse", "HEAD"]).trim();
+	await board(repo);
+	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
+	const old = JSON.parse(await readFile(cachePath, "utf8"));
+	old.commits[sha].work_id = "CP-OLD";
+	old.commits[sha].integrated_at = "2026-11-18T12:00:00Z";
+	old.commits[sha].time_source = "receipt";
+	for (const version of [0, 2]) {
+		await repo.write(".tenet/durability-state.json", JSON.stringify({ ...old, schema_version: version }));
+		const value = await board(repo);
+		const cache = JSON.parse(await readFile(cachePath, "utf8"));
+		assert.equal(cache.schema_version, 1);
+		assert.equal(cache.processed_head, sha);
+		assert.equal(cache.commits[sha]?.work_id, null);
+		assert.equal(cache.commits[sha]?.integrated_at, new Date(gitTime).toISOString());
+		assert.equal(cache.commits[sha]?.time_source, "git");
+		assert.equal(value.cohorts[0]?.eligible_lines, 1);
+	}
+});
