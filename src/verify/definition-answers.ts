@@ -2,9 +2,10 @@
  * Whether a recorded answer to a definition-approval request is valid. The one check, shared by the local reader
  * (`src/work/approvals.ts`) and by approvals by risk.
  */
+import type { Decision } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
 import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "./decisions.js";
-import { storedDelegationAllows } from "./delegation-replies.js";
+import { delegationGiverAccount, storedDelegationAllows, type DelegationHealthContext } from "./delegation-replies.js";
 import { attributedStrength, storedDecisionValid } from "./person-present.js";
 
 export type Stored = Record<string, unknown>;
@@ -30,17 +31,52 @@ function genuine(request: Stored): boolean {
 }
 
 /**
+ * What a reader knows about who wrote the change. A delegated approval counts only when neither giver nor receiver is
+ * the author, a committer or a bot, and both are still owners.
+ * - facts: the reader checks this itself, against the target branch's owners.
+ * - "kept-by-recorder": a local reader has no forge; it relies on the check the recorder kept with the answer
+ *   (`x-delegation-authorship`).
+ * - "unknown": nothing says, so a delegated approval does not count.
+ */
+export type Authorship = Omit<DelegationHealthContext, "policyRevision"> | "kept-by-recorder" | "unknown";
+
+/** Whether a recorded answer or candidate anywhere in these files was given under a delegation. */
+export function hasDelegatedAnswer(files: Array<[string, Stored]>): boolean {
+  return files.some(([, value]) => {
+    const data = value.data as { candidate?: Stored } | undefined;
+    return typeof value["x-delegation"] === "string" || typeof data?.candidate?.["x-delegation"] === "string";
+  });
+}
+
+/** Who wrote the change, from the forge; the committers are asked for only when a delegated answer is there. */
+export async function authorshipFacts(files: Array<[string, Stored]>, input: {
+  owners: DelegationHealthContext["owners"]; bots: NonNullable<DelegationHealthContext["bots"]>;
+  author?: string | undefined; committers?: (() => Promise<readonly string[] | undefined>) | undefined;
+}): Promise<Authorship> {
+  if (!hasDelegatedAnswer(files)) return "unknown";
+  const committers = await input.committers?.().catch(() => undefined);
+  if (!input.author || !committers) return "unknown";
+  return { owners: input.owners, bots: input.bots, author: input.author, committers };
+}
+
+/**
  * Whether this account may answer the request: it holds the right, or a valid grant from a holder allowed it at the
- * time of the answer.
+ * time of the answer. Only an approval needs authorship: a delegated stop or revise is not set aside for lack of it.
  */
 export function mayAnswer(files: Array<[string, Stored]>, repository: string, request: Stored, value: Stored,
-  time: number | null): boolean {
+  time: number | null, authorship: Authorship): boolean {
   const holders = holdersOf(request);
+  if (holders.includes(String(value.actor))) return true;
   const proof = value.proof as { strength?: unknown } | undefined;
-  return holders.includes(String(value.actor)) ||
-    storedDelegationAllows(files, repository, String(request.decision_name ?? request.decision_kind),
-      String(request.work), String(request.policy_revision), holders, value, time,
-      proof?.strength === "person-present" ? "person-present" : "forge-verified");
+  if (!storedDelegationAllows(files, repository, String(request.decision_name ?? request.decision_kind),
+    String(request.work), String(request.policy_revision), holders, value, time,
+    proof?.strength === "person-present" ? "person-present" : "forge-verified")) return false;
+  const approving = value.kind === "approve" ||
+    definitionChoices.find(({ id }) => id === value.choice_id)?.label === "approve";
+  if (!approving || authorship === "kept-by-recorder") return true;
+  const pr = Number(/^pr-([1-9]\d*)$/.exec(String(request.work))?.[1]);
+  return authorship !== "unknown" && !!pr && delegationGiverAccount(files, repository, pr, value as unknown as Decision,
+    new Date(time!).toISOString(), { ...authorship, policyRevision: String(request.policy_revision) }) !== undefined;
 }
 
 const holdersOf = (request: Stored): string[] => Array.isArray(request.allowed_actors) ?
@@ -49,9 +85,9 @@ const holdersOf = (request: Stored): string[] => Array.isArray(request.allowed_a
 /** This repository's requests about these definition and criteria bytes, and the valid answers to them. */
 export function definitionRecords(input: {
   files: Array<[string, Stored]>; repository: string; target: string; definition: string; criteria: string;
-  level: string | undefined;
+  level: string | undefined; authorship: Authorship;
 }): DefinitionRecords {
-  const { files, repository, target, definition, criteria, level } = input;
+  const { files, repository, target, definition, criteria, level, authorship } = input;
   const active = decisionRecordFilter(files, repository);
   const requests = new Map(files.filter(([name, value]) => name.startsWith("decisions/requests/") &&
     value.decision_name === APPROVE_DEFINITION && value.decision_kind === "approve" &&
@@ -78,7 +114,7 @@ export function definitionRecords(input: {
     if (!request || value.name !== APPROVE_DEFINITION || value.target !== target ||
         subject?.digest !== definition || value["x-criteria-digest"] !== criteria ||
         value.evaluation_id !== request.evaluation_id ||
-        !mayAnswer(files, repository, request, value, time) ||
+        !mayAnswer(files, repository, request, value, time, authorship) ||
         !attributedStrength(proof?.strength, level) ||
         !storedDecisionValid(files, value, { repository, level }) ||
         !presentations.some((shown) => shown.request_id === value.request_id &&

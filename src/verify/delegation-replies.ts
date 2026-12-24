@@ -221,7 +221,8 @@ export function delegationGiverAccount(
   const receiver = context.owners.find((owner) => owner.id === object(grant.decision.scope)?.to);
   const giverAccounts = [...new Set([...(grant.giver_accounts ?? []), ...(giver?.forge_accounts ?? [])])];
   const receiverAccounts = [...new Set([...(grant.receiver_accounts ?? []), ...(receiver?.forge_accounts ?? [])])];
-  if (!giverAccounts.length || !receiverAccounts.length) return undefined;
+  // Both must still be owners under the target branch's policy, whatever the grant recorded.
+  if (!giver || !receiver || !giverAccounts.length || !receiverAccounts.length) return undefined;
   const writers = [context.author, ...context.committers];
   const bots = (context.bots ?? []).flatMap((bot) => bot.forge_accounts ?? []);
   if ([...giverAccounts, ...receiverAccounts].some((account) => [...writers, ...bots].some((other) => sameLogin(account, other)))) return undefined;

@@ -9,7 +9,7 @@ import { sha256 } from "../core/hash.js";
 import { reviewSourceRevoked } from "../kernel/review-validity.js";
 import { requiredApprovals, type ApprovalLane, type Policy } from "../policy/index.js";
 import { decisionRecordFilter } from "./decisions.js";
-import { definitionRecords, overallVerdict, type Stored } from "./definition-answers.js";
+import { authorshipFacts, definitionRecords, overallVerdict, type Authorship, type Stored } from "./definition-answers.js";
 import type { ForgeAdapter, PullRequestReview } from "./forge.js";
 import type { RecordsStore } from "./records.js";
 
@@ -105,11 +105,11 @@ function approvingAccounts(reviews: PullRequestReview[], head: string,
  * a request whose approval was filed, and name the policy revision it was asked under.
  */
 function definers(files: Array<[string, Stored]>, repository: string, level: Policy["level"],
-  packet: Packet): Array<{ actor: string; giver?: string }> {
+  packet: Packet, authorship: Authorship): Array<{ actor: string; giver?: string }> {
   const { id: target, definition, criteria } = packet;
   if (target === undefined || definition === undefined || criteria === undefined) return [];
   const { requests, answers } = definitionRecords({ files, repository: repository.toLowerCase(), target, definition,
-    criteria, level });
+    criteria, level, authorship });
   // Answers that disagree approve nothing.
   if (overallVerdict(answers) !== "approve" || answers.some(({ verdict }) => verdict !== "approve")) return [];
   const filed = new Set(answers.filter(({ file }) => file !== null).map(({ value }) => value.request_id));
@@ -134,7 +134,7 @@ export async function approvalsOwed(input: {
   policy: Policy; level: Policy["level"]; cwd: string; repository: string; base: string; head: string;
   pr: { number: number; author?: string; mergedAt?: string };
   records: Pick<RecordsStore, "readDecisions" | "readObservations" | "readFiledDecisions">;
-  forge: Pick<ForgeAdapter, "pullRequestReviews">;
+  forge: Pick<ForgeAdapter, "pullRequestReviews" | "pullRequestCommitters">;
 }): Promise<string | undefined> {
   const { policy, pr, repository } = input;
   if (!policy.approvals || (input.level !== "verify" && input.level !== "assure") || pr.mergedAt) return undefined;
@@ -168,8 +168,11 @@ export async function approvalsOwed(input: {
       }
     }
   }
+  const committers = input.forge.pullRequestCommitters?.bind(input.forge);
+  const authorship = await authorshipFacts(files, { owners: policy.owners ?? [], bots: policy.bots ?? [],
+    author: pr.author, ...(committers ? { committers: () => committers(pr.number) } : {}) });
   const short = packets.flatMap((packet) => {
-    const answers = definers(files, repository, input.level, packet);
+    const answers = definers(files, repository, input.level, packet, authorship);
     // A delegate and whoever gave them the right are one person, whether either of them answered or reviewed.
     const same = new Map<string, string>();
     const one = (who: string): string => { const other = same.get(who); return other ? one(other) : who; };

@@ -12,7 +12,7 @@ import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
 import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
-import { mayAnswer } from "./definition-answers.js";
+import { authorshipFacts, mayAnswer, type Authorship } from "./definition-answers.js";
 import { attributedStrength, storedDecisionValid } from "./person-present.js";
 import { promoteContinuingPromises } from "./promise-records.js";
 
@@ -198,6 +198,10 @@ export type CarefulInput = {
   pr: number; repository: string; records: string;
   /** The target policy's level. */
   level?: string | undefined;
+  /** Who wrote the change. The committers are asked for only when a delegated answer is there; unknown is nobody's. */
+  author?: string | undefined;
+  bots?: ReadonlyArray<{ forge_accounts?: readonly string[] }> | undefined;
+  committers?: (() => Promise<readonly string[] | undefined>) | undefined;
   /** The policy's requirement ID prefix. */
   prefix: string;
   owners: ReadonlyArray<{ id: string; forge_accounts?: readonly string[] }>;
@@ -248,7 +252,8 @@ function newest(events: readonly Event[], wanted: readonly Event[]): Event | nul
 type Approval = { request_id: string; decision_key: string; self_accepted: boolean; shownAt: string[] };
 
 /** The approval in force at the merge: every applicable answer by then approves, and their order is known. */
-function approvalAt(input: CarefulInput, packet: string, definition: string, criteria: string): Approval | null {
+function approvalAt(input: CarefulInput, packet: string, definition: string, criteria: string,
+  authorship: Authorship): Approval | null {
   const parsed = Object.entries(input.shared).map(([name, text]): [string, Stored] => {
     try { return [name, object(JSON.parse(text))]; } catch { return [name, {}]; }
   });
@@ -274,7 +279,7 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     return !!request && shown.has(value.request_id) && value.name === APPROVE_DEFINITION && value.target === packet &&
       object(value.subject).digest === definition && value["x-criteria-digest"] === criteria &&
       value.evaluation_id === request.evaluation_id &&
-      mayAnswer(parsed, input.repository.toLowerCase(), request, value, time) &&
+      mayAnswer(parsed, input.repository.toLowerCase(), request, value, time, authorship) &&
       owners.has(String(value.actor)) && attributedStrength(strength, input.level) &&
       storedDecisionValid(parsed, value, { repository: input.repository, level: input.level });
   };
@@ -429,8 +434,11 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
   if (criteriaBytes !== null) data.criteria_digest = digestOf(Buffer.from(criteriaBytes));
   if (definitionBytes !== null) data.definition_digest = digestOf(Buffer.from(definitionBytes));
 
+  const authorship = await authorshipFacts(Object.entries(input.shared).flatMap(([name, text]): Array<[string, Stored]> => {
+    try { return [[name, object(JSON.parse(text))]]; } catch { return []; }
+  }), { owners: input.owners, bots: input.bots ?? [], author: input.author, committers: input.committers });
   const approval = data.definition_digest && data.criteria_digest
-    ? approvalAt(input, work, data.definition_digest, data.criteria_digest) : null;
+    ? approvalAt(input, work, data.definition_digest, data.criteria_digest, authorship) : null;
   let unchanged = !!approval?.shownAt.length;
   if (unchanged) {
     const wanted = {

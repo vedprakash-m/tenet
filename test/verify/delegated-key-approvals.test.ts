@@ -67,7 +67,7 @@ async function world(t: test.TestContext, strength: "forge-verified" | "person-p
       delegation: { policy, pr: { number: 7, head, base, author: "author" }, committers: ["other"] } });
   };
   const owed = (...reviewers: string[]) => approvalsOwed({ policy, level: "verify", cwd: checkout.path, repository: repo, base,
-    head, pr: { number: 7, author: "author" }, records: store, forge: { pullRequestReviews: async () =>
+    head, pr: { number: 7, author: "author" }, records: store, forge: { pullRequestCommitters: async () => ["other"], pullRequestReviews: async () =>
       reviewers.map((actor, index) => ({ id: String(900 + index), state: "APPROVED", commit: head, actor,
         submittedAt: `2029-01-01T00:1${index}:00Z`, contentDigest: "sha256:" + sha256(actor) })) } });
   return { store, answer, sign, owed };

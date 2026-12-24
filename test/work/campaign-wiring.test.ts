@@ -145,3 +145,19 @@ test("the board reads local campaign files and shows halted counts", async (t) =
     total: 1, automated: 0, by_hand: 0, unresolved: 1, excluded: 0,
   }, halted: true, cost_per_outcome: { value: null, unit: null, source: null, status: "unavailable" } });
 });
+
+test("an excluded campaign target takes no new child", async (t) => {
+  const repo = await fixture(true);
+  t.after(repo.cleanup);
+  await repo.write(`tenet/packets/${parent}-parent/campaign.yaml`, ["targets: [svc-a]",
+    "excluded: [{target: svc-a, reason: deferred}]", "scope: [services/**]", ""].join("\n"));
+  repo.git(["commit", "-qam", "exclude"]);
+  const before = branches(repo);
+
+  await assert.rejects(newChild(repo, "Excluded child"), (error: unknown) => {
+    assert.equal((error as { code?: string }).code, "TN-WORK-AUTHORITY");
+    assert.match((error as Error).message, /excluded/);
+    return true;
+  });
+  assert.deepEqual(branches(repo), before);
+});

@@ -80,6 +80,9 @@ export async function campaignChild(cwd: string, records: string, parent: string
   if (target && !campaign.targets.includes(target)) {
     throw fail("TN-WORK-AUTHORITY", `Target ${target} is outside campaign ${parent}.`, "Choose a target in campaign.yaml.");
   }
+  if (target && campaign.excluded.some((item) => item.target === target)) {
+    throw fail("TN-WORK-AUTHORITY", `Target ${target} is excluded from campaign ${parent}.`, "Choose a target in campaign.yaml.");
+  }
   if (campaignHalted({ id: parent, title: parent, snapshot: snapshotTargets(campaign.targets),
     excluded: campaign.excluded, ...(campaign.stop ? { stop: campaign.stop } : {}), children: await children(cwd, records, campaign) })) {
     throw fail("TN-WORK-AUTHORITY", `Campaign ${parent} is halted; it refuses new children.`, "Ask the Owner to change the campaign stop state.");

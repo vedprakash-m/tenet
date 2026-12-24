@@ -76,7 +76,9 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
     (error: { code?: string }) => error.code === "TN-POLICY-MISSING" ? "observe" : "assure") : undefined;
 
   const { requests, answers: records } = definitionRecords({ files, repository, target: identity.packet.id,
-    definition, criteria, level });
+    definition, criteria, level,
+    // No forge here: the recorder's kept authorship check stands (`x-delegation-authorship`).
+    authorship: "kept-by-recorder" });
   const answers = records.map(({ verdict, time, value, file }): Answer => ({ verdict, time,
     ...(verdict === "approve" && file ? { approval: asEvent(identity, value, file) } : {}) }));
   return { requests, answers, records, files };
