@@ -50,8 +50,13 @@ export function effectivePolicyLevel(level: Level, standard: string): Level {
     if (level === "verify") return release >= 1 ? level : "observe";
     return "observe";
   }
+
   if (standard.startsWith("~0.0") || standard.startsWith("0.0.")) return "observe";
   return level === "verify" ? level : "observe";
+}
+
+export function assureHoldout(policy: { level?: string; holdout?: { mode?: string } }): boolean {
+  return policy.level !== "assure" || policy.holdout?.mode === "external";
 }
 
 export function rawRuleDefaults(level: Level): Record<string, RuleMode> {

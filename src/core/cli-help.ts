@@ -195,6 +195,12 @@ export const commandHelp = {
     usage: "tenet skill list [--host <host>]",
     options: ["--host <host>"],
   },
+  sign: {
+    name: "sign",
+    description: "Print and sign a stored person-present decision payload",
+    usage: "tenet sign <request> [--actor <id>] [--choice <id>] [--key <path>]",
+    options: ["--actor <id>", "--choice <id>", "--key <path>"],
+  },
   split: {
     name: "split",
     description: "Move a specification section into a part",

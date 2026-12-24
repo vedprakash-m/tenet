@@ -20,6 +20,8 @@ export type PullRequest = {
   mergedAt?: string;
   mergedBy?: string;
   mergeCommit?: string;
+  /** Absent when the forge did not say. */
+  state?: "open" | "closed";
 };
 export type WorkflowRun = {
   id: string; attempt: number; workflow: string; head: string; repository: string; startedAt: string;
@@ -141,7 +143,8 @@ function pullRequest(value: unknown): PullRequest {
     ...(Number.isFinite(Date.parse(createdAt)) ? { createdAt } : {}),
     ...(Number.isFinite(Date.parse(mergedAt)) ? { mergedAt } : {}),
     ...(mergedBy ? { mergedBy } : {}),
-    ...(/^[a-f0-9]{40,64}$/.test(mergeCommit) ? { mergeCommit } : {}) };
+    ...(/^[a-f0-9]{40,64}$/.test(mergeCommit) ? { mergeCommit } : {}),
+    ...(raw.state === "open" || raw.state === "closed" ? { state: raw.state } : {}) };
 }
 
 export class GitHubForge implements ForgeAdapter {

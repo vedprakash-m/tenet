@@ -1,3 +1,4 @@
+import { expressLine, type ExpressGrant } from "./express.js";
 import type { ProofCard } from "../types/generated.js";
 
 const badgeLabel = {
@@ -90,6 +91,8 @@ function markdown(model: ProofCard, omitPassingNames: boolean): string {
   if (model.deltas.length) lines.push(`Spec deltas: ${model.deltas.map((item) => `${item.doc} (+${item.added} ~${item.modified} -${item.removed})`).join(", ")}`);
   const blocked = model.rules.filter((rule) => rule.would_block);
   if (blocked.length) lines.push(`Would have blocked: ${blocked.map((rule) => rule.reason).join(" · ")}`);
+  const express = (model as ProofCard & { "x-express"?: ExpressGrant })["x-express"];
+  if (express) lines.push(expressLine(express));
   if (model.degraded.length) lines.push(`Degraded: ${model.degraded.join(" · ")}`);
   if (model.why.length) lines.push(`Why: ${model.why.map((reason) => `${reason.text} [${reason.class}]`).join(" · ")}`);
   return `${lines.map(singleLine).join("\n")}\n`;

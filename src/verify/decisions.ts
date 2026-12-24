@@ -10,7 +10,7 @@ export interface DecisionRequestInput {
   target: string;
   subject: Subject;
   decision_kind: Decision["kind"];
-  decision_name?: "accept-health-regression" | "approve-definition" | "change-policy";
+  decision_name?: "accept-health-regression" | "approve-definition" | "change-policy" | "amend-vision" | "campaign-approval";
   /** `approve-definition` only: the bytes the answer approves. */
   definition_digest?: string;
   criteria_digest?: string;
@@ -111,11 +111,27 @@ export type DecisionReply =
   | { kind: "pick"; choice_id: string; evaluation_id?: string }
   | { kind: "bless"; doc: string; section: string; evaluation_id?: string }
   | { kind: "waive"; indicator: string; evaluation_id: string; reason: string }
-  | { kind: "not-useful"; finding_id: string; reason: string };
+  | { kind: "sign"; evaluation_id: string; signature: string }
+  | { kind: "not-useful"; finding_id: string; reason: string }
+  | { kind: "delegate"; decision: string; owner: string; expiry: string; work: string }
+  | { kind: "revoke"; id: string };
+
+export function validDelegationExpiry(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().replace(".000Z", "Z") === value;
+}
 
 export function parseDecisionReply(body: string): DecisionReply | null {
+  const signed = /^\/tenet[ \t]+sign[ \t]+@(\S+)[ \t]*\r?\n(?:```(?:text)?[ \t]*\r?\n)?(-----BEGIN SSH SIGNATURE-----\r?\n[A-Za-z0-9+/=\r\n]+\r?\n-----END SSH SIGNATURE-----)(?:\r?\n```)?[ \t]*(?:\r?\n)?$/u.exec(body.trim());
+  if (signed?.[1] && signed[2]) return { kind: "sign", evaluation_id: signed[1], signature: signed[2].replace(/\r\n/gu, "\n") + "\n" };
   const line = body.trim();
   if (/[\r\n]/u.test(line)) return null;
+  const delegate = /^\/tenet[ \t]+delegate[ \t]+(\S+)[ \t]+(\S+)[ \t]+(\S+)[ \t]+(\S+)$/u.exec(line);
+  if (delegate?.[1] && delegate[2] && delegate[3] && delegate[4] && validDelegationExpiry(delegate[3])) {
+    return { kind: "delegate", decision: delegate[1], owner: delegate[2], expiry: delegate[3], work: delegate[4] };
+  }
+  const revoke = /^\/tenet[ \t]+revoke[ \t]+(\S+)$/u.exec(line);
+  if (revoke?.[1]) return { kind: "revoke", id: revoke[1] };
   const notUseful = /^\/tenet[ \t]+not-useful[ \t]+(\S+)[ \t]+(.+)$/u.exec(line);
   if (notUseful?.[1] && notUseful[2]) {
     return { kind: "not-useful", finding_id: notUseful[1], reason: notUseful[2] };
@@ -141,7 +157,7 @@ export type DecisionAnswerEvent = ForgeAnswerSource & {
   { kind: "pull_request_review"; state: string; reviewed_commit: string });
 
 export type DecisionProof = {
-  owners: ReadonlyArray<{ id: string; forge_accounts: readonly string[] }>;
+  owners: ReadonlyArray<{ id: string; forge_accounts: readonly string[]; keys?: ReadonlyArray<{ public_key: string; added: string; revoked?: string }> }>;
   level: "observe" | "protect" | "verify" | "assure";
   pr_author: string;
   minimum_strength: "forge-verified" | "person-present";
@@ -151,6 +167,8 @@ export type DecisionProof = {
   agent_session_owner?: string;
   credential_separation_attested?: boolean;
   resolve_source_ids?: readonly string[];
+  committers?: readonly string[];
+  bots?: readonly string[];
 };
 
 export type DecisionPresentation = {
@@ -169,6 +187,9 @@ export type DecisionSnapshot = {
   current_tested_commit: string;
   presentation: DecisionPresentation | null;
   eligible_count: number;
+  delegated_actors?: readonly string[];
+  delegation_via?: Record<string, string>;
+  signed?: SignedDecision;
 };
 
 export type DecisionObservation = {
@@ -190,6 +211,8 @@ export type DecisionObservation = {
   recorded_at?: string;
   agent_session?: "detected" | "unavailable";
   revoked?: true;
+  committers?: readonly string[];
+  bots?: readonly string[];
 };
 
 export type DecisionAnswer = {
@@ -198,6 +221,8 @@ export type DecisionAnswer = {
   findings: Finding[];
   prompt_fresh_decision?: true;
 };
+
+export type SignedDecision = { payload: string; signature: string; challenge: string; received_at: string; choice_id: string };
 
 type DecisionFindingCode =
   | "TN-DEC-ACTOR" | "TN-DEC-AMBIGUOUS" | "TN-DEC-CONFLICT" | "TN-DEC-EXPIRED"
@@ -212,6 +237,7 @@ function decisionFinding(code: DecisionFindingCode, vars: Record<string, string 
 }
 
 export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEvent, snapshot: DecisionSnapshot): DecisionAnswer {
+  const signed = snapshot.signed;
   const review = event.kind === "pull_request_review" ? event : null;
   const revoked = review && (event.edited === true || review.state.toLowerCase() !== "approved");
   const observation: DecisionObservation = {
@@ -236,7 +262,8 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   if (request.decision_name === "accept-health-regression" && reply.kind !== "waive" && reply.kind !== "not-useful") return result;
   const requestedEval = "evaluation_id" in reply ? reply.evaluation_id : undefined;
   const proof = presentation.proof;
-  const owner = proof.owners.filter((candidate) => request.allowed_actors.includes(candidate.id) &&
+  const owner = proof.owners.filter((candidate) => (request.allowed_actors.includes(candidate.id) ||
+    snapshot.delegated_actors?.includes(candidate.id)) &&
     candidate.forge_accounts.some((account) => sameLogin(account, event.actor_login)));
   const [authorized] = owner;
   if (!authorized || owner.length !== 1) {
@@ -281,12 +308,17 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     }
     return result;
   }
-  if (proof.minimum_strength !== "forge-verified") return result;
-  const self = sameLogin(proof.pr_author, event.actor_login);
+  if (reply.kind === "sign") {
+    if (proof.minimum_strength !== "person-present" || !signed || !request.choices.some((item) => item.id === signed.choice_id)) return result;
+  } else if (proof.minimum_strength !== "forge-verified") return result;
+  const self = sameLogin(proof.pr_author, event.actor_login) || proof.level === "assure" &&
+    [...(proof.committers ?? []), ...(proof.bots ?? [])].some((account) => sameLogin(account, event.actor_login));
   const high = proof.level === "verify" || proof.level === "assure";
   // Option 3 of approve-definition is the same approval as `/tenet approve`.
   const approving = reply.kind === "approve" || reply.kind === "bless" ||
-    request.decision_name === "approve-definition" && reply.kind === "pick" && reply.choice_id === "3";
+    request.decision_name === "approve-definition" && reply.kind === "pick" && reply.choice_id === "3" ||
+    reply.kind === "sign" && (request.decision_kind === "approve" &&
+      (request.decision_name !== "approve-definition" ? /^(approve|accept|yes)$/iu.test(request.choices.find((item) => item.id === signed?.choice_id)?.label ?? "") : signed?.choice_id === "3"));
   if (self && high && approving) {
     result.findings.push(decisionFinding("TN-DEC-SELF-VERIFY", { actor, level: proof.level }));
     return result;
@@ -296,10 +328,12 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   }
   const base: Omit<Decision, "kind"> = {
     actor, target: request.target, subject: request.subject, request_id: request.request_id, evaluation_id: request.evaluation_id,
-    proof: { strength: "forge-verified", via: review ? "review" : "reply", policy_revision: request.policy_revision },
+    proof: { strength: reply.kind === "sign" ? "person-present" : "forge-verified", via: review ? "review" : "reply",
+      policy_revision: request.policy_revision, ...(signed && reply.kind === "sign" ? { "x-person-present": signed } : {}) },
+    ...(signed && reply.kind === "sign" ? { sig: signed.signature } : {}),
   };
   if (request.decision_name === "approve-definition") {
-    const choice = reply.kind === "approve" ? "3" : reply.kind === "pick" ? reply.choice_id : undefined;
+    const choice = reply.kind === "approve" ? "3" : reply.kind === "pick" ? reply.choice_id : reply.kind === "sign" ? signed?.choice_id : undefined;
     if (!request.choices.some(({ id }) => id === choice)) return result;
     result.decision = {
       ...base, ...(choice === "3" ? { kind: "approve" as const } : { kind: "choose" as const, choice_id: choice! }),
@@ -309,12 +343,24 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     } as unknown as Decision;
   } else if (request.decision_name === "change-policy") {
     // The name and the account are kept: a later reader checks both against the policy.
-    if (reply.kind !== "approve" && !(reply.kind === "pick" && request.choices.some(({ id }) => id === reply.choice_id))) {
+    if (reply.kind !== "approve" && !(reply.kind === "pick" && request.choices.some(({ id }) => id === reply.choice_id)) &&
+        !(reply.kind === "sign" && signed)) {
       return result;
     }
+    const selected = reply.kind === "pick" ? reply.choice_id : reply.kind === "sign" ? signed?.choice_id : undefined;
+    if (reply.kind !== "approve" && !approving && !selected) return result;
     result.decision = { ...base, name: request.decision_name,
-      ...(reply.kind === "approve" ? { kind: "approve" as const } : { kind: "choose" as const, choice_id: reply.choice_id }) };
+      ...(reply.kind === "approve" || reply.kind === "sign" && approving ? { kind: "approve" as const } :
+        { kind: "choose" as const, choice_id: selected! }) };
     Object.assign(observation, { forge_actor: event.actor_login });
+  } else if (request.decision_name === "campaign-approval") {
+    if (reply.kind === "approve") result.decision = { ...base, kind: "approve", name: request.decision_name };
+    else if (reply.kind === "pick" && request.choices.some(({ id }) => id === reply.choice_id)) {
+      const choice = request.choices.find(({ id }) => id === reply.choice_id);
+      result.decision = choice?.label === "approve"
+        ? { ...base, kind: "approve", name: request.decision_name }
+        : { ...base, kind: "choose", name: request.decision_name, choice_id: reply.choice_id };
+    } else return result;
   } else if (reply.kind === "pick") {
     if ((request.decision_kind !== "choose" && request.decision_kind !== "approve") ||
         !request.choices.some(({ id }) => id === reply.choice_id)) return result;
@@ -335,9 +381,15 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
       ...(request.decision_name ? { name: request.decision_name } : {}) };
     if (request.decision_name === "accept-health-regression") Object.assign(observation, { forge_actor: event.actor_login });
   } else if (request.decision_kind === "approve") {
-    result.decision = { ...base, kind: "approve" };
+    if (reply.kind === "sign" && !approving && !signed?.choice_id) return result;
+    result.decision = reply.kind === "sign" && !approving
+      ? { ...base, kind: "choose", choice_id: signed!.choice_id }
+      : { ...base, kind: "approve" };
   }
   if (result.decision?.kind === "approve" && self) result.decision.proof.self_accepted = true;
+  if (result.decision && !request.allowed_actors.includes(actor) && snapshot.delegation_via?.[actor]) {
+    Object.assign(result.decision, { "x-delegation": snapshot.delegation_via[actor], "x-delegation-authorship": true });
+  }
   return result;
 }
 

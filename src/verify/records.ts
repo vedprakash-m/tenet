@@ -3,21 +3,28 @@ import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { catFileBatch, git, readBlobsById, readRawTree, writeRefFiles } from "../core/git.js";
 import { jcs, sha256, ulid } from "../core/hash.js";
+import { message } from "../core/messages.js";
 import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { reduce, type ReplayPack } from "../kernel/reduce.js";
-import { decisionRecordFilter, decisionRevision, answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
+import { decisionRecordFilter, decisionRevision, answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest, type SignedDecision } from "./decisions.js";
+import { acceptKeyDecision, keyChallengePaths, newKeyChallenge, storedDecisionValid } from "./person-present.js";
+import { delegationActors, delegationNeeded, persistDelegationReply, type DelegationContext } from "./delegation-replies.js";
 import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
+import { promiseRecordFiles, type PromiseRecord } from "./promise-records.js";
 
+import { attributeChange, attributionPath } from "./attribution.js";
 import { deriveOutcome, projectOutcomes, type OutcomeInput } from "./outcomes.js";
+export { keepPromiseObservation } from "./promise-records.js";
 
 export const recordsRef = "refs/tenet/records";
 
 export function reportRecorderStorageError(ref: string, operation: string, error: unknown): void {
-  let detail = error instanceof Error ? error.message : String(error);
+  let detail = error instanceof Error ? error.message :
+    error && typeof error === "object" && "message" in error && typeof error.message === "string" ? error.message : String(error);
   for (const variable of ["TENET_GITHUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "TENET_SIGNING_KEY"]) {
     for (const value of process.env[variable]?.split(/\r?\n|\\n/) ?? []) {
       if (value) detail = detail.replaceAll(value, "[redacted]");
@@ -43,7 +50,12 @@ export type RecordEntry = {
   fullCard?: string;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
-  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean };
+  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & {
+    signed: boolean;
+    /** Accounts stay in memory: attribution keeps only their kind. */
+    people?: { merger?: string | undefined; owners: string[]; bots: string[] };
+  };
+  promiseObservations?: PromiseRecord[];
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -54,6 +66,7 @@ export interface RecordsStore {
   readDecisions?(pr: number): Promise<RecordsSnapshot>;
   /** The filed answers, `decisions/<key>.json`, which `readDecisions` does not return. */
   readFiledDecisions?(): Promise<RecordsSnapshot>;
+  readDelegations?(): Promise<RecordsSnapshot>;
   /** Every pull request's kept review deliveries, `observations/pr-<n>/<key>.json`, which `read` does not return. */
   readObservations?(): Promise<RecordsSnapshot>;
   readHealthObservations?(months: string[]): Promise<HealthObservation[]>;
@@ -81,6 +94,14 @@ export function recordsFiles(
   const existing = snapshot.files[key];
   if (existing !== undefined && existing !== content) throw new Error("record key already holds different content");
   const files: Lines = {};
+  for (const observation of entry.promiseObservations ?? []) {
+    try { Object.assign(files, promiseRecordFiles({ ...snapshot, files: { ...snapshot.files, ...files } }, [observation])); }
+    catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === "TN-SCHEMA" || code?.startsWith("TN-EV-")) report(error);
+      else throw error;
+    }
+  }
   if (entry.outcome) {
     try { Object.assign(files, outcomeFiles(entry.card, entry.outcome, snapshot, report)); }
     catch (error) {
@@ -175,6 +196,22 @@ function outcomeFiles(
   return files;
 }
 
+/** The attribution record of a merged change whose close is kept, or nothing. Written once, never replaced. */
+function attributionFiles(entry: RecordEntry, snapshot: RecordsSnapshot, files: Lines): Lines {
+  const outcome = entry.outcome;
+  const commit = entry.card.tested.commit;
+  const name = attributionPath(commit);
+  if (!outcome || snapshot.files[name] !== undefined) return {};
+  const closed = streamEvents({ ...snapshot, files: { ...snapshot.files, ...files } }, `works/pr-${outcome.pull.number}/events/`)
+    .find((event) => event.type === "work.closed" && event.data?.tested_commit === commit);
+  if (!closed) return {};
+  return { [name]: jcs(attributeChange({
+    commit, work: outcome.careful?.data.packet ?? `pr-${outcome.pull.number}`,
+    verified: closed.data?.endpoint === "integrated", careful: outcome.careful?.authors,
+    merger: outcome.people?.merger, owners: outcome.people?.owners ?? [], bots: outcome.people?.bots ?? [],
+  })) + "\n" };
+}
+
 export async function keepRecord(
   store: RecordsStore,
   entry: RecordEntry,
@@ -186,8 +223,13 @@ export async function keepRecord(
     `${prefix}latest`,
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
-  if (entry.outcome) paths.push("works/", "board/board.json");
+  if (entry.outcome) paths.push("works/", "board/board.json", attributionPath(entry.card.tested.commit));
+  for (const { work, observation } of entry.promiseObservations ?? []) {
+    paths.push(`promises/${safeKey(work)}/observations/${sha256(jcs([work, observation.id]))}.json`);
+  }
   const reported = new Set<string>();
+  const unattributed = (error: unknown) => reportRecorderStorageError(recordsRef, "attribution not kept", error);
+  let attributed = true;
   if (entry.healthObservations?.length) paths.push(`health/observations/${entry.at.slice(0, 7)}.jsonl`);
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await store.read(paths);
@@ -197,6 +239,15 @@ export async function keepRecord(
       reported.add(detail);
       reportRecorderStorageError(recordsRef, "outcome diagnostic", error);
     });
+    // Attribution shares the write, and is left out of the last one: it must never cost the proof or the outcome.
+    if (attributed && retry === 8 && entry.outcome) {
+      attributed = false;
+      unattributed(new Error("the records were not written with it"));
+    }
+    if (attributed) {
+      try { Object.assign(files, attributionFiles(entry, snapshot, files)); }
+      catch (error) { attributed = false; unattributed(error); }
+    }
     if (!Object.keys(files).length) return true;
     if (await store.write(snapshot, files, `tenet: proof ${entry.card.evaluation_id}`)) return true;
     if (retry < 8) await wait();
@@ -259,18 +310,30 @@ export class GitRecords implements RecordsStore {
       if (mode !== "100644" && mode !== "100755") return false;
       const value = filename.toString("utf8");
       return value.startsWith("observations/pr-" + pr + "/") || value.startsWith("decisions/requests/") ||
-        value.startsWith("decisions/presentations/") || value === "proof/pr-" + pr + "/latest";
+        value.startsWith("decisions/presentations/") || value.startsWith("decisions/delegations/") ||
+        value.startsWith("decisions/challenges/") || value === "proof/pr-" + pr + "/latest";
     });
-    const blobs = await readBlobsById(candidates.map(({ oid }) => oid), options);
-    return { tip, files: Object.fromEntries(candidates.flatMap(({ oid, path: filename }) => {
+    const regular = candidates.filter(({ path: filename }) => !filename.toString("utf8").startsWith("decisions/delegations/"));
+    const blobs = await readBlobsById(regular.map(({ oid }) => oid), options);
+    const files = Object.fromEntries(regular.flatMap(({ oid, path: filename }) => {
       const bytes = blobs.get(oid);
       if (!bytes) throw new Error("missing pinned decision record");
       return [[filename.toString("utf8"), textDecoder.decode(bytes)]];
-    })) };
+    }));
+    const optional = candidates.filter(({ path: filename }) => filename.toString("utf8").startsWith("decisions/delegations/"));
+    const delegationBlobs = await catFileBatch(tip, optional.map(({ path: filename }) => filename.toString("utf8")), { ...options, allowMissing: true });
+    for (const [name, bytes] of delegationBlobs) {
+      try { files[name] = textDecoder.decode(bytes); } catch { /* unreadable delegations grant nothing */ }
+    }
+    return { tip, files };
   }
 
   readFiledDecisions(): Promise<RecordsSnapshot> {
     return this.readNamed(/^decisions\/[a-f0-9]{64}\.json$/);
+  }
+
+  readDelegations(): Promise<RecordsSnapshot> {
+    return this.readNamed(/^decisions\/delegations\/[a-f0-9]{64}\.json$/);
   }
 
   readObservations(): Promise<RecordsSnapshot> {
@@ -326,8 +389,11 @@ export class GitRecords implements RecordsStore {
     if (prefixes.length) {
       for (const entry of await readRawTree(oid, options)) {
         const name = entry.path.toString("utf8");
-        if (prefixes.some((prefix) => name.startsWith(prefix)) && /^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name)) {
+        if (prefixes.some((prefix) => name.startsWith(prefix)) &&
+            (/^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name) ||
+             /^promises\/(?:pr-[1-9][0-9]*|CP-[0-9A-HJKMNP-TV-Z]{4,52})\/observations\/[a-f0-9]{64}\.json$/.test(name))) {
           if (entry.mode !== "100644" && entry.mode !== "100755") {
+            if (name.startsWith("promises/")) continue;
             unreadable[name] = "";
             continue;
           }
@@ -693,9 +759,11 @@ function orderedImmutable(snapshot: RecordsSnapshot, wanted: Lines): Lines {
 }
 
 async function keepDecisionFiles(store: Pick<RecordsStore, "write">, read: () => Promise<RecordsSnapshot>,
-  message: string, plan: (snapshot: RecordsSnapshot) => Lines, wait: () => Promise<unknown>): Promise<boolean> {
+  message: string, plan: (snapshot: RecordsSnapshot) => Lines, wait: () => Promise<unknown>,
+  prepare?: (snapshot: RecordsSnapshot) => Promise<void>): Promise<boolean> {
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await read();
+    if (prepare) await prepare(snapshot);
     const changes = plan(snapshot);
     if (Object.keys(changes).length === 0 || await store.write(snapshot, changes, message)) return true;
     if (retry < 8) await wait();
@@ -718,33 +786,94 @@ export async function retainDecisionPresentation(store: RecordsStore, request: D
       presentation.work !== request.work || presentation.evaluation_id !== request.evaluation_id) return false;
   const filename = decisionPresentationPath(presentation);
   const requestPath = decisionRecordPath(request.request_id);
+  const challenges = new Map(presentation.proof.minimum_strength === "person-present"
+    ? request.allowed_actors.map((actor) => [keyChallengePaths(request, actor).issued, newKeyChallenge()]) : []);
   let hasRequest = false;
-  const kept = await keepDecisionFiles(store, () => store.read([filename, requestPath]), "tenet: decision presentation",
+  const kept = await keepDecisionFiles(store, () => store.read([filename, requestPath, ...challenges.keys()]), "tenet: decision presentation",
     (snapshot) => {
       hasRequest = snapshot.files[requestPath] === jcs(request) + "\n";
-      return hasRequest ? orderedImmutable(snapshot, { [filename]: jcs(presentation) + "\n" }) : {};
+      return hasRequest ? orderedImmutable(snapshot, { [filename]: jcs(presentation) + "\n",
+        ...Object.fromEntries([...challenges].filter(([name]) => snapshot.files[name] === undefined)) }) : {};
     }, wait);
   return hasRequest && kept;
 }
 
 export type DecisionStore = Pick<RecordsStore, "write"> & {
   readDecisions(pr: number): Promise<RecordsSnapshot>;
+  readDelegations?(): Promise<RecordsSnapshot>;
 };
+
+async function signedReply(request: DecisionRequest, presentation: DecisionPresentation, event: DecisionAnswerEvent,
+  signature: string, snapshot: RecordsSnapshot, changes: Lines, facts: { committers?: readonly string[] | null | undefined; bots?: readonly string[] | null | undefined }): Promise<SignedDecision | null> {
+  const actor = presentation.proof.owners.find((owner) => request.allowed_actors.includes(owner.id) &&
+    owner.forge_accounts.some((account) => sameLogin(account, event.actor_login)));
+  if (!actor) return null;
+  const issued = keyChallengePaths(request, actor.id).issued;
+  let challenge: string | undefined;
+  try {
+    const value = JSON.parse(snapshot.files[issued] ?? "") as { challenge?: unknown };
+    if (typeof value.challenge === "string") challenge = value.challenge;
+  } catch { return null; }
+  if (!challenge) return null;
+  const adapter = {
+    read: async (paths: string[]) => ({ tip: snapshot.tip, files: Object.fromEntries(paths.flatMap((name) =>
+      snapshot.files[name] === undefined ? [] : [[name, snapshot.files[name]]])) }),
+    write: async (_snapshot: RecordsSnapshot, files: Lines) => { Object.assign(changes, files); return true; },
+  };
+  for (const choice of request.choices) {
+    const checked = await acceptKeyDecision(adapter, { request, choice_id: choice.id, actor_id: actor.id, signature,
+      policy: { owners: presentation.proof.owners }, repository: event.repository, received_at: event.created_at,
+      pr_author: presentation.proof.pr_author, committers: facts.committers === undefined ? presentation.proof.committers : facts.committers,
+      bots: facts.bots === undefined ? presentation.proof.bots : facts.bots, level: presentation.proof.level }, async () => {});
+    if (checked.accepted) return { payload: checked.payload, signature, challenge, received_at: event.created_at, choice_id: choice.id };
+  }
+  return null;
+}
 
 export async function persistDecisionAnswer(input: {
   pr: number; event: DecisionAnswerEvent; store: DecisionStore; current: {
     evaluation_id: string; commit: string;
-  }; wait?: () => Promise<unknown>;
+  }; wait?: () => Promise<unknown>; delegation?: DelegationContext;
+    committers?: readonly string[] | null; bots?: readonly string[] | null;
+    /** The level the target branch asks for; a stored key claim is checked against it. */
+    level?: string | undefined;
+    /** `policyDigestAt` of the target commit, kept with a filed campaign approval. */
+    policyDigest?: string | undefined;
 }): Promise<{ kept: boolean; result: DecisionAnswer; filename: string }> {
   const { pr, event, store, current } = input;
   const stem = "observations/pr-" + pr + "/";
   if (!Number.isSafeInteger(pr) || pr < 1) throw new Error("invalid pull request number");
+  const reply = event.kind === "issue_comment" ? parseDecisionReply(event.body) : null;
+  if (reply?.kind === "delegate" || reply?.kind === "revoke") {
+    return persistDelegationReply(store, event, reply, input.delegation, input.wait ?? decisionRetry);
+  }
   const eventKey = sha256(jcs({
     repository: event.repository, source_id: event.source_id, kind: event.kind, content_digest: event.content_digest,
   }));
   const fallback = stem + eventKey + ".json";
   let filename = fallback;
   let result: DecisionAnswer;
+  let committers: readonly string[] | undefined;
+  let prepared: { request_id: string; signed: SignedDecision | null; changes: Lines } | undefined;
+  const prepare = async (snapshot: RecordsSnapshot) => {
+    prepared = undefined;
+    const reply = event.kind === "issue_comment" ? parseDecisionReply(event.body) : null;
+    if (reply?.kind !== "sign") return;
+    const presentations = Object.entries(snapshot.files).filter(([name, raw]) => name.startsWith("decisions/presentations/"))
+      .map(([, raw]) => JSON.parse(raw) as DecisionPresentation)
+      .filter((item) => item.repository === event.repository && item.work === `pr-${pr}` &&
+        item.evaluation_id === reply.evaluation_id && Date.parse(item.presented_at) <= Date.parse(event.created_at))
+      .sort((left, right) => Date.parse(right.presented_at) - Date.parse(left.presented_at));
+    const presentation = presentations[0];
+    if (!presentation) return;
+    const raw = snapshot.files[decisionRecordPath(presentation.request_id)];
+    if (!raw) return;
+    const request = JSON.parse(raw) as DecisionRequest;
+    const changes: Lines = {};
+    const signed = await signedReply(request, presentation, event, reply.signature, snapshot, changes,
+      { committers: input.committers, bots: input.bots });
+    prepared = { request_id: request.request_id, signed, changes };
+  };
   const kept = await keepDecisionFiles(store, () => store.readDecisions(pr), "tenet: decision answer",
     (snapshot) => {
       const stored = Object.entries(snapshot.files).filter(([key]) => key.startsWith(stem)).map(([key, bytes]) =>
@@ -757,7 +886,9 @@ export async function persistDecisionAnswer(input: {
       if (original) {
         filename = original[0];
         const { decision, observation, findings, prompt_fresh_decision } = original[1].data;
-        result = { decision: event.kind === "pull_request_review" && !active(original[0], original[1].data) ? null : decision,
+        const valid = !decision || storedDecisionValid(Object.entries(snapshot.files), decision as unknown as Record<string, unknown>,
+          { repository: event.repository, level: input.level, received_at: observation.created_at });
+        result = { decision: !valid || event.kind === "pull_request_review" && !active(original[0], original[1].data) ? null : decision,
           observation, findings, ...(prompt_fresh_decision ? { prompt_fresh_decision } : {}) };
         return {};
       }
@@ -781,7 +912,6 @@ export async function persistDecisionAnswer(input: {
       const latest = snapshot.files[latestPath];
       const evaluation = latest ? object(readProofRecord(latestPath, Buffer.from(latest)).data).evaluation_id : current.evaluation_id;
       const currentEvaluation = typeof evaluation === "string" ? evaluation : "";
-      const reply = event.kind === "issue_comment" ? parseDecisionReply(event.body) : null;
       const explicit = reply && "evaluation_id" in reply ? reply.evaluation_id : undefined;
       const matching = bindings.filter(({ request, presentation }) =>
         (explicit !== undefined ? presentation.evaluation_id === explicit
@@ -791,8 +921,14 @@ export async function persistDecisionAnswer(input: {
         (reply?.kind !== "bless" || request.target === reply.doc + "#" + reply.section) &&
         (reply?.kind !== "waive" || request.target === reply.indicator && request.decision_name === "accept-health-regression") &&
         (reply?.kind !== "not-useful" || presentation.proof.finding_ids?.includes(reply.finding_id)));
+      const delegated = new Map<string, { actors: string[]; via: Record<string, string> }>();
+      for (const { request, presentation } of matching) {
+        delegated.set(request.request_id, delegationActors(snapshot, input.delegation, request, event.created_at,
+          presentation.proof.minimum_strength, committers));
+      }
       const eligibleForActor = matching.filter(({ request, presentation }) =>
-        presentation.proof.owners.some(({ id, forge_accounts }) => request.allowed_actors.includes(id) &&
+        presentation.proof.owners.some(({ id, forge_accounts }) =>
+          (request.allowed_actors.includes(id) || delegated.get(request.request_id)?.actors.includes(id)) &&
           forge_accounts.some((account) => sameLogin(account, event.actor_login))));
       const eligible = explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
       const binding = eligible[0] ?? (bindings.length === 1 ? bindings[0] : undefined);
@@ -802,10 +938,32 @@ export async function persistDecisionAnswer(input: {
         ...(event.kind === "pull_request_review" ? { reviewed_commit: event.reviewed_commit, state: event.state } : {}),
         ...(event.kind === "pull_request_review" && (event.edited === true || event.state.toLowerCase() !== "approved") ? { revoked: true as const } : {}),
       };
+      const signedChanges = binding && prepared?.request_id === binding.request.request_id ? prepared.changes : {};
+      const signed = binding && prepared?.request_id === binding.request.request_id ? prepared.signed : null;
+      const proof = binding ? { ...binding.presentation.proof,
+        ...(input.committers ? { committers: input.committers } : {}),
+        ...(input.bots ? { bots: input.bots } : {}) } : undefined;
       result = binding ? recordAnswer(binding.request, event, {
         current_evaluation_id: currentEvaluation, current_tested_commit: current.commit,
-        presentation: binding.presentation, eligible_count: eligible.length,
+        presentation: { ...binding.presentation, proof: proof ?? binding.presentation.proof }, eligible_count: eligible.length,
+        delegated_actors: delegated.get(binding.request.request_id)?.actors ?? [],
+        delegation_via: delegated.get(binding.request.request_id)?.via ?? {},
+        ...(signed ? { signed } : {}),
       }) : { decision: null, observation, findings: [] };
+      // A campaign approval outlives the commit it was asked at; what it stands on is the policy's content.
+      if (result.decision && binding?.request.decision_name === "campaign-approval" && input.policyDigest) {
+        Object.assign(result.decision, { "x-policy-digest": input.policyDigest });
+      }
+      if (binding && reply?.kind === "sign" && !signed) {
+        result.findings.push({ code: "TN-DEC-ACTOR", severity: "error", rule: null, file: null, line: null,
+          ...message("TN-DEC-ACTOR", { actor: event.actor_login }) });
+      }
+      if (binding && reply?.kind === "sign") {
+        const committers = input.committers ?? binding.presentation.proof.committers;
+        const bots = input.bots ?? binding.presentation.proof.bots;
+        if (Array.isArray(committers)) result.observation.committers = committers;
+        if (Array.isArray(bots)) result.observation.bots = bots;
+      }
       const revoked = event.kind === "pull_request_review" && !active(fallback, { source_kind: event.kind, repository: event.repository, observation });
       if (revoked) result = { ...result, decision: null };
       filename = binding ? stem + answerRecorderKey(binding.request, event) + ".json" : fallback;
@@ -813,7 +971,7 @@ export async function persistDecisionAnswer(input: {
         ...result, repository: event.repository, pr, source_kind: event.kind,
         ...(binding ? { request_id: binding.request.request_id } : {}),
       } };
-      const files: Lines = { [filename]: jcs(entry) + "\n" };
+      const files: Lines = { ...(result.decision ? signedChanges : {}), [filename]: jcs(entry) + "\n" };
       if (result.decision && binding) {
         if (!validate("decision", result.decision).ok) throw new Error("invalid request-bound decision");
         const all = stored.flatMap(([name, record]) => record.data.candidate && active(name, record.data) ? [record.data.candidate] : []);
@@ -836,6 +994,11 @@ export async function persistDecisionAnswer(input: {
         files[filename] = jcs(entry) + "\n";
       }
       return orderedImmutable(snapshot, files);
-    }, input.wait ?? decisionRetry);
+    }, input.wait ?? decisionRetry, async (snapshot) => {
+      await prepare(snapshot);
+      if (!input.delegation || !delegationNeeded(snapshot, event.repository, "pr-" + pr)) return;
+      const source = input.delegation.committers;
+      committers = typeof source === "function" ? await source().catch(() => []) : source;
+    });
   return { kept, filename, result: kept ? result! : { ...result!, decision: null } };
 }

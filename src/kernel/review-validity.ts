@@ -4,7 +4,7 @@ type DecisionObservation = {
   observed_at?: string; state?: string; revoked?: true;
 };
 
-function reviewSourceRevoked(
+export function reviewSourceRevoked(
   observations: readonly DecisionObservation[],
   source: string,
 ): boolean {

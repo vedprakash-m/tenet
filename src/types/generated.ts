@@ -285,6 +285,12 @@ export type Board = {
   unit: string;
   sample_size: number;
 };
+  authorship?: {
+  agent: number;
+  person: number;
+  unknown: number;
+  total: number;
+};
 };
   escalations?: Array<string | {
   work: string;
@@ -949,6 +955,7 @@ export type Packet = {
   source?: string | null;
   stage: "intake" | "define" | "triage" | "shape" | "commit" | "design" | "plan" | "build" | "verify" | "review" | "validate" | "integrate" | "release" | "observe" | "close";
   status: "active" | "blocked" | "waiting-owner" | "parked" | "done" | "cancelled" | "superseded";
+  campaign_target?: string;
   blocked_by?: Array<string>;
   unblocks?: Array<string>;
   superseded_by?: string | null;
@@ -1284,6 +1291,7 @@ export type TenetYaml = {
   health_floor: string;
   approval_pr: number;
 };
+  auto_tighten?: boolean;
   waiver_max_days?: number;
   architecture?: {
   modules: Record<string, {
@@ -1339,6 +1347,12 @@ export type TenetYaml = {
   careful?: number;
   deep?: number;
   protected?: "forge-verified" | "person-present";
+};
+  express?: {
+  max_files: number;
+  max_lines: number;
+  per_area_daily: number;
+  denied?: Array<string>;
 };
   lane_checks?: {
   express?: Array<string>;

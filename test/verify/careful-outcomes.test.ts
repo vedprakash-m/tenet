@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test, type TestContext } from "node:test";
+import { policyDigestAt } from "../../dist/verify/policy-digest.js";
 import { jcs, sha256 } from "../../dist/core/hash.js";
 import { subject } from "../../dist/kernel/subjects.js";
 import { decodeBundle } from "../../dist/verify/bundle.js";
@@ -35,6 +36,9 @@ type Change = {
   second?: boolean;
   lane?: string;
   imported?: boolean;
+  /** The target policy's level, and the strength every answer claims. */
+  level?: string;
+  strength?: string;
   /** Added to the definition; links are relative to the packet folder. */
   links?: string;
   /** Specification edits before the request was presented, and after it but before judgment. */
@@ -78,7 +82,7 @@ async function careful(change: Change = {}) {
   const repo = await tmpRepo("careful-outcome");
   const commit = (message: string) => { repo.git(["add", "-A"]); repo.git(["commit", "-qm", message]); return repo.git(["rev-parse", "HEAD"]).trim(); };
   await repo.write("greet.js", "");
-  await repo.write("tenet.yaml", ["standard: 0.1.0-alpha.0", "level: observe", "paths: {records: tenet}",
+  await repo.write("tenet.yaml", ["standard: 0.1.0-alpha.0", `level: ${change.level ?? "observe"}`, "paths: {records: tenet}",
     "checks: {unit: {run: npm test, report: junit}}", "owners: [{id: owner, name: Owner, forge_accounts: [owner]}]", ""].join("\n"));
   await repo.write(prd, spec("Greet the reader.", "Notes."));
   const written = definition + (change.links ?? "");
@@ -111,7 +115,7 @@ async function careful(change: Change = {}) {
     const decision = { request_id: request.request_id, name: "approve-definition", target: "CP-0001",
       subject: { digest: binding.definition_digest }, "x-criteria-digest": binding.criteria_digest,
       evaluation_id: "evaluation-1", actor: "owner",
-      proof: { strength: "forge-verified", ...(change.selfAccepted ? { self_accepted: true } : {}) },
+      proof: { strength: change.strength ?? "forge-verified", ...(change.selfAccepted ? { self_accepted: true } : {}) },
       ...(answer.choice === "approve" ? { kind: "approve" } : { kind: "choose", choice_id: answer.choice === "stop" ? "1" : "2" }) };
     if (answer.filed !== false) shared[`decisions/${key(index + 1)}.json`] = JSON.stringify(decision);
     const repository = answer.repository !== undefined ? answer.repository
@@ -393,4 +397,62 @@ test("the board text and the announcement gate show every label of a careful row
   const gate = report(repo.path, history, "refs/tenet/records", at(55), null);
   assert.deepEqual(gate.counts, { verified: 1, unsigned: 1, missing: 0, out_of_scope: 0 });
   assert.deepEqual(gate.rows[0]!.labels, labels);
+});
+
+test("a delegated definition approval counts for a careful outcome only with its valid grant", async () => {
+  const { repo, merge, base, shared } = await careful({ keep: true });
+  const names = Object.keys(shared);
+  const requestName = names.find((name) => name.startsWith("decisions/requests/"))!;
+  const request = JSON.parse(shared[requestName]!) as { request_id: string; policy_revision: string };
+  const id = "sha256:" + "1".repeat(64);
+  const delegated = { ...JSON.parse(shared[`decisions/${key(1)}.json`]!), actor: "deputy", "x-delegation": id,
+    "x-delegation-authorship": true };
+  delegated.proof = { ...delegated.proof, policy_revision: request.policy_revision };
+  const observation = JSON.parse(shared[`observations/pr-1/${key(1)}.json`]!);
+  observation.data.candidate = delegated;
+  const answered = { ...shared, [`decisions/${key(1)}.json`]: JSON.stringify(delegated),
+    [`observations/pr-1/${key(1)}.json`]: JSON.stringify(observation) };
+  const grant = { schema_version: 1, kind: "delegation-grant", repository: "fixture/project", pr: 1, source_id: "1",
+    policy_digest: await policyDigestAt(repo.path, base),
+    content_digest: "sha256:" + "a".repeat(64), id, issued_at: at(0), giver_accounts: ["owner"],
+    decision: { id, kind: "delegate", name: "delegate", target: "approve-definition", actor: "owner",
+      subject: { kind: "change", digest: request.policy_revision }, scope: { to: "deputy", work: ["pr-1"] },
+      expiry: at(59), proof: { strength: "forge-verified", via: "reply", policy_revision: request.policy_revision } } };
+  let asked = 0;
+  const facts = { author: "someone", bots: [{ forge_accounts: ["robot"] }],
+    committers: async (): Promise<string[] | undefined> => { asked += 1; return ["someone"]; } };
+  const read = async (files: Record<string, string>, extra: Record<string, unknown> = {}) => (await readCareful({ cwd: repo.path, merge, mergedAt: at(30),
+    head: merge, base, pr: 1, repository: "fixture/project", records: "tenet", prefix: "R",
+    owners: [{ id: "owner", forge_accounts: ["owner"] }, { id: "deputy", forge_accounts: ["deputy"] }], shared: files,
+    judgeCards: [judgeCard], ...facts, ...extra }) as Careful).reasons;
+  const withGrant = { ...answered, [`decisions/delegations/${"a".repeat(64)}.json`]: JSON.stringify(grant) };
+  assert.deepEqual(await read(withGrant), []);
+  assert.ok((await read(answered)).includes("definition-approval-unproven"));
+  const stale = { ...withGrant, [`decisions/delegations/${"a".repeat(64)}.json`]:
+    JSON.stringify({ ...grant, policy_digest: "sha256:" + "0".repeat(64) }) };
+  assert.ok((await read(stale)).includes("definition-approval-unproven"), "tenet.yaml has changed since the grant");
+  const refused: Array<[string, Record<string, unknown>]> = [
+    ["the giver is the author", { author: "owner" }],
+    ["the receiver is the author", { author: "deputy" }],
+    ["the giver committed", { committers: async () => ["owner"] }],
+    ["the receiver is a bot", { bots: [{ forge_accounts: ["deputy"] }] }],
+    ["the giver is no longer an owner", { owners: [{ id: "deputy", forge_accounts: ["deputy"] }] }],
+    ["the author is unknown", { author: undefined }],
+    ["the committers are unknown", { committers: async () => undefined }],
+    ["the committers cannot be asked", { committers: undefined }],
+  ];
+  for (const [why, extra] of refused) {
+    assert.ok((await read(withGrant, extra)).includes("definition-approval-unproven"), why);
+  }
+  asked = 0;
+  await read(shared);
+  assert.equal(asked, 0, "the committers were asked for with no delegated answer");
+  await repo.cleanup();
+});
+
+test("the recorder checks a stored key claim at the level the policy asks for", async (t) => {
+  const control = await recorded(t, { strength: "person-present" });
+  assert.deepEqual(control.row?.claims?.unsatisfied, [], JSON.stringify(control.row));
+  const { row } = await recorded(t, { strength: "person-present", level: "assure" });
+  assert.ok(row?.claims?.unsatisfied.includes("definition-approval-unproven"), JSON.stringify(row));
 });

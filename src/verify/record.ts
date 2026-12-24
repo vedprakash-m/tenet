@@ -17,7 +17,9 @@ import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry
   type BundleData, type CheckEntry, type ParsedSpecification, type Subject, type VerificationBundle, type VerifyDeps } from "./bundle.js";
 import { renderCard, SummaryOverflow } from "./card.js";
 import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type DefinitionAwaitingApproval } from "./approval.js";
+import { expressGrant, readExpressChange, type ExpressChange } from "./express.js";
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthSupervisionSubject, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
+import { autoTighten, evidenceComplete, readAutomaticLimits } from "./health-effective.js";
 import { keepHealthBaseline, overlayPath, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { observeHealthMerge, readHealthIntegrationInventory, readHealthMergeWaivers, remoteCandidateRevision } from "./health-merge-record.js";
 import { anchorRequest, anchorTarget, readIntegrationAnchor } from "./health-anchor.js";
@@ -27,6 +29,8 @@ import { readHealthAdmissionScope } from "./health-admission.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
+import { requestedLevel } from "../policy/load.js";
+import { policyDigestAt } from "./policy-digest.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { decisionRecordFilter, decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
@@ -34,6 +38,9 @@ import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 import { countsWithoutSignature } from "./person-present.js";
+import { approvalsOwed } from "./approvals-by-risk.js";
+import { campaignRecord, campaignRequestEligible, campaignRequestPending, campaignTargetLevel } from "./campaign-record.js";
+import { mergedPromiseObservations, type PromiseRecord } from "./promise-records.js";
 
 export type VerifyEvent =
   | {
@@ -63,6 +70,8 @@ type Evaluation = CardResult & {
   healthRequests?: GateDecisionHandoff[];
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
+  /** Set only when the project asks for approvals: a signed receipt for other approvals is a new one. */
+  approvalsKey?: string;
   healthSupervision?: ReturnType<typeof healthSupervisionSubject>;
   /** CP-0062: the reviewed floor and observations a default-branch run may tighten the baseline with. */
   healthTightening?: {
@@ -71,12 +80,15 @@ type Evaluation = CardResult & {
     observations: Record<string, Observation>;
     protected_tip: boolean;
     policy_resolved: boolean;
+    complete: boolean;
+    waived: boolean;
   };
   healthBaseline?: KeepBaselineResult;
   healthMergeObservation?: { text: string; requiredControlUnavailable: boolean };
   healthIntegration?: { areas: string[]; enforced: boolean; fact?: NonNullable<Integration["fact"]> };
   healthAdmission?: { lane: Lane; areas: string[]; issues: string[] };
   outcome?: Omit<NonNullable<RecordEntry["outcome"]>, "signed">;
+  promiseObservations?: PromiseRecord[];
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
 export type RecordOptions = {
@@ -566,7 +578,8 @@ async function definitionApprovals(options: RecordOptions, pr: number, repositor
 }
 
 async function pullHealthAdmission(pr: PullRequest, health: Awaited<ReturnType<typeof collectHealth>>, policy: Policy,
-  level: Policy["level"], event: VerifyEvent, options: RecordOptions, readPolicy: (ref: string) => Promise<Policy>):
+  level: Policy["level"], event: VerifyEvent, options: RecordOptions, readPolicy: (ref: string) => Promise<Policy>,
+  campaign?: Awaited<ReturnType<typeof campaignRecord>>):
   Promise<{ hold?: Evaluation["healthAdmission"]; advice?: string } | undefined> {
   const block = policy.health?.integration_anchor;
   const verifyKey = options.healthIntegrationVerifyKey ?? options.signingKey;
@@ -578,7 +591,9 @@ async function pullHealthAdmission(pr: PullRequest, health: Awaited<ReturnType<t
         forge: options.forge, records: options.records, evidence: options.evidence, verifyKey, now: options.now(),
         policy: readPolicy }),
       definitionApprovals(options, pr.number, event.repository).then((approved) =>
-        readHealthAdmissionScope(options.cwd, pr.base, pr.head, policy.paths.records, health.areas, approved)),
+        readHealthAdmissionScope(options.cwd, pr.base, pr.head, policy.paths?.records ?? "tenet", health.areas,
+          (work, definition, criteria) => campaign?.child === work && campaign.inheritance.inherited ||
+            approved(work, definition, criteria))),
     ]);
     if (!reviewed.anchor) return { advice: `integration readiness: unknown · ${reviewed.reason ?? "the reviewed anchor is unavailable"}` };
     if (!scope.lane || !scope.areas.length) return undefined;
@@ -677,7 +692,8 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
           };
           signed = signReceipt({
             schema_version: 1,
-            id: `${card.evaluation_id}-${run.id}-${run.attempt}`,
+            id: `${card.evaluation_id}-${run.id}-${run.attempt}` +
+              (result.approvalsKey ? `-approvals-${result.approvalsKey.slice(0, 16)}` : ""),
             subject_digest: `sha256:${sha256(jcs(subject))}`,
             repository: event.repository,
             work: result.work,
@@ -744,6 +760,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
         at: options.now().toISOString(), card, rules: result.rules,
         ...(result.outcome ? { outcome: { ...result.outcome, signed: signedKept } } : {}),
+        ...(result.promiseObservations?.length ? { promiseObservations: result.promiseObservations } : {}),
         ...(card.overflow_ref ? { fullCard: renderCard(card) } : {}),
         ...(result.healthObservations ? { healthObservations: result.healthObservations } : {}),
         ...(result.healthDecisionKey ? { healthDecisionKey: result.healthDecisionKey } : {}),
@@ -755,11 +772,11 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     // CP-0062: once the signed record is kept, tighten the default-branch baseline through its own signed snapshot
     // and records-ref compare-and-swap. A refusal keeps the overlay and does not change this run's conclusion.
     if (result.wrote && result.healthTightening && options.evidence && options.signingKey) {
-      const { floor, main_commit, observations, protected_tip, policy_resolved } = result.healthTightening;
+      const { floor, main_commit, observations, protected_tip, policy_resolved, complete, waived } = result.healthTightening;
       const kept = await keepHealthBaseline({
         records: options.records, evidence: options.evidence, key: options.signingKey, repository: event.repository, floor,
         admitted: { main_commit, observations, gates: { protected_tip, policy_resolved,
-          evidence_proved: signedKept, run_complete: result.conclusion === "success" && !card.degraded.length, waived: false } },
+          evidence_proved: signedKept, run_complete: complete && !card.degraded.length, waived } },
         ...(options.waitForRetry ? { wait: options.waitForRetry } : {}),
       }).catch(() => undefined);
       if (kept) result.healthBaseline = kept;
@@ -937,6 +954,10 @@ async function publish(results: Evaluation[], summary: string, options: RecordOp
 
 async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: VerifyDeps, options: RecordOptions): Promise<Evaluation> {
   const { forge, cwd } = options;
+  const waiverSubject = async (number: number) => {
+    const pull = pr?.number === number ? pr : await forge.getPullRequest(number);
+    return { author: pull.author ?? "", committers: await forge.pullRequestCommitters?.(number) ?? [] };
+  };
   const head = commit(event.kind === "workflow_run" && pr?.mergeCommit === event.run.head
     ? event.run.head
     : pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
@@ -1091,11 +1112,13 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd: project })).trim());
   let outcomeTouchesPacket: boolean | undefined;
   let careful: Careful | undefined;
+  let promiseObservations: PromiseRecord[] | undefined;
   let health: Awaited<ReturnType<typeof collectHealth>> | undefined;
   const healthPolicyProblems: string[] = [];
   let approvedHealthPolicy = false;
   let healthDecisionKey: string | undefined;
   let definition: DefinitionAwaitingApproval | null = null;
+  let expressChange: ExpressChange | undefined;
   const notes: string[] = [];
   if (loaded?.warning) host.push(loaded.warning);
   if (!loaded) { unavailable = true; host.push("not checked: target policy or kit unavailable"); }
@@ -1161,6 +1184,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
             options.records.read([overlayPath]).catch(() => null),
             readHealthMergeWaivers({
               records: options.records, policy, repository: event.repository, candidate, target: tested.base, at: options.now(),
+              subject: waiverSubject, policyDigest: await policyDigestAt(cwd, tested.base),
             }).catch(() => null),
           ]);
         }
@@ -1198,6 +1222,18 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       const { firstSetup, ...surfaces } = await changedSurfaces(tested, policy, snapshot.cwd);
       if (mergedPush && pr && run?.conclusion === "success" && run.branch && run.branch === run.default_branch &&
           tested.commit === run.head && !snapshot.stale) {
+        if (pr.mergedAt) {
+          try {
+            const scanned = await mergedPromiseObservations({ cwd: snapshot.cwd, commit: tested.commit, records: policy.paths.records });
+            promiseObservations = scanned.admitted.map((observation) =>
+              ({ ...observation, repository: event.repository, policyRevision: decisionRevision(loaded!.ref) }));
+            notes.push(...scanned.refused.map((reason) => `unadmitted promise observation ${reason}`));
+          } catch (error) {
+            reportRecorderStorageError(recordsRef, "promise observation read failed", error);
+            host.push("not checked: merged promise observations unavailable");
+            unavailable = true;
+          }
+        }
         const recordsDir = path.posix.normalize(policy.paths.records.replaceAll("\\", "/")).replace(/\/$/, "");
         const packetRoot = recordsDir === "." ? "packets/" : `${recordsDir}/packets/`;
         const local = { cwd: snapshot.cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } };
@@ -1210,7 +1246,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           const read = await readCareful({
             cwd: snapshot.cwd, merge: tested.commit, mergedAt: pr.mergedAt, head: pr.head, base: pr.base, pr: pr.number,
             repository: event.repository, records: policy.paths.records, prefix: policy.specs.id_prefix, owners: policy.owners ?? [],
-            level: policy.level,
+            level: requestedLevel(policy), author: pr.author, bots: policy.bots ?? [],
+            ...(forge.pullRequestCommitters ? { committers: () => forge.pullRequestCommitters!(pr.number) } : {}),
             shared: { ...(await options.records.readDecisions?.(pr.number))?.files,
               ...(await options.records.readFiledDecisions?.())?.files },
             judgeCards: await judgeCardDigests(policy),
@@ -1230,6 +1267,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         definition = await definitionAwaitingApproval(tested.base, tested.commit, policy.paths?.records ?? "tenet", snapshot.cwd)
           .catch(() => null);
       }
+      if (policy.express && pr && !pr.mergedAt) {
+        expressChange = await readExpressChange(tested.base, tested.commit, snapshot.cwd).catch(() => undefined);
+      }
       if (firstSetup) notes.push("First-time setup: protected Tenet files are expected in this pull request.");
       subject = {
         ...emptySubject,
@@ -1238,7 +1278,13 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         ...surfaces,
       };
       if (policy.health) {
-        health = await collectHealth(tested, policy, data, snapshot.cwd, weakened.by.map(({ file }) => file), laneHealthChecks(policy));
+        const limits = await readAutomaticLimits(options.records, policy);
+        if (limits === "invalid") host.push("automatic health limits could not be read");
+        health = await collectHealth(tested, policy, data, snapshot.cwd, weakened.by.map(({ file }) => file), laneHealthChecks(policy),
+          limits === "invalid" ? undefined : limits);
+        if (health.incomparable.length) {
+          host.push(`automatic health limits do not match the reviewed baseline: ${health.incomparable.join(", ")}`);
+        }
         subject.protected = [...new Set([...subject.protected, ...health.tamper.protectedPaths])].sort();
       }
     } finally { await snapshot?.close(); }
@@ -1265,11 +1311,49 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const healthRequests: GateDecisionHandoff[] = [];
   const appliedWaivers: Array<string | undefined> = [];
   const now = options.now();
+  const campaignCommitters = forge.pullRequestCommitters?.bind(forge);
+  const campaignLevel = loaded?.policy.level === "verify" || loaded?.policy.level === "assure" ? loaded.policy.level :
+    loaded?.policy.findings?.some(({ code }) => code === "TN-POLICY-LEVEL-UNAVAILABLE")
+      ? await campaignTargetLevel(cwd, tested.base) : undefined;
+  const campaign = pr && loaded && !loaded.warning && (campaignLevel === "verify" || campaignLevel === "assure")
+    ? await campaignRecord({
+      cwd, base: tested.base, head: tested.commit, records: loaded.policy.paths?.records ?? "tenet", repository: event.repository,
+      store: options.records, pr: pr.number, ...(pr.author ? { author: pr.author } : {}),
+      ...(campaignCommitters ? { loadCommitters: () => campaignCommitters(pr.number) } : {}),
+      owners: loaded.policy.owners ?? [], level: campaignLevel,
+      protected: subject.protected, at: now.toISOString(),
+    }).catch(() => undefined) : undefined;
+  if (campaign) {
+    notes.push(campaign.inheritance.inherited ? "campaign approval: inherited" :
+      campaign.unavailable ? `campaign approval: unavailable (${campaign.unavailable})` :
+      `campaign approval: not inherited (${campaign.inheritance.reason})`);
+    healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, campaign: {
+      child: campaign.child, ...(campaign.campaign ? { parent: campaign.campaign.id } : {}),
+      inheritance: campaign.inheritance, ...(campaign.unavailable ? { unavailable: campaign.unavailable } : {}),
+    } }));
+  }
+  if (campaign?.campaign && !campaign.inheritance.inherited && campaign.inheritance.reason === "no-decision" &&
+      loaded && pr?.author && !pr.mergedAt && forge.postDecisionRequest && campaignRequestEligible(campaign, subject.protected) &&
+      !await campaignRequestPending(options.records, pr.number, event.repository, campaign.campaign, evaluation)) {
+    const owners = loaded.policy.owners ?? [];
+    if (owners.length) healthRequests.push({
+      gate: { next: { action: "request-decision" } }, commit: pr.head, publish: forge.postDecisionRequest.bind(forge, pr.number),
+      request: { repository: event.repository, work, target: campaign.campaign.id,
+        subject: { kind: "campaign", digest: campaign.campaign.digest, base: decisionRevision(tested.base) },
+        decision_kind: "approve", decision_name: "campaign-approval",
+        question: `Approve campaign ${campaign.campaign.id} for its targets and scope?`,
+        choices: [{ id: "1", label: "stop" }, { id: "2", label: "revise" }, { id: "3", label: "approve" }],
+        evaluation_id: evaluation, policy_revision: decisionRevision(tested.base), allowed_actors: owners.map(({ id }) => id) },
+      proof: { owners: owners.map(({ id, forge_accounts }) => ({ id, forge_accounts: forge_accounts ?? [] })),
+        level: loaded.policy.level, pr_author: pr.author, minimum_strength: "forge-verified" },
+    });
+  }
   if (health && loaded) {
     const { policy } = loaded;
     const decisions = pr?.number && options.records.readDecisions
       ? await options.records.readDecisions(pr.number).catch(() => undefined) : undefined;
-    const decisionsForChange = pr && decisions ? recordedHealthDecisions(decisions.files, event.repository, pr.number) : [];
+    const decisionsForChange = pr && decisions ? recordedHealthDecisions(decisions.files, event.repository, pr.number, undefined,
+      loaded.requiredLevel ?? requestedLevel(policy)) : [];
     approvedHealthPolicy = decisionsForChange.some(({ decision }) => decision.kind === "approve" && decision.name === "change-policy" &&
       decision.target !== anchorTarget && decision.evaluation_id === evaluation && decision.proof.policy_revision === decisionRevision(tested.base) &&
       decision.subject.digest === decisionRevision(tested.commit) &&
@@ -1277,11 +1361,18 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     if (pr?.author && decisions && forge.pullRequestCommitters) {
       const committers = await forge.pullRequestCommitters(pr.number).catch(() => undefined);
       if (committers) {
+        const authorized = recordedHealthDecisions(decisions.files, event.repository, pr.number, {
+          policyRevision: decisionRevision(tested.base), policyDigest: await policyDigestAt(cwd, tested.base),
+          owners: policy.owners ?? [], author: pr.author,
+          committers, bots: policy.bots ?? [],
+        }, loaded.requiredLevel ?? requestedLevel(policy));
         const healthNotes = applyHealthDecisions({ results: health.results, policy, areas: health.areas,
-        records: decisionsForChange, tested, evaluation,
+        records: authorized, tested, evaluation,
         subject: { author: pr.author, committers }, now,
         appliedWaiver: (id) => appliedWaivers.push(id) });
-        if (healthNotes.length || approvedHealthPolicy) healthDecisionKey = sha256(jcs({ healthNotes, approvedHealthPolicy }));
+        // Combined with what is there already, never over it: two states must not share one record key.
+        if (healthNotes.length || approvedHealthPolicy) healthDecisionKey = sha256(jcs({ healthNotes, approvedHealthPolicy,
+          ...(healthDecisionKey === undefined ? {} : { prior: healthDecisionKey }) }));
         notes.push(...healthNotes);
       }
     }
@@ -1314,13 +1405,15 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           decision_name: "accept-health-regression", question: `Accept the ${result.indicator} regression for this evaluation?`,
           choices: [], evaluation_id: evaluation, policy_revision: decisionRevision(tested.base), allowed_actors: ownerIds, expires_at: expiry },
         proof: { owners: (policy.owners ?? []).filter(({ id }) => ownerIds.includes(id))
-          .map(({ id, forge_accounts }) => ({ id, forge_accounts: forge_accounts ?? [] })), level: policy.level,
+          .map(({ id, forge_accounts, keys }) => ({ id, forge_accounts: forge_accounts ?? [], ...(keys ? { keys } : {}) })), level: policy.level,
           pr_author: pr.author, minimum_strength: "forge-verified", waiver: { scope: { area: result.area, indicator: result.indicator }, expiry },
+          bots: (policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? []),
           finding_ids: result.findingKeys?.map((key) => result.indicator + "/" + key) ?? [] },
       });
     }
   }
-  if (definition && loaded && pr?.author && forge.postDecisionRequest) {
+  if (definition && loaded && pr?.author && forge.postDecisionRequest &&
+      !(campaign?.child === definition.work && campaign.inheritance.inherited)) {
     const asked = await definitionRequest(definition, {
       policy: loaded.policy, pr: { number: pr.number, head: pr.head, author: pr.author }, repository: event.repository,
       tested, evaluation, records: options.records, publish: forge.postDecisionRequest.bind(forge, pr.number),
@@ -1386,7 +1479,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
   const admission = pr && health && loaded && !loaded.warning
     ? await pullHealthAdmission(pr, health, loaded.policy, level, event, options,
-      (ref) => deps.policy ? deps.policy(ref, options.cwd) : loadPolicy({ ref, cwd: options.cwd })) : undefined;
+      (ref) => deps.policy ? deps.policy(ref, options.cwd) : loadPolicy({ ref, cwd: options.cwd }), campaign) : undefined;
   if (admission?.advice) notes.push(admission.advice);
   const ruleOutcomes = checkReasons(card, reportFindings, problems, unavailable);
   const unresolvedHealthPolicy = healthPolicyProblems.filter((problem) => !approvedHealthPolicy || !problem.includes("TN-POLICY-RULE-DECISION"));
@@ -1424,8 +1517,25 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     } else ruleOutcomes.push({ rule: "health-ratchet", mode: "enforce", would_block: true, reason });
     notes.push(reason);
   }
+  const counted: Array<[string, string[]]> = [];
+  const owed = loaded && pr ? await approvalsOwed({ policy: loaded.policy, level, cwd, repository: event.repository,
+    base: pr.base, head: card.tested.head, pr, records: options.records, forge, counted }) : undefined;
+  // A later delivery of this run may find other approvals: it is kept beside the first record, never over it.
+  const approvalsKey = counted.length ? sha256(jcs(counted)) : undefined;
+  if (approvalsKey) healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, approvals: approvalsKey }));
+  if (owed) {
+    ruleOutcomes.push({ rule: "approvals-by-risk", mode: "enforce", would_block: true, reason: owed });
+    notes.push(owed);
+  }
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
+  // R-092: policy from the base commit only, and only before the merge. A policy that fell back grants nothing.
+  if (loaded?.policy.express && !loaded.warning && run && pr && !pr.mergedAt) {
+    Object.assign(card, { "x-express": await expressGrant({
+      policy: loaded.policy, change: expressChange, card, checks: data.flatMap(({ bundle }) => bundle.checks),
+      run, signed: !!options.signingKey, pr: pr.number, state: pr.state, store: options.records, wait: options.waitForRetry,
+    }) });
+  }
   const tamperBlocks = health && ruleOutcomes.some((outcome) => health.tamper.rules.some((rule) => rule === outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
   const healthFails = unresolvedHealthPolicy.length || health?.results.some(({ blocks }) => blocks) || tamperBlocks;
   const blocked = card.rules.length || card.degraded.length || card.tests.failed || unavailable;
@@ -1433,12 +1543,17 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     ? "failure"
     : blocked ? "neutral" : "success";
   // CP-0062: a default-branch run carries what it may tighten; the reviewed floor is the one at the tested commit.
-  const floor = work === "main" && health && loaded ? await readHealthFloor(tested.commit, cwd).catch(() => undefined) : undefined;
+  const floor = work === "main" && health && loaded && autoTighten(loaded.policy)
+    ? await readHealthFloor(tested.commit, cwd).catch(() => undefined) : undefined;
   const healthTightening = floor && health && loaded
     ? {
       floor, main_commit: tested.commit, observations: healthTighteningObservations(loaded.policy, health.results),
       protected_tip: protectedDefaultBranchTip(run, policyBase, tested.commit),
       policy_resolved: loaded.ref === policyBase && !loaded.warning,
+      complete: evidenceComplete({ available: !unavailable, reports: !evidence.missing && !evidence.malformed,
+        failedTests: failed.length, checks: data.flatMap(({ bundle }) => bundle.checks), results: health.results,
+        rules: ruleOutcomes }),
+      waived: health.results.some(({ status }) => status === "waived"),
     } : undefined;
   const candidate = validCandidateBinding && typeof candidateId === "string" &&
     typeof candidateRef === "string" && Array.isArray(candidateMembers) && candidateMembers.length > 0
@@ -1457,15 +1572,16 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (candidate && run && loaded?.policy.health && typeof candidateRef === "string") {
     const mergeCandidate = { id: candidate.id, tested_commit: candidate.revision, member_work: candidate.member_work };
     const observation = await observeHealthMerge({
-      cwd, run, workflow, candidate: mergeCandidate,
+      cwd, run, workflow, candidate: mergeCandidate, policy: loaded.policy,
       candidateRef, target: candidate.target, policyDigest: policyBlob,
       reportsDigest: loaded.warning || loaded.ref !== candidate.target || unavailable || evidence.missing || evidence.malformed
         ? null : sha256(jcs(data.map(({ bundle }) => ({ run: bundle.run, checks: bundle.checks })))),
       initialRecords: healthInitialRecords, initialWaivers: healthInitialWaivers,
       passed: !candidate.stale && conclusion === "success",
-      readWaivers: (at) => readHealthMergeWaivers({
+      readWaivers: async (at) => readHealthMergeWaivers({
         records: options.records, policy: loaded.policy, repository: event.repository,
-        candidate: mergeCandidate, target: candidate.target, at,
+        candidate: mergeCandidate, target: candidate.target, at, subject: waiverSubject,
+        policyDigest: await policyDigestAt(cwd, candidate.target),
       }),
       at: options.now, forge, readRevision: currentRevision,
       readRecords: () => options.records.read([overlayPath]),
@@ -1490,6 +1606,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         waiver_decision_ids: appliedWaivers.filter((id): id is string => id !== undefined) } } : {}),
   } : undefined;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
+    ...(promiseObservations?.length ? { promiseObservations } : {}),
     ...(admission?.hold ? { healthAdmission: admission.hold } : {}),
     ...(healthIntegration ? { healthIntegration } : {}),
     ...(healthMergeObservation ? { healthMergeObservation } : {}),
@@ -1500,11 +1617,17 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           number: pr.number, title: pr.title, createdAt: pr.createdAt, mergedAt: pr.mergedAt,
           mergeCommit: pr.mergeCommit, lastEditedAt: pr.lastEditedAt === undefined ? "unknown" : pr.lastEditedAt,
         },
+        people: {
+          merger: pr.mergedBy,
+          owners: (loaded.policy.owners ?? []).flatMap(({ forge_accounts }) => forge_accounts ?? []),
+          bots: (loaded.policy.bots ?? []).flatMap(({ forge_accounts }) => forge_accounts ?? []),
+        },
         run, acceptance, touchesPacket: !!careful, ...(careful ? { careful } : {}), unavailable: false, checkFailedAfterPass: evidence.checkFailedAfterPass, level, now,
         ruleModes: Object.fromEntries(ruleOutcomes.map(({ rule }) => [rule, ruleMode(loaded.policy, rule)])),
       } }
       : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
+    ...(approvalsKey ? { approvalsKey } : {}),
     ...(health && loaded && healthSupervisionSubject(loaded.policy, health.results) ? { healthSupervision: healthSupervisionSubject(loaded.policy, health.results) } : {}),
     ...(healthRequests.length ? { healthRequests } : {}),
     ...(health ? { healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
@@ -1581,8 +1704,9 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
       choices: [...definitionChoices], evaluation_id: input.evaluation, policy_revision: revision,
       allowed_actors: [owner.id],
     },
-    proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [] }], level: input.policy.level,
+    proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [], ...(owner.keys ? { keys: owner.keys } : {}) }], level: input.policy.level,
       pr_author: input.pr.author, minimum_strength: "forge-verified",
+      bots: (input.policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? []),
       ...(sessionAccounts.some((account) => sameLogin(account, input.pr.author)) ? { agent_session_owner: owner.id } : {}) },
   } };
 }

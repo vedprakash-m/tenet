@@ -539,6 +539,9 @@
             }
           }
         },
+        "auto_tighten": {
+          "type": "boolean"
+        },
         "waiver_max_days": {
           "type": "integer",
           "minimum": 1,
@@ -836,6 +839,20 @@
         "deep": {"type": "integer", "minimum": 0},
         "protected": {"enum": ["forge-verified", "person-present"]}
       }
+    },
+    "express": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "max_files": {"type": "integer", "minimum": 1},
+        "max_lines": {"type": "integer", "minimum": 1},
+        "per_area_daily": {"type": "integer", "minimum": 1},
+        "denied": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      },
+      "required": ["max_files", "max_lines", "per_area_daily"]
     },
     "lane_checks": {
       "type": "object",

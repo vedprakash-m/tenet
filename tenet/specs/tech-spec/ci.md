@@ -197,6 +197,7 @@ Alpha.0 closed-unmerged PRs stop at their last evaluation. **Merge queues** (L-0
 - alpha.1+: `works/pr-<n>/events/<id>.json`, `decisions/<id>.json`, `board/board.json`. **Proposed, needs Owner approval:** [verified outcomes](ci/verified-outcomes.md#verified-outcomes) says who writes the work events and the board
 - alpha.1+: `observations/pr-<n>/<id>.json`, where `<id>` is the SHA-256 hex of RFC 8785 `{repository, pr, action, head_sha, at}` from CI §3. The record is `{kind: "forge-observation", schema_version: 1, data: {reason: "no-work-stream"|"stale-forge-event"|"illegal-destination", forge}}`, with `forge` equal to CP-0007's `data.forge` object. `readProofRecord` reads it. The board shows these observations (CP-0008), and proof retention applies: 30 days unless referenced by `works/` or `decisions/`.
 - alpha.1+: immutable decision requests at `decisions/requests/<request_id>.json`, presentations at `decisions/presentations/<id>.json`, and decision observations (including not-useful replies) at `observations/pr-<n>/<id>.json` with `kind: "decision-observation"`. Presentations pin the request, work, evaluation, commit, visible source ID and presentation time. Decision observations follow forge observation retention.
+- `attribution/<integration commit>.json`: together with the close of a merged change, verified or not, the recorder writes this one file, which never changes afterwards, in every project; there is no setting to turn it off. It says who selected, authored, reviewed, authorized and released the change, by kind only: `agent`, `person` (an owner account acted, not proof of a human) or `null` for unknown. Selection is always unknown today. It also holds the work id and type, the agent card digest and whether the change was edited after its result. No account or person name is stored. A missing file means unknown; failing to write it is logged and changes neither the kept results nor the check. `tenet board` counts the outcomes it shows by author kind when at least one of them has this information.
 
 **Writing:** idempotent by path (identical content no-op, conflict refused); git plumbing (`hash-object`, `mktree`, `commit-tree`, `update-ref`, committer `tenet-recorder`, message `tenet: <kind> <id>`, no working tree touch); retries rejected pushes up to 8 times with 0.5–3 s jitter (final failure shows "results not kept", `failure` at `verify` per §10). **Retention:** alpha.0 keeps all runs; alpha.1+ on each new month `rules/` file prunes `proof/<work>/<evaluation_id>/<run>-<attempt>.json` older than 30 days unless referenced by `latest`, `decisions/`, or `works/`. Not fetched by default (`tenet board --fetch`).
 
@@ -219,6 +220,8 @@ The protected attest job admits a health `runner_receipt` only when its canonica
 Records live at `refs/tenet/evidence/<subject-digest>/<id>.json`, written as in §4. Write access alone cannot forge a record; the fallback is a protected branch or separate repository writable only by the attest job.
 
 ## 6. Decisions and proof
+
+More: [express records](ci/express-records.md), [decision replies](ci/decision-replies.md).
 
 | Decision (name → kind) | Required strength |
 |---|---|

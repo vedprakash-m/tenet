@@ -1,3 +1,4 @@
+import { readAttribution } from "../verify/attribution.js";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -13,6 +14,7 @@ import type { Selector } from "../policy/types.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
 import { durabilityView, emptyDurabilityState, reduceDurability } from "../verify/durability.js";
 import { durabilityInputs, durabilityScopeHasHistory, readDurabilityHistory } from "../verify/durability-history.js";
+import { localCampaignRows } from "../work/campaign.js";
 import type { Board } from "../types/generated.js";
 import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
 import type {
@@ -158,6 +160,7 @@ async function readRecordsSnapshot(
 			(filename) =>
 				filename.startsWith("board/") ||
 				filename.startsWith("works/") ||
+				filename.startsWith("attribution/") ||
 				filename.startsWith("decisions/") ||
 				filename.startsWith("observations/") ||
 				filename.startsWith("proof/") ||
@@ -237,6 +240,12 @@ async function readRecordsSnapshot(
 			} else {
 				alpha0Records[filename] = jsonValue(contents, filename);
 			}
+			continue;
+		}
+		if (filename.startsWith("attribution/")) {
+			const commit = filename.slice("attribution/".length, -".json".length);
+			const attribution = readAttribution(Buffer.from(contents).toString("utf8"), commit);
+			if (attribution) snapshot.attributions = { ...snapshot.attributions, [commit]: attribution };
 			continue;
 		}
 		const value = jsonValue(contents, filename);
@@ -570,13 +579,14 @@ export const boardCommand = {
 		if (fetch) await fetchRecords(context.cwd);
 
 		const now = context.now();
+		const campaigns = await localCampaignRows(context.cwd, policy.paths.records);
 		const specification = await board({
 			cwd: context.cwd,
 			all: context.options["--all"] === true,
 			now,
 		});
 		const tip = await recordsTip(context.cwd);
-		const full = tip !== null || fetch || open || since !== undefined;
+		const full = tip !== null || fetch || open || since !== undefined || campaigns.length > 0;
 
 		let value: SpecsBoard | Board = specification;
 		let markdown: string | null = null;
@@ -584,6 +594,11 @@ export const boardCommand = {
 			const snapshot = tip
 				? await readRecordsSnapshot(context.cwd, specification, tip)
 				: snapshotSpecBoard(specification);
+			if (campaigns.length) {
+				const ids = new Set(campaigns.map(({ id }) => id));
+				snapshot.campaigns = [...(snapshot.campaigns ?? []).filter((row) =>
+					typeof row === "string" ? !ids.has(row) : typeof row.id !== "string" || !ids.has(row.id)), ...campaigns];
+			}
 			snapshot.repository = path.basename(context.cwd);
 			const branch = (
 				await git(["branch", "--show-current"], { cwd: context.cwd }).catch(

@@ -26,6 +26,14 @@ Pull-request reviews are tracked by source ID. An edit or withdrawal is kept as 
 
 Visual evidence can be recorded as an `attestation` with `method: visual-runtime` and `payload.artifacts` entries containing `kind` (`screenshot`, `recording` or `trace`), `path` and `digest`. Tenet checks the exact file bytes against that digest when a work result proposes the evidence. Paths stay inside the repository; Tenet does not fetch the artifact. The limit is 200 artifacts and 50 MiB per file.
 
+## Who did what
+
+Together with the close of a merged change, verified or not, the recorder writes one file, `attribution/<integration commit>.json` on the records ref, which never changes afterwards, in every project; there is no setting to turn it off. It says who selected, authored, reviewed, authorized and released the change, by kind only: `agent`, `person` (an owner account acted, not proof of a human) or `null` for unknown. Tenet cannot tell an owner from an agent using that account. Selection is always unknown today. It also holds the work id and type, the agent card digest and whether the change was edited after its result. No account or person name is stored. A missing file means unknown. `tenet board` counts the outcomes it shows by author kind when at least one of them has this information.
+
+Projects can opt into continuing promises by declaring a `claim.stated` claim with `lifetime: continuing` and `x-proving-cases`. A verified close keeps its promotion in `x-continuing-promises`. Only `verifier` may admit later promise observations; their source and UTC time are retained under `promises/<work>/observations/`. Owner decisions `replace-promise` and `retire-promise` apply to the promoted ID; replacement needs fresh passing evidence for every proving case.
+
+A verifier assignment can propose `evidence.recorded` with `kind: x-promise-observation`, `x-promise`, `x-kind`, `x-source` and `x-observed-at`; `x-id` is optional. The work command keeps that event in the packet. A host that supplies a records store also keeps the observation in the records ref; the CLI does not make a new network call.
+
 ## Fetch and read the ref
 
 Fetch only when you want network data:

@@ -15,6 +15,7 @@ import type { Policy, PolicyOptions, RuleMode } from "./types.js";
 import {
   alpha0Cap,
   modeRank,
+  assureHoldout,
   rawRuleDefaults,
   ruleDefaults,
   ruleMode as resolveRuleMode,
@@ -89,6 +90,12 @@ function effectivePolicyLevel(level: Level, standard: string): Level {
 }
 function rawDefaults(level: Level): Record<string, RuleMode> {
   return rawRuleDefaults(level);
+}
+
+/** The level the policy asks for, also when this version cannot enforce `assure` yet and loads it as `observe`. */
+export function requestedLevel(policy: { level?: string | undefined; findings?: readonly Finding[] | undefined }): string | undefined {
+  const unavailable = message("TN-POLICY-LEVEL-UNAVAILABLE", { level: "assure" }).message;
+  return policy.findings?.some((item) => item.message === unavailable) ? "assure" : policy.level;
 }
 
 function normalizePolicy(data: TenetYaml): Policy {
@@ -350,6 +357,9 @@ export async function loadPolicy(options: PolicyOptions = {}): Promise<Policy> {
   }
 
   const policy = normalizePolicy(data as TenetYaml);
+  if (!assureHoldout(policy)) {
+    throw policyError("TN-POLICY-SCHEMA", message("TN-POLICY-SCHEMA", { detail: "assure requires holdout.mode external" }), { file: "tenet.yaml" });
+  }
   checkApprovals(policy);
   if (options.ref) {
     const changed = await git(["diff", "--name-only", options.ref, "HEAD", "--", "tenet.yaml"], { cwd });

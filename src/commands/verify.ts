@@ -11,7 +11,8 @@ import { errorFinding, fail, version } from "../core/output.js";
 import { signingKeyFromEnvironment } from "../core/sign.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
-import { healthAreaDefinitions } from "../policy/load.js";
+import { healthAreaDefinitions, requestedLevel } from "../policy/load.js";
+import { policyDigestAt } from "../verify/policy-digest.js";
 import { isHealthFormat } from "../reports/health.js";
 import { check } from "../specs/check.js";
 import { deltas } from "../specs/deltas.js";
@@ -19,6 +20,7 @@ import { parseDoc } from "../specs/parse.js";
 import { sectionDigest } from "../specs/sections.js";
 import { touched } from "../specs/touched.js";
 import type { Finding, ProofCard } from "../types/generated.js";
+import { autoTighten } from "../verify/health-effective.js";
 import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle.js";
 import { renderCard, renderCheckSummary } from "../verify/card.js";
 import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
@@ -28,6 +30,7 @@ import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/recor
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
 import { recordFixHints } from "../verify/fix-hints-file.js";
+import { parseDecisionReply } from "../verify/decisions.js";
 import { GitEvidence } from "../verify/evidence.js";
 import { subject } from "../kernel/subjects.js";
 import { latestAcceptedResult } from "../work/assignments.js";
@@ -57,6 +60,14 @@ function usage(detail: string): { findings: Finding[]; exitCode: number } {
     findings: [{ code, severity: "error", rule: null, file: null, line: null, ...message(code, { command: "verify", detail }) }],
     exitCode: 2,
   };
+}
+
+export function isSignReply(body: string): boolean {
+  return parseDecisionReply(body)?.kind === "sign";
+}
+
+export function decisionBotAccounts(policy: { bots?: readonly { forge_accounts?: readonly string[] }[] } | null): string[] | null {
+  return policy === null ? null : policy.bots?.flatMap((bot) => bot.forge_accounts ?? []) ?? [];
 }
 
 export function recorderEvent(event: Record<string, unknown>, env: NodeJS.ProcessEnv): VerifyEvent {
@@ -400,7 +411,9 @@ async function runLocalVerify(context: VerifyCommandContext) {
         records: memoryRecords(),
       });
       const card = { ...evaluated.card, "x-local-preview": true } as ProofCard;
-      const cardText = renderCard(card);
+      // CP-0062: the local preview has no records, so it cannot apply the automatic limits.
+      const cardText = renderCard(card) + (autoTighten(checksPolicy)
+        ? "\nautomatic health limits: judged only by the recorder; this preview uses the reviewed baseline\n" : "");
       const findings = checkFindings(bundleData.bundle, checksPolicy);
       if (dirty) {
         const words = message("TN-SUBJ-DIRTY", { command: "verify" });
@@ -512,6 +525,8 @@ async function decisionRecorder(
   const captured = await forge.decisionCapture(parsed.run, capture).catch(() => null);
   if (!captured) return { value: { decision: null, degraded: ["decision needed"] } };
   const pr = await forge.getPullRequest(captured.number);
+  const delegationPolicy = await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => undefined);
+  const policyDigest = await policyDigestAt(context.cwd, pr.base);
   const latestPath = "proof/pr-" + pr.number + "/latest";
   const { files } = await records.read([latestPath]);
   let evaluation_id = "";
@@ -521,14 +536,21 @@ async function decisionRecorder(
   }
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
+    level: await loadPolicy({ cwd: context.cwd, ref: pr.base }).then(requestedLevel, () => "assure"), policyDigest,
+    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, policyDigest, pr, committers: () => forge.pullRequestCommitters?.(pr.number).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
+    ...(captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
+      committers: await forge.pullRequestCommitters?.(pr.number).catch(() => null) ?? null,
+      bots: decisionBotAccounts(await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null)),
+    } : {}),
   });
   const { decision, findings } = outcome.result;
   if (!outcome.kept) {
     const policy = await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null);
-    const failure = !policy || policy.level === "verify" || policy.level === "assure";
+    const failure = findings.some(({ severity }) => severity === "error") ||
+      !policy || policy.level === "verify" || policy.level === "assure";
     return {
       value: { decision: null, wrote: false, conclusion: failure ? "failure" : "neutral", degraded: ["results not kept"] },
-      exitCode: failure ? 1 : 0,
+      findings, exitCode: failure ? 1 : 0,
     };
   }
   // The card shows an accepted waiver, and that a definition's approval is only detected.

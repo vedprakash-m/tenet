@@ -17,9 +17,11 @@ import { runBaseline } from "./baseline.js";
 import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
+import { scopedRuleBase, scopedRuleInputs } from "./scoped-rules.js";
 import { scanText } from "../reports/scan.js";
 import { holdsCheckFixHints } from "../verify/fix-hints-file.js";
 import { verifyVisualEvidence } from "../verify/visual-evidence.js";
+import { isPromiseEvidence, isPromiseObservation, keepPromiseObservation, promiseObservation, validPromiseEvidence } from "../verify/promise-records.js";
 
 type JsonObject = Record<string, unknown>;
 type AssignmentOperation = { assignment: StepAssignment; digest: string; path: string };
@@ -404,6 +406,21 @@ export async function workAssign(
       }
     }
     const allowedPaths = [...new Set([...(await definitionScope(identity)), portable(identity.cwd, identity.directory) + "/**"])];
+    const recorded = await scopedRuleBase(identity.cwd, identity.packet);
+    const scoped = recorded.base ? await scopedRuleInputs(identity.cwd, recorded.base, allowedPaths).catch((error: unknown) => {
+      const detail = (error instanceof Error ? error.message : String(error)).split(/\r?\n/)[0]?.slice(0, 240) ?? "unknown Git failure";
+      return { inputs: [], omitted: [], warning: `Scoped rules omitted: Git could not read the base tree or rule blobs (${recorded.base}): ${detail}` };
+    }) : { inputs: [], omitted: [], warning: undefined };
+    inputs.push(...scoped.inputs);
+    const warning = recorded.warning ?? scoped.warning;
+    const scopedFindings = warning ? [{
+      ...problem("TN-WORK-STALE", warning, "Restore the base commit or scoped rule objects before assigning if scoped rules are needed."),
+      severity: "warning" as const,
+    }] : [];
+    scopedFindings.push(...scoped.omitted.map(({ path: filename, reason }) => ({
+      ...problem("TN-WORK-STALE", `Scoped rule ${filename} was omitted: ${reason}.`, "Review the rule or reduce the scope before assigning."),
+      severity: "warning" as const,
+    })));
     const assignmentDirectory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "assignments");
     await mkdir(assignmentDirectory, { recursive: true });
     const previous = await newestAssignment(identity, step.id);
@@ -416,7 +433,7 @@ export async function workAssign(
         findings: [{
           ...problem("TN-WORK-DUPLICATE", `Assignment ${previous.assignment.attempt} is canonical.`, "None needed."),
           severity: "warning",
-        }],
+        }, ...scopedFindings],
       };
     }
     const attempt = previous ? previous.assignment.attempt + 1 : 1;
@@ -461,7 +478,7 @@ export async function workAssign(
     await writeAtomic(path.join(assignmentDirectory, base + ".receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
     return {
       result: { assignment, digest, path: portable(identity.cwd, filename) },
-      findings: [],
+      findings: scopedFindings,
     };
   });
 }
@@ -555,6 +572,22 @@ async function finalEvent(
       );
     }
   } else if (type === "evidence.recorded") {
+    if (isPromiseEvidence(data)) {
+      if (!validPromiseEvidence(data)) throw problem("TN-SCHEMA", "Promise evidence needs a promise, case, result and recorder proof.", "Name a passing or failing case and its recorded proof.");
+      const id = ulid(now);
+      const event: Event = { id, prev: previous, type, work: identity.packet.id,
+        time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: "verifier", data: { ...data, "x-verifier": true, "x-actor": actor } };
+      if (!validate("event", event).ok) throw problem("TN-SCHEMA", "A proposed event is invalid.", "Correct the event data.");
+      return event;
+    }
+    if (isPromiseObservation(data)) {
+      const id = ulid(now);
+      promiseObservation(data, id);
+      const event: Event = { id, prev: previous, type, work: identity.packet.id,
+        time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: "verifier", data: { ...data, "x-verifier": true, "x-actor": actor } };
+      if (!validate("event", event).ok) throw problem("TN-SCHEMA", "A proposed event is invalid.", "Correct the event data.");
+      return event;
+    }
     const pointer = typeof data.evidence === "string" && data.evidence.length > 0;
     const stepResult = data.kind === "step-result" &&
       data.station === identity.packet.stage &&
@@ -806,6 +839,11 @@ export async function workResult(
         (proposed.data.kind === "careful-result" || proposed.data.kind === "careful-result-void"))?.data?.kind;
       throw problem("TN-WORK-AUTHORITY", `Agents may not propose ${String(kind)} evidence.`, "Let result acceptance record this event.");
     }
+    if (result.proposed_events.some((proposed) => proposed.type === "evidence.recorded" &&
+        isObject(proposed.data) && (isPromiseObservation(proposed.data) || isPromiseEvidence(proposed.data))) && role !== "verifier") {
+      throw problem("TN-WORK-AUTHORITY", "Only a verifier assignment may admit a continuing-promise observation.",
+        "Have the verifier record the source and time.");
+    }
     if (identity.packet.lane === "careful" && role === "judge" && bound.assignment["x-judge"]?.required === true && !result["x-judge"]) {
       throw problem("TN-SCHEMA", "The judge result needs x-judge.", "Return judged_commit, judged_tree, verdict and ordered findings in x-judge.");
     }
@@ -815,6 +853,7 @@ export async function workResult(
       .map((event) => event.id);
     const actor = bound.receipt.actor;
     const acceptedEvents: Event[] = [];
+    const observations: ReturnType<typeof promiseObservation>[] = [];
     let prev = heads.sort();
     const careful = await carefulResultEvent(identity, bound.assignment, bound.receipt, result, resultDigest, now, prev);
     if (careful.event) { acceptedEvents.push(careful.event); prev = [careful.event.id]; }
@@ -827,8 +866,18 @@ export async function workResult(
         new Date(now.getTime() + acceptedEvents.length),
         resultDigest,
       );
+      if (event.type === "evidence.recorded" && event.data && isPromiseObservation(event.data)) {
+        observations.push(promiseObservation(event.data, event.id));
+      }
       acceptedEvents.push(event);
       prev = [event.id];
+    }
+    if (options.promiseStore) {
+      for (const observation of observations) {
+        const kept = await keepPromiseObservation(options.promiseStore, identity.packet.id, observation, "verifier",
+          { ...options.promiseContext, filedBy: actor });
+        if (!kept.kept) throw problem("TN-WORK-STALE", "The promise observation could not be kept.", "Retry with the records store available.");
+      }
     }
     if (bound.assignment.station === "define" && result.step === "review") {
       const gate = await reviewGate(identity, await loadPolicy({ cwd: identity.cwd }), allEvents, acceptedEvents,

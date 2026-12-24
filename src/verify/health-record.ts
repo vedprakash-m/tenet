@@ -6,9 +6,12 @@ import { healthAreaDefinitions } from "../policy/load.js";
 import { jcs, sha256 } from "../core/hash.js";
 import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
 import { decisionRecordFilter, decisionRevision } from "./decisions.js";
+import { delegationGiverAccount, type DelegationHealthContext } from "./delegation-replies.js";
+import { storedDecisionValid } from "./person-present.js";
 import { evaluateHealth, healthCheckScope, protectedHealthCheck, reportSlots, type HealthResult, type Indicator } from "./health.js";
 import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
-import type { Observation } from "./health-tighten.js";
+import { stricterBaseline } from "./health-effective.js";
+import type { Observation, Overlay } from "./health-tighten.js";
 import type { BundleData, VerificationBundle } from "./bundle.js";
 import type { SupervisionBinding } from "./health-supervision.js";
 
@@ -90,13 +93,15 @@ export function healthSupervisionSubject(policy: Policy, results: readonly Healt
 
 export async function collectHealth(
   tested: VerificationBundle["tested"], policy: Policy, bundles: BundleData[], cwd: string,
-  weakened: string[], laneChecks?: string[],
+  weakened: string[], laneChecks?: string[], automatic?: Overlay | null,
 ) {
-  const [mapped, baseline, tree] = await Promise.all([
+  const [mapped, reviewed, tree] = await Promise.all([
     mapDiff(tested.base, tested.commit, cwd).catch(() => undefined),
     readBaseline(tested.base, cwd),
     git(["ls-tree", "-r", "-z", "--name-only", tested.commit], { cwd }),
   ]);
+  const limits = reviewed && automatic !== undefined ? stricterBaseline(reviewed, automatic, policy) : undefined;
+  const baseline = limits?.baseline ?? reviewed;
   const areas = healthAreaDefinitions(policy);
   const files = tree.split("\0").filter(Boolean);
   const changes = mapped?.changes;
@@ -153,7 +158,7 @@ export async function collectHealth(
     ...(mapped ? { subject: { target: tested.base, diffBase: mapped.diffBase, tested: tested.commit } } : {}),
     ...(changes ? { changes } : {}), ...(baseline ? { baseline } : {}), ...(laneChecks ? { laneChecks } : {}) });
   const tamper = healthTamper(policy, changes ?? [], weakened);
-  return { results, tamper, areas };
+  return { results, tamper, areas, incomparable: limits?.incomparable ?? [] };
 }
 
 export function laneHealthChecks(policy: Policy, lane?: "express" | "quick" | "careful" | "deep"): string[] {
@@ -167,7 +172,8 @@ export function healthObservations(results: HealthResult[], work: string, at: st
   });
 }
 
-export function recordedHealthDecisions(files: Record<string, string>, repository: string, pr: number) {
+export function recordedHealthDecisions(files: Record<string, string>, repository: string, pr: number,
+  context?: DelegationHealthContext, level?: string) {
   const records: { decision: Decision; account?: string; record_key?: string }[] = [];
   const active = decisionRecordFilter(Object.entries(files), repository);
   for (const [file, raw] of Object.entries(files)) {
@@ -176,8 +182,12 @@ export function recordedHealthDecisions(files: Record<string, string>, repositor
       const entry = JSON.parse(raw);
       const decision: unknown = entry.data?.decision;
       if (entry.kind !== "decision-observation" || entry.data?.repository !== repository ||
-          entry.data?.pr !== pr || !active(file, entry.data) || !validate("decision", decision).ok) continue;
-      const account = entry.data.observation?.forge_actor;
+          entry.data?.pr !== pr || !active(file, entry.data) || !validate("decision", decision).ok ||
+          !storedDecisionValid(Object.entries(files), decision as Record<string, unknown>, { repository, level,
+            received_at: typeof entry.data.observation?.created_at === "string" ? entry.data.observation.created_at : undefined })) continue;
+      const delegated = Reflect.get(decision as object, "x-delegation") !== undefined;
+      const account = delegated ? delegationGiverAccount(Object.entries(files), repository, pr, decision as Decision,
+        String(entry.data.observation?.created_at ?? ""), context) : entry.data.observation?.forge_actor;
       const key = /^observations\/pr-[1-9][0-9]*\/([0-9a-f]{64})\.json$/.exec(file)?.[1];
       records.push({ decision: decision as Decision, ...(typeof account === "string" ? { account } : {}),
         ...(key ? { record_key: key } : {}) });

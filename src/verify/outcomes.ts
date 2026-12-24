@@ -1,3 +1,4 @@
+import { nativeWorkType, type CarefulAuthors } from "./attribution.js";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
@@ -11,7 +12,10 @@ import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
 import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
-import { attributedStrength } from "./person-present.js";
+import { policyDigestAt } from "./policy-digest.js";
+import { authorshipFacts, mayAnswer, type Authorship } from "./definition-answers.js";
+import { attributedStrength, storedDecisionValid } from "./person-present.js";
+import { promoteContinuingPromises } from "./promise-records.js";
 
 export type OutcomeCard = Pick<ProofCard,
   "evaluation_id" | "acceptance_digest" | "protected" | "workflow_changed"
@@ -148,15 +152,17 @@ export function deriveOutcome(input: OutcomeInput): { events: Event[] } | null {
   const precedes = new Set(history.flatMap(({ prev }) => prev));
   const prev = [...new Set(history.map(({ id }) => id).filter((id) => !precedes.has(id)))].sort();
   const reasons = careful ? carefulReasons(input, careful) : reasonsFor(input, merged);
+  const data = {
+    station: "close", endpoint: reasons.length ? "implemented-unverified" : "integrated",
+    claims: { all_satisfied: reasons.length === 0, unsatisfied: reasons },
+    evaluation_id: card.evaluation_id, tested_commit: card.tested.commit, pr: pull.number,
+    signed: !careful && (level === "verify" || level === "assure") && card.signed === true,
+    ...(careful ? { "x-careful": careful.data } : {}),
+  };
+  const promises = promoteContinuingPromises(history, { work, time, data }, reasons.length === 0);
   events.push(outcomeEvent({
     type: "work.closed", work, prev, time, by: "tenet-recorder",
-    data: {
-      station: "close", endpoint: reasons.length ? "implemented-unverified" : "integrated",
-      claims: { all_satisfied: reasons.length === 0, unsatisfied: reasons },
-      evaluation_id: card.evaluation_id, tested_commit: card.tested.commit, pr: pull.number,
-      signed: !careful && (level === "verify" || level === "assure") && card.signed === true,
-      ...(careful ? { "x-careful": careful.data } : {}),
-    },
+    data: { ...data, ...(promises.length ? { "x-continuing-promises": promises } : {}) },
   }));
   return { events };
 }
@@ -179,6 +185,8 @@ export type Careful = {
   reasons: string[]; data: CarefulData;
   /** The approved acceptance items, each of which must pass in this evaluation. */
   items: Array<{ id: string; text: string }>;
+  /** Who did the work, by definition, for attribution (CP-0037). */
+  authors?: CarefulAuthors;
   /** The pinned test files and every case they must prove, matched against this evaluation's reports. */
   pinned: { cases: string[]; files: string[] } | null;
 };
@@ -191,6 +199,10 @@ export type CarefulInput = {
   pr: number; repository: string; records: string;
   /** The target policy's level. */
   level?: string | undefined;
+  /** Who wrote the change. The committers are asked for only when a delegated answer is there; unknown is nobody's. */
+  author?: string | undefined;
+  bots?: ReadonlyArray<{ forge_accounts?: readonly string[] }> | undefined;
+  committers?: (() => Promise<readonly string[] | undefined>) | undefined;
   /** The policy's requirement ID prefix. */
   prefix: string;
   owners: ReadonlyArray<{ id: string; forge_accounts?: readonly string[] }>;
@@ -241,7 +253,8 @@ function newest(events: readonly Event[], wanted: readonly Event[]): Event | nul
 type Approval = { request_id: string; decision_key: string; self_accepted: boolean; shownAt: string[] };
 
 /** The approval in force at the merge: every applicable answer by then approves, and their order is known. */
-function approvalAt(input: CarefulInput, packet: string, definition: string, criteria: string): Approval | null {
+function approvalAt(input: CarefulInput, packet: string, definition: string, criteria: string,
+  authorship: Authorship, policyDigest: string | undefined): Approval | null {
   const parsed = Object.entries(input.shared).map(([name, text]): [string, Stored] => {
     try { return [name, object(JSON.parse(text))]; } catch { return [name, {}]; }
   });
@@ -261,13 +274,15 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     value.work === work && ours(value) && requests.get(value.request_id)?.evaluation_id === value.evaluation_id)
     .map(([, value]) => value);
   const shown = new Set(presentations.map((value) => value.request_id));
-  const applies = (value: Stored) => {
+  const applies = (value: Stored, time: number | null) => {
     const request = requests.get(value.request_id);
     const strength = object(value.proof).strength;
     return !!request && shown.has(value.request_id) && value.name === APPROVE_DEFINITION && value.target === packet &&
       object(value.subject).digest === definition && value["x-criteria-digest"] === criteria &&
-      value.evaluation_id === request.evaluation_id && list(request.allowed_actors).includes(value.actor) &&
-      owners.has(String(value.actor)) && attributedStrength(strength, input.level);
+      value.evaluation_id === request.evaluation_id &&
+      mayAnswer(parsed, input.repository.toLowerCase(), request, value, time, authorship, policyDigest) &&
+      owners.has(String(value.actor)) && attributedStrength(strength, input.level) &&
+      storedDecisionValid(parsed, value, { repository: input.repository, level: input.level });
   };
   const approves = (value: Stored) => value.kind === "approve" ||
     definitionChoices.find(({ id }) => id === value.choice_id)?.label === "approve";
@@ -288,13 +303,13 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     if (!active(key, data)) continue;
     const filed = files.get(`decisions/${key}.json`);
     const decision = filed ?? object(data.candidate);
-    if (!applies(decision)) continue;
-    answers.push({ key, decision, filed: !!filed,
-      time: Date.parse(String(observation.created_at)) });
+    const time = Date.parse(String(observation.created_at));
+    if (!applies(decision, time)) continue;
+    answers.push({ key, decision, filed: !!filed, time });
   }
   for (const [name, decision] of parsed) {
     const key = /^decisions\/([a-f0-9]{64})\.json$/.exec(name)?.[1];
-    if (key && !observed.has(key) && applies(decision)) answers.push({ key, decision, filed: true, time: NaN });
+    if (key && !observed.has(key) && applies(decision, null)) answers.push({ key, decision, filed: true, time: NaN });
   }
   // An answer of unknown time cannot be placed after the merge, so it counts against the approval.
   const effective = answers.filter(({ time }) => !(time > merged));
@@ -420,8 +435,12 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
   if (criteriaBytes !== null) data.criteria_digest = digestOf(Buffer.from(criteriaBytes));
   if (definitionBytes !== null) data.definition_digest = digestOf(Buffer.from(definitionBytes));
 
+  const authorship = await authorshipFacts(Object.entries(input.shared).flatMap(([name, text]): Array<[string, Stored]> => {
+    try { return [[name, object(JSON.parse(text))]]; } catch { return []; }
+  }), { owners: input.owners, bots: input.bots ?? [], author: input.author, committers: input.committers });
   const approval = data.definition_digest && data.criteria_digest
-    ? approvalAt(input, work, data.definition_digest, data.criteria_digest) : null;
+    ? approvalAt(input, work, data.definition_digest, data.criteria_digest, authorship,
+      await policyDigestAt(input.cwd, input.base)) : null;
   let unchanged = !!approval?.shownAt.length;
   if (unchanged) {
     const wanted = {
@@ -480,6 +499,18 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
     data.pin_digest = String(pin.digest);
     result.pinned = { cases, files: tests.map((test) => String(test.path)) };
   }
+
+  const written = outputs(builder.outputs);
+  let builtChanged: boolean | null = written?.length ? false : null;
+  for (const output of written ?? []) {
+    const at = output.lastIndexOf("@");
+    builtChanged ||= await blob(output.slice(0, at)) !== output.slice(at + 1);
+  }
+  result.authors = {
+    ...(typeof builder.card_digest === "string" ? { builder_card: builder.card_digest } : {}),
+    judged: !!results.judge, changed_after_result: builtChanged,
+    work_type: nativeWorkType(packet),
+  };
 
   const baseline = object(pin.baseline);
   const bases = (await run("merge-base", "--all", input.base, input.head).catch(() => "")).split("\n").filter(Boolean);

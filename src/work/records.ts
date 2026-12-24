@@ -10,6 +10,8 @@ import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy } from "../policy/index.js";
 import type { Event, Packet } from "../types/generated.js";
+import type { RecordsStore } from "../verify/records.js";
+import type { PromiseContext } from "../verify/promise-records.js";
 import { projectWork as projectViewWork, type WorkProjectionInput } from "../views/next.js";
 
 export type WorkContext = {
@@ -18,6 +20,8 @@ export type WorkContext = {
   actor?: string;
   stdin?: unknown;
   stdout?: unknown;
+  promiseStore?: Pick<RecordsStore, "read" | "write">;
+  promiseContext?: PromiseContext;
 };
 
 export type WorkIdentity = {

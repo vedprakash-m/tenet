@@ -155,7 +155,7 @@ async function loadCommands(): Promise<void> {
     commands.fixCommand, commands.importCommand, commands.initCommand, commands.inspectCommand, commands.leaseCommand, commands.levelCommand,
     commands.moveCommand, commands.newCommand, commands.nextCommand, commands.onboardCommand, commands.recordCommand,
     commands.releaseCommand, commands.removeCommand, commands.resolveCommand, commands.resultCommand, commands.resumeCommand,
-    commands.rulesCommand, commands.skillCommand, commands.splitCommand, commands.statusCommand, commands.taskCommand, commands.upgradeCommand,
+    commands.rulesCommand, commands.skillCommand, commands.signCommand, commands.splitCommand, commands.statusCommand, commands.taskCommand, commands.upgradeCommand,
     commands.verifyCommand,
   ]) registerCommand(spec as CommandSpec);
   registerCommand({
