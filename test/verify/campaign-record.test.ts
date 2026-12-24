@@ -9,7 +9,10 @@ buildVerify();
 const { jcs, sha256 } = await import("../../dist/core/hash.js");
 const { decodeBundle } = await import("../../dist/verify/bundle.js");
 const { campaignDigest } = await import("../../dist/verify/campaign-approval.js");
+const { campaignAt, campaignChildAt, campaignDecision, campaignRecord } = await import("../../dist/verify/campaign-record.js");
+const { loadPolicy } = await import("../../dist/policy/index.js");
 const { decisionRevision } = await import("../../dist/verify/decisions.js");
+const { makeRequest, recordAnswer } = await import("../../dist/verify/decisions.js");
 const { record, recordAll } = await import("../../dist/verify/record.js");
 const { GitRecords, recordsRef } = await import("../../dist/verify/records.js");
 
@@ -59,8 +62,8 @@ async function fixture(t: TestContext, changed: string) {
   const remote = path.join(origin.path, "remote.git");
   repo.git(["remote", "add", "origin", remote]);
   await repo.write("tenet.yaml", [
-    "standard: 0.1.0-alpha.0",
-    "level: observe",
+    "standard: 0.1.1",
+    "level: verify",
     "paths: {records: tenet}",
     "specs: {id_prefix: R}",
     "checks:",
@@ -119,12 +122,22 @@ async function fixture(t: TestContext, changed: string) {
 
 test("recorder inherits a filed campaign approval for a child inside scope", async (t) => {
   const { event, deps, options, records } = await fixture(t, "services/a.ts");
+  const found = await campaignChildAt(options.cwd, event.base, event.run.head, "tenet");
+  assert.deepEqual(found, { work: child, parent, target: "svc-a", paths: ["services/a.ts"], configChanged: false });
+  const campaign = await campaignAt(options.cwd, event.base, "tenet", parent);
+  assert.equal(campaign?.id, parent);
+  assert.ok(campaign);
+  assert.equal((await loadPolicy({ ref: event.base, cwd: options.cwd })).level, "verify");
+  assert.equal((await campaignDecision(records, repository, campaign, decisionRevision(event.base), 1))?.actor, "Ana");
+  const covered = await campaignRecord({ cwd: options.cwd, base: event.base, head: event.run.head, records: "tenet",
+    repository, store: records, pr: 1, author: "Bot", committers: ["Bot"], protected: [], at, policyRevision: decisionRevision(event.base) });
+  assert.deepEqual(covered?.inheritance, { inherited: true, decision: "campaign-approval", approved_by: "Ana" });
   const results = await recordAll(event, deps, options);
   assert.equal(results.length, 1);
   const [result] = results;
   assert.ok(result);
   assert.equal(result.wrote, true);
-  assert.ok(result.card.why.some(({ text }) => text.includes("campaign approval: inherited")));
+  assert.ok(result.card.why.some(({ text }) => text.includes("campaign approval: inherited")), JSON.stringify(result.card.why));
   const latest = (await records.read(["proof/pr-1/latest"])).files["proof/pr-1/latest"];
   assert.ok(latest);
   assert.equal(JSON.parse(latest).evaluation_id, result.card.evaluation_id);
@@ -137,4 +150,22 @@ test("recorder reports an outside-scope child without inheriting the filed appro
   const notes = result.card.why.map(({ text }) => text).filter((text) => /campaign/i.test(text));
   assert.ok(notes.some((text) => text.includes("outside-scope")), notes.join("\n"));
   assert.ok(!notes.some((text) => text.includes("campaign approval: inherited")), notes.join("\n"));
+});
+
+test("campaign approval replies retain their decision name", () => {
+  const request = makeRequest({
+    repository, work: "pr-1", target: parent, subject: { kind: "campaign", digest: campaignDigest(["svc-a"], ["services/**"]) },
+    decision_kind: "approve", decision_name: "campaign-approval", question: "Approve campaign?", choices: [],
+    evaluation_id: "evaluation", policy_revision: decisionRevision("a".repeat(40)), allowed_actors: ["Owner"],
+  });
+  const presentation = { request_id: request.request_id, repository, work: "pr-1", evaluation_id: "evaluation",
+    commit: "a".repeat(40), presented_at: "2026-12-23T00:00:00Z", visible_source_id: "1",
+    proof: { owners: [{ id: "Owner", forge_accounts: ["Ana"] }], level: "verify" as const,
+      pr_author: "Bot", minimum_strength: "forge-verified" as const } };
+  const answer = recordAnswer(request, { kind: "issue_comment", repository, source_id: "2",
+    content_digest: "sha256:" + "b".repeat(64), created_at: "2026-12-23T00:01:00Z",
+    actor_login: "Ana", body: "/tenet approve @evaluation" }, {
+    current_evaluation_id: "evaluation", current_tested_commit: "a".repeat(40), presentation, eligible_count: 1,
+  });
+  assert.equal(answer.decision?.name, "campaign-approval");
 });
