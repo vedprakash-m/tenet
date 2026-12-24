@@ -14,6 +14,8 @@ export {
   ruleMode as resolveRuleMode,
 } from "./modes.js";
 export { match } from "./selectors.js";
+export { areaOfPath, areasOfPaths, listAreas, type Area, type AreaPaths } from "./areas.js";
+export { approvalsTable, requiredApprovals, type ApprovalLane, type ApprovalsTable } from "./approvals-table.js";
 export type {
   Change,
   Policy,

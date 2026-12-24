@@ -23,7 +23,7 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet mcp` | Starts a local MCP server on standard input and output. It exposes context, check and status tools to a compatible host. |
 | `tenet upgrade` | Refreshes the lock and managed files for the installed package version. At the same version, it refreshes the kit digest in a pristine lock and adds new files to a vendored kit; it leaves user-edited lock values alone. |
 | `tenet remove` | Shows what will be removed or kept before asking for confirmation. Pass `--yes` when running without a terminal. It then lists every removed file and kept item. `.tenet/onboard/interview.json` is kept because it contains the Owner's answers. |
-| `tenet doctor` | Reports tool availability, lock verification and workflow status. |
+| `tenet doctor` | Reports tool availability, lock verification and workflow status. With `--readiness`, reports each area's readiness and the human decisions by lane instead. Areas are `areas` in `tenet.yaml`, or else one per CODEOWNERS pattern. This report stops nothing. |
 ## Work commands
 
 These commands manage a work item and append structured effects to its history. They are described in [work commands](work-commands.md).
