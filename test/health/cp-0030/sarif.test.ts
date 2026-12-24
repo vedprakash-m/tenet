@@ -53,6 +53,44 @@ test("CP0030: previously admitted SARIF shapes keep their exact finding identity
   assert.equal(parse([run([{ ...finding("rule", "src/a.ts"), properties: { snippet_hash: hash("explicit") } }])]).findings[0]?.snippet_hash, hash("explicit"));
 });
 
+test("CP0030: direct SARIF addresses keep the 0.4.5 decoded path and ignore bases", () => {
+  const legacyPath = (uri: string) => {
+    const file = decodeURIComponent(uri).replaceAll("\\", "/").replace(/^\.\//, "");
+    if (!file || file.startsWith("/") || /^[A-Za-z]+:/.test(file) || file.split("/").includes("..")) throw new Error("legacy refusal");
+    return file;
+  };
+  const cases = [
+    { uri: "a.ts", base: "REL", bases: { REL: { uri: "src/" } }, file: "a.ts" },
+    { uri: "a.ts", base: "UNKNOWN", bases: {}, file: "a.ts" },
+    { uri: "a.ts", base: "ABS", bases: { ABS: { uri: "file:///w/" } }, file: "a.ts" },
+    { uri: "a.ts", base: "%SRCROOT%", bases: { "%SRCROOT%": {} }, file: "a.ts" },
+    { uri: "src/a#b.ts", base: "REL", bases: { REL: { uri: "src/" } }, file: "src/a#b.ts" },
+    { uri: "src/a?b.ts", base: "REL", bases: { REL: { uri: "src/" } }, file: "src/a?b.ts" },
+    { uri: "./src/a%20b.ts", base: "REL", bases: { REL: { uri: "src/" } }, file: "src/a b.ts" },
+  ];
+  for (const { uri, base, bases, file } of cases) {
+    const result = finding("rule", uri);
+    Object.assign(result.locations[0]!.physicalLocation.artifactLocation, { uriBaseId: base });
+    const actual = parse([run([result], { originalUriBaseIds: bases })]).findings[0];
+    const legacy = { rule_id: "rule", file: legacyPath(uri), line: 1, end_line: 1,
+      snippet_hash: "sha256:" + sha256("finding"), hint: "finding" };
+    assert.deepEqual(actual, legacy);
+    assert.deepEqual(actual, { rule_id: "rule", file, line: 1, end_line: 1,
+      snippet_hash: "sha256:" + sha256("finding"), hint: "finding" });
+  }
+  assert.throws(() => legacyPath(""));
+  assert.throws(() => parse([run([finding("rule", "")])]), (error: { code?: string }) => error.code === "TN-REPORT-MALFORMED");
+});
+
+test("CP0030: duplicate SARIF findings retain the sorted union of referenced paths", () => {
+  const a = { ...finding("rule", "src/a.ts"), properties: { referenced_paths: ["z.ts", "x.ts"] } };
+  const b = { ...finding("rule", "src/a.ts"), properties: { referenced_paths: ["y.ts", "x.ts"] } };
+  assert.deepEqual(parse([run([a])]).findings[0]?.referenced_paths, ["z.ts", "x.ts"]);
+  const result = parse([run([a, b]), run([a])]);
+  assert.equal(result.rawItems, 3);
+  assert.deepEqual(result.findings[0]?.referenced_paths, ["x.ts", "y.ts", "z.ts"]);
+});
+
 test("CP0030: real SARIF rule indexes, message IDs and artifact bases normalize", () => {
   const report = parse([run([{
     ruleIndex: 0, message: { id: "warning", arguments: ["value"] },
@@ -82,8 +120,8 @@ test("CP0030: unsafe and cyclic SARIF URI bases stay malformed", () => {
   ]) {
     assert.throws(() => parse([run([{
       ruleId: "rule", message: { text: "x" },
-      locations: [{ physicalLocation: { artifactLocation: { uri: "a.ts", uriBaseId: "A" }, region: { startLine: 1 } } }],
-    }], extra)]), (error: { code?: string }) => error.code === "TN-REPORT-MALFORMED");
+      locations: [{ physicalLocation: { artifactLocation: { index: 0, uriBaseId: "A" }, region: { startLine: 1 } } }],
+    }], { ...extra, artifacts: [{ location: { uri: "a.ts" } }] })]), (error: { code?: string }) => error.code === "TN-REPORT-MALFORMED");
   }
   assert.throws(() => parse([run([finding("rule", "../outside.ts")])]),
     (error: { code?: string }) => error.code === "TN-REPORT-MALFORMED");
