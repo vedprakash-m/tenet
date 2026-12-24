@@ -9,7 +9,9 @@ import { sha256 } from "../core/hash.js";
 import { requiredApprovals, type ApprovalLane, type Policy } from "../policy/index.js";
 import { APPROVE_DEFINITION } from "./approval.js";
 import { decisionRecordFilter } from "./decisions.js";
+import { storedDelegationAllows } from "./delegation-replies.js";
 import type { ForgeAdapter, PullRequestReview } from "./forge.js";
+import { attributedStrength, storedDecisionValid } from "./person-present.js";
 import type { RecordsStore } from "./records.js";
 
 const order: readonly ApprovalLane[] = ["express", "quick", "careful", "deep"];
@@ -94,17 +96,33 @@ function approvingAccounts(reviews: PullRequestReview[], head: string,
     active(review)).map((review) => review.actor);
 }
 
-type Stored = { data?: { repository?: unknown; decision?: Record<string, unknown> | null; candidate?: Record<string, unknown> } };
+type Stored = { data?: { repository?: unknown; decision?: Record<string, unknown> | null; candidate?: Record<string, unknown>;
+  observation?: { created_at?: unknown } } };
+
+/** The rules every other reader of a stored answer applies: its proof holds, and a delegate had the right then. */
+function allowed(files: Record<string, string>, repository: string, level: Policy["level"],
+  answer: Record<string, unknown>, at: number): boolean {
+  const entries = Object.entries(files);
+  const proof = answer.proof as { strength?: unknown } | undefined;
+  if (!attributedStrength(proof?.strength, level) || !storedDecisionValid(entries, answer, { repository, level })) return false;
+  let request: { work?: unknown; policy_revision?: unknown; allowed_actors?: unknown };
+  try { request = JSON.parse(files[`decisions/requests/${String(answer.request_id)}.json`] ?? "") as typeof request; }
+  catch { return false; }
+  const holders = Array.isArray(request.allowed_actors) ? request.allowed_actors.filter((id): id is string => typeof id === "string") : [];
+  return holders.includes(String(answer.actor)) || storedDelegationAllows(entries, repository, APPROVE_DEFINITION,
+    String(request.work), String(request.policy_revision), holders, answer, at);
+}
 
 /** Owners whose approval of a changed packet's definition, as it now reads, still stands. */
-function definers(files: Record<string, string>, repository: string, pr: number, packets: Changed["packets"],
-  active: (name: string, value: unknown) => boolean): string[] {
+function definers(files: Record<string, string>, repository: string, level: Policy["level"], pr: number,
+  packets: Changed["packets"], active: (name: string, value: unknown) => boolean): string[] {
   const answers = Object.entries(files).flatMap(([name, raw]) => {
     if (!name.startsWith(`observations/pr-${pr}/`)) return [];
     try {
       const data = (JSON.parse(raw) as Stored).data;
       const decision = data?.candidate ?? data?.decision;
-      return data?.repository === repository && decision?.name === APPROVE_DEFINITION && active(name, data) ? [decision] : [];
+      return data?.repository === repository && decision?.name === APPROVE_DEFINITION && active(name, data) &&
+        allowed(files, repository, level, decision, Date.parse(String(data.observation?.created_at))) ? [decision] : [];
     } catch { return []; }
   });
   return packets.flatMap(({ id, definition, criteria }) => {
@@ -144,7 +162,7 @@ export async function approvalsOwed(input: {
   else if (!stored) unread.push("The records could not be read, so no approval counts.");
   else {
     const active = decisionRecordFilter(Object.entries(stored.files), repository);
-    for (const id of definers(stored.files, repository, pr.number, changed?.packets ?? [], active)) add(person.ofOwner(id));
+    for (const id of definers(stored.files, repository, input.level, pr.number, changed?.packets ?? [], active)) add(person.ofOwner(id));
     const reviews = await input.forge.pullRequestReviews?.(pr.number).catch(() => undefined);
     if (!reviews) unread.push("The pull request's reviews could not be read, so none of them counts.");
     else {
