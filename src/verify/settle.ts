@@ -1,4 +1,5 @@
 import { jcs, sha256 } from "../core/hash.js";
+import { delegationPrefix } from "./delegation-replies.js";
 import type { ForgeAdapter, WorkflowRun } from "./forge.js";
 import type { RecordsStore } from "./records.js";
 
@@ -20,7 +21,7 @@ export async function basisDigest(pr: number, { forge, records }: Source): Promi
     const reviews = await forge.pullRequestReviews?.(pr) ?? [];
     const snapshots = await Promise.all([records.readDecisions?.(pr), records.readObservations?.(), records.readDelegations?.()]);
     const kept = snapshots.flatMap((snapshot) => Object.keys(snapshot?.files ?? {}))
-      .filter((name) => name.startsWith("observations/") || name.startsWith("delegations/"));
+      .filter((name) => name.startsWith("observations/") || name.startsWith(delegationPrefix));
     return sha256(jcs({
       head: pull.head,
       reviews: reviews.map(({ id, state, commit, actor, contentDigest }) => [id, state, commit, actor, contentDigest]),

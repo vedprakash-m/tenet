@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { needsRecheck } from "../../dist/verify/recheck.js";
+import { delegationPrefix } from "../../dist/verify/delegation-replies.js";
+import { basisDigest, stillCurrent } from "../../dist/verify/settle.js";
 import type { DecisionAnswerEvent } from "../../dist/verify/decisions.js";
 import type { Decision } from "../../dist/types/generated.js";
 
@@ -51,4 +53,24 @@ test("without approvals asked for, nothing new restarts the check", () => {
     assert.equal(needsRecheck(review("approved"), null, policy, open), false);
     assert.equal(needsRecheck(comment(true), null, policy, open), false);
   }
+});
+
+test("an answer, a grant or a revocation kept while a result is made means the result no longer holds", async () => {
+  const run = { id: "42", attempt: 1, workflow: "Tenet tests", head: "a".repeat(40), repository: "fixture/project", startedAt: base.created_at };
+  const kept = { decisions: {} as Record<string, string>, observations: {} as Record<string, string>, delegations: {} as Record<string, string> };
+  const snapshot = (files: Record<string, string>) => async () => ({ revision: null, files: { ...files } });
+  const source = {
+    forge: { getPullRequest: async () => ({ number: 1, head: run.head }), latestRun: async () => run, pullRequestReviews: async () => [] },
+    records: { readDecisions: async () => snapshot(kept.decisions)(), readObservations: async () => snapshot(kept.observations)(),
+      readDelegations: async () => snapshot(kept.delegations)() },
+  } as unknown as Parameters<typeof basisDigest>[1];
+  const basis = async () => ({ pr: 1, head: run.head, workflow: run.workflow, run, digest: await basisDigest(1, source) });
+
+  let before = await basis();
+  assert.equal(await stillCurrent(before, source), true);
+  kept.delegations[`${delegationPrefix}revoked.json`] = "{}";
+  assert.equal(await stillCurrent(before, source), false, "a delegation taken back");
+  before = await basis();
+  kept.observations["observations/answer.json"] = "{}";
+  assert.equal(await stillCurrent(before, source), false, "a kept answer");
 });
