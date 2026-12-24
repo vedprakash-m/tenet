@@ -10,7 +10,7 @@ export function runLink(value: unknown, secretMarker: RegExp): string | undefine
       (url.hostname === "localhost" || url.hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(url.hostname)))) return undefined;
   function sensitive(text: string): boolean {
     for (let index = 0; index < 4; index++) {
-      if (secretMarker.test(text)) return true;
+      if (text.includes(";") || secretMarker.test(text) || /AIza[0-9A-Za-z_-]{20,}/.test(text)) return true;
       const decoded = decodeURIComponent(text);
       if (decoded === text) return false;
       text = decoded;

@@ -1,5 +1,4 @@
 import path from "node:path";
-import { parse } from "yaml";
 import { git, pinCommit, readBlobsById, readRawTree } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
 import { match } from "../policy/index.js";
@@ -57,29 +56,34 @@ function recorded(value: unknown): string | undefined {
 function packetBase(value: unknown): string | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const packet = value as Record<string, unknown>;
-  const candidate = packet.candidate;
-  return recorded(packet["x-base-commit"]) ?? recorded(packet["x-base"]) ??
-    (candidate && typeof candidate === "object" && !Array.isArray(candidate) ? recorded((candidate as Record<string, unknown>).base) : undefined);
+  return recorded(packet["x-base-commit"]);
 }
 
-export async function scopedRuleBase(cwd: string, filename: string, packet: unknown): Promise<{
+async function defaultRevision(cwd: string): Promise<string | undefined> {
+  const remote = (await git(["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"], { cwd }).catch(() => "")).trim();
+  const configured = (await git(["config", "--get", "init.defaultBranch"], { cwd }).catch(() => "")).trim();
+  const refs = [remote, "refs/remotes/origin/main", "refs/heads/main",
+    ...(configured ? [`refs/heads/${configured}`, `refs/remotes/origin/${configured}`] : []),
+    "refs/remotes/origin/master", "refs/heads/master"];
+  for (const ref of new Set(refs.filter(Boolean))) {
+    const revision = (await git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { cwd }).catch(() => "")).trim();
+    if (recorded(revision)) return revision;
+  }
+  return undefined;
+}
+
+export async function scopedRuleBase(cwd: string, packet: unknown): Promise<{
   base?: string; warning?: string;
 }> {
-  const history = (await git(["log", "--follow", "--diff-filter=A", "--format=%H", "--", filename], { cwd })).trim();
-  const first = history.split("\n").filter(Boolean).at(-1);
-  let base = packetBase(packet);
-  if (first) {
-    const bytes = await git(["show", `${first}:${filename}`], { cwd });
-    const original = packetBase(parse(bytes));
-    if (original !== base) {
-      if (!original) return { warning: "Scoped rules omitted: the packet has no recorded base commit; a later change cannot supply one." };
-      base = original;
-      return { base: await pinCommit(base, { cwd }), warning: "The packet base commit changed; scoped rules use the original recorded base commit." };
-    }
-    base = original;
-  }
-  if (!base) return { warning: "Scoped rules omitted: no base commit was recorded for this assignment." };
-  return { base: await pinCommit(base, { cwd }) };
+  const base = packetBase(packet);
+  if (!base) return { warning: "Scoped rules omitted: no full base commit (x-base-commit) was recorded for this assignment." };
+  const pinned = await pinCommit(base, { cwd }).catch(() => undefined);
+  if (!pinned) return { warning: `Scoped rules omitted: base commit ${base} is unavailable.` };
+  const target = await defaultRevision(cwd);
+  if (!target) return { warning: "Scoped rules omitted: the default branch could not be resolved." };
+  const isAncestor = await git(["merge-base", "--is-ancestor", pinned, target], { cwd }).then(() => true, () => false);
+  if (!isAncestor) return { warning: `Scoped rules omitted: base commit ${pinned} is not an ancestor of the default branch.` };
+  return { base: pinned };
 }
 
 export async function scopedRuleInputs(cwd: string, base: string, selectors: string[]): Promise<{

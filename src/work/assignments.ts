@@ -402,9 +402,7 @@ export async function workAssign(
       }
     }
     const allowedPaths = [...new Set([...(await definitionScope(identity)), portable(identity.cwd, identity.directory) + "/**"])];
-    const recorded = await scopedRuleBase(identity.cwd, identity.relative, identity.packet).catch(() => {
-      throw problem("TN-WORK-STALE", "The assignment base commit is unavailable.", "Restore the base commit before assigning.");
-    });
+    const recorded = await scopedRuleBase(identity.cwd, identity.packet);
     const scoped = recorded.base ? await scopedRuleInputs(identity.cwd, recorded.base, allowedPaths) : { inputs: [], omitted: [] };
     inputs.push(...scoped.inputs);
     const scopedFindings = recorded.warning ? [{
