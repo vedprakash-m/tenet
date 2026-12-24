@@ -518,6 +518,43 @@
         "artifacts"
       ]
     },
+    "test_runs_observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "required": ["repository", "window", "complete", "runs"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "window": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "properties": {
+            "from": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+            "to": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
+          }
+        },
+        "complete": { "type": "boolean" },
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["run_id", "attempt", "commit", "started_at", "completed_at", "result"],
+            "properties": {
+              "run_id": { "type": "string", "minLength": 1 },
+              "attempt": { "type": "integer", "minimum": 1 },
+              "commit": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+              "started_at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+              "completed_at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+              "result": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
     "observation": {
       "type": "object",
       "additionalProperties": false,
@@ -951,7 +988,10 @@
       "then": {
         "properties": {
           "payload": {
-            "$ref": "#/$defs/observation"
+            "anyOf": [
+              { "$ref": "#/$defs/observation" },
+              { "$ref": "#/$defs/test_runs_observation" }
+            ]
           }
         }
       }

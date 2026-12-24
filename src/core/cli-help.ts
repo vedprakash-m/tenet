@@ -114,6 +114,21 @@ export const commandHelp = {
     usage: "tenet inspect [--work <work>]",
     options: ["--work <work>"],
   },
+  intake: {
+    name: "intake",
+    description: "Record what was decided about a request",
+    usage: "tenet intake --source <ref> (--show | --disposition <admitted|linked|deferred|rejected|already-resolved> --reason <text> [--work <id>] [--resolution <ref>] [--review-after <utc>] [--supersedes <event-id>...])",
+    options: [
+      { flags: "--source <ref>", description: "Stable reference to the request, never its text" },
+      { flags: "--show", description: "Read the current disposition" },
+      { flags: "--disposition <name>" },
+      { flags: "--reason <text>", description: "One line, without credentials" },
+      { flags: "--work <id>" },
+      { flags: "--resolution <ref>" },
+      { flags: "--review-after <utc>" },
+      { flags: "--supersedes <event-id...>" },
+    ],
+  },
   lease: {
     name: "lease",
     description: "Take or renew an advisory work lease",
@@ -134,8 +149,8 @@ export const commandHelp = {
   new: {
     name: "new",
     description: "Create a work packet and branch",
-    usage: "tenet new --title <text> --type <type> --work-type <type> [--lane <lane>] [--base <branch>] [--parent <work>] [--purpose <purpose>] [--improvement <reference>]",
-    options: ["--title <text>", "--type <type>", "--work-type <type>", "--lane <lane>", "--base <branch>", "--parent <work>", "--purpose <purpose>", "--improvement <reference>"],
+    usage: "tenet new --title <text> --type <type> --work-type <type> [--lane <lane>] [--base <branch>] [--parent <work>] [--purpose <purpose>] [--improvement <reference>] [--request <id>]",
+    options: ["--title <text>", "--type <type>", "--work-type <type>", "--lane <lane>", "--base <branch>", "--parent <work>", "--purpose <purpose>", "--improvement <reference>", "--request <id>"],
   },
   next: {
     name: "next",

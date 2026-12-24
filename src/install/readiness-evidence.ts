@@ -1,0 +1,159 @@
+/**
+ * The signed list of completed test runs on the default branch (CP-0034, L-0066), read from the local evidence
+ * ref. Reading only: nothing is fetched, run or written, and a list that cannot be read proves nothing.
+ *
+ * Where the recorder puts it: `refs/tenet/evidence/<subject digest>/test-runs-<YYYYMMDD>T<hhmmss>Z.json`, a signed
+ * receipt whose `payload` is a `TestRuns` and whose name carries `window.to`.
+ */
+import { authoritativeBranch, catFileBatch, git, readRawTree, readBlobsById } from "../core/git.js";
+import { jcs } from "../core/hash.js";
+import { validate } from "../core/schema.js";
+import { verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
+
+const evidenceRef = "refs/tenet/evidence";
+const windowMs = 7 * 24 * 60 * 60 * 1000;
+const runsNeeded = 5;
+const successesNeeded = 2;
+const local = { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
+
+export type Fact = "met" | "missing" | "unknown";
+export type TestRun = {
+  run_id: string;
+  attempt: number;
+  commit: string;
+  started_at: string;
+  completed_at: string;
+  result: string;
+};
+export type TestRuns = {
+  repository: string;
+  window: { from: string; to: string };
+  /** True only when the list has every completed run of the window. */
+  complete: boolean;
+  runs: TestRun[];
+};
+export type RunList = { list: TestRuns } | { unreadable: string };
+export type Target = { commit: string };
+export type RunEvidence = {
+  from: string; to: string; runs: number; successful_runs: number; listed_to: string | null; state: Fact; missing: string[];
+};
+
+/** The default branch as this clone last saw it, when it holds a policy. Never guessed. */
+export async function protectedTarget(cwd: string, named?: string): Promise<Target | undefined> {
+  const commit = await authoritativeBranch(cwd, named);
+  if (!commit) return undefined;
+  const bytes = (await catFileBatch(commit, ["tenet.yaml"], { cwd, env: local, allowMissing: true })).get("tenet.yaml");
+  return bytes ? { commit } : undefined;
+}
+
+const stampOf = (time: string) => time.replace(/[-:]/g, "");
+
+/** The newest list on the evidence ref that was made by `asOf`. An older one never stands in for it. */
+export async function signedRunList(cwd: string, key: ReceiptKey, repository: string, asOf: Date): Promise<RunList> {
+  const tip = await git(["rev-parse", "--verify", "--quiet", `${evidenceRef}^{commit}`], { cwd, env: local })
+    .then((value) => value.trim(), () => "");
+  const none = { unreadable: "no list of test runs is on the local evidence ref" };
+  if (!tip) return none;
+  const latest = stampOf(asOf.toISOString().replace(/\.\d{3}Z$/, "Z"));
+  const named = (await readRawTree(tip, { cwd, env: local })).flatMap((entry) => {
+    const file = entry.path.toString("utf8");
+    const stamp = /(?:^|\/)test-runs-(\d{8}T\d{6}Z)\.json$/.exec(file)?.[1];
+    return entry.type === "blob" && stamp && stamp <= latest ? [{ file, stamp, oid: entry.oid }] : [];
+  });
+  const newest = named.map(({ stamp }) => stamp).sort().at(-1);
+  if (!newest) return none;
+  const chosen = named.filter(({ stamp }) => stamp === newest);
+  const blobs = await readBlobsById(chosen.map(({ oid }) => oid), { cwd, env: local });
+  const lists: TestRuns[] = [];
+  for (const { file, oid } of chosen) {
+    let signed: SignedReceipt;
+    try { signed = JSON.parse(blobs.get(oid)!.toString("utf8")) as SignedReceipt; }
+    catch { return { unreadable: "the newest list of test runs is not readable" }; }
+    const receipt = signed?.receipt;
+    const payload = receipt?.payload as TestRuns | undefined;
+    if (!payload || signed.envelope?.store_path !== `${evidenceRef}/${file}` || !verifyReceipt({ ...signed, key }).valid) {
+      return { unreadable: "the newest list of test runs does not verify with this key" };
+    }
+    if (receipt.kind !== "observation" || !validate("evidence", receipt).ok || !Array.isArray(payload.runs) ||
+        stampOf(payload.window.to) !== newest) {
+      return { unreadable: "the newest list of test runs is not in the expected form" };
+    }
+    if (payload.repository.toLowerCase() !== repository) {
+      return { unreadable: "the newest list of test runs is for another repository" };
+    }
+    lists.push(payload);
+  }
+  return lists.every((list) => jcs(list) === jcs(lists[0])) ? { list: lists[0]! }
+    : { unreadable: "two different lists of test runs have the same time" };
+}
+
+/** Whether a run's commit is on the default branch and ran under the same policy and test workflow. */
+async function comparable(cwd: string, commit: string, target: string, files: string[]): Promise<boolean> {
+  const options = { cwd, env: local };
+  if (!await git(["merge-base", "--is-ancestor", commit, target], options).then(() => true, () => false)) return false;
+  for (const file of files) {
+    const [then, now] = await Promise.all([commit, target].map((revision) =>
+      git(["rev-parse", "--verify", "--quiet", `${revision}:${file}`], options).then((value) => value.trim(), () => "")));
+    if (then !== now) return false;
+  }
+  return true;
+}
+
+const utc = (time: number) => new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+export async function runEvidence(input: {
+  cwd: string;
+  target: Target;
+  workflow: string | undefined;
+  maxRunMinutes: number;
+  found: RunList;
+  asOf: Date;
+}): Promise<RunEvidence> {
+  const to = input.asOf.getTime();
+  const from = to - windowMs;
+  const base = { from: utc(from), to: utc(to), runs: 0, successful_runs: 0 };
+  const unknown = (reason: string, listed: string | null = null): RunEvidence =>
+    ({ ...base, listed_to: listed, state: "unknown", missing: [reason] });
+  if ("unreadable" in input.found) return unknown(`test runs: ${input.found.unreadable}`);
+  const list = input.found.list;
+  const listed = list.window.to;
+  if (!list.complete) return unknown("test runs: the list has a gap", listed);
+
+  const attempts = new Map<string, TestRun>();
+  for (const run of list.runs) {
+    const name = jcs([run.run_id, run.attempt]);
+    const earlier = attempts.get(name);
+    if (earlier && jcs(earlier) !== jcs(run)) return unknown(`test runs: run ${run.run_id} is listed twice differently`, listed);
+    if (!(Date.parse(run.completed_at) >= Date.parse(list.window.from) && Date.parse(run.completed_at) <= Date.parse(listed))) {
+      return unknown(`test runs: run ${run.run_id} is outside the listed time`, listed);
+    }
+    attempts.set(name, run);
+  }
+  const latest = [...attempts.values()]
+    .filter((run) => Date.parse(run.completed_at) > from && Date.parse(run.completed_at) <= to)
+    .sort((a, b) => Date.parse(b.completed_at) - Date.parse(a.completed_at) ||
+      a.run_id.localeCompare(b.run_id) || b.attempt - a.attempt)
+    .slice(0, runsNeeded);
+
+  const files = ["tenet.yaml", ...(input.workflow ? [input.workflow] : [])];
+  let failed = 0;
+  let slow = 0;
+  let other = 0;
+  const successes = new Set<string>();
+  for (const run of latest) {
+    const minutes = (Date.parse(run.completed_at) - Date.parse(run.started_at)) / 60_000;
+    if (!await comparable(input.cwd, run.commit, input.target.commit, files)) other += 1;
+    else if (run.result !== "success") failed += 1;
+    else if (!(minutes >= 0)) other += 1;
+    else if (minutes > input.maxRunMinutes) slow += 1;
+    else successes.add(run.run_id);
+  }
+  const missing: string[] = [];
+  if (failed) missing.push(`test runs: ${failed} of the latest runs did not succeed`);
+  if (slow) missing.push(`test runs: ${slow} of the latest runs took longer than ${input.maxRunMinutes} minutes`);
+  if (other) missing.push(`test runs: ${other} of the latest runs are not comparable with the default branch`);
+  if (latest.length < runsNeeded) missing.push(`test runs: ${latest.length} of ${runsNeeded} completed runs in seven days`);
+  if (successes.size < successesNeeded) missing.push(`test runs: ${successes.size} of ${successesNeeded} successful runs`);
+  const state: Fact = failed || slow ? "missing" : missing.length ? "unknown" : "met";
+  return { ...base, runs: latest.length, successful_runs: successes.size, listed_to: listed, state, missing };
+}

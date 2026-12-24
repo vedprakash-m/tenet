@@ -471,6 +471,32 @@
         "minLength": 1
       }
     },
+    "readiness": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "properties": {
+        "areas": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            },
+            "required": ["max_run_minutes"],
+            "properties": {
+              "max_run_minutes": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
     "areas": {
       "type": "object",
       "additionalProperties": false,
