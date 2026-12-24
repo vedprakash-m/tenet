@@ -539,6 +539,9 @@
             }
           }
         },
+        "auto_tighten": {
+          "type": "boolean"
+        },
         "waiver_max_days": {
           "type": "integer",
           "minimum": 1,

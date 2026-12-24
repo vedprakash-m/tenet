@@ -1284,6 +1284,7 @@ export type TenetYaml = {
   health_floor: string;
   approval_pr: number;
 };
+  auto_tighten?: boolean;
   waiver_max_days?: number;
   architecture?: {
   modules: Record<string, {

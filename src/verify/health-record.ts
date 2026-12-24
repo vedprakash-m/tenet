@@ -8,7 +8,8 @@ import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js"
 import { decisionRecordFilter, decisionRevision } from "./decisions.js";
 import { evaluateHealth, healthCheckScope, protectedHealthCheck, reportSlots, type HealthResult, type Indicator } from "./health.js";
 import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
-import type { Observation } from "./health-tighten.js";
+import { stricterBaseline } from "./health-effective.js";
+import type { Observation, Overlay } from "./health-tighten.js";
 import type { BundleData, VerificationBundle } from "./bundle.js";
 import type { SupervisionBinding } from "./health-supervision.js";
 
@@ -90,13 +91,15 @@ export function healthSupervisionSubject(policy: Policy, results: readonly Healt
 
 export async function collectHealth(
   tested: VerificationBundle["tested"], policy: Policy, bundles: BundleData[], cwd: string,
-  weakened: string[], laneChecks?: string[],
+  weakened: string[], laneChecks?: string[], automatic?: Overlay | null,
 ) {
-  const [mapped, baseline, tree] = await Promise.all([
+  const [mapped, reviewed, tree] = await Promise.all([
     mapDiff(tested.base, tested.commit, cwd).catch(() => undefined),
     readBaseline(tested.base, cwd),
     git(["ls-tree", "-r", "-z", "--name-only", tested.commit], { cwd }),
   ]);
+  const limits = reviewed && automatic !== undefined ? stricterBaseline(reviewed, automatic, policy) : undefined;
+  const baseline = limits?.baseline ?? reviewed;
   const areas = healthAreaDefinitions(policy);
   const files = tree.split("\0").filter(Boolean);
   const changes = mapped?.changes;
@@ -153,7 +156,7 @@ export async function collectHealth(
     ...(mapped ? { subject: { target: tested.base, diffBase: mapped.diffBase, tested: tested.commit } } : {}),
     ...(changes ? { changes } : {}), ...(baseline ? { baseline } : {}), ...(laneChecks ? { laneChecks } : {}) });
   const tamper = healthTamper(policy, changes ?? [], weakened);
-  return { results, tamper, areas };
+  return { results, tamper, areas, incomparable: limits?.incomparable ?? [] };
 }
 
 export function laneHealthChecks(policy: Policy, lane?: "express" | "quick" | "careful" | "deep"): string[] {
