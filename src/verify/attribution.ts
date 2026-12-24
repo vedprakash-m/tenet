@@ -41,14 +41,14 @@ export function attributeChange(input: {
     },
     changed_after_result: proven?.changed_after_result ?? null, human_edits: null,
   };
-  return { ...body, revision: sha256(jcs(body)) };
+  return { ...body, revision: "sha256:" + sha256(jcs(body)) };
 }
 
 export function readAttribution(raw: string | undefined, commit: string): Attribution | null {
   if (raw === undefined) return null;
   try {
     const { revision, ...body } = JSON.parse(raw) as Attribution;
-    return body.schema_version === 1 && body.integration_commit === commit && revision === sha256(jcs(body))
+    return body.schema_version === 1 && body.integration_commit === commit && revision === "sha256:" + sha256(jcs(body))
       ? { ...body, revision } : null;
   } catch { return null; }
 }
