@@ -30,6 +30,9 @@ test("a finished host is noticed without waiting out the ten second poll", async
 
 test("a host still running at the deadline is reported as running", async () => {
 	let clock = Date.parse("2026-12-23T00:00:00Z");
-	const status = await pollAdapter(host(60_000), "run", 1, () => new Date(clock += 40_000));
+	const status = await pollAdapter(host(60_000), "run", 1, () => {
+		clock += 40_000;
+		return new Date(clock);
+	});
 	assert.equal(status.state, "running");
 });
