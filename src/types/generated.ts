@@ -1313,6 +1313,13 @@ export type TenetYaml = {
   working_rules: string;
 };
   protect?: Array<string>;
+  readiness?: {
+  areas?: Record<string, {
+  checks: Record<string, {
+  max_duration_ms: number;
+}>;
+}>;
+};
   areas?: {
   [key: string]: {
   paths?: Array<string>;

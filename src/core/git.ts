@@ -251,6 +251,13 @@ function commitEnvironment(now?: Date): NodeJS.ProcessEnv {
   return env;
 }
 
+/** `owner/name` of this clone's forge repository, or null when its origin is not a forge address. */
+export async function forgeRepository(cwd: string): Promise<string | null> {
+  const url = await git(["config", "--get", "remote.origin.url"], { cwd }).then((value) => value.trim(), () => "");
+  const match = /^(?:[a-z+]+:\/\/(?:[^@/]+@)?[^/]+\/|[^@/:]+@[^:/]+:)([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(url);
+  return match?.[1]?.toLowerCase() ?? null;
+}
+
 export async function writeRefFiles(
   ref: string,
   files: Record<string, string | Uint8Array>,

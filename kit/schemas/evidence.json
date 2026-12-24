@@ -434,6 +434,38 @@
         "artifacts"
       ]
     },
+    "readiness_observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "required": ["repository", "area", "target_commit", "policy_digest", "environment_digest", "checks_digest", "run_id", "completed_at", "reproduced", "checks"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "area": { "type": "string", "minLength": 1 },
+        "target_commit": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+        "policy_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "environment_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "checks_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "run_id": { "type": "string", "minLength": 1 },
+        "completed_at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+        "reproduced": { "type": "boolean" },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "duration_ms", "outcome"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "duration_ms": { "type": ["integer", "null"], "minimum": 0 },
+              "outcome": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
     "observation": {
       "type": "object",
       "additionalProperties": false,
@@ -863,7 +895,10 @@
       "then": {
         "properties": {
           "payload": {
-            "$ref": "#/$defs/observation"
+            "anyOf": [
+              { "$ref": "#/$defs/observation" },
+              { "$ref": "#/$defs/readiness_observation" }
+            ]
           }
         }
       }

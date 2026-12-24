@@ -2,6 +2,7 @@ import { commandHelp } from "../core/cli-help.js";
 import type { CommandSpec } from "../core/commands.js";
 import { message } from "../core/messages.js";
 import { errorFinding, fail } from "../core/output.js";
+import { signingKeyFromEnvironment } from "../core/sign.js";
 import { doctorEvaluation } from "../install/doctor.js";
 import { readinessReport, readinessText } from "../install/readiness.js";
 
@@ -21,7 +22,8 @@ export function makeDoctorCommand(dependencies: DoctorDependencies = {}): Comman
       }
       try {
         if (context.options["--readiness"] === true) {
-          const report = await readinessReport(context.cwd);
+          const report = await readinessReport(context.cwd, {},
+            { asOf: context.now(), key: signingKeyFromEnvironment(process.env) });
           if (context.json) return { result: report, findings: [] };
           context.stdout.write(readinessText(report));
           return { result: null, findings: [] };

@@ -1,6 +1,10 @@
+import { forgeRepository } from "../core/git.js";
+import type { ReceiptKey } from "../core/sign.js";
 import { approvalsTable, type ApprovalsTable } from "../policy/approvals-table.js";
 import { listAreas, type Area } from "../policy/areas.js";
 import { loadPolicy, ruleMode } from "../policy/index.js";
+import type { Policy } from "../policy/types.js";
+import { areaEvidence, protectedTarget, signedObservations, type Sample } from "./readiness-evidence.js";
 
 /** R-143. Reading only: nothing here runs a check or stops work. */
 export type Criterion = "met" | "missing" | "unknown";
@@ -13,14 +17,33 @@ export type AreaReport = {
   state: ReadinessState;
   criteria: Record<CriterionName, Criterion>;
   lanes_held: ("express" | "quick")[];
+  /** Present only for an area that configures readiness checks. */
+  evidence?: { mode: "report only"; window: Pick<Sample, "from" | "to"> | null; runs: number; reproductions: number; missing: string[] };
 };
-export type ReadinessReport = { areas: AreaReport[]; approvals: ApprovalsTable };
+export type ReadinessReport = { areas: AreaReport[]; approvals: ApprovalsTable; notes?: string[] };
+export type EvidenceOptions = { asOf?: Date; key?: ReceiptKey | null };
+
+function stateOf(criteria: AreaReport["criteria"], holding: ReadinessState | undefined): ReadinessState {
+  return holding === "declined"
+    ? "declined"
+    : Object.values(criteria).every((value) => value === "met") ? "ready" : "unknown";
+}
+
+function healthCriterion(holding: ReadinessState | undefined): Criterion {
+  return holding === "ready" ? "met" : holding === "declined" ? "missing" : "unknown";
+}
+
+function lanesHeld(state: ReadinessState): AreaReport["lanes_held"] {
+  return state === "ready" ? [] : ["express", "quick"];
+}
 
 export async function readinessReport(
   cwd: string,
   health: Readonly<Record<string, ReadinessState>> = {},
+  evidence: EvidenceOptions = {},
 ): Promise<ReadinessReport> {
   const policy = await loadPolicy({ cwd });
+  if (policy.readiness?.areas) return evidencedReport(cwd, policy, health, evidence);
   const pinned = Object.keys(policy.checks ?? {}).some((name) => !name.startsWith("x-"));
   const guarded = ruleMode(policy, "protected-surfaces") === "enforce";
   const areas = listAreas(policy).map((area): AreaReport => {
@@ -29,20 +52,84 @@ export async function readinessReport(
       owner: area.owners.length ? "met" : "missing",
       checks: pinned ? "met" : "missing",
       "protected-paths": guarded ? "met" : "missing",
-      // Nothing records these yet, so they are never assumed.
+      // Nothing records these without configured checks, so they are never assumed.
       environment: "unknown",
       "checks-speed-stability": "unknown",
-      health: holding === "ready" ? "met" : holding === "declined" ? "missing" : "unknown",
+      health: healthCriterion(holding),
     };
-    const state: ReadinessState = holding === "declined"
-      ? "declined"
-      : Object.values(criteria).every((value) => value === "met") ? "ready" : "unknown";
-    return {
-      name: area.name, source: area.source, owners: area.owners, state, criteria,
-      lanes_held: state === "ready" ? [] : ["express", "quick"],
-    };
+    const state = stateOf(criteria, holding);
+    return { name: area.name, source: area.source, owners: area.owners, state, criteria, lanes_held: lanesHeld(state) };
   });
   return { areas, approvals: approvalsTable(policy) };
+}
+
+/** An owner resolves when the policy knows the person the area names. */
+function resolves(policy: Policy, owner: string): boolean {
+  const name = owner.replace(/^@/, "").toLowerCase();
+  return (policy.owners ?? []).some((entry) => [entry.id, entry.name, ...entry.forge_accounts ?? []]
+    .some((value) => value?.toLowerCase() === name));
+}
+
+/** The project configured limits, so each area is projected from the default branch's policy and its evidence. */
+async function evidencedReport(
+  cwd: string,
+  workspace: Policy,
+  health: Readonly<Record<string, ReadinessState>>,
+  options: EvidenceOptions,
+): Promise<ReadinessReport> {
+  const target = await protectedTarget(cwd);
+  const governed = target ? await loadPolicy({ cwd, ref: target.commit }) : undefined;
+  const policy = governed ?? workspace;
+  const limits = governed?.readiness?.areas ?? {};
+  const declared = { ...workspace.readiness?.areas, ...limits };
+  const repository = await forgeRepository(cwd) ?? policy.health?.integration_anchor?.repository?.toLowerCase();
+  const observations = options.key && governed ? await signedObservations(cwd, options.key) : [];
+  const asOf = options.asOf ?? new Date();
+  const listed = listAreas(policy);
+  const areas: AreaReport[] = [];
+  for (const area of listed) {
+    const holding = health[area.name];
+    const configured = limits[area.name]?.checks;
+    const names = Object.keys(configured ?? {});
+    const unpinned = names.filter((name) => !governed?.checks?.[name]);
+    const anyPinned = Object.keys(policy.checks ?? {}).some((name) => !name.startsWith("x-"));
+    const criteria: AreaReport["criteria"] = {
+      owner: !governed ? "unknown" : area.owners.some((owner) => resolves(governed, owner)) ? "met" : "missing",
+      checks: !governed ? "unknown" : (names.length ? !unpinned.length : anyPinned) ? "met" : "missing",
+      "protected-paths": !governed ? "unknown" : ruleMode(governed, "protected-surfaces") === "enforce" ? "met" : "missing",
+      environment: "unknown",
+      "checks-speed-stability": "unknown",
+      health: healthCriterion(holding),
+    };
+    let found: AreaReport["evidence"];
+    if (declared[area.name]) {
+      const missing: string[] = [];
+      found = { mode: "report only", window: null, runs: 0, reproductions: 0, missing };
+      if (!target || !governed) missing.push("no default branch from origin with a policy file is known here");
+      else if (!configured) missing.push("the default branch policy sets no limits for this area");
+      else if (!repository) missing.push("this repository has no repository identity");
+      else if (!options.key) missing.push("no key to verify signed observations is available here");
+      else {
+        if (unpinned.length) missing.push(`checks not pinned: ${unpinned.join(", ")}`);
+        const sample = await areaEvidence({
+          cwd, area: area.name, repository, target, checks: governed.checks, limits: configured, observations, asOf,
+        });
+        criteria.environment = sample.environment;
+        criteria["checks-speed-stability"] = sample.speed;
+        found.window = { from: sample.from, to: sample.to };
+        found.runs = sample.runs;
+        found.reproductions = sample.reproductions;
+        missing.push(...sample.missing);
+      }
+      if (criteria.health === "unknown") missing.push("health: no protected area result is available to this report");
+    }
+    const state = stateOf(criteria, holding);
+    areas.push({ name: area.name, source: area.source, owners: area.owners, state, criteria,
+      lanes_held: lanesHeld(state), ...(found ? { evidence: found } : {}) });
+  }
+  const unknown = Object.keys(declared).filter((name) => !listed.some((area) => area.name === name));
+  return { areas, approvals: approvalsTable(policy),
+    ...(unknown.length ? { notes: unknown.map((name) => `readiness.areas.${name} names no area`) } : {}) };
 }
 
 export function readinessText(report: ReadinessReport): string {
@@ -55,7 +142,14 @@ export function readinessText(report: ReadinessReport): string {
     if (area.lanes_held.length) {
       lines.push(`  not ready for ${area.lanes_held.join(" or ")} work (report only; Tenet does not stop it)`);
     }
+    if (area.evidence) {
+      const { mode, window, runs, reproductions, missing } = area.evidence;
+      lines.push(`  evidence: ${mode}${window ? ` · ${window.from} to ${window.to}` : ""} · ` +
+        `${runs} comparable runs, ${reproductions} reproductions`);
+      if (missing.length) lines.push(`  missing: ${missing.join("; ")}`);
+    }
   }
+  lines.push(...report.notes ?? []);
   lines.push(`Human decisions by lane: express ${table.express}, quick ${table.quick}, careful ${table.careful}, ` +
     `deep ${table.deep}; protected changes ${table.protected} (report only)`);
   return lines.join("\n") + "\n";

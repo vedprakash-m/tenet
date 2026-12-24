@@ -2,14 +2,13 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "yaml";
 import { writeAtomic } from "../core/fs.js";
-import { catFileBatch, git } from "../core/git.js";
+import { catFileBatch, forgeRepository, git } from "../core/git.js";
 import { jcs, sha256, ulid } from "../core/hash.js";
 import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { loadPolicy } from "../policy/index.js";
 import type { IntakeDisposition, Packet } from "../types/generated.js";
-import { repositoryName } from "./approvals.js";
 
 export const dispositions = ["admitted", "linked", "deferred", "rejected", "already-resolved"] as const;
 type Disposition = typeof dispositions[number];
@@ -61,7 +60,7 @@ export function validRequestId(value: string): boolean {
 export async function requestId(cwd: string, source: string): Promise<string> {
   reference("--source", source);
   const policy = await loadPolicy({ cwd });
-  const repository = await repositoryName(cwd) ?? policy.health?.integration_anchor?.repository?.toLowerCase();
+  const repository = await forgeRepository(cwd) ?? policy.health?.integration_anchor?.repository?.toLowerCase();
   if (!repository) {
     throw usage("This repository has no repository identity, so a request cannot be recorded.",
       "Add the forge address as the origin remote, then run the command again.");
