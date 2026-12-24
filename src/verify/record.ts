@@ -1,3 +1,4 @@
+import { defaultProtected } from "../policy/protected.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -99,11 +100,6 @@ export type RecordOptions = {
 const emptySubject: Subject = { blessed: false, requirements: [], protected: [], workflow_changed: false, blessings_changed: [] };
 const noTests = { expected: 0, passed: 0, failed: 0, skipped: 0, not_run: 0 };
 const rules = ["tests-not-weakened", "protected-surfaces", "acceptance-passed", "citations-valid", "budget"] as const;
-const defaultProtected = [
-  "tenet.yaml", "tenet.lock", "CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS",
-  ".github/workflows/tenet.yml", ".github/workflows/tenet-tests.yml", ".github/workflows/tenet-decision-capture.yml",
-];
-
 export type GateOutcome = {
   conclusion: Conclusion;
   badge: ProofCard["badge"];

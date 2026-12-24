@@ -34,8 +34,8 @@ export const commandHelp = {
   build: {
     name: "build",
     description: "Regenerate managed host bindings",
-    usage: "tenet build --target agents-md [--check]",
-    options: ["--target <target>", "--check"],
+    usage: "tenet build --target agents-md [--check] | --target claude-code [--check | --remove]",
+    options: ["--target <target>", "--check", "--remove"],
   },
   check: {
     name: "check",

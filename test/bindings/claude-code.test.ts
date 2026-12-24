@@ -223,11 +223,14 @@ test("later user edits survive remove", async (t) => {
 	await build(repo.path);
 	const settings = JSON.parse(await read(repo.path, settingsPath));
 	settings.model = "mine";
+	const own = { matcher: "Bash", hooks: [{ type: "command", command: "later.sh" }] };
+	settings.hooks.PreToolUse.push(own);
 	await repo.write(settingsPath, JSON.stringify(settings));
 	await repo.write(".claude/agents/tenet-builder.md", "edited\n");
 	const removed = await build(repo.path, { remove: true });
 	assert.deepEqual(JSON.parse(await read(repo.path, settingsPath)), {
 		model: "mine",
+		hooks: { PreToolUse: [own] },
 	});
 	assert.deepEqual(removed.kept, [".claude/agents/tenet-builder.md"]);
 });
