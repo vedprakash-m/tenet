@@ -50,6 +50,15 @@ export type ValidationResult = {
   errors: SchemaError[];
 };
 
+const factorySecret = /api[-_]?key|token|secret|password|passwd|credential|authorization|bearer|gh[pousr]_|github_pat_|xox[baprs]-|sk-[A-Za-z0-9]|npm_|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\./i;
+
+export function safeFactoryText(value: unknown, reference = false): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 256) return false;
+  const grammar = reference ? /^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$/ : /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+  return grammar.test(value) && !factorySecret.test(value) &&
+    !value.split(/[-_.:@/ ]/).some((part) => part.length >= 16 && /^[A-Za-z0-9]+$/.test(part));
+}
+
 function factoryReferences(value: unknown): SchemaError[] {
   if (!value || typeof value !== "object" || Array.isArray(value)) return [];
   const factory = value as Record<string, unknown>;
@@ -61,26 +70,40 @@ function factoryReferences(value: unknown): SchemaError[] {
   const exists = (value: unknown, key: string) => value !== null && typeof value === "object" &&
     !Array.isArray(value) && Object.hasOwn(value, key);
   const worker = (id: unknown, pointer: string) => {
-    if (typeof id === "string" && !exists(workers, id)) error(pointer, `unknown worker ${id}`);
+    if (typeof id === "string" && !exists(workers, id)) error(pointer, "unknown worker");
   };
   if (routing && typeof routing === "object" && !Array.isArray(routing)) {
     const routes = routing as Record<string, unknown>;
     worker(routes.default, "/routing/default");
+    const selectors = new Map<string, string>();
     if (Array.isArray(routes.rules)) routes.rules.forEach((rule: unknown, index) => {
-      if (rule && typeof rule === "object" && !Array.isArray(rule)) worker((rule as Record<string, unknown>).worker, `/routing/rules/${index}/worker`);
+      if (!rule || typeof rule !== "object" || Array.isArray(rule)) return;
+      const route = rule as Record<string, unknown>;
+      worker(route.worker, `/routing/rules/${index}/worker`);
+      if (typeof route.worker !== "string") return;
+      const key = JSON.stringify([route.lane, route.role, route.complexity]);
+      const prior = selectors.get(key);
+      if (prior !== undefined && prior !== route.worker) error(`/routing/rules/${index}`, "conflicting workers for the same selectors");
+      selectors.set(key, route.worker);
     });
   }
   for (const [id, item] of Object.entries(workers)) {
+    if (typeof id !== "string" || id.length > 64 || !safeFactoryText(id)) error("/workers", "invalid worker name");
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const entry = item as Record<string, unknown>;
+    for (const field of ["role", "agent_definition", "model", "harness"] as const) {
+      if (entry[field] !== undefined && !safeFactoryText(entry[field], field !== "role")) {
+        error(`/workers/${field}`, `invalid ${field}`);
+      }
+    }
     for (const [field, collection] of [["environment", "environments"], ["identity", "identities"]] as const) {
       const reference = entry[field];
       if (typeof reference === "string" && !exists(factory[collection], reference)) {
-        error(`/workers/${id}/${field}`, `unknown ${field} ${reference}`);
+        error(`/workers/${field}`, `unknown ${field}`);
       }
     }
     if (Array.isArray(entry.channels)) for (const channel of entry.channels) {
-      if (typeof channel === "string" && !exists(factory.channels, channel)) error(`/workers/${id}/channels`, `unknown channel ${channel}`);
+      if (typeof channel === "string" && !exists(factory.channels, channel)) error("/workers/channels", "unknown channel");
     }
   }
   return errors;

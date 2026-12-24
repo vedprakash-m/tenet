@@ -1,4 +1,5 @@
 import { fail } from "../core/output.js";
+import { safeFactoryText } from "../core/schema.js";
 import { factorySelectors, loadFactory, routeFactory, type FactoryRoute } from "../policy/factory.js";
 import type { Packet } from "../types/generated.js";
 import { selectedWork } from "./records.js";
@@ -6,6 +7,30 @@ import { selectedWork } from "./records.js";
 export type FactoryPurpose = "improvement" | "mandatory-replacement" | "containment" | "restoration";
 export type FactoryWorkInput = { type: string; purpose?: string; improvement?: string };
 export type FactoryRunRecord = { path: string; digest: string; route: FactoryRoute | null };
+
+function object(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function startedFactory(value: unknown): FactoryRunRecord {
+  if (!object(value) || value.path !== "factory.yaml" || typeof value.digest !== "string" ||
+      !/^sha256:[a-f0-9]{64}$/.test(value.digest) || !Object.hasOwn(value, "route")) {
+    throw fail("TN-WORK-STALE", "The run start has invalid factory data.", "Repair the start record or open a new run.");
+  }
+  if (value.route === null) return { path: value.path, digest: value.digest, route: null };
+  const route = value.route;
+  if (!object(route) || !safeFactoryText(route.worker) || route.worker.length > 64 || !safeFactoryText(route.role) ||
+      !safeFactoryText(route.agent_definition, true) ||
+      (route.model !== undefined && !safeFactoryText(route.model, true)) ||
+      (route.harness !== undefined && !safeFactoryText(route.harness, true))) {
+    throw fail("TN-WORK-STALE", "The run start has invalid factory routing.", "Repair the start record or open a new run.");
+  }
+  return { path: value.path, digest: value.digest, route: {
+    worker: route.worker, role: route.role, agent_definition: route.agent_definition,
+    ...(typeof route.model === "string" ? { model: route.model } : {}),
+    ...(typeof route.harness === "string" ? { harness: route.harness } : {}),
+  } };
+}
 
 export function factoryPurpose(input: FactoryWorkInput): { purpose?: FactoryPurpose; improvement?: string } {
   if (input.type !== "factory") {
@@ -33,10 +58,12 @@ export async function recordFactoryRun(
   data: Record<string, unknown> = {},
   previous?: Record<string, unknown>,
 ): Promise<FactoryRunRecord | null> {
+  if (previous !== undefined) return Object.hasOwn(previous, "factory") ? startedFactory(previous.factory) : null;
   const factory = await loadFactory(cwd);
   if (!factory) {
     if (["role", "complexity", "route"].some((key) => key in data)) {
-      throw fail("TN-USAGE-WORK", "Run routing needs a factory definition.", "Add factory.yaml or remove the run routing fields.");
+      const keys = ["role", "complexity", "route"].filter((key) => key in data).sort().join(", ");
+      throw fail("TN-WORK-AUTHORITY", `Run event run.started contains unsupported data keys: ${keys}.`, "Keep only the fixed run-record fields for this event type.");
     }
     return null;
   }
@@ -45,8 +72,5 @@ export async function recordFactoryRun(
   const selectors = { ...(lane ? { lane } : {}), ...supplied };
   if (data.role !== undefined) selectors.role = String(data.role);
   if (data.complexity !== undefined) selectors.complexity = String(data.complexity);
-  if (selectors.lane === undefined && typeof previous?.lane === "string") selectors.lane = previous.lane;
-  if (selectors.role === undefined && typeof previous?.role === "string") selectors.role = previous.role;
-  if (selectors.complexity === undefined && typeof previous?.complexity === "string") selectors.complexity = previous.complexity;
   return { path: factory.path, digest: factory.digest, route: routeFactory(factory.definition, selectors) };
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, symlink } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
@@ -92,6 +92,62 @@ test("published platform mappings are non-normative and validate against the fac
     const example = /```yaml\n([\s\S]*?)```/.exec(markdown)?.[1];
     assert.ok(example, filename);
     assert.deepEqual(validate("factory", parse(example)), { ok: true, errors: [] }, filename);
+    if (filename === "warp-factories.md") {
+      const factory = parse(example);
+      assert.equal(routeFactory(factory, { lane: "careful", role: "builder" })?.worker, "builder");
+      assert.equal(routeFactory(factory, { lane: "careful", role: "critic" })?.worker, "critic");
+    }
+  }
+});
+
+test("factory text used in run events is bounded and schema-shaped", () => {
+  for (const [field, value] of [
+    ["model", "ghp_" + "a".repeat(5000)],
+    ["model", "a".repeat(257)],
+    ["harness", "bad value"],
+    ["role", "a".repeat(257)],
+    ["agent_definition", "bad value"],
+  ] as const) {
+    const workers = { builder: { ...definition.workers.normal, [field]: value } };
+    assert.equal(validate("factory", { ...definition, workers }).ok, false, field);
+  }
+  assert.equal(validate("factory", { ...definition, routing: { rules: [
+    { lane: "careful", role: "critic", worker: "normal" },
+    { lane: "careful", role: "critic", worker: "critic" },
+  ] } }).ok, false);
+});
+
+test("factory reader refuses links and oversize and never echoes YAML source in errors", async (context) => {
+  const repo = await tmpRepo("factory-safe");
+  const outside = await tmpRepo("factory-outside");
+  try {
+    await outside.write("outside.yaml", "workers: {builder: {role: builder}}\n");
+    let linked = false;
+    try {
+      await symlink(path.join(outside.path, "outside.yaml"), path.join(repo.path, "factory.yaml"), "file");
+      linked = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EPERM") context.skip("file symlinks unavailable");
+      else throw error;
+    }
+    if (linked) {
+      await assert.rejects(loadFactory(repo.path), (error: unknown) => (error as { code?: string }).code === "TN-SCHEMA");
+    }
+  } finally {
+    await repo.cleanup();
+    await outside.cleanup();
+  }
+  const limit = await tmpRepo("factory-limit");
+  try {
+    await limit.write("factory.yaml", "x".repeat(65_537));
+    await assert.rejects(loadFactory(limit.path), (error: unknown) => (error as { code?: string }).code === "TN-SCHEMA");
+    await limit.write("factory.yaml", "workers: {}\nsecret-sentinel-unsafe: [\n");
+    await assert.rejects(loadFactory(limit.path), (error: unknown) => {
+      const message = (error as { message?: string }).message ?? "";
+      return (error as { code?: string }).code === "TN-SCHEMA" && !message.includes("secret-sentinel-unsafe");
+    });
+  } finally {
+    await limit.cleanup();
   }
 });
 

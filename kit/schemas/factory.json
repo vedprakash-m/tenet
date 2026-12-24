@@ -7,7 +7,7 @@
   "patternProperties": { "^x-": {} },
   "properties": {
     "schema_version": { "const": 1 },
-    "workers": { "type": "object", "minProperties": 1, "additionalProperties": false, "patternProperties": { "^[A-Za-z0-9][A-Za-z0-9_.-]*$": { "$ref": "#/$defs/worker" } } },
+    "workers": { "type": "object", "minProperties": 1, "additionalProperties": false, "propertyNames": { "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" }, "patternProperties": { "^[A-Za-z0-9][A-Za-z0-9_.-]*$": { "$ref": "#/$defs/worker" } } },
     "routing": { "$ref": "#/$defs/routing" },
     "environments": { "$ref": "#/$defs/named" },
     "identities": { "$ref": "#/$defs/named" },
@@ -21,6 +21,8 @@
   "required": ["workers"],
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" },
+    "reference": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$" },
     "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" },
     "named": { "type": "object", "additionalProperties": { "anyOf": [{ "type": "object", "additionalProperties": {} }, { "type": "string" }] }, "propertyNames": { "$ref": "#/$defs/id" } },
     "strings": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
@@ -29,10 +31,10 @@
       "additionalProperties": false,
       "patternProperties": { "^x-": {} },
       "properties": {
-        "role": { "$ref": "#/$defs/text" },
-        "agent_definition": { "$ref": "#/$defs/text" },
-        "model": { "$ref": "#/$defs/text" },
-        "harness": { "$ref": "#/$defs/text" },
+        "role": { "$ref": "#/$defs/name" },
+        "agent_definition": { "$ref": "#/$defs/reference" },
+        "model": { "$ref": "#/$defs/reference" },
+        "harness": { "$ref": "#/$defs/reference" },
         "skills": { "$ref": "#/$defs/strings" },
         "tool_grants": { "$ref": "#/$defs/strings" },
         "environment": { "$ref": "#/$defs/id" },
@@ -58,8 +60,8 @@
       "properties": {
         "worker": { "$ref": "#/$defs/id" },
         "lane": { "enum": ["express", "quick", "careful", "deep"] },
-        "role": { "$ref": "#/$defs/text" },
-        "complexity": { "$ref": "#/$defs/text" }
+        "role": { "$ref": "#/$defs/name" },
+        "complexity": { "$ref": "#/$defs/name" }
       },
       "required": ["worker"],
       "allOf": [{ "if": { "not": { "anyOf": [{ "properties": { "lane": {} }, "required": ["lane"] }, { "properties": { "role": {} }, "required": ["role"] }, { "properties": { "complexity": {} }, "required": ["complexity"] }] } }, "then": { "properties": { "lane": {} }, "required": ["lane"] } }]

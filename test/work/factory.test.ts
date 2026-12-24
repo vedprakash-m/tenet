@@ -92,3 +92,46 @@ test("run records retain a factory digest and selected routing without executing
     await repo.cleanup();
   }
 });
+
+test("explicit route persists from the start and factory text is refused before event writes", async () => {
+  const repo = await repository();
+  try {
+    const base = {
+      schema_version: 1, work: "CP-1234", by: "runner", run_id: "run-3",
+      data: {
+        actor_chain: ["runner", "command", "card-1"],
+        environment: { adapter: "command", host_version: "1.2.3", platform: "win32", tested: true, allow_untested: false, usd_cap: null },
+      },
+    };
+    const definition = {
+      workers: {
+        builder: { role: "builder", agent_definition: "agents/builder.md", model: "example" },
+        deep: { role: "builder", agent_definition: "agents/deep.md", harness: "deep" },
+      },
+      routing: { default: "builder", rules: [{ complexity: "high", worker: "deep" }] },
+    };
+    await repo.write("factory.yaml", JSON.stringify(definition));
+    await repo.write("request.json", JSON.stringify({ ...base, type: "run.started", seq: 0, data: { ...base.data, route: { complexity: "high" } } }));
+    const started = await recordRun("CP-1234", "request.json", { cwd: repo.path, now });
+    const filename = (id: string) => path.join(repo.path, "tenet", "packets", "CP-1234-test", "events", id + ".json");
+    const start = JSON.parse(await readFile(filename(started.result.events[0] ?? ""), "utf8"));
+    assert.equal(start.data.factory.route.worker, "deep");
+    await repo.write("request.json", JSON.stringify({ ...base, type: "run.steered", seq: 1, data: { recovery_action: "continue" } }));
+    const steered = await recordRun("CP-1234", "request.json", { cwd: repo.path, now });
+    const followup = JSON.parse(await readFile(filename(steered.result.events[0] ?? ""), "utf8"));
+    assert.deepEqual(followup.data.factory, start.data.factory);
+    await repo.write("factory.yaml", "workers: [\n");
+    await repo.write("request.json", JSON.stringify({ ...base, type: "run.ended", seq: 2, data: {
+      usage: null, cost: { amount: null, unit: null, status: "unknown" }, state: "done", subrun_summaries: [],
+    } }));
+    const ended = await recordRun("CP-1234", "request.json", { cwd: repo.path, now });
+    const final = JSON.parse(await readFile(filename(ended.result.events[0] ?? ""), "utf8"));
+    assert.deepEqual(final.data.factory, start.data.factory);
+    await repo.write("factory.yaml", JSON.stringify({ ...definition, workers: { builder: { ...definition.workers.builder, model: "ghp_" + "a".repeat(5000) } } }));
+    await repo.write("request.json", JSON.stringify({ ...base, run_id: "run-4", type: "run.started", seq: 0 }));
+    await assert.rejects(recordRun("CP-1234", "request.json", { cwd: repo.path, now }), (error: unknown) =>
+      (error as { code?: string }).code === "TN-SCHEMA" || (error as { code?: string }).code === "TN-WORK-AUTHORITY");
+  } finally {
+    await repo.cleanup();
+  }
+});

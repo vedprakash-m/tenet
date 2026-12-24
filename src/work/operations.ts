@@ -16,6 +16,7 @@ import type { Event, Loop, Packet } from "../types/generated.js";
 import { withDefinitionRequest } from "./approvals.js";
 import { defineNext } from "./define-loop.js";
 import { factoryPurpose, recordFactoryRun } from "./factory.js";
+import { factorySelectors } from "../policy/factory.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
   actorFor,
@@ -1852,6 +1853,7 @@ export async function recordRun(
   if (factory) {
     if (data.role !== undefined) sanitized.role = runMetadataText(runType, "role", data.role);
     if (data.complexity !== undefined) sanitized.complexity = runMetadataText(runType, "complexity", data.complexity);
+    if (data.route !== undefined) sanitized.route = factorySelectors(data.route);
     sanitized.factory = factory;
   }
   const event = await appendWorkEvent(identity, String(request.type), {
