@@ -14,6 +14,7 @@ export { assureHoldout } from "../policy/modes.js";
 
 const namespace = "tenet-decision";
 const types = ["sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"];
+export const securityKeyTypes: readonly string[] = types;
 /** A security-key signature is a few hundred characters; anything far longer is not read at all. */
 const signatureLimit = 8192;
 
@@ -257,16 +258,20 @@ function checkAuthenticator(parsed: ReturnType<typeof readSignature>, key: NonNu
  */
 function registration(policy: KeyDecisionInput["policy"], actor: string, type: string, blob: Buffer,
   at: number): KeyRefusal | null {
+  const state = keyRegistration(policy, actor, type, blob, at);
+  return state === "valid" ? null : state === "revoked" ? "revoked" : "key";
+}
+
+export function keyRegistration(policy: KeyDecisionInput["policy"], actor: string, type: string, blob: Buffer,
+  at: number): "valid" | "unregistered" | "revoked" | "future" {
   const all = (policy.owners ?? []).flatMap((owner) => (owner.keys ?? []).flatMap((entry) => {
     const [label, encoded] = entry.public_key.trim().split(/\s+/u);
     return encoded === blob.toString("base64") ? [{ owner: owner.id, label, entry }] : [];
   }));
   const own = all.filter(({ owner, label }) => owner === actor && label === type);
-  if (!own.length) return "key";
-  for (const { entry } of all) {
-    if (entry.revoked !== undefined && !(at < keyDate(entry.revoked))) return "revoked";
-  }
-  return own.every(({ entry }) => at >= keyDate(entry.added)) ? null : "key";
+  if (!own.length) return "unregistered";
+  if (all.some(({ entry }) => entry.revoked !== undefined && !(at < keyDate(entry.revoked)))) return "revoked";
+  return own.every(({ entry }) => at >= keyDate(entry.added)) ? "valid" : "future";
 }
 
 export function verifyKeyDecision(input: KeyDecisionInput): KeyDecisionResult {
