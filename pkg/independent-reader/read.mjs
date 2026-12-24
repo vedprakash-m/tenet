@@ -32,7 +32,7 @@ function schemas(j) {
 }
 
 export function evaluate(j) {
-  if (j.scenarios) return { scenarios: j.scenarios.map((s) => ({ name: s.name, ...one({ pack: j.pack, ...s }) })) };
+  if (j.scenarios) return { scenarios: j.scenarios.map((s) => ({ name: s.name, ...one({ pack: j.pack, op: j.op, level: j.level, ...s }) })) };
   return one(j);
 }
 

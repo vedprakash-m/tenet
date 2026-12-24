@@ -43,6 +43,7 @@ function derive(key, a, input) {
     case 'schema': return a.schema ?? (a.results ? uniq(a.results.map((r) => r.schema)).join() : NONE);
     case 'validated_ids': return a.results?.map((r) => r.id) ?? NONE;
     case 'kinds': return a.results?.map((r) => r.kind) ?? NONE;
+    case 'degraded_includes': return a.degraded?.join() || NONE;
     case 'error_code': return a.findings?.[0]?.code ?? NONE;
     case 'file': return a.findings?.[0]?.file ?? NONE;
     default: return Object.hasOwn(a, key) ? a[key] : NONE;
