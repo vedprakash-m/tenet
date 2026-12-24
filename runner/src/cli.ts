@@ -38,6 +38,8 @@ const valueOptions = new Set([
 	"--lane",
 	"--base",
 	"--qualify",
+	"--merge",
+	"--state-home",
 ]);
 
 export async function runCli(options: CliOptions): Promise<number> {
@@ -124,6 +126,22 @@ export async function runCli(options: CliOptions): Promise<number> {
 				...(newInput ? { newWork: newInput } : {}),
 			});
 			exitCode = aggregateExit(result as Parameters<typeof aggregateExit>[0]);
+		} else if (parsed.command === "verify") {
+			if (parsed.positional.length) throw usage("verify takes --merge <commit>, not a work selector");
+			const commit = parsed.values.get("--merge");
+			if (!commit && !parsed.flags.has("--pending")) throw usage("verify needs --merge <full commit> or --pending");
+			if (commit && parsed.flags.has("--pending")) throw usage("verify takes --merge or --pending, not both");
+			const adapter = parsed.values.get("--adapter") as AdapterName | undefined;
+			if (adapter !== undefined && !["claude-code", "copilot-cli", "command"].includes(adapter))
+				throw usage("--adapter must be claude-code, copilot-cli or command");
+			const { verifyPending, verifyPostMerge } = await import("./post-merge.js");
+			const stateHome = parsed.values.get("--state-home");
+			const shared = { cwd, ...(options.now ? { now: options.now } : {}),
+				...(adapter !== undefined ? { adapterName: adapter } : {}), propose: parsed.flags.has("--propose"),
+				allowUntested: parsed.flags.has("--allow-untested"),
+				...(stateHome ? { stateHome } : {}) };
+			result = commit ? await verifyPostMerge({ ...shared, commit }) : await verifyPending(shared);
+			if ((result as { failed: boolean }).failed) exitCode = 1;
 		} else if (parsed.command === "status") {
 			const { status } = await import("./runner.js");
 			if (parsed.positional.length === 0)
@@ -212,6 +230,8 @@ function parse(argv: string[]): Parsed {
 					"--allow-untested",
 					"--keep-transcripts",
 					"--release-uncertain",
+					"--propose",
+					"--pending",
 					"--version",
 					"--help",
 					"-h",
@@ -293,6 +313,9 @@ export function help(): string {
 		"  status <work>...",
 		"  stop <work> [--release-uncertain]",
 		"  doctor [--qualify <adapter>]",
+		"  verify --merge <full commit> [--propose]",
+		"  verify --pending          retry durable pending integrations",
+		"  verify --state-home <path> persistent state outside the checkout (or TENET_POST_MERGE_HOME)",
 		"",
 		"Start options:",
 		"  --adapter claude-code|copilot-cli|command",
@@ -311,6 +334,7 @@ export function help(): string {
 		"Other command options:",
 		"  stop --release-uncertain",
 		"  doctor --qualify claude-code|copilot-cli",
+		"  verify --propose          open a packet report pull request; quick work stays report-only",
 		"",
 		"Global options:",
 		"  --json                   standard result envelope",

@@ -8,7 +8,7 @@ import { sha256 } from "../core/hash.js";
  */
 export async function policyDigestAt(cwd: string, commit: string): Promise<string | undefined> {
   try {
-    const blobs = await catFileBatch(commit, ["tenet.yaml"], { cwd, env: { GIT_NO_REPLACE_OBJECTS: "1" } });
+    const blobs = await catFileBatch(commit, ["tenet.yaml"], { cwd, env: { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" } });
     const bytes = blobs.get("tenet.yaml");
     return bytes ? `sha256:${sha256(bytes)}` : undefined;
   } catch { return undefined; }

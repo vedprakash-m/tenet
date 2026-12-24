@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { canon } from './canon.mjs';
 import { parseFile, run } from './cli.mjs';
 import { readRecord } from './records.mjs';
+import { unexpected } from './known.mjs';
 
 const root = fileURLToPath(new URL('../conformance/', import.meta.url));
 const NONE = Symbol('not derived');
@@ -33,7 +34,6 @@ function derive(key, a, input) {
     case 'guarantee_level': return a.guarantee ?? NONE;
     case 'agent_session_flagged': return a.agent_session_flagged ?? NONE;
     case 'unresolved': case 'conflict': return a.status ? a.status === 'unresolved' : NONE;
-    case 'prompt_fresh_decision': return ['TN-DEC-AMBIGUOUS', 'TN-DEC-EXPIRED'].includes(a.code);
     case 'idempotent': return Object.hasOwn(a, 'idempotent') ? a.idempotent : a.results ? uniq(a.results.map(canon)).length === 1 : NONE;
     case 'decisions_recorded': return a.results ? uniq(a.results.filter((r) => r.decision).map((r) => canon(r.decision))).length : NONE;
     case 'repositories': return input.entries?.map((e) => e.event.repository) ?? NONE;
@@ -143,6 +143,7 @@ for (const group of ['events', 'replay-trust', 'decisions', 'kernel-schemas']) {
     compare(expected, await run(input, { sourcePath }), input, '', out);
     const verdict = out.wrong.length ? 'disagree' : !out.missing.length ? 'agree' : out.checked ? 'partial' : 'not covered';
     totals[verdict] += 1;
+    if (unexpected(`${group}/${name}`, out)) process.exitCode = 1;
     console.log(`${verdict.padEnd(11)} ${group}/${name}`);
     if (verbose) {
       for (const w of out.wrong) console.log(`    differs ${w.at}: expected ${JSON.stringify(w.expected)?.slice(0, 90)} got ${JSON.stringify(w.actual)?.slice(0, 90)}`);

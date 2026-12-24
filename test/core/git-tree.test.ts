@@ -79,10 +79,22 @@ test("every write gives the tree Git writes for the same files", async (t) => {
         const aim = [hit, parts.slice(0, -1).join("/") || hit, `${hit}/under`][next(3)]!;
         added[aim] = `aimed ${seed} ${step}`;
       }
+      // A file that would replace a folder or sit under a file is refused; the rest of the step is then written.
       const merged = new Map(files);
-      for (const [key, text] of Object.entries(added)) merged.set(key, ["100644", blob(text)]);
-      files = settle(merged);
-      const commit = await writeRefFiles(ref, added, "step", { cwd: repo.path });
+      const accepted: Record<string, string> = {};
+      for (const [key, text] of Object.entries(added)) {
+        const tried = new Map(merged).set(key, ["100644", blob(text)]);
+        if (settle(tried).size !== tried.size) continue;
+        merged.set(key, ["100644", blob(text)]);
+        accepted[key] = text;
+      }
+      if (Object.keys(accepted).length < Object.keys(added).length) {
+        const before = repo.git(["rev-parse", ref]).trim();
+        await assert.rejects(writeRefFiles(ref, added, "step", { cwd: repo.path }), /folder|under the file/u);
+        assert.equal(repo.git(["rev-parse", ref]).trim(), before);
+      }
+      files = merged;
+      const commit = await writeRefFiles(ref, accepted, "step", { cwd: repo.path });
       assert.equal(repo.git(["rev-parse", `${commit}^{tree}`]).trim(), writeTree(repo, files), `seed ${seed} step ${step}`);
       assert.deepEqual(listed(repo, commit), new Map([...files].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))));
     }
@@ -126,4 +138,48 @@ test("a write from a folder inside the project keeps every earlier record", asyn
   await writeRefFiles(ref, { "proof/one.json": "1" }, "one", { cwd: repo.path });
   const commit = await writeRefFiles(ref, { "proof/two.json": "2" }, "two", { cwd: path.join(repo.path, "inner") });
   assert.deepEqual([...listed(repo, commit).keys()], ["inner/file", "proof/one.json", "proof/two.json"]);
+});
+
+test("a path with an empty or dot segment is refused and nothing is written", async (t) => {
+  const repo = await tmpRepo("tree-segments");
+  t.after(() => repo.cleanup());
+  repo.git(["commit", "--allow-empty", "-qm", "root"]);
+  for (const name of ["a//b", "a/", "./a", "a/./b", "."]) {
+    await assert.rejects(writeRefFiles(ref, { [name]: "x" }, "bad", { cwd: repo.path }), /invalid ref path/u, name);
+  }
+  assert.throws(() => repo.git(["rev-parse", "--verify", ref]));
+});
+
+test("a file that would replace a folder or sit under a file is refused, not dropped", async (t) => {
+  const repo = await tmpRepo("tree-collide");
+  t.after(() => repo.cleanup());
+  repo.git(["commit", "--allow-empty", "-qm", "root"]);
+  const start = await writeRefFiles(ref, { "a/b": "1", "c": "2" }, "start", { cwd: repo.path });
+  for (const files of [{ a: "x" }, { "c/d": "x" }, { e: "x", "e/f": "y" }]) {
+    await assert.rejects(writeRefFiles(ref, files as Record<string, string>, "bad", { cwd: repo.path }), /folder|under the file/u);
+  }
+  assert.equal(repo.git(["rev-parse", ref]).trim(), start);
+});
+
+test("two creators of a new ref do not overwrite each other", async (t) => {
+  const repo = await tmpRepo("tree-create");
+  t.after(() => repo.cleanup());
+  repo.git(["commit", "--allow-empty", "-qm", "root"]);
+  let other: string | undefined;
+  await assert.rejects(writeRefFiles(ref, { mine: "1" }, "mine", { cwd: repo.path, onStderr: () => {
+    if (other) return;
+    other = repo.git(["rev-parse", "HEAD"]).trim();
+    repo.git(["update-ref", ref, other]);
+  } }));
+  assert.equal(repo.git(["rev-parse", ref]).trim(), other);
+});
+
+test("a name with a newline is kept", async (t) => {
+  const repo = await tmpRepo("tree-newline");
+  t.after(() => repo.cleanup());
+  const blob = repo.git(["hash-object", "-w", "--stdin"], "x").trim();
+  const tree = repo.git(["mktree", "-z"], `100644 blob ${blob}\tline\nbreak\0`).trim();
+  repo.git(["update-ref", ref, repo.git(["commit-tree", tree, "-m", "start"]).trim()]);
+  const commit = await writeRefFiles(ref, { other: "y" }, "add", { cwd: repo.path });
+  assert.deepEqual([...listed(repo, commit).keys()], ["line\nbreak", "other"]);
 });

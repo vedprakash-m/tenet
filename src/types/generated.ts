@@ -995,6 +995,49 @@ export type Packet = {
 };
 
 export type ProofCard = {
+  "x-mutation"?: Array<{
+  check: string;
+  dimension: string;
+  evidence: {
+  id?: string;
+  subject: {
+  kind: string;
+  digest: string;
+  base?: string;
+};
+  claims: Array<string>;
+  kind?: "check" | "measurement" | "attestation" | "observation" | "review" | "proof" | "simulation" | "differential" | string;
+  method: string;
+  cases?: {
+  expected: number;
+  executed: number;
+  passed: number;
+  skipped: number;
+};
+  result: "pass" | "fail" | "inconclusive" | "skipped" | "unknown";
+  strength?: {
+  provenance?: "local" | "ci" | "ci-observed";
+  independence?: "self" | "same-definition" | "different-definition" | "different-model-family" | "person";
+};
+  producer: {
+  source: "ci" | "local";
+  verifier_version?: string;
+  policy_revision?: string;
+  workflow_run?: string;
+};
+  inputs?: {
+  runner_image?: string;
+  lockfile?: string;
+  check_definition?: string;
+};
+  valid_until?: string;
+  payload?: unknown;
+  identity?: {
+  run: string;
+  attempt: number;
+};
+};
+}>;
   schema_version: 1;
   evaluation_id: string;
   tested: {
@@ -1230,7 +1273,9 @@ export type TenetYaml = {
   [key: string]: {
   setup?: Array<string>;
   run: string;
-  report: "junit" | "ctrf" | "go-test-json" | "jest-json" | "none" | "tenet-health-json" | "sarif" | "lcov" | "cobertura";
+  dimension?: string;
+  method?: string;
+  report: "junit" | "ctrf" | "go-test-json" | "jest-json" | "none" | "tenet-health-json" | "sarif" | "lcov" | "cobertura" | "mutation";
   report_from?: "file" | "stdout";
   report_path?: string;
   inputs?: Array<string>;

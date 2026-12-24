@@ -343,3 +343,24 @@ test("[CP-0011] an uncommitted file is refused with a hint that names tenet impo
     },
   );
 });
+
+test("[CP-0011] a second source waits until the first import is committed", async (t) => {
+  const repo = await repository(t);
+  await repo.write("one.json", JSON.stringify([issue(1, "One")]));
+  await repo.write("two.json", JSON.stringify([issue(2, "Two")]));
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "sources"]);
+  repo.git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  await importSource(repo.path, "one.json", { format: "issues" });
+  const before = state(repo);
+  await assert.rejects(
+    importSource(repo.path, "two.json", { format: "issues" }),
+    (error: unknown) => /not committed[\s\S]*run tenet import again/u.test(JSON.stringify(error, Object.getOwnPropertyNames(error as object))),
+  );
+  assert.deepEqual(state(repo), before);
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "first import"]);
+  repo.git(["switch", "-q", "main"]);
+  assert.equal((await importSource(repo.path, "two.json", { format: "issues" })).imported.length, 1);
+  assert.equal((await packets(repo)).length, 1, "the first packet stayed on its branch");
+});
