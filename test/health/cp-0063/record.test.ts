@@ -236,7 +236,7 @@ test("absent reviewed anchor is explicitly unknown and cannot hold a lane", asyn
   const { result, files } = await candidate(t, "unrelated", { anchor: false, enforced: true });
   const why = result.card.why.map(({ text }) => text).join("\n");
   assert.match(why, /integration.*unknown.*no reviewed anchor/i);
-  assert.doesNotMatch(why, /express and quick work held/i);
+  assert.doesNotMatch(why, /new express and quick work there should wait/i);
   assert.equal(Object.keys(files).some((name) => name.startsWith("health/integrations/")), false);
 });
 
@@ -251,7 +251,7 @@ test("an unapproved block in the default branch's policy is unknown with its rea
   const { result, files, keptEvidence } = await candidate(t, "unrelated", { anchor: false, enforced: true, unapproved: true });
   const why = result.card.why.map(({ text }) => text).join("\n");
   assert.match(why, /integration readiness: unknown · the reviewed anchor is not on the default branch's first-parent history/);
-  assert.doesNotMatch(why, /quick work held/);
+  assert.doesNotMatch(why, /quick work there should wait/);
   assert.equal(Object.keys(keptEvidence).some((name) => name.endsWith("/work-integrated.json")), false);
   assert.equal(Object.keys(files).some((name) => name.startsWith("health/integrations/")), false);
 });
@@ -259,10 +259,12 @@ test("an unapproved block in the default branch's policy is unknown with its rea
 test("a recorded gap holds enforced readiness immediately and declines after 24 hours", async (t) => {
   const { result, runAgain, files } = await candidate(t, "unrelated", { anchor: true, enforced: true });
   const why = result.card.why.map(({ text }) => text).join("\n");
-  assert.match(why, /integration readiness.*unknown.*express and quick work held/i);
+  assert.match(why, /integration readiness.*unknown.*new express and quick work there should wait/i);
+  assert.match(why, /integration readiness: unknown · merge safety found a gap in docs, payments; new express and quick work there should wait; Tenet does not stop it yet/);
+  assert.doesNotMatch(why, /work held/i);
   assert.ok(Object.keys(files).some((name) => name.startsWith("health/integrations/")));
   const later = await runAgain();
-  assert.match(later.card.why.map(({ text }) => text).join("\n"), /integration readiness.*declined.*express and quick work held/i);
+  assert.match(later.card.why.map(({ text }) => text).join("\n"), /integration readiness.*declined · merge safety found a gap open for 24 hours in docs, payments; new express and quick work there should wait; Tenet does not stop it yet/i);
 });
 
 test("the same gap is shown without a lane hold in an advisory project", async (t) => {
@@ -270,7 +272,7 @@ test("the same gap is shown without a lane hold in an advisory project", async (
   for (const card of [result.card, (await runAgain()).card]) {
     const why = card.why.map(({ text }) => text).join("\n");
     assert.match(why, /integration readiness.*(?:unknown|declined).*advisory/i);
-    assert.doesNotMatch(why, /express and quick work held/i);
+    assert.doesNotMatch(why, /new express and quick work there should wait/i);
   }
 });
 
@@ -289,7 +291,7 @@ test("a competing integration receipt remains a visible provenance issue", async
   const { runAgain } = await candidate(t, "unrelated", { anchor: true, enforced: true, pull: true });
   const changed = await runAgain("2026-12-08T12:01:00Z");
   const why = changed.card.why.map(({ text }) => text).join("\n");
-  assert.match(why, /integration readiness.*unknown.*express and quick work held/i);
+  assert.match(why, /integration readiness.*unknown.*new express and quick work there should wait/i);
   assert.match(why, /integration provenance unresolved/i);
 });
 

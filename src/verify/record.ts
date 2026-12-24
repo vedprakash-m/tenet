@@ -802,7 +802,12 @@ async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[
       const state = states.includes("declined") ? "declined" :
         states.includes("unknown") || replayed.issues.length ? "unknown" : "ready";
       const hold = states.some((value) => healthHoldsLane(value, "quick", "intake", health.enforced));
-      const disposition = hold ? " · new express and quick work held" : health.enforced ? "" : " · advisory";
+      // It says what should happen: nothing in Tenet stops express or quick work yet.
+      const affected = Object.entries(readiness).filter(([, value]) => value.state !== "ready").map(([name]) => name);
+      const found = replayed.issues.some(({ kind }) => kind === "provenance") ? "a record it cannot trust"
+        : state === "declined" ? "a gap open for 24 hours" : "a gap";
+      const disposition = hold ? ` · merge safety found ${found} in ${affected.join(", ")}; new express and quick work ` +
+        "there should wait; Tenet does not stop it yet" : health.enforced ? "" : " · advisory";
       const reasons = [...new Set([
         ...replayed.integrations.flatMap(({ reason }) => reason ? [reason] : []),
         ...replayed.issues.filter(({ kind }) => kind === "provenance").map(({ id }) => "integration provenance unresolved for " + id),
