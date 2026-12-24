@@ -22,11 +22,15 @@ tenet-runner start --new --title <title> --type <type> --work-type <work-type> [
 tenet-runner status <work>...
 tenet-runner stop <work> [--release-uncertain]
 tenet-runner doctor [--qualify <adapter>]
+tenet-runner verify --merge <full-commit> [--propose]
+tenet-runner verify --pending
 tenet-runner --help
 tenet-runner --version
 ```
 
 `start` accepts aliases, work IDs and `pr-<number>` selectors for quick pull-request work. A new work item requires `--new`; existing work must not include it.
+
+See [the post-merge verifier example](post-merge-verifier.md) for opt-in dispatch, report-only output and a separate `--propose` invocation.
 
 | Option | Allowed value | Meaning |
 |---|---|---|
