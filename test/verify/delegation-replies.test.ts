@@ -4,7 +4,7 @@ import test from "node:test";
 import { sha256 } from "../../dist/core/hash.js";
 import { makeRequest, parseDecisionReply, type DecisionAnswerEvent } from "../../dist/verify/decisions.js";
 import { GitRecords, persistDecisionAnswer, retainDecisionPresentation, retainDecisionRequest } from "../../dist/verify/records.js";
-import { storedDelegationAllows } from "../../dist/verify/delegation-replies.js";
+import { delegationActors, delegationGiverAccount, storedDelegationAllows } from "../../dist/verify/delegation-replies.js";
 import { recordedHealthDecisions } from "../../dist/verify/health-record.js";
 import { canDelegate, delegatedActors } from "../../dist/verify/delegation.js";
 import { definitionAnswer } from "../../dist/work/approvals.js";
@@ -177,4 +177,62 @@ test("[AB-4] campaign approval is never delegated, including old stored grants",
     change_author: "author", committers: ["other"], bots: [], policy_revision: revision, required_strength: "forge-verified" });
   assert.deepEqual(result.actors, []);
   assert.equal(result.ignored[0]?.reason, "not-delegable");
+});
+
+const revision = "sha1:" + "b".repeat(40);
+const grant = (change: Record<string, unknown> = {}) => ({
+  schema_version: 1, kind: "delegation-grant", repository: repo, pr: 7, source_id: "1",
+  content_digest: "sha256:" + "a".repeat(64), id: "sha256:" + "1".repeat(64), issued_at: "2026-12-24T10:00:00Z",
+  giver_accounts: ["Alice", "Alice-alt"], decision: { id: "sha256:" + "1".repeat(64), kind: "delegate", name: "delegate",
+    target: "approve-definition", actor: "alice", subject: { kind: "change", digest: revision },
+    scope: { to: "bob", work: ["pr-7"] }, expiry: "2026-12-24T12:00:00Z",
+    proof: { strength: "forge-verified", via: "reply", policy_revision: revision } }, ...change,
+});
+const storedDecision = (strength = "forge-verified") => ({
+  actor: "bob", name: "approve-definition", proof: { strength, policy_revision: revision },
+  "x-delegation": "sha256:" + "1".repeat(64), "x-delegation-authorship": true,
+});
+const validPath = "decisions/delegations/" + "a".repeat(64) + ".json";
+
+test("[AB-5] stored grants require valid paths, kinds, strength and nonconflicting copies", () => {
+  const allows = (files: Record<string, unknown>, strength = "forge-verified") =>
+    storedDelegationAllows(Object.entries(files), repo, "approve-definition", "pr-7", revision, ["alice"],
+      storedDecision(strength), Date.parse("2026-12-24T10:01:00Z"));
+  assert.equal(allows({ [validPath]: JSON.stringify(grant()) }, "person-present"), false);
+  assert.equal(allows({ "decisions/delegations/not-a-hash.txt": JSON.stringify(grant()) }), false);
+  assert.equal(allows({ [validPath]: JSON.stringify(grant({ schema_version: 99 })) }), false);
+  assert.equal(allows({ [validPath]: JSON.stringify(grant({ decision: { ...grant().decision, kind: "approve" } })) }), false);
+  const second = "decisions/delegations/" + "b".repeat(64) + ".json";
+  assert.equal(allows({ [validPath]: JSON.stringify(grant()), [second]: JSON.stringify(grant({ decision: {
+    ...grant().decision, expiry: "2026-12-24T13:00:00Z",
+  } })) }), false);
+});
+
+test("[AB-6] the earliest revocation wins by instant, not by ISO string sort", () => {
+  const revoke = (id: string, at: string) => ({ schema_version: 1, kind: "delegation-revoke", repository: repo, pr: 7,
+    source_id: id, content_digest: "sha256:" + id.repeat(64), id: "sha256:" + "1".repeat(64), at, actor: "alice",
+    decision: { ...grant().decision, kind: "resolve", name: "revoke-delegation" } });
+  const files = { [validPath]: JSON.stringify(grant()),
+    ["decisions/delegations/" + "b".repeat(64) + ".json"]: JSON.stringify(revoke("2", "2026-12-24T11:00:00Z")),
+    ["decisions/delegations/" + "c".repeat(64) + ".json"]: JSON.stringify(revoke("3", "2026-12-24T11:00:00.500Z")) };
+  const request = { repository: repo, work: "pr-7", decision_name: "approve-definition", decision_kind: "approve",
+    allowed_actors: ["alice"], policy_revision: revision };
+  const result = delegationActors({ tip: null, files }, { policy, pr: { number: 7, head: "a".repeat(40), base: "b".repeat(40), author: "author" },
+    committers: ["other"] }, request as never, "2026-12-24T11:00:00.200Z");
+  assert.deepEqual(result.actors, []);
+});
+
+test("[AB-7] health delegation checks active revision and every giver and receiver account", () => {
+  const decision = { ...storedDecision(), kind: "waive", name: "accept-health-regression",
+    subject: { kind: "change", digest: revision }, target: "lint" };
+  const files = [[validPath, JSON.stringify(grant({ decision: { ...grant().decision, target: "accept-health-regression" } }))]] as const;
+  const context = { policyRevision: revision, owners: [{ id: "alice", forge_accounts: ["Alice", "Alice-alt"] },
+    { id: "bob", forge_accounts: ["Bob", "Bob-alt"] }], author: "author", committers: ["other"], bots: [] };
+  assert.equal(delegationGiverAccount(files, repo, 7, decision as never, "2026-12-24T10:01:00Z", context), "Alice");
+  assert.equal(delegationGiverAccount(files, repo, 7, decision as never, "2026-12-24T10:01:00Z",
+    { ...context, policyRevision: "sha1:" + "c".repeat(40) }), undefined);
+  assert.equal(delegationGiverAccount(files, repo, 7, decision as never, "2026-12-24T10:01:00Z",
+    { ...context, committers: ["Alice-alt"] }), undefined);
+  assert.equal(delegationGiverAccount(files, repo, 7, decision as never, "2026-12-24T10:01:00Z",
+    { ...context, author: "Bob-alt" }), undefined);
 });
