@@ -33,16 +33,39 @@ function keyLine(text: string): { type: string; blob: Buffer } | null {
 }
 
 async function publicKey(filename: string): Promise<{ type: string; blob: Buffer } | null> {
-  const child = spawnSync("ssh-keygen", ["-y", "-f", filename], { encoding: "utf8", windowsHide: true });
-  if (child.status === 0) return keyLine(child.stdout);
-  try {
-    const handle = await open(filename, "r");
+  const companion = filename.endsWith(".pub") ? filename : `${filename}.pub`;
+  const readLine = async (item: string): Promise<string | null> => {
     try {
-      const bytes = Buffer.alloc(512);
-      const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
-      return keyLine(bytes.toString("utf8", 0, bytesRead).split(/\r?\n/u)[0] ?? "");
-    } finally { await handle.close(); }
-  } catch { return null; }
+      const handle = await open(item, "r");
+      try {
+        const chunks: Buffer[] = [];
+        let total = 0;
+        while (total < 65_536) {
+          const bytes = Buffer.alloc(Math.min(1024, 65_536 - total));
+          const { bytesRead } = await handle.read(bytes, 0, bytes.length, total);
+          if (!bytesRead) break;
+          const part = bytes.subarray(0, bytesRead);
+          const newline = part.indexOf(10);
+          chunks.push(newline < 0 ? part : part.subarray(0, newline));
+          total += bytesRead;
+          if (newline >= 0) break;
+        }
+        return Buffer.concat(chunks).toString("utf8");
+      } finally { await handle.close(); }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      return "";
+    }
+  };
+  const companionLine = await readLine(companion);
+  if (companionLine !== null) return keyLine(companionLine);
+  const ownLine = await readLine(filename);
+  if (ownLine && !ownLine.startsWith("-----BEGIN")) return keyLine(ownLine);
+  const child = spawnSync("ssh-keygen", ["-y", "-f", filename],
+    { encoding: "utf8", windowsHide: true, timeout: 2_000, stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, SSH_ASKPASS_REQUIRE: "never" } });
+  if (child.status === 0) return keyLine(child.stdout);
+  return null;
 }
 
 function keyRefusal(actor: string, reason: string) {
@@ -56,7 +79,8 @@ export async function signPayload(payload: Buffer, key: string): Promise<string>
     const filename = path.join(directory, "payload");
     await writeFile(filename, payload);
     const child = spawnSync("ssh-keygen", ["-Y", "sign", "-f", key, "-n", "tenet-decision", filename],
-      { encoding: "utf8", windowsHide: true });
+      { encoding: "utf8", windowsHide: true, timeout: 5_000, stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, SSH_ASKPASS_REQUIRE: "never" } });
     if (child.status !== 0) throw refusal("OpenSSH could not sign the decision payload.", "Pass --key <path> for a registered security key available to OpenSSH.");
     return await readFile(`${filename}.sig`, "utf8");
   } finally { await rm(directory, { recursive: true, force: true }); }
@@ -117,7 +141,9 @@ export function makeSignCommand(deps: { sign?: typeof signPayload } = {}): Comma
         await writeFile(key, registered + "\n");
       }
       const parsed = await publicKey(key);
-      if (!parsed || !securityKeyTypes.includes(parsed.type)) return { findings: [keyRefusal(actor, "is not a supported security key")] };
+      if (!parsed) return { findings: [refusal(`The key type could not be learned for owner ${actor}.`,
+        "Supply <key>.pub or a readable public key; do not rely on an interactive passphrase prompt.")] };
+      if (!securityKeyTypes.includes(parsed.type)) return { findings: [keyRefusal(actor, "is not a supported security key")] };
       const state = keyRegistration(policy, actor, parsed.type, parsed.blob, context.now().getTime());
       if (state !== "valid") return { findings: [keyRefusal(actor, state === "revoked" ? "is revoked" :
         state === "future" ? "is not yet valid" : "is not registered")] };

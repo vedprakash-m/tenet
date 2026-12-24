@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { run } from "../../../dist/cli.js";
@@ -95,6 +96,32 @@ test("[AB-B3-13] command validation refuses unregistered, revoked and future sec
   assert.equal(valid.value.signature, "signed");
   const defaulted = await command.run({ ...context, args: [updated.request_id], options: { "--actor": "owner", "--choice": "1" } });
   assert.equal(defaulted.value.signature, "signed");
+});
+
+test("[AB-B3-14] a passphrase key uses its companion public key without prompting", async (t) => {
+  const { repo, value } = await fixture(t);
+  const key = securityKey();
+  const filename = path.join(repo.path, "encrypted-key");
+  const generated = spawnSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "throwaway-passphrase", "-f", filename], { encoding: "utf8" });
+  assert.equal(generated.status, 0, generated.stderr);
+  await repo.write("encrypted-key.pub", `${key.line} ${"x".repeat(1000)}`);
+  await repo.write("tenet.yaml", `standard: ~0.1\nlevel: observe\nowners:\n  - {id: owner, name: Owner, forge_accounts: [owner-login], keys: [{public_key: "${key.line}", added: "2028-01-01"}]}\n`);
+  repo.git(["add", "tenet.yaml"]); repo.git(["commit", "-qm", "registered"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  const updated = request(base);
+  await writeRefFiles("refs/tenet/records", { [`decisions/requests/${updated.request_id}.json`]: jcs(updated) + "\n",
+    [`decisions/challenges/${updated.request_id.slice(7)}/${sha256("owner")}.json`]: jcs({ challenge }) + "\n" }, "encrypted fixture", { cwd: repo.path });
+  const module = await import("../../../dist/commands/sign.js");
+  const command = module.makeSignCommand({ sign: async () => "signed" });
+  const context = { args: [updated.request_id], options: { "--actor": "owner", "--choice": "1", "--key": "encrypted-key" },
+    cwd: repo.path, json: true, quiet: false, verbose: false, offline: false, stdin: process.stdin, stdout: quiet, stderr: quiet,
+    now: () => new Date(at) };
+  const result = await command.run(context);
+  assert.equal(result.value.signature, "signed");
+  await rm(`${filename}.pub`);
+  const unknown = await command.run(context);
+  assert.equal(unknown.findings[0].code, "TN-USAGE-WORK");
+  assert.match(unknown.findings[0].message, /key type could not be learned/i);
 });
 
 test("[AB-B3-2] a multiline sign reply carries exactly one SSH signature", () => {
