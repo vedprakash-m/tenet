@@ -56,6 +56,10 @@ Fork pull requests are matched by head SHA like any other pull request, and pull
 
 For a fixed merge candidate, the recorder marks it stale when the checked-out candidate is stale, the candidate ref no longer resolves to the tested commit, or a member pull request's head is not an ancestor of the tested candidate. A changed member head that is still an ancestor does not make the candidate stale. It does not use the same stale-card path for an ordinary pull request: an ordinary delivery is matched to pull requests that still have the workflow run's head, and a run with no remaining match can stop with no matching change and publish no proof card or receipt.
 
+## Merge admission
+
+At `verify`, merge admission requires the `health-ratchet` rule to be enforced and an approved integration anchor (the starting commit for merge records). A gap caused by missing signed merge records and lasting more than 24 hours holds new express and quick pull requests in the affected areas when they were opened after the boundary; it does not hold work opened on or before it. Careful and deep work cannot bypass the hold by relabelling: it needs an approved definition and criteria when changing from quick or express. The recorder reports the hold; repository branch protection still decides whether a failed check stops a merge.
+
 ## Failure remains visible
 
 The installed recorder detects missing signing material and evidence, proof, or candidate record-write failures it can observe. Missing signing material produces no signed receipt and an `unsigned` result with `failure` at `verify` or `assure`. Signing happens before evidence storage: a storage failure means the recorder could not confirm the receipt was kept, not necessarily that no receipt exists. The recorder then sets the proof card to `results not kept` and tries to publish a failing or degraded check after the record-writing steps.

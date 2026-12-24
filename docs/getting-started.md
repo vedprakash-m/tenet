@@ -192,7 +192,7 @@ checks:
     report_path: .tenet/reports/test.json
 ```
 
-Use `report: none` when a check exits 0 or non-zero without producing a machine-readable report.
+Use `report: none` when a check exits 0 or non-zero without producing a machine-readable report. Use `report: sarif` for [health findings from security scans](health.md#indicator-inputs); it is a health format, not a generic test report.
 
 To keep folders out of onboarding inventory, add an `onboard.exclude` list to `tenet.yaml`:
 
