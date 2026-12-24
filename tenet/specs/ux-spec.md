@@ -299,6 +299,12 @@ Context always starts with global rules. It then uses named IDs and path matches
 → add a test tagged [AB-2], or ask for a waiver
 ```
 
+**Doctor/readiness result.**
+
+Readiness is projected per area on the protected target. An area is `ready` only when every required criterion is `met`: a configured owner resolves, its required checks and protected paths are pinned, its test runs met the declared time and stability limits, and applicable health is holding. A known health decline yields `declined`; otherwise any `missing` or `unknown` criterion prevents `ready`. Missing evidence is not a failure and never proves readiness. Mode, sample window and missing facts are shown. This version reports readiness and does not automatically defer, reject or change a lane.
+
+Speed and stability require the latest five completed default-branch runs of the test workflow in the last seven UTC days, under the same policy and test workflow, all successful and within the area's `max_run_minutes`, with at least two successful runs that have distinct run IDs. The time limit applies to the whole run, which ends when its last job ends. A timeout or failed attempt makes stability `missing`. Do not substitute an average or skip a failed run. A listed window shorter than seven days counts only when it already proves this. A gap in the list, insufficient samples, an unconfigured limit, a stale identity, or unavailable protected evidence remains `unknown`. Nothing is claimed about the machine. Health uses the existing protected area result and applicable readiness holds; if either cannot be evaluated, health remains `unknown`. A configured protection rule alone does not prove its required paths are covered.
+
 ### The full board (alpha.1)
 
 `tenet board --all` and the page view add decisions, reviews, conflicts, changes with next actor/evidence/strength/cost, campaigns, area owner/waivers/promises/health (0.1.x), flow samples, outcomes, spec version/state/budget, escalations and ledger entries. Views state source.
