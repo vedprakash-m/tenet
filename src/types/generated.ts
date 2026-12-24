@@ -1315,9 +1315,7 @@ export type TenetYaml = {
   protect?: Array<string>;
   readiness?: {
   areas?: Record<string, {
-  checks: Record<string, {
-  max_duration_ms: number;
-}>;
+  max_run_minutes: number;
 }>;
 };
   areas?: {

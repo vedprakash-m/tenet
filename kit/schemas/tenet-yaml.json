@@ -465,22 +465,11 @@
             "patternProperties": {
               "^x-": {}
             },
-            "required": ["checks"],
+            "required": ["max_run_minutes"],
             "properties": {
-              "checks": {
-                "type": "object",
-                "minProperties": 1,
-                "additionalProperties": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": ["max_duration_ms"],
-                  "properties": {
-                    "max_duration_ms": {
-                      "type": "integer",
-                      "minimum": 1
-                    }
-                  }
-                }
+              "max_run_minutes": {
+                "type": "integer",
+                "minimum": 1
               }
             }
           }

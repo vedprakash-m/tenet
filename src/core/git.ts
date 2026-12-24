@@ -258,6 +258,21 @@ export async function forgeRepository(cwd: string): Promise<string | null> {
   return match?.[1]?.toLowerCase() ?? null;
 }
 
+/**
+ * The default branch's commit as this clone holds it, or undefined. It is never guessed from a branch name:
+ * origin/HEAD says which branch it is, or else the policy's own `named` default branch does.
+ */
+export async function authoritativeBranch(cwd: string, named?: string): Promise<string | undefined> {
+  const refs = ["refs/remotes/origin/HEAD",
+    ...(named ? [`refs/remotes/origin/${named}`, `refs/heads/${named}`] : [])];
+  for (const ref of refs) {
+    const commit = await git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], { cwd })
+      .then((value) => value.trim(), () => "");
+    if (commit) return commit;
+  }
+  return undefined;
+}
+
 export async function writeRefFiles(
   ref: string,
   files: Record<string, string | Uint8Array>,
