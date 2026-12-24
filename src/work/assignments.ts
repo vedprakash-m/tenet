@@ -403,10 +403,14 @@ export async function workAssign(
     }
     const allowedPaths = [...new Set([...(await definitionScope(identity)), portable(identity.cwd, identity.directory) + "/**"])];
     const recorded = await scopedRuleBase(identity.cwd, identity.packet);
-    const scoped = recorded.base ? await scopedRuleInputs(identity.cwd, recorded.base, allowedPaths) : { inputs: [], omitted: [] };
+    const scoped = recorded.base ? await scopedRuleInputs(identity.cwd, recorded.base, allowedPaths).catch((error: unknown) => {
+      const detail = (error instanceof Error ? error.message : String(error)).split(/\r?\n/)[0]?.slice(0, 240) ?? "unknown Git failure";
+      return { inputs: [], omitted: [], warning: `Scoped rules omitted: Git could not read the base tree or rule blobs (${recorded.base}): ${detail}` };
+    }) : { inputs: [], omitted: [], warning: undefined };
     inputs.push(...scoped.inputs);
-    const scopedFindings = recorded.warning ? [{
-      ...problem("TN-WORK-STALE", recorded.warning, "Record the base commit before assigning if scoped rules are needed."),
+    const warning = recorded.warning ?? scoped.warning;
+    const scopedFindings = warning ? [{
+      ...problem("TN-WORK-STALE", warning, "Restore the base commit or scoped rule objects before assigning if scoped rules are needed."),
       severity: "warning" as const,
     }] : [];
     scopedFindings.push(...scoped.omitted.map(({ path: filename, reason }) => ({

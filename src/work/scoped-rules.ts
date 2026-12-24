@@ -87,7 +87,7 @@ export async function scopedRuleBase(cwd: string, packet: unknown): Promise<{
 }
 
 export async function scopedRuleInputs(cwd: string, base: string, selectors: string[]): Promise<{
-  inputs: Rule[]; omitted: Array<{ path: string; reason: string }>;
+  inputs: Rule[]; omitted: Array<{ path: string; reason: string }>; warning?: string;
 }> {
   const tree = await readRawTree(base, { cwd });
   const tracked = tree.filter((entry) => entry.type === "blob").map((entry) => entry.path.toString("utf8"));
