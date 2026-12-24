@@ -10,6 +10,7 @@ export function runClaudeCodeBuild(context: CommandContext) {
       check,
       remove: context.options["--remove"] === true,
     });
+    if (!context.json) for (const notice of result.notices) context.stderr.write(`${notice}\n`);
     const drift = [...(check ? result.wrote : []), ...result.collisions];
     return {
       result,

@@ -18,6 +18,7 @@ import {
 	guardProgram,
 	guardProgramPath,
 } from "./claude-guard.js";
+import { cutJson } from "./json-cut.js";
 
 const settingsPath = ".claude/settings.json";
 const localSettingsPath = ".claude/settings.local.json";
@@ -51,6 +52,8 @@ export type ClaudeBuildResult = {
 	removed: string[];
 	kept: string[];
 	collisions: string[];
+	/** One line each, for the person running the command. */
+	notices: string[];
 	capabilities: ClaudeCapability[];
 };
 
@@ -155,25 +158,66 @@ function mergeSettings(current: string | null): {
 	};
 }
 
-/** The settings without our hook; `null` when nothing of anyone's remains. */
-function stripSettings(current: string): string | null {
+/** Which wrappers were there before Tenet wrote; unknown counts as there, so they stay. */
+type Had = { file: boolean; hooks: boolean; list: boolean };
+
+function hadBefore(settings: Record_["settings"]): Had {
+	if (!settings) return { file: true, hooks: true, list: true };
+	const value = settings.previous === null ? {} : parseSettings(settings.previous).value;
+	const hooks = (value.hooks ?? {}) as Json;
+	return {
+		file: settings.previous !== null,
+		hooks: "hooks" in value,
+		list: "PreToolUse" in hooks,
+	};
+}
+
+/** The values with our hook gone; `null` when a file Tenet created has nothing left. */
+function without(current: string, had: Had): Json | null {
 	const { value, groups } = parseSettings(current);
-	if (!groups.some(mentionsUs)) return current;
-	const kept = groups.flatMap((group) => {
+	const hooks = value.hooks as Json;
+	hooks.PreToolUse = groups.flatMap((group) => {
 		if (!mentionsUs(group)) return [group];
-		const rest = ((group as Json).hooks as unknown[]).filter(
-			(hook) => !isOurs(hook),
-		);
+		const rest = ((group as Json).hooks as unknown[]).filter((hook) => !isOurs(hook));
 		return rest.length ? [{ ...(group as Json), hooks: rest }] : [];
 	});
-	const hooks = { ...(value.hooks as Json) };
-	if (kept.length) hooks.PreToolUse = kept;
-	else delete hooks.PreToolUse;
-	if (Object.keys(hooks).length) value.hooks = hooks;
-	else delete value.hooks;
-	return Object.keys(value).length
-		? json(value, current.match(/^[ \t]+/m)?.[0] ?? 2)
-		: null;
+	if (!had.list && !(hooks.PreToolUse as unknown[]).length) delete hooks.PreToolUse;
+	if (!had.hooks && !Object.keys(hooks).length) delete value.hooks;
+	return !had.file && !Object.keys(value).length ? null : value;
+}
+
+/** The same removal made on the text, so that everything else stays as it was written. */
+function cutOurs(current: string, had: Had): string {
+	let text = current;
+	for (;;) {
+		const { groups } = parseSettings(text);
+		const index = groups.findIndex(mentionsUs);
+		if (index < 0) break;
+		const hooks = (groups[index] as Json).hooks as unknown[];
+		const group = ["hooks", "PreToolUse", index];
+		const next = cutJson(text, hooks.every(isOurs) ? group : [...group, "hooks", hooks.findIndex(isOurs)]);
+		if (next === text) break;
+		text = next;
+	}
+	const list = (parseSettings(text).value.hooks as Json | undefined)?.PreToolUse;
+	if (!had.list && Array.isArray(list) && !list.length) text = cutJson(text, ["hooks", "PreToolUse"]);
+	const hooks = parseSettings(text).value.hooks;
+	if (!had.hooks && isObject(hooks) && !Object.keys(hooks).length) text = cutJson(text, ["hooks"]);
+	return text;
+}
+
+/** The settings without our hook, and whether the file had to be written out again to get there. */
+function stripSettings(current: string, had: Had): { next: string | null; rewritten: boolean } {
+	if (!parseSettings(current).groups.some(mentionsUs)) return { next: current, rewritten: false };
+	const expected = without(current, had);
+	if (expected === null) return { next: null, rewritten: false };
+	try {
+		const next = cutOurs(current, had);
+		if (isDeepStrictEqual(JSON.parse(next), expected)) return { next, rewritten: false };
+	} catch {
+		// Fall through to writing the values out again.
+	}
+	return { next: json(expected, current.match(/^[ \t]+/m)?.[0] ?? 2), rewritten: true };
 }
 
 const toolNames: Record<string, string[]> = {
@@ -379,6 +423,7 @@ async function install(
 		removed: [],
 		kept: [],
 		collisions,
+		notices: [],
 		capabilities: await capabilities(cwd, {
 			hook: clean(".claude/hooks/") && clean(settingsPath),
 			agents: clean(".claude/agents/"),
@@ -404,12 +449,14 @@ async function uninstall(
 	const removed: string[] = [];
 	const kept: string[] = [];
 	const wrote: string[] = [];
+	const notices: string[] = [];
 	const done = async (): Promise<ClaudeBuildResult> => ({
 		wrote,
 		unchanged: [],
 		removed,
 		kept,
 		collisions: [],
+		notices,
 		capabilities: await capabilities(cwd, {
 			hook: false,
 			agents: false,
@@ -422,11 +469,18 @@ async function uninstall(
 	// an entry that points at a missing program would refuse every write.
 	const current = await read(cwd, settingsPath);
 	if (current !== null) {
-		const next =
+		// Line endings are not compared: Git changes them on Windows, and that is nobody's edit.
+		const untouched =
 			record.settings &&
-			sha256Text(Buffer.from(current)) === record.settings.sha256
-				? record.settings.previous
-				: stripSettings(current);
+			sha256Text(Buffer.from(current)) === record.settings.sha256;
+		const stripped = untouched
+			? { next: record.settings?.previous ?? null, rewritten: false }
+			: stripSettings(current, hadBefore(record.settings));
+		const { next } = stripped;
+		if (stripped.rewritten)
+			notices.push(
+				`${settingsPath} could not be edited in place, so it was written out again; its layout changed.`,
+			);
 		if (next === null) {
 			removed.push(settingsPath);
 			if (!check) await rm(await confine(settingsPath, cwd));

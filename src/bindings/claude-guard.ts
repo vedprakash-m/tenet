@@ -76,21 +76,67 @@ function real(target) {
 	}
 }
 
-// The linked worktree of this project that holds the path, if any.
-function worktree(target) {
-	const gitDirectory = path.join(real(root), ".git") + path.sep;
-	for (let at = path.dirname(target); at !== path.dirname(at); at = path.dirname(at)) {
-		const marker = path.join(at, ".git");
+// A Git pointer file is one short line; anything else is not one.
+function pointer(file) {
+	const stats = statSync(file);
+	if (!stats.isFile() || stats.size > 4096) throw new Error(file + " is not a Git pointer");
+	return readFileSync(file, "utf8").trim();
+}
+
+// Where a .git marker leads: its own Git directory, and the one shared by every checkout of the
+// repository. "common" is null when that cannot be told.
+function repository(marker, stats) {
+	if (stats.isDirectory()) return { directory: real(marker), common: real(marker) };
+	let directory = null;
+	try {
+		const found = /^gitdir: (.+)$/m.exec(pointer(marker));
+		if (!found) return { directory, common: null };
+		directory = real(path.resolve(path.dirname(marker), found[1].trim()));
+		let common = directory;
 		try {
-			if (!statSync(marker).isFile()) return null;
-			const found = /^gitdir: (.+)$/m.exec(readFileSync(marker, "utf8"));
-			const linked = found && real(path.resolve(at, found[1].trim()));
-			return linked && linked.startsWith(gitDirectory) ? at : null;
+			common = real(path.resolve(directory, pointer(path.join(directory, "commondir"))));
 		} catch (error) {
-			if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+			// A worktree names its common directory; a submodule or separate Git directory is its own.
+			if (error.code !== "ENOENT" || path.basename(path.dirname(directory)) === "worktrees") throw error;
 		}
+		statSync(path.join(common, "HEAD"));
+		return { directory, common };
+	} catch {
+		return { directory, common: null };
 	}
-	return null;
+}
+
+function marked(folder) {
+	try {
+		return statSync(path.join(folder, ".git"));
+	} catch (error) {
+		if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+		return null;
+	}
+}
+
+// The checkout of this project that holds the path, if any. "unknown" when Git cannot say.
+function worktree(target) {
+	const stats = marked(root);
+	if (!stats) return {};
+	const mine = repository(path.join(real(root), ".git"), stats).common;
+	for (let at = path.dirname(target); at !== path.dirname(at); at = path.dirname(at)) {
+		const found = marked(at);
+		if (!found) continue;
+		const theirs = repository(path.join(at, ".git"), found);
+		if (mine && (theirs.common === mine || theirs.directory?.startsWith(mine + path.sep))) return { tree: at };
+		return { unknown: !mine || !theirs.common };
+	}
+	// A broken root must not let a sibling through just because no marker was found above it.
+	return { unknown: !mine };
+}
+
+// Every name the path could have, one for each folder above it.
+function everyName(target) {
+	const names = [];
+	for (let at = path.dirname(target); at !== path.dirname(at); at = path.dirname(at))
+		names.push(inside(at, target));
+	return names;
 }
 
 function inside(base, target) {
@@ -115,8 +161,10 @@ try {
 	if (!Array.isArray(patterns) || !patterns.length) refuse("the protected path list is empty.");
 	const target = path.resolve(typeof input.cwd === "string" ? input.cwd : root, file);
 	const resolved = real(target);
-	const tree = worktree(resolved);
+	const { tree, unknown } = worktree(resolved);
 	const names = [inside(root, target), inside(real(root), resolved), tree && inside(tree, resolved)];
+	// Which checkout this is cannot be told, so a path that looks protected anywhere is refused.
+	if (unknown) names.push(...everyName(resolved));
 	for (const pattern of patterns) {
 		const expression = new RegExp(globSource(pattern), "i");
 		const name = names.find((candidate) => candidate && expression.test(candidate));

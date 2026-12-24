@@ -342,30 +342,46 @@ test("a Git directory that cannot be resolved refuses protected-looking paths", 
 	}
 });
 
-test("remove after an edit keeps values and order, and says so", async (t) => {
+const mineGroup = (name: string) =>
+	`{ "matcher":"Bash",  "hooks":[{"type":"command","command":"${name}","args": ["a\\u0062"]}] }`;
+const framed = (groups: string[], custom = "1e3") =>
+	`{\r\n\t"model" : "mine",\r\n\t"custom": ${custom},\r\n\t"env": {"z":"1","10":"2","2":"3"},\r\n\t"hooks": {\r\n\t\t"PreToolUse" : [ ${groups.join(", ")} ]\r\n\t}\r\n}\r\n`;
+
+/** Installs over `before`, then returns our entry as a person could have moved it about. */
+async function installedOver(cwd: string, before: string) {
+	await mkdir(path.join(cwd, ".claude"), { recursive: true });
+	await rm(path.join(cwd, settingsPath), { force: true });
+	await writeFile(path.join(cwd, settingsPath), before);
+	await build(cwd);
+	const groups = JSON.parse(await read(cwd, settingsPath)).hooks.PreToolUse;
+	return JSON.stringify(groups.at(-1));
+}
+
+test("after an edit, only our entry is cut and every other byte stays", async (t) => {
 	const repo = await project(t);
-	await repo.write(settingsPath, userSettings);
-	await build(repo.path);
-	const installed = await read(repo.path, settingsPath);
-	const added = `"env" :   {"z": "1", "10": "2", "2": "3"},\n    "permissions"`;
-	const later = `\n            { "matcher":"Read",  "hooks":[{"type":"command","command":"later.sh"}] },`;
-	const edited = installed
-		.replace('"permissions"', added)
-		.replace('"PreToolUse": [', `"PreToolUse": [${later}`);
-	assert.notEqual(edited, installed);
-	await repo.write(settingsPath, edited);
-	const result = await build(repo.path, { remove: true });
-	assert.equal(result.notices.length, 1);
-	assert.match(result.notices[0] ?? "", /^\.claude\/settings\.json was edited after installation[^\n]*$/);
-	const after = await read(repo.path, settingsPath);
-	// The person's text survives, so key order does too, numeric keys included.
-	assert.ok(after.includes(added), after);
-	assert.ok(after.includes(later), after);
-	assert.ok(!after.includes("tenet-protect"), after);
-	assert.deepEqual(
-		JSON.parse(after).hooks.PreToolUse.map((group: { matcher: string }) => group.matcher),
-		["Read", "Bash"],
-	);
+	const [a, b] = [mineGroup("one.sh"), mineGroup("two.sh")];
+	const cases: [string, string[], string[]][] = [
+		["first", [a, b], ["E", a, b]],
+		["middle", [a, b], [a, "E", b]],
+		["last", [a, b], [a, b, "E"]],
+		["only", [], ["E"]],
+	];
+	for (const [where, kept, order] of cases) {
+		const entry = await installedOver(repo.path, framed(kept, "1e2"));
+		await writeFile(path.join(repo.path, settingsPath), framed(order.map((item) => (item === "E" ? entry : item))));
+		const result = await build(repo.path, { remove: true });
+		assert.equal(await read(repo.path, settingsPath), framed(kept), where);
+		assert.deepEqual(result.notices, [], where);
+	}
+});
+
+test("a wrapper Tenet created is cut with our entry when nothing is left in it", async (t) => {
+	const repo = await project(t);
+	const entry = await installedOver(repo.path, '{"model":"m"}\r\n');
+	const user = '{\r\n\t"model": "m",\r\n\t"custom": 1e3';
+	await writeFile(path.join(repo.path, settingsPath), `${user},\r\n\t"hooks": {"PreToolUse": [${entry}]}\r\n}\r\n`);
+	assert.deepEqual((await build(repo.path, { remove: true })).notices, []);
+	assert.equal(await read(repo.path, settingsPath), `${user}\r\n}\r\n`);
 });
 
 test("remove takes out only our hook from a group a person added to", async (t) => {
@@ -381,12 +397,13 @@ test("remove takes out only our hook from a group a person added to", async (t) 
 	assert.equal(JSON.parse(after).hooks.PreToolUse[0].hooks.length, 1);
 });
 
-test("the command line prints the notice only after an edit", async (t) => {
+test("when the entry cannot be cut safely the file is rewritten and one line says so", async (t) => {
 	const repo = await project(t);
-	const remove = async (edit: boolean, json: boolean) => {
-		await repo.write(settingsPath, userSettings);
+	const removal = async (edit: (entry: string) => string, json: boolean) => {
+		await rm(path.join(repo.path, ".claude"), { recursive: true, force: true });
 		await build(repo.path);
-		if (edit) await repo.write(settingsPath, (await read(repo.path, settingsPath)).replace('"permissions"', '"model": "m",\n    "permissions"'));
+		const entry = JSON.stringify(JSON.parse(await read(repo.path, settingsPath)).hooks.PreToolUse[0]);
+		await repo.write(settingsPath, edit(entry));
 		let out = "";
 		const stream = { write: (chunk: string) => { out += chunk; return true; } } as unknown as NodeJS.WritableStream;
 		const code = await run(
@@ -396,9 +413,21 @@ test("the command line prints the notice only after an edit", async (t) => {
 		assert.equal(code, 0, out);
 		return out;
 	};
-	assert.match(await remove(true, false), /^\.claude\/settings\.json was edited after installation[^\n]*$/m);
-	const parsed = JSON.parse(await remove(true, true));
-	assert.match(parsed.result.notices[0], /settings\.json was edited after installation/);
-	assert.doesNotMatch(await remove(false, false), /edited after installation/);
-	assert.equal(await read(repo.path, settingsPath), userSettings);
+	// Cutting the later of two equal keys would bring the earlier one back.
+	const doubled = (entry: string) => `{"hooks": {"PreToolUse": [], "PreToolUse": [${entry}]}, "model": "m"}`;
+	assert.match(await removal(doubled, false), /^\.claude\/settings\.json [^\n]*written out again[^\n]*$/m);
+	assert.deepEqual(JSON.parse(await read(repo.path, settingsPath)), { model: "m" });
+	assert.match(JSON.parse(await removal(doubled, true)).result.notices[0], /written out again/);
+	const plain = (entry: string) => `{"hooks": {"PreToolUse": [${entry}]}, "model": "m"}`;
+	assert.doesNotMatch(await removal(plain, false), /written out again/);
+});
+
+test("line endings alone are Git's doing on Windows, not a person's edit", async (t) => {
+	const repo = await project(t);
+	await build(repo.path);
+	const files = [settingsPath, ".claude/agents/tenet-builder.md", ".claude/skills/tenet-work-a-change/SKILL.md"];
+	for (const file of files) await repo.write(file, (await read(repo.path, file)).replaceAll("\n", "\r\n"));
+	const result = await build(repo.path, { remove: true });
+	assert.deepEqual([result.kept, result.notices], [[], []]);
+	for (const file of files) await missing(repo.path, file);
 });
