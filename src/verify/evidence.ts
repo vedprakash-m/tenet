@@ -73,6 +73,20 @@ export class GitEvidence implements RecordsStore {
     };
   }
 
+  async readDirectory(path: string): Promise<RecordsSnapshot> {
+    const directory = evidenceFilePath(`${evidenceRef}/${path}`);
+    const oid = await this.tip();
+    if (!oid) return { tip: null, files: {} };
+    const options = { cwd: this.cwd };
+    const names = await git(["ls-tree", "-r", "-z", "--full-tree", "--name-only", oid, "--", directory], options);
+    const full = names.split("\0").filter((name) => name.startsWith(directory + "/"));
+    const blobs = await catFileBatch(oid, full, options);
+    return {
+      tip: oid,
+      files: Object.fromEntries([...blobs].map(([name, bytes]) => [name, bytes.toString("utf8")])),
+    };
+  }
+
   async write(snapshot: RecordsSnapshot, files: Lines, description: string): Promise<boolean> {
     const cwd = this.cwd;
     const options = { cwd };

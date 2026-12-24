@@ -1,4 +1,5 @@
 import { jcs, sha256 } from "../core/hash.js";
+import { actionsAppId } from "../policy/modes.js";
 import { parseDecisionReply, type DecisionAnswerEvent } from "./decisions.js";
 import { bundleLimit, readArtifact, type BundleData } from "./bundle.js";
 
@@ -52,6 +53,8 @@ export type PullRequestReview = {
   contentDigest: string;
   url?: string;
 };
+export type ExternalHoldoutCheck = { id: number; passed: boolean };
+
 export interface ForgeAdapter {
   findPullRequests(head: string): Promise<PullRequest[]>;
   getPullRequest(number: number): Promise<PullRequest>;
@@ -59,6 +62,7 @@ export interface ForgeAdapter {
   downloadBundles(run: WorkflowRun): Promise<Downloaded>;
   jobReran?(run: WorkflowRun, job: BundleJob, artifactCreatedAt?: string): Promise<boolean | null>;
   latestRun(head: string, workflow: string): Promise<WorkflowRun | null>;
+  externalHoldoutCheck?(head: string, name: string, appId: number): Promise<ExternalHoldoutCheck | null>;
   pullRequestCommitters?(number: number): Promise<string[]>;
   pullRequestReviews?(number: number): Promise<PullRequestReview[]>;
   postDecisionRequest?(number: number, markdown: string): Promise<{ visible_source_id: string; presented_at: string }>;
@@ -310,6 +314,30 @@ export class GitHubForge implements ForgeAdapter {
     if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid pull request number");
     const comment = object(await this.call("POST", `/issues/${number}/comments`, { body: markdown }));
     return { visible_source_id: String(comment.id ?? ""), presented_at: text(comment.created_at) };
+  }
+
+  async externalHoldoutCheck(head: string, name: string, appId: number): Promise<ExternalHoldoutCheck | null> {
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(head) || !name ||
+        !Number.isSafeInteger(appId) || appId <= 0 || appId === actionsAppId) return null;
+    const query = new URLSearchParams({ check_name: name, app_id: String(appId), filter: "all", per_page: "100" });
+    const list = object(await this.call("GET", `/commits/${head}/check-runs?${query}`));
+    if (!Array.isArray(list.check_runs) || list.total_count !== list.check_runs.length) return null;
+    const rows: Array<{ id: number; status: string; conclusion: string; completedAt: string }> = [];
+    for (const value of list.check_runs) {
+      const row = object(value);
+      const app = object(row.app);
+      const slug = text(app.slug);
+      const id = row.id;
+      if (row.head_sha !== head || row.name !== name || app.id !== appId ||
+          !slug || slug.toLowerCase() === "github-actions" ||
+          typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) return null;
+      rows.push({ id, status: text(row.status), conclusion: text(row.conclusion), completedAt: text(row.completed_at) });
+    }
+    rows.sort((a, b) => b.id - a.id);
+    const newest = rows[0];
+    if (!newest || newest.id === rows[1]?.id || newest.status !== "completed" ||
+        !newest.conclusion || !Number.isFinite(Date.parse(newest.completedAt))) return null;
+    return { id: newest.id, passed: newest.conclusion === "success" };
   }
 
   async upsertCheckRun(check: { head: string; conclusion: Conclusion; summary: string }): Promise<void> {

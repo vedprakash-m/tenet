@@ -62,6 +62,7 @@ type Lines = Record<string, string>;
 export type RecordsSnapshot = { tip: string | null; files: Lines };
 export interface RecordsStore {
   read(paths: string[]): Promise<RecordsSnapshot>;
+  readDirectory?(path: string): Promise<RecordsSnapshot>;
   write(snapshot: RecordsSnapshot, files: Lines, message: string): Promise<boolean>;
   readDecisions?(pr: number): Promise<RecordsSnapshot>;
   /** The filed answers, `decisions/<key>.json`, which `readDecisions` does not return. */
