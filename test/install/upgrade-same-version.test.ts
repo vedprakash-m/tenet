@@ -89,3 +89,17 @@ test("[AB-2] same-version offline upgrade refreshes a pristine kit pin when the 
   assert.equal(after.integrity, before.integrity);
   assert.notEqual(after.kit_sha256, before.kit_sha256);
 });
+
+test("[AB-3] same-version upgrade refuses an unreadable lock before changing files", async (t) => {
+  const { repo, options } = await fixture(t);
+  await repo.write("tenet.lock", "{ broken\n");
+  const before = await snapshot(repo.path);
+  await assert.rejects(upgrade(options), (error: unknown) => {
+    const failure = error as { code?: string; finding?: { file?: string; message?: string } };
+    assert.equal(failure.code, "TN-LOCK-INVALID");
+    assert.equal(failure.finding?.file, "tenet.lock");
+    assert.match(failure.finding?.message ?? "", /could not be read/i);
+    return true;
+  });
+  assert.deepEqual(await snapshot(repo.path), before);
+});
