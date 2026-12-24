@@ -19,7 +19,7 @@ import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
 import { keepHealthBaseline, overlayPath, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { observeHealthMerge, readHealthIntegrationInventory, readHealthMergeWaivers, remoteCandidateRevision } from "./health-merge-record.js";
-import { readIntegrationAnchor } from "./health-anchor.js";
+import { anchorRequest, anchorTarget, readIntegrationAnchor } from "./health-anchor.js";
 import { replayIntegrations, type Integration } from "./health-integration.js";
 import { evaluateAreaReadiness, healthHoldsLane } from "./health-readiness.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
@@ -756,6 +756,7 @@ async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[
     for (const { card } of relevant) card.why.push({ text, class: "host" });
   };
   let anchor = options.healthIntegrationAnchor;
+  let known: string[] = [];
   if (!anchor) {
     // The policy read is the default branch's own, at the pushed commit: never the pull request under review.
     const reviewed = await readIntegrationAnchor({
@@ -764,11 +765,13 @@ async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[
       policy: (ref) => deps.policy ? deps.policy(ref, options.cwd) : loadPolicy({ ref, cwd: options.cwd }),
     }).catch(() => ({ anchor: undefined, reason: "the reviewed anchor could not be checked" }));
     anchor = reviewed.anchor;
+    known = "known" in reviewed ? reviewed.known ?? [] : [];
     if (!anchor) {
       report(`integration readiness: unknown · ${reviewed.reason}`);
       return;
     }
   }
+  if (known.length) report(`integration items open when the start was adopted: ${known.join("; ")}`);
   const verifyKey = options.healthIntegrationVerifyKey ?? options.signingKey;
   const { evidence } = options;
   if (!evidence || !verifyKey) {
@@ -1208,7 +1211,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       ? await options.records.readDecisions(pr.number).catch(() => undefined) : undefined;
     const decisionsForChange = pr && decisions ? recordedHealthDecisions(decisions.files, event.repository, pr.number) : [];
     approvedHealthPolicy = decisionsForChange.some(({ decision }) => decision.kind === "approve" && decision.name === "change-policy" &&
-      decision.evaluation_id === evaluation && decision.proof.policy_revision === decisionRevision(tested.base) &&
+      decision.target !== anchorTarget && decision.evaluation_id === evaluation && decision.proof.policy_revision === decisionRevision(tested.base) &&
       decision.subject.digest === decisionRevision(tested.commit) &&
       (decision.proof.strength === "person-present" || policy.level !== "assure" && decision.proof.strength === "forge-verified"));
     if (pr?.author && decisions && forge.pullRequestCommitters) {
@@ -1268,6 +1271,16 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       // A redelivery of the same run now renders a different card, so it is kept under its own key.
       healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, definition: asked.note }));
     }
+  }
+  if (loaded && pr?.author && !pr.mergedAt && forge.postDecisionRequest) {
+    const asked = await anchorRequest({
+      cwd, pr: { number: pr.number, head: pr.head, author: pr.author }, repository: event.repository,
+      policy: loaded.policy, base: tested.base, evaluation, records: options.records, now,
+      load: (ref) => deps.policy ? deps.policy(ref, cwd) : loadPolicy({ ref, cwd }),
+      publish: forge.postDecisionRequest.bind(forge, pr.number),
+    }).catch(() => ({ handoff: undefined, note: "reviewed anchor: the approval request could not be prepared" }));
+    if (asked.handoff) healthRequests.push(asked.handoff);
+    if (asked.note) notes.push(asked.note);
   }
   const reports = evidence.report;
   const requirements = touched.flatMap(({ id, why }) => {
