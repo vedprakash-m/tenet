@@ -23,3 +23,13 @@
 {"indicator":"architecture-cycles","surfaced_at":"2026-12-23T12:15:45.274Z","waived":false,"work_id":"pr-278"}
 {"indicator":"changed-line-coverage","surfaced_at":"2026-12-23T12:15:45.274Z","waived":false,"work_id":"pr-278"}
 {"indicator":"cognitive-complexity","surfaced_at":"2026-12-23T12:15:45.274Z","waived":false,"work_id":"pr-278"}
+{"indicator":"architecture-cycles","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"indicator":"changed-line-coverage","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"fp_key":"sha256:0f7aed1a32f836ac4a69815555e6d8dbfd141fdb658d9302fedd840e1b7b9d12","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"fp_key":"sha256:13dd948f72806903344f48b4c9ad3d5ae46577cc48bc81d83eacf2007d6e5d2e","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"fp_key":"sha256:2f8b81fce58aaf8e3a94e5f4e220d29f7b114e97a69124354883b2ab7a818015","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"fp_key":"sha256:3879e59032264958194ff9ebabae1e54b0502846e523dc914052079a2f397e9b","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"fp_key":"sha256:57487fe269e51bde459b66ce66e5211c9afbdf1128e87bd8eb311ac0836ae27f","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"fp_key":"sha256:73f9829cf2570dc26b0e67a762b432ef3cd97a9d4e50c3685cec0dd7d78bcc96","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"fp_key":"sha256:c22c47457d6ef4ee04342a64845c46ef7f7085a0ee33160203d2c01d32e01b58","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
+{"fp_key":"sha256:f9dade69f148d7c40294ec79d8447e8363f6cc98f083339d3853d33be2595679","indicator":"cognitive-complexity","surfaced_at":"2026-12-24T01:38:11.833Z","waived":false,"work_id":"pr-286"}
