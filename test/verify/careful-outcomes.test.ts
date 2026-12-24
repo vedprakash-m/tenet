@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test, type TestContext } from "node:test";
+import { policyDigestAt } from "../../dist/verify/policy-digest.js";
 import { jcs, sha256 } from "../../dist/core/hash.js";
 import { subject } from "../../dist/kernel/subjects.js";
 import { decodeBundle } from "../../dist/verify/bundle.js";
@@ -412,6 +413,7 @@ test("a delegated definition approval counts for a careful outcome only with its
   const answered = { ...shared, [`decisions/${key(1)}.json`]: JSON.stringify(delegated),
     [`observations/pr-1/${key(1)}.json`]: JSON.stringify(observation) };
   const grant = { schema_version: 1, kind: "delegation-grant", repository: "fixture/project", pr: 1, source_id: "1",
+    policy_digest: await policyDigestAt(repo.path, base),
     content_digest: "sha256:" + "a".repeat(64), id, issued_at: at(0), giver_accounts: ["owner"],
     decision: { id, kind: "delegate", name: "delegate", target: "approve-definition", actor: "owner",
       subject: { kind: "change", digest: request.policy_revision }, scope: { to: "deputy", work: ["pr-1"] },
@@ -426,6 +428,9 @@ test("a delegated definition approval counts for a careful outcome only with its
   const withGrant = { ...answered, [`decisions/delegations/${"a".repeat(64)}.json`]: JSON.stringify(grant) };
   assert.deepEqual(await read(withGrant), []);
   assert.ok((await read(answered)).includes("definition-approval-unproven"));
+  const stale = { ...withGrant, [`decisions/delegations/${"a".repeat(64)}.json`]:
+    JSON.stringify({ ...grant, policy_digest: "sha256:" + "0".repeat(64) }) };
+  assert.ok((await read(stale)).includes("definition-approval-unproven"), "tenet.yaml has changed since the grant");
   const refused: Array<[string, Record<string, unknown>]> = [
     ["the giver is the author", { author: "owner" }],
     ["the receiver is the author", { author: "deputy" }],

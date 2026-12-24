@@ -4,6 +4,7 @@ import test from "node:test";
 import { sha256 } from "../../dist/core/hash.js";
 import { makeRequest, parseDecisionReply, type DecisionAnswerEvent } from "../../dist/verify/decisions.js";
 import { GitRecords, persistDecisionAnswer, retainDecisionPresentation, retainDecisionRequest } from "../../dist/verify/records.js";
+import { policyDigestAt } from "../../dist/verify/policy-digest.js";
 import { delegationActors, delegationGiverAccount, storedDelegationAllows } from "../../dist/verify/delegation-replies.js";
 import { recordedHealthDecisions } from "../../dist/verify/health-record.js";
 import { canDelegate, delegatedActors } from "../../dist/verify/delegation.js";
@@ -29,10 +30,13 @@ test("[AB-3] the local definition reader applies a filed delegated approval from
   const bare = path.join(origin.path, "records.git");
   origin.git(["init", "--bare", bare]);
   await checkout.write("README.md", "fixture\n");
+  await checkout.write("tenet.yaml", "standard: 0.1.1\nlevel: verify\n");
   checkout.git(["add", "."]);
   checkout.git(["commit", "-qm", "fixture"]);
   const head = checkout.git(["rev-parse", "HEAD"]).trim();
   const revision = "sha1:" + head;
+  checkout.git(["update-ref", "refs/remotes/origin/main", head]);
+  const policyDigest = await policyDigestAt(checkout.path, head);
   checkout.git(["config", `url.${bare}.insteadOf`, "https://github.com/fixture/project.git"]);
   checkout.git(["remote", "add", "origin", "https://github.com/fixture/project.git"]);
   const directory = path.join(checkout.path, "tenet/packets/CP-1234-test");
@@ -53,7 +57,7 @@ test("[AB-3] the local definition reader applies a filed delegated approval from
     presented_at: "2026-12-24T10:01:00Z", visible_source_id: "108",
     proof: { owners: policy.owners, level: "verify", pr_author: "author", minimum_strength: "forge-verified" },
   }, async () => {}), true);
-  const context = { policy, pr: { number: 8, head, base: head, author: "author" }, committers: ["other"] };
+  const context = { policy, policyDigest, pr: { number: 8, head, base: head, author: "author" }, committers: ["other"] };
   const current = { evaluation_id: "eval8", commit: head };
   await persistDecisionAnswer({ pr: 8, store, current, event: event("10", "Alice",
     "/tenet delegate approve-definition bob 2026-12-24T12:00:00Z pr-8", "2026-12-24T10:00:00Z"), delegation: context });
@@ -65,7 +69,7 @@ test("[AB-3] the local definition reader applies a filed delegated approval from
   checkout.git(["fetch", "-q", "--no-tags", "origin", "+refs/tenet/records:refs/tenet/records"]);
   const files = checkout.git(["ls-tree", "-r", "--name-only", "-z", "refs/tenet/records"]).split("\0").filter(Boolean);
   const global = await store.readDelegations();
-  assert.equal(storedDelegationAllows(Object.entries(global.files), repo, "approve-definition", "pr-8", revision, ["alice"],
+  assert.equal(storedDelegationAllows(Object.entries(global.files), repo, "approve-definition", "pr-8", policyDigest, ["alice"],
     answer.result.decision as unknown as Record<string, unknown>, Date.parse("2026-12-24T10:02:00Z")), true);
   assert.ok(files.some((name) => name.startsWith("decisions/delegations/")));
   assert.equal((await definitionAnswer(identity, [])).verdict, "approve");
@@ -105,7 +109,7 @@ test("[AB-2] real recorder and GitRecords grant, apply and revoke a delegation w
     presented_at: "2026-12-24T10:01:00Z", visible_source_id: "100",
     proof: { owners: policy.owners, level: "verify", pr_author: "author", minimum_strength: "forge-verified" },
   }, async () => {}), true);
-  const context = { policy, pr: { number: 7, head, base: head, author: "author" }, committers: ["other"] };
+  const context = { policy, policyDigest: revision, pr: { number: 7, head, base: head, author: "author" }, committers: ["other"] };
   const current = { evaluation_id: "eval", commit: head };
   const holder = await persistDecisionAnswer({ pr: 7, store, current, event: event("0", "Alice",
     "/tenet approve @eval", "2026-12-24T10:01:30Z") });
@@ -142,7 +146,7 @@ test("[AB-2] real recorder and GitRecords grant, apply and revoke a delegation w
     repository: repo, pr: 7, decision: waiver, observation: { forge_actor: "Bob", created_at: "2026-12-24T10:01:46Z" },
   } }) };
   assert.equal(recordedHealthDecisions(healthFiles, repo, 7, {
-    policyRevision: revision, owners: policy.owners, author: "author", committers: ["other"], bots: [],
+    policyRevision: revision, policyDigest: revision, owners: policy.owners, author: "author", committers: ["other"], bots: [],
   })[0]?.account, "Alice");
   const wrongRevoke = await persistDecisionAnswer({ pr: 7, store, current, event: event("8", "Bob",
     "/tenet revoke " + id, "2026-12-24T10:01:50Z"), delegation: context });
@@ -191,7 +195,7 @@ const grant = (change: Record<string, unknown> = {}) => ({
   giver_accounts: ["Alice", "Alice-alt"], decision: { id: "sha256:" + "1".repeat(64), kind: "delegate", name: "delegate",
     target: "approve-definition", actor: "alice", subject: { kind: "change", digest: revision },
     scope: { to: "bob", work: ["pr-7"] }, expiry: "2026-12-24T12:00:00Z",
-    proof: { strength: "forge-verified", via: "reply", policy_revision: revision } }, ...change,
+    proof: { strength: "forge-verified", via: "reply", policy_revision: revision } }, policy_digest: revision, ...change,
 });
 const storedDecision = (strength = "forge-verified") => ({
   actor: "bob", name: "approve-definition", proof: { strength, policy_revision: revision },
@@ -223,7 +227,7 @@ test("[AB-6] the earliest revocation wins by instant, not by ISO string sort", (
   const request = { repository: repo, work: "pr-7", decision_name: "approve-definition", decision_kind: "approve",
     allowed_actors: ["alice"], policy_revision: revision };
   const result = delegationActors({ tip: null, files }, { policy, pr: { number: 7, head: "a".repeat(40), base: "b".repeat(40), author: "author" },
-    committers: ["other"] }, request as never, "2026-12-24T11:00:00.200Z");
+    committers: ["other"], policyDigest: revision }, request as never, "2026-12-24T11:00:00.200Z");
   assert.deepEqual(result.actors, []);
 });
 
@@ -231,7 +235,7 @@ test("[AB-7] health delegation checks active revision and every giver and receiv
   const decision = { ...storedDecision(), kind: "waive", name: "accept-health-regression",
     subject: { kind: "change", digest: revision }, target: "lint" };
   const files = [[validPath, JSON.stringify(grant({ decision: { ...grant().decision, target: "accept-health-regression" } }))]] as const;
-  const context = { policyRevision: revision, owners: [{ id: "alice", forge_accounts: ["Alice", "Alice-alt"] },
+  const context = { policyRevision: revision, policyDigest: revision, owners: [{ id: "alice", forge_accounts: ["Alice", "Alice-alt"] },
     { id: "bob", forge_accounts: ["Bob", "Bob-alt"] }], author: "author", committers: ["other"], bots: [] };
   assert.equal(delegationGiverAccount(files, repo, 7, decision as never, "2026-12-24T10:01:00Z", context), "Alice");
   assert.equal(delegationGiverAccount(files, repo, 7, decision as never, "2026-12-24T10:01:00Z",
