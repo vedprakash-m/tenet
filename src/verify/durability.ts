@@ -573,6 +573,7 @@ export function reduceDurability(
     return Number.isFinite(value) && value >= cutoff - 60 * day && value <= cutoff - 30 * day;
   };
   const eligible = new Map<string, DurabilityCohort>();
+  const positions = new Map(Object.keys(next.commits).map((sha, index) => [sha, index]));
   for (const [sha, commit] of Object.entries(next.commits)) {
     if (!inWindow(commit.integrated_at)) continue;
     const known = commit.agent_definition !== null;
@@ -594,7 +595,11 @@ export function reduceDurability(
     const changed = next.commits[outcome.changed_in]?.integrated_at;
     if (!target || !origin || !changed) continue;
     const age = Date.parse(changed) - Date.parse(origin);
-    if (!Number.isFinite(age) || age < 0 || age > 30 * day) continue;
+    if (!Number.isFinite(age) || age > 30 * day) continue;
+    if (age < 0) {
+      const originPosition = positions.get(outcome.origin_commit), changedPosition = positions.get(outcome.changed_in);
+      if (originPosition === undefined || changedPosition === undefined || changedPosition <= originPosition) continue;
+    }
     if (outcome.kind === "reverted") target.reverted_lines = (target.reverted_lines ?? 0) + 1;
     else target.rewritten_lines = (target.rewritten_lines ?? 0) + 1;
   }

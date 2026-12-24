@@ -16,6 +16,8 @@ export type DurabilityHistoryOptions = {
   evidenceCommits?: readonly string[];
   paths?: readonly Selector[];
   onMatch?: () => void;
+  maxBytes?: number;
+  maxMs?: number;
 };
 
 function logical(text: Buffer): number {
@@ -156,8 +158,66 @@ type RawChange = { oldMode: string; newMode: string; oldOid: string; newOid: str
 type Hunk = { oldStart: number; oldCount: number; newStart: number; newCount: number };
 type LoggedCommit = { commit: string; parent: string | null; integrated_at: string; message: string; changes: RawChange[]; hunks: Map<string, Hunk[]> };
 
-const commitMarker = Buffer.from("\x1eTENET-COMMIT ");
 const day = 86_400_000;
+const maxHistoryBytes = 52_428_800;
+const maxHistoryMs = 120_000;
+
+class HistoryUnavailable extends Error {}
+type Budget = { start: number; maxMs: number; maxBytes: number; bytes: number };
+
+function historyBudget(options: DurabilityHistoryOptions): Budget {
+  const maxBytes = options.maxBytes ?? maxHistoryBytes, maxMs = options.maxMs ?? maxHistoryMs;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || !Number.isSafeInteger(maxMs) || maxMs <= 0) throw new Error("durability history limits must be positive integers");
+  return { start: Date.now(), maxMs, maxBytes, bytes: 0 };
+}
+
+function checkBudget(budget: Budget): void {
+  if (Date.now() - budget.start >= budget.maxMs) throw new HistoryUnavailable("durability history time limit reached");
+}
+
+async function gitData(args: string[], cwd: string, budget: Budget, input?: string): Promise<Buffer> {
+  checkBudget(budget);
+  const child = spawn("git", ["-c", "core.quotepath=false", ...args],
+    { cwd, env: gitEnvironment(), shell: false, windowsHide: true });
+  const output: Buffer[] = [];
+  let stderr = "", failed: Error | undefined;
+  const timer = setTimeout(() => {
+    failed = new HistoryUnavailable("durability history time limit reached");
+    child.kill();
+  }, Math.max(1, budget.maxMs - (Date.now() - budget.start)));
+  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
+  child.stdout.on("data", (chunk: Buffer) => {
+    if (failed) return;
+    budget.bytes += chunk.length;
+    if (budget.bytes > budget.maxBytes) {
+      failed = new HistoryUnavailable("durability history size limit reached");
+      child.kill();
+      return;
+    }
+    output.push(chunk);
+  });
+  child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE" && !failed) failed = new HistoryUnavailable(error.message);
+  });
+  child.stdin.end(input);
+  try {
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+    if (failed) throw failed;
+    checkBudget(budget);
+    if (code !== 0) throw new HistoryUnavailable(stderr.trim() || `git exited ${code}`);
+    return Buffer.concat(output);
+  } finally { clearTimeout(timer); }
+}
+
+function unavailable(head: string): DurabilityState {
+  const state = emptyDurabilityState();
+  state.processed_head = head;
+  state.gaps.push({ from_commit: null, to_commit: head, path: null, reason: "lineage-unavailable", uncertain_lines: null });
+  return state;
+}
 
 function gitPath(value: string): string {
   if (!value.startsWith("\"")) return value;
@@ -199,36 +259,29 @@ function patchHunks(data: Buffer): Map<string, Hunk[]> {
     } else {
       const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
       if (match) current.push({ oldStart: Number(match[1]), oldCount: Number(match[2] ?? 1), newStart: Number(match[3]), newCount: Number(match[4] ?? 1) });
+      else if (line.startsWith("@@")) throw new HistoryUnavailable("invalid durability Git patch hunk");
     }
   }
   finish();
   return hunks;
 }
 
-function parseCommit(data: Buffer): LoggedCommit {
+function parseCommit(data: Buffer, header: { commit: string; parents: string; timestamp: string }): LoggedCommit {
   let offset = 0;
-  const field = () => {
-    const end = data.indexOf(0, offset);
-    if (end < 0) throw new Error("incomplete durability Git log header");
-    const value = data.toString("utf8", offset, end);
-    offset = end + 1;
-    return value;
-  };
-  const commit = field(), parents = field(), timestamp = field(), message = field();
-  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) || !Number.isFinite(Number(timestamp))) throw new Error("invalid durability Git log commit");
   const changes: RawChange[] = [];
   while (offset < data.length) {
     while (data[offset] === 10 || data[offset] === 0) offset++;
     if (data.subarray(offset, offset + 10).toString("ascii") === "diff --git") break;
-    if (data[offset] !== 58) break;
+    if (offset >= data.length) break;
+    if (data[offset] !== 58) throw new HistoryUnavailable("unparsed durability Git raw data");
     const end = data.indexOf(0, offset);
-    if (end < 0) throw new Error("incomplete durability Git raw entry");
+    if (end < 0) throw new HistoryUnavailable("incomplete durability Git raw entry");
     const match = /^:(\d{6}) (\d{6}) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])(?:\d+)?$/.exec(data.toString("ascii", offset, end));
-    if (!match) throw new Error("invalid durability Git raw entry");
+    if (!match) throw new HistoryUnavailable("invalid durability Git raw entry");
     offset = end + 1;
     const name = () => {
       const end = data.indexOf(0, offset);
-      if (end < 0) throw new Error("incomplete durability Git raw path");
+      if (end <= offset) throw new HistoryUnavailable("incomplete durability Git raw path");
       const value = data.toString("utf8", offset, end);
       offset = end + 1;
       return value;
@@ -238,44 +291,63 @@ function parseCommit(data: Buffer): LoggedCommit {
     changes.push({ oldMode: match[1]!, newMode: match[2]!, oldOid: match[3]!, newOid: match[4]!, status: match[5]!,
       oldPath: first, newPath: second });
   }
-  return { commit, parent: parents.split(" ")[0] || null, integrated_at: new Date(Number(timestamp) * 1000).toISOString(),
-    message, changes, hunks: patchHunks(data.subarray(offset)) };
+  return { commit: header.commit, parent: header.parents.split(" ")[0] || null, integrated_at: new Date(Number(header.timestamp) * 1000).toISOString(),
+    message: "", changes, hunks: patchHunks(data.subarray(offset)) };
 }
 
-async function logCommits(cwd: string, head: string, parent?: string): Promise<LoggedCommit[]> {
-  const args = ["-c", "core.quotepath=false", "log", "--first-parent", "--reverse", "--root", "--diff-merges=first-parent",
-    "--format=%x1eTENET-COMMIT %H%x00%P%x00%ct%x00%B%x00", "--raw", "-z", "--no-abbrev", "--patch",
+function headerAt(data: Buffer, index: number): { end: number; commit: string; parents: string; timestamp: string } | null {
+  if (index !== 0 && data[index - 1] !== 10) return null;
+  const field = (offset: number): { value: string; end: number } | null => {
+    const end = data.indexOf(0, offset);
+    if (end < 0 || end - offset > 65_536) return null;
+    return { value: data.toString("ascii", offset, end), end: end + 1 };
+  };
+  const commit = field(index + 1), parents = commit && field(commit.end), timestamp = parents && field(parents.end);
+  if (!commit || !parents || !timestamp || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit.value) ||
+    parents.value !== "" && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})(?: (?:[a-f0-9]{40}|[a-f0-9]{64}))*$/.test(parents.value) ||
+    !/^-?\d+$/.test(timestamp.value) || !Number.isFinite(Number(timestamp.value))) return null;
+  return { end: timestamp.end, commit: commit.value, parents: parents.value, timestamp: timestamp.value };
+}
+
+async function logCommits(cwd: string, head: string, expected: readonly string[], budget: Budget, parent?: string): Promise<LoggedCommit[]> {
+  const args = ["log", "--first-parent", "--reverse", "--root", "--diff-merges=first-parent",
+    "--format=%x00%H%x00%P%x00%ct%x00", "--raw", "-z", "--no-abbrev", "--patch",
     "--no-ext-diff", "--no-textconv", "--no-color", "--text", "-M50%", "--unified=0",
     parent ? `${parent}..${head}` : head];
-  const child = spawn("git", args, { cwd, env: gitEnvironment(), shell: false, windowsHide: true });
-  const commits: LoggedCommit[] = [];
-  let carry = Buffer.alloc(0), stderr = "", started = false;
-  const parts: Buffer[] = [];
-  const flush = () => {
-    if (!parts.length) return;
-    commits.push(parseCommit(Buffer.concat(parts)));
-    parts.length = 0;
-  };
-  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
-  child.stdout.on("data", (chunk: Buffer) => {
-    const data = Buffer.concat([carry, chunk]);
-    let offset = 0, marker = data.indexOf(commitMarker);
-    while (marker >= 0) {
-      if (started && marker > offset) parts.push(data.subarray(offset, marker));
-      if (started) flush();
-      started = true;
-      offset = marker + commitMarker.length;
-      marker = data.indexOf(commitMarker, offset);
-    }
-    const end = Math.max(offset, data.length - commitMarker.length + 1);
-    if (started && end > offset) parts.push(data.subarray(offset, end));
-    carry = data.subarray(end);
-  });
-  const code = await new Promise<number | null>((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
-  if (code !== 0) throw new Error(stderr.trim() || `git log exited ${code}`);
-  if (started && carry.length) parts.push(carry);
-  flush();
-  return commits;
+  const data = await gitData(args, cwd, budget);
+  const headers: Array<{ start: number; header: NonNullable<ReturnType<typeof headerAt>> }> = [];
+  let offset = 0;
+  for (const id of expected) {
+    checkBudget(budget);
+    const marker = Buffer.from(`\0${id}\0`);
+    let found = data.indexOf(marker, offset), header: ReturnType<typeof headerAt> = null;
+    while (found >= 0 && !(header = headerAt(data, found))) found = data.indexOf(marker, found + 1);
+    if (found < 0 || !header) throw new HistoryUnavailable("incomplete durability Git log header");
+    headers.push({ start: found, header });
+    offset = header.end;
+  }
+  return headers.map(({ header }, index) => parseCommit(data.subarray(header.end, headers[index + 1]?.start ?? data.length), header));
+}
+
+async function readObjects(cwd: string, ids: Iterable<string>, budget: Budget): Promise<Map<string, { type: string; body: Buffer }>> {
+  const hashes = [...new Set(ids)];
+  if (!hashes.length) return new Map();
+  const data = await gitData(["cat-file", "--batch"], cwd, budget, `${hashes.join("\n")}\n`);
+  const objects = new Map<string, { type: string; body: Buffer }>();
+  let offset = 0;
+  for (const id of hashes) {
+    checkBudget(budget);
+    const newline = data.indexOf(10, offset);
+    if (newline < 0) throw new HistoryUnavailable("incomplete durability Git object header");
+    const match = /^([a-f0-9]+) (blob|commit) (\d+)$/.exec(data.toString("ascii", offset, newline));
+    if (!match || match[1] !== id || !Number.isSafeInteger(Number(match[3]))) throw new HistoryUnavailable("invalid durability Git object header");
+    const start = newline + 1, end = start + Number(match[3]);
+    if (end >= data.length || data[end] !== 10) throw new HistoryUnavailable("incomplete durability Git object");
+    objects.set(id, { type: match[2]!, body: data.subarray(start, end) });
+    offset = end + 1;
+  }
+  if (offset !== data.length) throw new HistoryUnavailable("unexpected durability Git object data");
+  return objects;
 }
 
 const oid = (value: string) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value) && !/^0+$/.test(value);
@@ -284,29 +356,31 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
   const cwd = options.cwd ?? process.cwd();
   const selectors = options.paths ?? ["**"];
   const head = options.head ?? (await git(["rev-parse", "HEAD"], { cwd })).trim();
+  const budget = historyBudget(options);
   const size = options.pageSize ?? 250;
   if (size < 1 || size > 250) throw new Error("durability history page size must be 1 through 250");
   const asOf = options.asOf === undefined ? undefined : typeof options.asOf === "string" ? Date.parse(options.asOf) : options.asOf.getTime();
   const cutoff = asOf === undefined ? undefined : asOf - 60 * day;
   if (cutoff !== undefined && !Number.isFinite(cutoff)) throw new Error("invalid durability as_of");
   const evidence = new Set(options.evidenceCommits ?? []);
-  const shallow = (await git(["rev-parse", "--is-shallow-repository"], { cwd })).trim() === "true";
-  const boundary = shallow ? (await git(["rev-list", "--first-parent", "--max-parents=0", head], { cwd })).trim().split("\n")[0] : undefined;
+  try {
+  const shallow = (await gitData(["rev-parse", "--is-shallow-repository"], cwd, budget)).toString("utf8").trim() === "true";
+  const boundary = shallow ? (await gitData(["rev-list", "--first-parent", "--max-parents=0", head], cwd, budget)).toString("utf8").trim().split("\n")[0] : undefined;
   let parent: string | undefined, selected: LoggedCommit[];
-  if (cutoff === undefined) selected = await logCommits(cwd, head);
-  else {
-    const ordered = (await git(["rev-list", "--first-parent", "--reverse", "--timestamp", head], { cwd })).trim().split("\n")
+  const ordered = (await gitData(["rev-list", "--first-parent", "--reverse", "--timestamp", head], cwd, budget)).toString("utf8").trim().split("\n")
       .filter(Boolean).map((line) => {
         const [time, commit] = line.split(" ");
-        if (!commit || !Number.isFinite(Number(time))) throw new Error("invalid durability Git history position");
+        if (!commit || !Number.isFinite(Number(time))) throw new HistoryUnavailable("invalid durability Git history position");
         return { time: Number(time) * 1000, commit };
       });
+  if (cutoff === undefined) selected = await logCommits(cwd, head, ordered.map((item) => item.commit), budget);
+  else {
     const end = asOf ?? Number.POSITIVE_INFINITY;
     const index = ordered.findIndex((item) => evidence.has(item.commit) || item.time >= cutoff && item.time <= end);
     if (index < 0) selected = [];
     else {
       parent = ordered[index - 1]?.commit;
-      selected = await logCommits(cwd, head, parent);
+      selected = await logCommits(cwd, head, ordered.slice(index).map((item) => item.commit), budget, parent);
     }
   }
   const blobs = new Set<string>();
@@ -319,7 +393,16 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
       if (oid(change.newOid)) blobs.add(change.newOid);
     }
   }
-  const contents = await readBlobsById(blobs, { cwd });
+  const objects = await readObjects(cwd, [...selected.map((commit) => commit.commit), ...blobs], budget);
+  checkBudget(budget);
+  for (const commit of selected) {
+    const object = objects.get(commit.commit);
+    if (object?.type !== "commit") throw new HistoryUnavailable("missing durability Git commit");
+    const separator = object.body.indexOf("\n\n");
+    if (separator < 0) throw new HistoryUnavailable("invalid durability Git commit");
+    commit.message = object.body.toString("utf8", separator + 2);
+  }
+  const contents = new Map([...objects].filter(([, object]) => object.type === "blob").map(([id, object]) => [id, object.body]));
   let next = emptyDurabilityState();
   if (boundary && !selected.some((item) => item.commit === boundary)) {
     next.gaps.push({ from_commit: null, to_commit: boundary, path: null, reason: "lineage-unavailable", uncertain_lines: null });
@@ -351,8 +434,13 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
     steps.push({ commit: commit.commit, parent: commit.parent, integrated_at: commit.integrated_at, message: commit.message, paths });
   }
   next = advanceDurability(next, steps);
+  checkBudget(budget);
   next.processed_head = head;
   return next;
+  } catch (error) {
+    if (error instanceof HistoryUnavailable) return unavailable(head);
+    throw error;
+  }
 }
 
 export async function durabilityInputs(cwd: string): Promise<{

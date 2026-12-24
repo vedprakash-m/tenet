@@ -11,7 +11,7 @@ import { loadPolicy } from "../policy/index.js";
 import { healthAreaDefinitions } from "../policy/load.js";
 import type { Selector } from "../policy/types.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
-import { durabilityView, reduceDurability } from "../verify/durability.js";
+import { durabilityView, emptyDurabilityState, reduceDurability } from "../verify/durability.js";
 import { durabilityInputs, readDurabilityHistory } from "../verify/durability-history.js";
 import type { Board } from "../types/generated.js";
 import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
@@ -532,14 +532,25 @@ export const boardCommand = {
 				if ((error as { code?: string }).code !== "TN-POLICY-MISSING") throw error;
 			}
 			const now = context.now().toISOString();
-			const inputs = await durabilityInputs(context.cwd);
 			let matched = false;
-			const state = await readDurabilityHistory({ cwd: context.cwd, asOf: now,
-				evidenceCommits: [...inputs.integrations, ...inputs.attribution].map((item) => item.commit),
-				paths, onMatch: () => { matched = true; } });
+			let state = emptyDurabilityState();
+			const inputs = paths.length ? await durabilityInputs(context.cwd) : { integrations: [], attribution: [] };
+			if (paths.length) {
+				state = await readDurabilityHistory({ cwd: context.cwd, asOf: now,
+					evidenceCommits: [...inputs.integrations, ...inputs.attribution].map((item) => item.commit),
+					paths, onMatch: () => { matched = true; } });
+			} else {
+				state.processed_head = await git(["rev-parse", "--verify", "--quiet", "HEAD"], { cwd: context.cwd }).then((value) => value.trim(), () => null);
+			}
+			const unavailable = paths.length > 0 && !Object.keys(state.commits).length &&
+				state.gaps.some((gap) => gap.from_commit === null && gap.to_commit === state.processed_head && gap.path === null && gap.reason === "lineage-unavailable");
+			if (!paths.length) {
+				state.gaps.push({ from_commit: null, to_commit: state.processed_head, path: null, reason: "lineage-unavailable", uncertain_lines: null });
+			}
 			const reduced = reduceDurability(state, inputs.integrations, inputs.attribution, now);
 			const value = durabilityView(reduced, now);
-			if (!matched) value.message = "No paths matched the project policy.";
+			if (!matched) value.message = !paths.length ? "No paths are configured to measure." :
+				unavailable ? "History is incomplete; durability is unknown." : "No paths matched the project policy.";
 			if (context.json) return { result: value };
 			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n${value.unknown_author_commits} ${value.unknown_author_commits === 1 ? "commit has" : "commits have"} no known author.\n${value.message ? `${value.message}\n` : ""}`);
 			return { value: null };
