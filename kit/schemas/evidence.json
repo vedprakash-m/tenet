@@ -22,6 +22,50 @@
         "minLength": 1
       }
     },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "external-holdout"
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tested_commit": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40,64}$"
+        },
+        "policy_digest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "check": {
+          "type": "string",
+          "minLength": 1
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "builder_cannot_read": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "repository",
+        "tested_commit",
+        "policy_digest",
+        "check",
+        "complete",
+        "passed",
+        "builder_cannot_read"
+      ]
+    },
     "kind": {
       "anyOf": [
         {

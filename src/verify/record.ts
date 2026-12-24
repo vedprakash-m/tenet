@@ -38,6 +38,7 @@ import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 import { countsWithoutSignature } from "./person-present.js";
+import { assureGate } from "./assure-readiness.js";
 import { approvalsOwed } from "./approvals-by-risk.js";
 import { campaignRecord, campaignRequestEligible, campaignRequestPending, campaignTargetLevel } from "./campaign-record.js";
 import { mergedPromiseObservations, type PromiseRecord } from "./promise-records.js";
@@ -1517,12 +1518,34 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     } else ruleOutcomes.push({ rule: "health-ratchet", mode: "enforce", would_block: true, reason });
     notes.push(reason);
   }
+  // Nothing here runs unless the target or the change asks for `assure`.
+  const assure = loaded && !loaded.warning ? await assureGate({
+    cwd, repository: event.repository, policy: loaded.policy, base: tested.base, tested: tested.commit, pr, evaluation,
+    loadHead: () => deps.policy ? deps.policy(tested.commit, cwd) : loadPolicy({ ref: tested.commit, cwd }),
+    records: options.records, evidence: options.evidence,
+    verifyKey: options.healthIntegrationVerifyKey ?? options.signingKey, now,
+  }) : null;
+  if (assure?.missing.length) {
+    const reason = `assure: missing ${assure.missing.join("; ")}`;
+    ruleOutcomes.push({ rule: "person-present-policy", mode: "enforce", would_block: true, reason });
+    notes.push(reason);
+  }
+  // A later delivery of this run can find other approvals or observations: it is kept beside the first record and its
+  // signed evidence, never over them. A first delivery keeps the usual names.
+  const assureKey = assure && run && await options.records.read([`proof/${work}/latest`])
+    .then(({ files }) => Object.values(files).some((bytes) => bytes.includes(evaluation)), () => false)
+    ? sha256(jcs(assure.missing)) : undefined;
+  if (assureKey) healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, assure: assureKey }));
+  if (assure?.request && pr && forge.postDecisionRequest) {
+    healthRequests.push({ gate: { next: { action: "request-decision" } }, commit: pr.head,
+      publish: forge.postDecisionRequest.bind(forge, pr.number), ...assure.request });
+  }
   const counted: Array<[string, string[]]> = [];
   const owed = loaded && pr ? await approvalsOwed({ policy: loaded.policy, level, cwd, repository: event.repository,
     base: pr.base, head: card.tested.head, pr, records: options.records, forge, counted }) : undefined;
   // A later delivery of this run may find other approvals: it is kept beside the first record, never over it.
-  const approvalsKey = counted.length ? sha256(jcs(counted)) : undefined;
-  if (approvalsKey) healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, approvals: approvalsKey }));
+  const approvalsKey = counted.length || assureKey ? sha256(jcs(assureKey ? [counted, assureKey] : counted)) : undefined;
+  if (counted.length) healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, approvals: approvalsKey }));
   if (owed) {
     ruleOutcomes.push({ rule: "approvals-by-risk", mode: "enforce", would_block: true, reason: owed });
     notes.push(owed);

@@ -16,6 +16,7 @@ import {
   alpha0Cap,
   modeRank,
   assureHoldout,
+  supportsAssure,
   rawRuleDefaults,
   ruleDefaults,
   ruleMode as resolveRuleMode,
@@ -82,7 +83,7 @@ function levelAvailable(level: Level, standard: string): boolean {
   if (standard.startsWith("~0.0") || packageVersion().startsWith("0.0.")) {
     return false;
   }
-  return level === "verify";
+  return level === "verify" || supportsAssure(standard);
 }
 
 function effectivePolicyLevel(level: Level, standard: string): Level {
@@ -359,6 +360,9 @@ export async function loadPolicy(options: PolicyOptions = {}): Promise<Policy> {
   const policy = normalizePolicy(data as TenetYaml);
   if (!assureHoldout(policy)) {
     throw policyError("TN-POLICY-SCHEMA", message("TN-POLICY-SCHEMA", { detail: "assure requires holdout.mode external" }), { file: "tenet.yaml" });
+  }
+  if (policy.level === "assure" && !policy.holdout?.check) {
+    throw policyError("TN-POLICY-SCHEMA", message("TN-POLICY-SCHEMA", { detail: "assure requires holdout.check, the name of the external check" }), { file: "tenet.yaml" });
   }
   checkApprovals(policy);
   if (options.ref) {

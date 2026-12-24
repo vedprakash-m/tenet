@@ -8,7 +8,11 @@ import { errorFinding, fail, type Finding } from "../core/output.js";
 import {
   changeLevel,
   PolicyPromotionError,
+  supportsAssure,
 } from "../policy/modes.js";
+import { message } from "../core/messages.js";
+import { policyError } from "../policy/errors.js";
+import type { Policy } from "../policy/types.js";
 import type {
   GateLevel,
   GateRuleMode,
@@ -28,6 +32,20 @@ type LevelDependencies = {
   level?: typeof level;
 };
 
+/** What `tenet.yaml` must already hold before the level can be written; the rest is checked by the recorder. */
+function assurePrerequisites(policy: Policy): void {
+  const missing = [
+    ...policy.holdout?.mode === "external" ? [] : ["holdout.mode external"],
+    ...policy.holdout?.check ? [] : ["holdout.check"],
+    ...policy.owners?.some((owner) => owner.keys?.some((key) => !key.revoked && key.public_key.startsWith("sk-")))
+      ? [] : ["an owner with a registered security key"],
+  ];
+  if (missing.length) {
+    throw policyError("TN-POLICY-SCHEMA", message("TN-POLICY-SCHEMA", { detail: `assure requires ${missing.join(", ")}` }),
+      { file: "tenet.yaml" });
+  }
+}
+
 export async function level(target: GateLevel, options: LevelOptions = {}) {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const policy = await loadPolicy({ cwd });
@@ -43,6 +61,7 @@ export async function level(target: GateLevel, options: LevelOptions = {}) {
     level?: GateLevel;
     rules?: Record<string, GateRuleMode>;
   };
+  if (target === "assure" && supportsAssure(raw.standard ?? policy.standard)) assurePrerequisites(policy);
   const decision = options.decision ??
     await storedPolicyDecision(cwd, undefined, options.now ?? new Date());
   const result = changeLevel({

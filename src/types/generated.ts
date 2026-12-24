@@ -567,6 +567,16 @@ export type Evidence = {
   base?: string;
 };
   claims: Array<string>;
+  observation?: {
+  type: "external-holdout";
+  repository: string;
+  tested_commit: string;
+  policy_digest: string;
+  check: string;
+  complete: boolean;
+  passed: boolean;
+  builder_cannot_read: boolean;
+};
   kind?: "check" | "measurement" | "attestation" | "observation" | "review" | "proof" | "simulation" | "differential" | string;
   method: string;
   cases?: {
@@ -1214,6 +1224,7 @@ export type TenetYaml = {
 };
   holdout?: {
   mode: "external" | "in-repo";
+  check?: string;
 };
   owners?: Array<{
   id: string;

@@ -864,15 +864,17 @@ export async function persistDecisionAnswer(input: {
       .filter((item) => item.repository === event.repository && item.work === `pr-${pr}` &&
         item.evaluation_id === reply.evaluation_id && Date.parse(item.presented_at) <= Date.parse(event.created_at))
       .sort((left, right) => Date.parse(right.presented_at) - Date.parse(left.presented_at));
-    const presentation = presentations[0];
-    if (!presentation) return;
-    const raw = snapshot.files[decisionRecordPath(presentation.request_id)];
-    if (!raw) return;
-    const request = JSON.parse(raw) as DecisionRequest;
-    const changes: Lines = {};
-    const signed = await signedReply(request, presentation, event, reply.signature, snapshot, changes,
-      { committers: input.committers, bots: input.bots });
-    prepared = { request_id: request.request_id, signed, changes };
+    // Several requests may wait on one evaluation: the signature itself says which one it answers.
+    for (const presentation of presentations) {
+      const raw = snapshot.files[decisionRecordPath(presentation.request_id)];
+      if (!raw) continue;
+      const request = JSON.parse(raw) as DecisionRequest;
+      const changes: Lines = {};
+      const signed = await signedReply(request, presentation, event, reply.signature, snapshot, changes,
+        { committers: input.committers, bots: input.bots });
+      if (signed || !prepared) prepared = { request_id: request.request_id, signed, changes };
+      if (signed) break;
+    }
   };
   const kept = await keepDecisionFiles(store, () => store.readDecisions(pr), "tenet: decision answer",
     (snapshot) => {
@@ -930,7 +932,9 @@ export async function persistDecisionAnswer(input: {
         presentation.proof.owners.some(({ id, forge_accounts }) =>
           (request.allowed_actors.includes(id) || delegated.get(request.request_id)?.actors.includes(id)) &&
           forge_accounts.some((account) => sameLogin(account, event.actor_login))));
-      const eligible = explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
+      const signedFor = prepared?.signed ? matching.filter(({ request }) => request.request_id === prepared!.request_id) : [];
+      const eligible = reply?.kind === "sign" && signedFor.length ? signedFor :
+        explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
       const binding = eligible[0] ?? (bindings.length === 1 ? bindings[0] : undefined);
       const observation = {
         forge_source_id: event.source_id, content_digest: event.content_digest, created_at: event.created_at,
