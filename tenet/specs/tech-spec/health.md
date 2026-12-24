@@ -93,6 +93,8 @@ The proposed [matrix rules](health-followon-reduction.md#5-matrix-and-multi-run-
 
 The proposed [tightening and recovery rules](health-followon-reduction.md#6-automatic-baseline-tightening) define per-key epochs, CAS and recovery through CP-0046 receipts. The receipt ID names the stored file and the full canonical receipt digest binds predecessors. The two proposed diagnostic registrations still need Owner approval under contracts §13.
 
+`health.auto_tighten: true` lets a recorded run on the default branch, at `verify` or above, tighten a limit when the health evidence is complete and proved, nothing is degraded, and every blocking rule passed except the acceptance rule, which applies only to pull requests. The recorder judges a change against the stricter of the reviewed limit and the automatic one; `tenet verify --local` shows only the reviewed one and says so. Without the key it never starts. `false` switches it off and an earlier automatic limit is then ignored; a project that has used it sets `false` rather than deleting the key, because a limit left behind still counts in the merge-safety check. A reviewed reset replaces an automatic limit. Automatic recovery after a lost write stays off until it gets its own decision.
+
 ## 7. Paired-hunk finding ratchet
 
 > **Needs Owner approval for CP-0065.**
