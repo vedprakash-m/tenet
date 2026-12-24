@@ -14,7 +14,7 @@ const { loadPolicy } = await import("../../dist/policy/index.js");
 const { decisionRevision } = await import("../../dist/verify/decisions.js");
 const { makeRequest, recordAnswer } = await import("../../dist/verify/decisions.js");
 const { record, recordAll } = await import("../../dist/verify/record.js");
-const { GitRecords, recordsRef } = await import("../../dist/verify/records.js");
+const { GitRecords, persistDecisionAnswer, recordsRef } = await import("../../dist/verify/records.js");
 
 const baseBranch = "claude/046-third";
 const repository = "fixture/checkout";
@@ -51,7 +51,7 @@ function bundle(head: string, base: string) {
   ]));
 }
 
-async function fixture(t: TestContext, changed: string) {
+async function fixture(t: TestContext, changed: string, seed = true, level = "verify") {
   const origin = await tmpRepo("campaign-record-origin");
   const repo = await tmpRepo("campaign-record-work");
   t.after(async () => {
@@ -63,7 +63,8 @@ async function fixture(t: TestContext, changed: string) {
   repo.git(["remote", "add", "origin", remote]);
   await repo.write("tenet.yaml", [
     "standard: 0.1.1",
-    "level: verify",
+    `level: ${level}`,
+    "owners: [{id: Owner, name: Owner, forge_accounts: [Ana]}]",
     "paths: {records: tenet}",
     "specs: {id_prefix: R}",
     "checks:",
@@ -100,9 +101,11 @@ async function fixture(t: TestContext, changed: string) {
   };
   const filename = `decisions/${sha256(jcs(decision))}.json`;
   const empty = await records.read([]);
-  assert.equal(await records.write(empty, { [filename]: jcs(decision) + "\n" }, "file campaign approval"), true);
-  assert.ok(repo.git(["ls-remote", "origin", recordsRef]).trim());
-  assert.deepEqual((await records.readFiledDecisions()).files, { [filename]: jcs(decision) + "\n" });
+  if (seed) {
+    assert.equal(await records.write(empty, { [filename]: jcs(decision) + "\n" }, "file campaign approval"), true);
+    assert.ok(repo.git(["ls-remote", "origin", recordsRef]).trim());
+    assert.deepEqual((await records.readFiledDecisions()).files, { [filename]: jcs(decision) + "\n" });
+  }
 
   const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at };
   const pull = { number: 1, head, base, body, author: "Bot" };
@@ -150,6 +153,37 @@ test("recorder reports an outside-scope child without inheriting the filed appro
   const notes = result.card.why.map(({ text }) => text).filter((text) => /campaign/i.test(text));
   assert.ok(notes.some((text) => text.includes("outside-scope")), notes.join("\n"));
   assert.ok(!notes.some((text) => text.includes("campaign approval: inherited")), notes.join("\n"));
+});
+
+test("recorder requests a missing campaign approval from the target's owners", async (t) => {
+  const { event, deps, options, records } = await fixture(t, "services/a.ts", false);
+  const posted: string[] = [];
+  Object.assign(options.forge, { postDecisionRequest: async (_pr: number, text: string) => {
+    posted.push(text);
+    return { visible_source_id: "1", presented_at: at };
+  } });
+  const result = await record(event, deps, options);
+  assert.equal(result.wrote, true);
+  assert.equal(posted.length, 1);
+  assert.match(posted[0] ?? "", /Approve campaign CP-1000/);
+  const stored = (await records.readDecisions(1)).files;
+  assert.ok(Object.entries(stored).some(([name, raw]) => name.startsWith("decisions/requests/") &&
+    JSON.parse(raw).decision_name === "campaign-approval"));
+  const answer = await persistDecisionAnswer({ pr: 1, store: records, current: { evaluation_id: result.card.evaluation_id, commit: event.run.head },
+    event: { kind: "issue_comment", repository, source_id: "2", content_digest: "sha256:" + "b".repeat(64),
+      created_at: "2026-12-23T00:00:01Z", actor_login: "Ana", body: `/tenet approve @${result.card.evaluation_id}` } });
+  assert.equal(answer.kept, true);
+  assert.equal(answer.result.decision?.name, "campaign-approval");
+  const again = await record(event, deps, options);
+  assert.ok(again.card.why.some(({ text }) => text.includes("campaign approval: inherited")));
+  assert.equal(again.wrote, true);
+  assert.equal(posted.length, 1);
+});
+
+test("observe projects keep their recorder card unchanged when campaign files exist", async (t) => {
+  const { event, deps, options } = await fixture(t, "services/a.ts", true, "observe");
+  const result = await record(event, deps, options);
+  assert.ok(!result.card.why.some(({ text }) => text.includes("campaign approval:")));
 });
 
 test("campaign approval replies retain their decision name", () => {
