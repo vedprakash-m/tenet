@@ -392,6 +392,8 @@ export async function withReservationStateLock<T>(
 	checkout: string,
 	work: string,
 	operation: (identity: ProcessIdentity) => Promise<T>,
+	/** `claims` puts the claim files elsewhere; `waitMs` waits that long for a live holder instead of refusing. */
+	options: { claims?: string; waitMs?: number } = {},
 ): Promise<T> {
 	const identity = await captureProcessIdentity(
 		process.pid,
@@ -400,7 +402,8 @@ export async function withReservationStateLock<T>(
 		false,
 		false,
 	);
-	const claims = path.join(checkout, ".tenet", "runner", "state-claims");
+	const claims =
+		options.claims ?? path.join(checkout, ".tenet", "runner", "state-claims");
 	const claimId = randomUUID();
 	const choosing = path.join(claims, `${claimId}.choosing.json`);
 	const claimPath = path.join(claims, `${claimId}.json`);
@@ -426,7 +429,7 @@ export async function withReservationStateLock<T>(
 		const mine: StateClaim = { ...base, ticket };
 		await writeJsonAtomic(claimPath, mine, "exclusive");
 		await rm(choosing, { force: true });
-		const deadline = Date.now() + 30_000;
+		const deadline = Date.now() + (options.waitMs ?? 30_000);
 		while (true) {
 			const stable = await cleanStateClaims(claims, checkout);
 			const choosingActive = stable.some(
@@ -447,7 +450,12 @@ export async function withReservationStateLock<T>(
 						(left.ticket ?? 0) - (right.ticket ?? 0) ||
 						left.claim_id.localeCompare(right.claim_id),
 				)[0];
-			if (winner?.claim_id !== claimId) throw busyClaim(work, "active");
+			if (winner?.claim_id !== claimId) {
+				if (options.waitMs === undefined || Date.now() >= deadline)
+					throw busyClaim(work, "active");
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				continue;
+			}
 			return await operation(identity);
 		}
 	} finally {
