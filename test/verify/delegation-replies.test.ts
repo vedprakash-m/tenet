@@ -6,6 +6,7 @@ import { makeRequest, parseDecisionReply, type DecisionAnswerEvent } from "../..
 import { GitRecords, persistDecisionAnswer, retainDecisionPresentation, retainDecisionRequest } from "../../dist/verify/records.js";
 import { storedDelegationAllows } from "../../dist/verify/delegation-replies.js";
 import { recordedHealthDecisions } from "../../dist/verify/health-record.js";
+import { canDelegate, delegatedActors } from "../../dist/verify/delegation.js";
 import { definitionAnswer } from "../../dist/work/approvals.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
@@ -114,6 +115,11 @@ test("[AB-2] real recorder and GitRecords grant, apply and revoke a delegation w
   assert.equal(protectedGrant.kept, false);
   assert.equal(protectedGrant.result.decision, null);
   assert.ok(protectedGrant.result.findings.some(({ code }) => code === "TN-DEC-ACTOR"));
+  const campaignGrant = await persistDecisionAnswer({ pr: 7, store, current, event: event("13", "Alice",
+    "/tenet delegate campaign-approval bob 2026-12-24T12:00:00Z pr-7", "2026-12-24T10:01:41Z"), delegation: context });
+  assert.equal(campaignGrant.kept, false);
+  assert.equal(campaignGrant.result.decision, null);
+  assert.ok(campaignGrant.result.findings.some(({ code }) => code === "TN-DEC-ACTOR"));
   const grant = await persistDecisionAnswer({ pr: 7, store, current, event: event("1", "Alice",
     "/tenet delegate approve-definition bob 2026-12-24T12:00:00Z pr-7", "2026-12-24T10:00:00Z"), delegation: context });
   assert.equal(grant.kept, true);
@@ -158,4 +164,17 @@ test("[AB-2] real recorder and GitRecords grant, apply and revoke a delegation w
     "/tenet approve @eval", "2026-12-24T10:06:00Z"), delegation: { ...context, committers: ["Bob"] } });
   assert.equal(own.result.decision, null);
   assert.ok(own.result.findings.some(({ code }) => code === "TN-DEC-ACTOR"));
+});
+
+test("[AB-4] campaign approval is never delegated, including old stored grants", () => {
+  assert.equal(canDelegate("campaign-approval"), false);
+  const revision = "sha1:" + "b".repeat(40);
+  const old = { id: "old-campaign", kind: "delegate" as const, target: "campaign-approval", actor: "alice",
+    subject: { kind: "commit" as const, digest: "sha1:" + "a".repeat(40) }, scope: { to: "bob", work: "*" },
+    expiry: "2026-12-24T12:00:00Z", proof: { strength: "forge-verified", via: "reply", policy_revision: revision } };
+  const result = delegatedActors({ records: [{ decision: old, issued_at: "2026-12-24T10:00:00Z" }],
+    owners: policy.owners, holders: ["alice"], name: "campaign-approval", work: "pr-7", at: "2026-12-24T10:01:00Z",
+    change_author: "author", committers: ["other"], bots: [], policy_revision: revision, required_strength: "forge-verified" });
+  assert.deepEqual(result.actors, []);
+  assert.equal(result.ignored[0]?.reason, "not-delegable");
 });
