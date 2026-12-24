@@ -25,15 +25,18 @@ function runGit(args: string[], options: GitOptions = {}, binary = false): Promi
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
     child.on("error", reject);
+    // Git may stop before it has read everything: its exit code and message then say why, so wait for them.
+    let unread = false;
+    child.stdin.on("error", () => { unread = true; });
     child.on("close", (code) => {
       const output = Buffer.concat(stdout);
       const message = Buffer.concat(stderr).toString("utf8").trim();
       options.onStderr?.(message);
-      if (code === 0) {
+      if (code === 0 && !(unread && options.input?.length)) {
         resolve(output);
         return;
       }
-      const error = new Error(message || `git exited with code ${String(code)}`) as Error & {
+      const error = new Error(code === 0 ? "git stopped before reading its input" : message || `git exited with code ${String(code)}`) as Error & {
         code: string | number | null;
         stdout: string | Buffer;
       };

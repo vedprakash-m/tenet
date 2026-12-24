@@ -74,3 +74,10 @@ test("writeRefFiles writes plumbing-only commits without changing the worktree",
     await repository.cleanup();
   }
 });
+
+test("Git's own answer is reported when it stops before reading its input", async () => {
+  const input = Buffer.alloc(8 * 1024 * 1024, 120);
+  await assert.rejects(git(["rev-parse", "--verify", "refs/heads/no-such-branch"], { input }), /Needed a single revision/);
+  // Success is not success when Git did not take what it was given.
+  await assert.rejects(git(["version"], { input }), /stopped before reading its input/);
+});
