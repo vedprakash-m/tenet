@@ -20,7 +20,7 @@ const start = {
   actor_chain: ["runner", "command", "builder"],
   environment: { adapter: "command", host_version: "unknown", platform: "win32", tested: false, allow_untested: true, usd_cap: null },
 };
-const ended = { usage: null, cost: null, state: "done", subrun_summaries: [] };
+const ended = { usage: null, cost: { status: "unknown", amount: null, unit: null }, state: "done", subrun_summaries: [] };
 
 test("[AB-1] run links persist on start, steering and end without changing required fields", async (t) => {
   const repo = await fixture(t);
@@ -41,7 +41,7 @@ test("[AB-1] run links persist on start, steering and end without changing requi
 
 test("[AB-2] invalid and sensitive run links refuse without writing events", async (t) => {
   const repo = await fixture(t);
-  for (const [index, value] of ["not-a-url", "javascript:alert(1)", "http://example.test/preview", "https://user:pass@example.test/session", "https://example.test/?token=abc", "https://example.test/?%74oken=abc", "https://example.test/\npath"].entries()) {
+  for (const [index, value] of ["not-a-url", "javascript:alert(1)", "http://example.test/preview", "https://user:pass@example.test/session", "https://@example.test/session", "https://example.test/?token=abc", "https://example.test/?%74oken=abc", "https://example.test/%74oken/abc", "https://example.test/#%74oken", "https://example.test/?value=%2574oken", "https://example.test/\npath", "https://example.test/%bad%escape"].entries()) {
     const file = `invalid-${index}.json`;
     await repo.write(file, JSON.stringify({ schema_version: 1, type: "run.started", work: "CP-1234", by: "runner", run_id: `00000000-0000-4000-8000-${(index + 10).toString().padStart(12, "0")}`, seq: 0, data: { ...start, session_url: value } }));
     await assert.rejects(recordRun("CP-1234", file, { cwd: repo.path }), (error: unknown) => (error as { code?: string }).code === "TN-WORK-AUTHORITY");

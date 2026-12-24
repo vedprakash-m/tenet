@@ -41,6 +41,9 @@ test("[AB-3] scoped AGENTS are pinned to base, ordered root to nested, and exclu
   assert.deepEqual(rules.map(({ hash }) => hash), ["root rules\n", "source rules\n", "deep rules\n"].map((text) => `sha256:${sha256(text)}`));
   assert.ok(rules.every(({ trust }) => trust === "repository"));
   assert.ok(assigned.findings.some(({ message }) => message.includes("src/link/AGENTS.md")));
+  const repeated = await workAssign("CP-1234", { step: "work" }, { cwd: repo.path });
+  assert.equal(repeated.result.digest, assigned.result.digest);
+  assert.ok(repeated.findings.some(({ message }) => message.includes("src/link/AGENTS.md")));
 });
 
 test("[AB-4] exact assigned files attach only their ancestors and omitted oversized rules are named", async (t) => {

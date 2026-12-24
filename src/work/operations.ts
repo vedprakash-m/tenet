@@ -15,6 +15,7 @@ import { firstLoopStep, loadKit, loadPolicy } from "../policy/index.js";
 import type { Event, Loop, Packet } from "../types/generated.js";
 import { withDefinitionRequest } from "./approvals.js";
 import { defineNext } from "./define-loop.js";
+import { runLink } from "./run-links.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
   actorFor,
@@ -1728,7 +1729,15 @@ function sanitizeRunSubruns(type: string, value: unknown): Array<Record<string, 
 function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknown>): Record<string, unknown> {
   const sanitized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data)) {
-    if (key === "actor_chain") sanitized[key] = sanitizeRunActorChain(type, value);
+    if (key === "session_url" || key === "preview_url") {
+      const link = runLink(value, secretMarker);
+      if (link === undefined) {
+        throw issue("TN-WORK-AUTHORITY", `Run event ${type} field ${key} is not a safe URL.`,
+          "Use HTTPS, or HTTP on localhost, without credentials or secret markers.");
+      }
+      sanitized[key] = link;
+    }
+    else if (key === "actor_chain") sanitized[key] = sanitizeRunActorChain(type, value);
     else if (key === "environment") sanitized[key] = sanitizeRunEnvironment(type, value);
     else if (key === "recovery_action") {
       sanitized[key] = runMetadataText(type, key, value, true);
@@ -1751,13 +1760,13 @@ function sanitizeRunData(type: keyof typeof runKeys, data: Record<string, unknow
 }
 
 const runKeys = {
-  "run.started": new Set(["actor_chain", "environment"]),
-  "run.steered": new Set(["recovery_action"]),
-  "run.ended": new Set(["usage", "cost", "state", "subrun_summaries"]),
+  "run.started": new Set(["actor_chain", "environment", "session_url", "preview_url"]),
+  "run.steered": new Set(["recovery_action", "session_url", "preview_url"]),
+  "run.ended": new Set(["usage", "cost", "state", "subrun_summaries", "session_url", "preview_url"]),
 } as const;
 const requiredRunKeys = {
-  "run.started": runKeys["run.started"],
-  "run.steered": runKeys["run.steered"],
+  "run.started": new Set(["actor_chain", "environment"] as const),
+  "run.steered": new Set(["recovery_action"] as const),
   "run.ended": new Set(["usage", "cost", "state", "subrun_summaries"] as const),
 } as const;
 

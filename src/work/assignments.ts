@@ -17,6 +17,8 @@ import { runBaseline } from "./baseline.js";
 import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
+import { scopedRuleInputs } from "./scoped-rules.js";
+import { pinCommit } from "../core/git.js";
 import { scanText } from "../reports/scan.js";
 
 type JsonObject = Record<string, unknown>;
@@ -401,6 +403,18 @@ export async function workAssign(
       }
     }
     const allowedPaths = [...new Set([...(await definitionScope(identity)), portable(identity.cwd, identity.directory) + "/**"])];
+    const packet = identity.packet as Packet & { "x-base-commit"?: string };
+    const ruleBase = packet["x-base-commit"] ?? (identity.packet.candidate?.base && identity.packet.candidate.base.length >= 40
+      ? identity.packet.candidate.base : "HEAD");
+    const pinned = await pinCommit(ruleBase, { cwd: identity.cwd }).catch(() => {
+      throw problem("TN-WORK-STALE", "The assignment base commit is unavailable.", "Restore the base commit before assigning.");
+    });
+    const scoped = await scopedRuleInputs(identity.cwd, pinned, allowedPaths);
+    inputs.push(...scoped.inputs);
+    const scopedFindings = scoped.omitted.map(({ path: filename, reason }) => ({
+      ...problem("TN-WORK-STALE", `Scoped rule ${filename} was omitted: ${reason}.`, "Review the rule or reduce the scope before assigning."),
+      severity: "warning" as const,
+    }));
     const assignmentDirectory = path.join(identity.cwd, ".tenet", "runs", identity.packet.id, "assignments");
     await mkdir(assignmentDirectory, { recursive: true });
     const previous = await newestAssignment(identity, step.id);
@@ -413,7 +427,7 @@ export async function workAssign(
         findings: [{
           ...problem("TN-WORK-DUPLICATE", `Assignment ${previous.assignment.attempt} is canonical.`, "None needed."),
           severity: "warning",
-        }],
+        }, ...scopedFindings],
       };
     }
     const attempt = previous ? previous.assignment.attempt + 1 : 1;
@@ -458,7 +472,7 @@ export async function workAssign(
     await writeAtomic(path.join(assignmentDirectory, base + ".receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
     return {
       result: { assignment, digest, path: portable(identity.cwd, filename) },
-      findings: [],
+      findings: scopedFindings,
     };
   });
 }
