@@ -176,7 +176,7 @@ Reduction, conflict table per event family, and duplicates: [ALG-05](tech-spec/a
 | `areas` | from CODEOWNERS | `{<name>: {paths, owners, decision_rights, wip}}`; when absent, each CODEOWNERS entry is an area with its owners |
 | `board.refs`, `trust`, `holdout`, `context_budgets` | §8, §7, R-104, §9 | Board inputs; evidence ref and forge; holdout mode; budgets |
 
-On a non-alpha standard that supports `assure`, `level: assure` on the protected target selects that level. Enable it by a reviewed `change-policy` change from `verify`; the activation decision itself requires `person-present`. Validate the prospective `assure` policy and its prerequisites before approving activation. An unsupported or incomplete `assure` request is refused with the missing prerequisite named; it never falls back to a lower level. Projects not selecting `assure` keep their existing behavior.
+On a non-alpha standard that supports `assure`, `level: assure` on the protected target selects that level. Enable it by a reviewed `change-policy` change from `verify`; the activation decision itself requires `person-present`. Validate the prospective `assure` policy and its prerequisites before approving activation. An unsupported or incomplete `assure` request is refused with the missing prerequisite named; it never falls back to a lower level. Projects not selecting `assure` keep their existing behavior. The activation decision clears the protected-file refusal only for a change to `level` in `tenet.yaml`; no other key or protected file may change in the same pull request.
 
 **Rule registry and level defaults.** <!-- provisional -->
 
