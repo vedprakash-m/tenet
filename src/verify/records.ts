@@ -19,7 +19,8 @@ export { keepPromiseObservation } from "./promise-records.js";
 export const recordsRef = "refs/tenet/records";
 
 export function reportRecorderStorageError(ref: string, operation: string, error: unknown): void {
-  let detail = error instanceof Error ? error.message : String(error);
+  let detail = error instanceof Error ? error.message :
+    error && typeof error === "object" && "message" in error && typeof error.message === "string" ? error.message : String(error);
   for (const variable of ["TENET_GITHUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "TENET_SIGNING_KEY"]) {
     for (const value of process.env[variable]?.split(/\r?\n|\\n/) ?? []) {
       if (value) detail = detail.replaceAll(value, "[redacted]");
@@ -84,7 +85,14 @@ export function recordsFiles(
   const existing = snapshot.files[key];
   if (existing !== undefined && existing !== content) throw new Error("record key already holds different content");
   const files: Lines = {};
-  if (entry.promiseObservations?.length) Object.assign(files, promiseRecordFiles(snapshot, entry.promiseObservations));
+  for (const observation of entry.promiseObservations ?? []) {
+    try { Object.assign(files, promiseRecordFiles({ ...snapshot, files: { ...snapshot.files, ...files } }, [observation])); }
+    catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === "TN-SCHEMA" || code?.startsWith("TN-EV-")) report(error);
+      else throw error;
+    }
+  }
   if (entry.outcome) {
     try { Object.assign(files, outcomeFiles(entry.card, entry.outcome, snapshot, report)); }
     catch (error) {

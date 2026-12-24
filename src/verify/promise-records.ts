@@ -255,10 +255,12 @@ export function promiseRecordFiles(snapshot: RecordsSnapshot, observations: read
 
 export async function projectStoredPromise(
   store: Pick<RecordsStore, "read">, work: string, promise: { id: string; promotedAt: string }, asOf: string,
-  context: Pick<PromiseContext, "repository" | "policyRevision">,
+  context: Pick<PromiseContext, "repository"> & Partial<Pick<PromiseContext, "policyRevision">>,
 ) {
   if (!validWork(work)) invalid("Invalid promise work ID.");
-  if (!repositoryName(context?.repository) || !policyRevision(context?.policyRevision)) invalid("Promise projection needs repository and policy revision.");
+  if (!repositoryName(context?.repository) || context.policyRevision !== undefined && !policyRevision(context.policyRevision)) {
+    invalid("Promise projection needs a repository and any supplied policy revision must be valid.");
+  }
   const prefix = `promises/${work}/observations/`;
   const snapshot = await store.read([prefix]);
   const observations: ProjectedObservation[] = Object.entries(snapshot.files).filter(([name]) => name.startsWith(prefix)).map(([name, raw]) => {
@@ -270,7 +272,7 @@ export async function projectStoredPromise(
         !["failure", "escape", "incident", "failed-audit", "restore"].includes(String(value.kind)) ||
         name !== prefix + sha256(jcs([work, value.id])) + ".json" ||
         !repositoryName(value.repository) || !policyRevision(value.policy_revision) || !nonempty(value.filed_by)) invalid(`Invalid stored promise observation ${name}.`);
-    if (value.repository.toLowerCase() !== context.repository.toLowerCase() || value.policy_revision !== context.policyRevision) return [];
+    if (value.repository.toLowerCase() !== context.repository.toLowerCase()) return [];
     utc(value.observedAt);
     return [{ id: value.id, promiseId: value.promiseId, kind: value.kind as ProjectedObservation["kind"], observedAt: value.observedAt }];
   }).flat();
