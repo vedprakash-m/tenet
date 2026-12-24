@@ -198,6 +198,36 @@
     "producer"
   ],
   "$defs": {
+    "x-mutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "report_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "mutation_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^x-": { "type": "integer", "minimum": 0, "maximum": 20000 } },
+          "properties": {
+            "eligible": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "generated": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "executed": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "killed": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "survived": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "invalid": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "equivalent": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "timed_out": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "excluded": { "type": "integer", "minimum": 0, "maximum": 20000 }
+          }
+        },
+        "catching_tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 20000 }, "unit": { "const": "test case" } },
+          "required": ["value", "unit"]
+        }
+      },
+      "required": ["report_digest", "mutation_counts"]
+    },
     "check": {
       "type": "object",
       "additionalProperties": false,
@@ -784,6 +814,10 @@
     }
   },
   "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "x-mutation" } }, "required": ["kind"] },
+      "then": { "properties": { "method": { "const": "mutation" }, "payload": { "$ref": "#/$defs/x-mutation" } }, "required": ["payload"] }
+    },
     {
       "if": {
         "required": [

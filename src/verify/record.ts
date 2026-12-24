@@ -11,6 +11,7 @@ import { signReceipt, type ReceiptKey } from "../core/sign.js";
 import { loadKit, loadPolicy, loopStep, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
 import { isHealthFormat, readHealthReport } from "../reports/health.js";
+import { subject as gitSubject } from "../kernel/subjects.js";
 import type { Finding, ProofCard } from "../types/generated.js";
 import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
@@ -41,6 +42,7 @@ import { countsWithoutSignature } from "./person-present.js";
 import { approvalsOwed } from "./approvals-by-risk.js";
 import { campaignRecord, campaignRequestEligible, campaignRequestPending, campaignTargetLevel } from "./campaign-record.js";
 import { mergedPromiseObservations, type PromiseRecord } from "./promise-records.js";
+import { mutationCardEntry, mutationReport, type MutationRaw } from "./mutation-evidence.js";
 
 export type VerifyEvent =
   | {
@@ -110,6 +112,7 @@ export type RecordOptions = {
   evidence?: RecordsStore;
   publishCheck?: boolean;
   workflow?: string;
+  producerSource?: "ci" | "local";
 };
 
 const emptySubject: Subject = { blessed: false, requirements: [], protected: [], workflow_changed: false, blessings_changed: [] };
@@ -238,6 +241,10 @@ async function verifiedBundles(data: BundleData[], run: WorkflowRun, base: strin
 }
 
 async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Policy["checks"]) {
+  const configured = Object.entries(policy.checks ?? {});
+  const hasMutation = configured.some(([, check]) => check.report === "mutation");
+  const mutationOnly = hasMutation && !configured.some(([, check]) =>
+    ["junit", "ctrf", "go-test-json", "jest-json"].includes(check.report));
   const sealedDirty = bundles.some(({ bundle }) => bundle.checks.some((check) =>
     check.outcome === "inconclusive" || Reflect.get(check, "x-sealed-dirty") === true));
   if (sealedDirty) {
@@ -248,6 +255,7 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
       checkFailedAfterPass: false,
       timedOut: false,
       sealedDirty: true,
+      mutations: [], mutationDiagnostics: [], mutationOnly,
     };
   }
   const reports: TestReport[] = [];
@@ -256,6 +264,8 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
   let checkFailedAfterPass = false;
   let timedOut = false;
   const seen = new Set<string>();
+  const mutations: MutationRaw[] = [];
+  const mutationDiagnostics: Array<{ check: string; diagnostic: string }> = [];
   for (const { bundle, files } of bundles) {
     let count = 0;
     for (const check of bundle.checks) {
@@ -265,6 +275,24 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
       if (check["x-proposed"] && pinned || !format ||
           check["x-report-kind"] !== undefined && check["x-report-kind"] !== format) {
         throw new Error("check is not in target policy or the proposed settings");
+      }
+      if (format === "mutation") {
+        if (check.outcome === "timeout") timedOut = true;
+        const bytes = files.get(check.report);
+        const admitted = mutationReport(bytes, check.name);
+        if ("diagnostic" in admitted) {
+          mutationDiagnostics.push({ check: check.name, diagnostic: admitted.diagnostic });
+        } else {
+          const dimension = (pinned ?? proposed?.[check.name])?.dimension;
+          if (dimension) {
+            if (mutations.some((entry) => entry.check === check.name)) {
+              mutationDiagnostics.push({ check: check.name, diagnostic: "duplicate mutation report" });
+            } else {
+              mutations.push({ check: check.name, dimension, digest: "sha256:" + sha256(bytes!), ...admitted });
+            }
+          } else mutationDiagnostics.push({ check: check.name, diagnostic: "mutation check has no dimension" });
+        }
+        continue;
       }
       if (isHealthFormat(format)) {
         const bytes = files.get(check.report);
@@ -293,21 +321,26 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
       }
     }
   }
-  missing ||= Object.entries(policy.checks ?? {}).some(([name, check]) => !isHealthFormat(check.report) && !seen.has(name));
+  for (const [name, check] of configured) {
+    if (check.report === "mutation" && !seen.has(name)) mutationDiagnostics.push({ check: name, diagnostic: "TN-REPORT-MISSING" });
+  }
+  missing ||= configured.some(([name, check]) => !isHealthFormat(check.report) && check.report !== "mutation" && !seen.has(name));
+  const report = mergeMatrix(missing || malformed || timedOut ? [] : reports);
   return {
-    report: mergeMatrix(missing || malformed || timedOut ? [] : reports),
+    report: mutationOnly && !reports.length ? { ...report, inconclusive: false } : report,
     missing,
     malformed,
     checkFailedAfterPass,
     timedOut,
     sealedDirty: false,
+    mutations, mutationDiagnostics, mutationOnly,
   };
 }
 
 type Evidence = Awaited<ReturnType<typeof readEvidence>>;
 const noEvidence = (): Evidence => ({
   report: mergeMatrix([]), missing: true, malformed: false, checkFailedAfterPass: false,
-  timedOut: false, sealedDirty: false,
+  timedOut: false, sealedDirty: false, mutations: [], mutationDiagnostics: [], mutationOnly: false,
 });
 
 function fields(input: unknown): Record<string, unknown> {
@@ -1456,12 +1489,19 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     careful.reasons.push(...missed.map((id) => `pinned-case-not-passed:${id}`));
   }
   const failed = reports.cases.filter((item) => item.status === "fail" || item.status === "error");
+  const mutations = evidence.mutations.length && loaded
+    ? await gitSubject(tested.commit, { records_dir: loaded.policy.paths.records }, { cwd }).then((subject) =>
+      evidence.mutations.map((entry) => mutationCardEntry(entry, subject, options.producerSource ?? "ci", run ?? { id: "", attempt: 1 })))
+      .catch(() => { notes.push("Mutation evidence subject unavailable"); return []; })
+    : [];
+  for (const { check, diagnostic } of evidence.mutationDiagnostics) notes.push(`Mutation ${check}: ${diagnostic}`);
+  for (const entry of evidence.mutations) for (const problem of entry.problems) notes.push(`Mutation ${entry.check}: ${problem}`);
   const card: ProofCard = {
     schema_version: 1,
     evaluation_id: evaluation,
     tested, acceptance_digest: acceptance.digest, requirements, items,
     tests: {
-      report: evidence.malformed ? "malformed" : evidence.missing ? "missing" : "ok",
+      report: evidence.mutationOnly ? "missing" : evidence.malformed ? "malformed" : evidence.missing ? "missing" : "ok",
       total: reports.cases.length, passed: reports.cases.filter((item) => item.status === "pass").length,
       failed: failed.length, skipped: reports.cases.filter((item) => item.status === "skip").length, failing: failed.map((item) => item.full_name),
     },
@@ -1470,6 +1510,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     workflow_changed: subject.workflow_changed, protected: subject.protected, blessings_changed: subject.blessings_changed,
     deltas: deltas.map(({ doc, added, modified, removed }) => ({ doc, added: added.length, modified: modified.length, removed: removed.length })),
     rules: [], badge: subject.blessed ? "advisory" : "intent-not-yet-blessed", why: [], degraded: [...problems, ...host],
+    ...(mutations.length ? { "x-mutation": mutations } : {}),
   };
   for (const finding of reportFindings) {
     if (finding.code === "TN-POLICY-ALPHA0-CAP" && (finding.rule === "citations-valid" || finding.rule === "budget")) {

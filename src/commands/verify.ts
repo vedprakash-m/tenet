@@ -21,7 +21,7 @@ import { sectionDigest } from "../specs/sections.js";
 import { touched } from "../specs/touched.js";
 import type { Finding, ProofCard } from "../types/generated.js";
 import { autoTighten } from "../verify/health-effective.js";
-import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle.js";
+import { decodeBundle, type BundleData, type CheckEntry, type VerifyDeps } from "../verify/bundle.js";
 import { renderCard, renderCheckSummary } from "../verify/card.js";
 import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
 import { requiredHealthChecks } from "../verify/health.js";
@@ -275,8 +275,9 @@ export function checkFindings(bundle: BundleData["bundle"], policy: Policy, prop
   for (const entry of bundle.checks) {
     const configured = policy.checks?.[entry.name] ?? proposed?.[entry.name];
     const file = configured?.report_path ?? `.tenet/reports/${entry.name}.${configured?.report === "junit" ? "xml" : "json"}`;
-    if (entry.outcome === "report-missing" || entry.outcome === "report-malformed") {
-      const code = entry.outcome === "report-missing" ? "TN-REPORT-MISSING" : "TN-REPORT-MALFORMED";
+    const mutation = (entry as CheckEntry)["x-mutation-diagnostic"];
+    if (entry.outcome === "report-missing" || entry.outcome === "report-malformed" || mutation) {
+      const code = mutation ?? (entry.outcome === "report-missing" ? "TN-REPORT-MISSING" : "TN-REPORT-MALFORMED");
       findings.push({ code, severity: "warning", rule: null, file, line: null, ...message(code, { path: file, kind: configured?.report ?? "" }) });
     }
     if (Reflect.get(entry, "x-sealed-error") === "TN-SEALED-DIRTY") {
@@ -409,6 +410,7 @@ async function runLocalVerify(context: VerifyCommandContext) {
           : (await git(["hash-object", "tenet.yaml"], { cwd: dir })).trim(),
         forge: localForge(decoded),
         records: memoryRecords(),
+        producerSource: "local",
       });
       const card = { ...evaluated.card, "x-local-preview": true } as ProofCard;
       // CP-0062: the local preview has no records, so it cannot apply the automatic limits.
