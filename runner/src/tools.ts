@@ -11,8 +11,6 @@ export type ToolRun = {
 	env?: NodeJS.ProcessEnv;
 	timeoutMs?: number;
 	allowFailure?: boolean;
-	/** Told the child's process number at once; the returned function is called when the child is gone. */
-	onSpawn?: (pid: number) => () => void;
 };
 
 export type ToolResult = {
@@ -47,23 +45,18 @@ export async function runTool(input: ToolRun): Promise<ToolResult> {
 				shell: false,
 				windowsHide: true,
 				windowsVerbatimArguments: spec.argumentLine !== undefined,
-				// A tracked child leads its own group, so that what it starts can be found and stopped with it.
-				detached: input.onSpawn !== undefined && process.platform !== "win32",
 				stdio: ["ignore", "pipe", "pipe"],
 			},
 		);
 		let stdout = "";
 		let stderr = "";
 		let timedOut = false;
-		const gone = child.pid === undefined ? undefined : input.onSpawn?.(child.pid);
 		const timer =
 			input.timeoutMs === undefined
 				? null
 				: setTimeout(() => {
 						timedOut = true;
-						if (input.onSpawn === undefined || child.pid === undefined) child.kill("SIGKILL");
-						else if (process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
-						else spawn("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true });
+						child.kill("SIGKILL");
 					}, input.timeoutMs);
 		child.stdout.setEncoding("utf8");
 		child.stderr.setEncoding("utf8");
@@ -75,12 +68,10 @@ export async function runTool(input: ToolRun): Promise<ToolResult> {
 		});
 		child.once("error", (error) => {
 			if (timer) clearTimeout(timer);
-			gone?.();
 			reject(error);
 		});
 		child.once("close", (code) => {
 			if (timer) clearTimeout(timer);
-			gone?.();
 			const result = { code: code ?? 1, stdout, stderr };
 			if (!timedOut && (code === 0 || input.allowFailure)) {
 				resolve(result);
@@ -102,9 +93,8 @@ export async function git(
 	cwd: string,
 	args: string[],
 	allowFailure = false,
-	limits: Pick<ToolRun, "timeoutMs" | "onSpawn"> = {},
 ): Promise<ToolResult> {
-	return await runTool({ command: "git", args, cwd, allowFailure, ...limits });
+	return await runTool({ command: "git", args, cwd, allowFailure });
 }
 
 export async function gh(
