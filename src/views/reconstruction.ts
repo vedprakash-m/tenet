@@ -185,6 +185,17 @@ function matchingDecision(
   return candidates[0] ?? null;
 }
 
+/** A run can be kept more than once, when an answer changed its result: the record added last is the newest. */
+async function newestProof(cwd: string, tip: string | null, files: Map<string, Stored>, folder: string,
+  run: string): Promise<string> {
+  const plain = `${folder}${run}.json`;
+  const kept = [...files.keys()].filter((name) => name === plain ||
+    name.startsWith(`${folder}${run}-decision-`) && name.endsWith(".json"));
+  if (!tip || !kept.some((name) => name !== plain)) return plain;
+  const added = await git(["log", "--diff-filter=A", "--format=", "--name-only", tip, "--", folder], { cwd });
+  return added.split("\n").find((name) => kept.includes(name)) ?? plain;
+}
+
 export async function reconstructWork(cwd: string, inputWork: string): Promise<WorkReconstruction> {
   if (!/^pr-[1-9][0-9]*$/.test(inputWork)) {
     throw new Error("work must be a pull-request work ID such as pr-144");
@@ -198,7 +209,7 @@ export async function reconstructWork(cwd: string, inputWork: string): Promise<W
   const run = latest ? text(latest.id) : null;
   const attempt = latest ? number(latest.attempt) : null;
   const proofPath = evaluation && key(evaluation) && run && key(run) && attempt !== null && attempt > 0
-    ? `proof/${work}/${evaluation}/${run}-${attempt}.json` : null;
+    ? await newestProof(cwd, tip, files, `proof/${work}/${evaluation}/`, `${run}-${attempt}`) : null;
   const proofEntry = proofPath ? files.get(proofPath) : undefined;
   const proof = proofEntry?.value;
   const proofEvaluation = proof && text(proof.evaluation_id);

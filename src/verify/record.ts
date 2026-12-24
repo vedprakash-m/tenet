@@ -39,6 +39,7 @@ import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPrese
 import { recordCandidate, validCandidateId } from "./attest.js";
 import { countsWithoutSignature } from "./person-present.js";
 import { approvalsOwed } from "./approvals-by-risk.js";
+import { basisDigest, stillCurrent, type Basis } from "./settle.js";
 import { campaignRecord, campaignRequestEligible, campaignRequestPending, campaignTargetLevel } from "./campaign-record.js";
 import { mergedPromiseObservations, type PromiseRecord } from "./promise-records.js";
 
@@ -51,7 +52,9 @@ export type VerifyEvent =
     base?: string;
     policyBase?: string;
   }
-  | { kind: "edited"; repository: string; number: number };
+  | { kind: "edited"; repository: string; number: number;
+    /** The delivery that asked to evaluate the same head again; its result is kept beside the earlier one. */
+    recheck?: string };
 type UnmergedClose = { kind: "pull_request"; action: "closed"; merged: false; repository: string; number: number };
 export type CardResult = { card: ProofCard; conclusion: Conclusion; wrote: boolean };
 type Evaluation = CardResult & {
@@ -68,6 +71,8 @@ type Evaluation = CardResult & {
     stale: boolean;
   } | null;
   healthRequests?: GateDecisionHandoff[];
+  /** What must still hold when a passing result is published, when answers can change it. */
+  basis?: Basis;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
   /** Set only when the project asks for approvals: a signed receipt for other approvals is a new one. */
@@ -635,7 +640,8 @@ export async function record(event: VerifyEvent, deps: VerifyDeps, options: Reco
   };
 }
 
-export async function recordAll(event: VerifyEvent | UnmergedClose, deps: VerifyDeps, options: RecordOptions): Promise<CardResult[]> {
+export async function recordAll(event: VerifyEvent | UnmergedClose, deps: VerifyDeps, options: RecordOptions,
+  attempt = 0): Promise<CardResult[]> {
   if (event.kind === "pull_request") return [];
   if (event.kind === "workflow_run" && !event.base && !event.policyBase && !event.pulls?.length) {
     event = {
@@ -654,6 +660,8 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   const results: Evaluation[] = [];
   for (const pr of candidates) results.push(await evaluate(event, pr, deps, options));
   if (!results.length) return [];
+  // Which request for a result this is: a result evaluated again is kept beside the earlier one.
+  const delivery = event.kind === "workflow_run" ? `${event.run.id}-${event.run.attempt}` : event.recheck ?? "edited";
   const initial = summaries(results, options);
   let lost = false;
   let decisionDegraded = false;
@@ -679,6 +687,14 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         }
       }
     }
+    // A later answer may change the card of a run already kept: keep this one too, and say which is newest.
+    const rechecked = event.kind === "edited" && event.recheck
+      ? sha256(jcs({ delivery: event.recheck, card, conclusion: result.conclusion })) : undefined;
+    if (rechecked) {
+      result.healthDecisionKey = sha256(jcs({ health: result.healthDecisionKey ?? null, recheck: rechecked }));
+      // The test run's record already holds these observations.
+      delete result.healthObservations;
+    }
     const signedLevel = signedEvidenceLevel(result.level);
     if (signedLevel) {
       let signed: ReturnType<typeof signReceipt> | undefined;
@@ -693,7 +709,8 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
           signed = signReceipt({
             schema_version: 1,
             id: `${card.evaluation_id}-${run.id}-${run.attempt}` +
-              (result.approvalsKey ? `-approvals-${result.approvalsKey.slice(0, 16)}` : ""),
+              (result.approvalsKey ? `-approvals-${result.approvalsKey.slice(0, 16)}` : "") +
+              (rechecked ? `-recheck-${rechecked.slice(0, 16)}` : ""),
             subject_digest: `sha256:${sha256(jcs(subject))}`,
             repository: event.repository,
             work: result.work,
@@ -811,8 +828,42 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   void initial;
   void lost;
   void evidenceDegraded;
-  if (options.publishCheck !== false) await publish(results, summaries(results, options).text, options);
+  if (options.publishCheck !== false) {
+    // A passing result is published only while what it rests on still holds; a failing one always may be.
+    if (results.every(({ conclusion }) => conclusion !== "failure") && !await current(results, options)) {
+      const only = results.length === 1 ? results[0]?.basis : undefined;
+      if (only && attempt < 2) {
+        return recordAll({ kind: "edited", repository: event.repository, number: only.pr,
+          recheck: `${delivery.replace(/\+\d+$/u, "")}+${attempt + 1}` }, deps, options, attempt + 1);
+      }
+      for (const result of results) await notSettled(result, delivery, options);
+    }
+    await publish(results, summaries(results, options).text, options);
+  }
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
+}
+
+async function current(results: Evaluation[], options: RecordOptions): Promise<boolean> {
+  for (const { basis } of results) {
+    if (basis && !await stillCurrent(basis, options)) return false;
+  }
+  return true;
+}
+
+/** Answers or runs kept changing: say so, and keep that too, so a reader of the records sees what the check says. */
+async function notSettled(result: Evaluation, delivery: string, options: RecordOptions): Promise<void> {
+  const { card, run } = result;
+  result.conclusion = "failure";
+  card.degraded.push("not settled");
+  card.why.push({ text: "not settled, run the check again", class: "host" });
+  if (!run) return;
+  try {
+    await keepRecord(options.records, { work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
+      at: options.now().toISOString(), card, rules: result.rules,
+      healthDecisionKey: sha256(jcs({ unsettled: card, delivery })) }, options.waitForRetry);
+  } catch (error) {
+    reportRecorderStorageError(recordsRef, "keep failed", error);
+  }
 }
 
 async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[], deps: VerifyDeps,
@@ -977,6 +1028,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   }) : undefined;
   const workflow = options.workflow ?? loaded?.policy.ci?.test_workflow ?? "Tenet tests";
   if (!run) run = await forge.latestRun(head, workflow);
+  // Read before the answers are, so that a change made while they are read is seen.
+  const basis = pr && !pr.mergedAt && loaded?.policy.approvals && signedEvidenceLevel(loaded.policy.level)
+    ? { pr: pr.number, head, workflow, run, digest: await basisDigest(pr.number, options) } : undefined;
 
   const host: string[] = [];
   let unavailable = false;
@@ -1628,6 +1682,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
     ...(approvalsKey ? { approvalsKey } : {}),
+    ...(basis ? { basis } : {}),
     ...(health && loaded && healthSupervisionSubject(loaded.policy, health.results) ? { healthSupervision: healthSupervisionSubject(loaded.policy, health.results) } : {}),
     ...(healthRequests.length ? { healthRequests } : {}),
     ...(health ? { healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),

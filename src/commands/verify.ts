@@ -13,6 +13,7 @@ import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { healthAreaDefinitions, requestedLevel } from "../policy/load.js";
 import { policyDigestAt } from "../verify/policy-digest.js";
+import { needsRecheck } from "../verify/recheck.js";
 import { isHealthFormat } from "../reports/health.js";
 import { check } from "../specs/check.js";
 import { deltas } from "../specs/deltas.js";
@@ -79,7 +80,9 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   if (env.GITHUB_EVENT_NAME !== "workflow_run" || event.action !== "completed") throw new Error("expected a completed workflow or edited pull request");
   const raw = object(event.workflow_run);
   const run = workflowRun({ ...raw, repository: { ...object(event.repository), ...object(raw.repository) } });
-  if (run.event && run.event !== "pull_request" && run.event !== "push") {
+  // The capture workflow runs on a review or a reply, so its run carries that event.
+  const capture = run.workflow === "Tenet decision capture" && (run.event === "issue_comment" || run.event === "pull_request_review");
+  if (run.event && !capture && run.event !== "pull_request" && run.event !== "push") {
     throw new Error("expected a pull request or push workflow run");
   }
   if (run.event === "push" && run.branch && run.default_branch && run.branch !== run.default_branch) {
@@ -553,11 +556,15 @@ async function decisionRecorder(
       findings, exitCode: failure ? 1 : 0,
     };
   }
-  // The card shows an accepted waiver, and that a definition's approval is only detected.
-  if (decision?.kind === "waive" && decision.name === "accept-health-regression" ||
-      decision?.kind === "approve" && decision.name === "approve-definition") {
-    await record({ kind: "edited", repository: parsed.repository, number: pr.number }, deps, {
+  // An answer can change the card: the same head is evaluated again, signed and kept like a test run's result.
+  const answeredPolicy = await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => undefined);
+  if (needsRecheck(captured.event, decision, answeredPolicy, pr)) {
+    const signingKey = signingKeyFromEnvironment(process.env);
+    await record({ kind: "edited", repository: parsed.repository, number: pr.number, recheck: parsed.run.id }, deps, {
       cwd: context.cwd, now: context.now, version, render: renderCheckSummary, forge, records,
+      evidence: new GitEvidence(context.cwd),
+      ...(process.env.TENET_RECORDS_ONLY === "1" ? { publishCheck: false } : {}),
+      ...(signingKey ? { signingKey } : {}),
     });
   }
   return {
