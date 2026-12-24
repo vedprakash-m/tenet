@@ -7,7 +7,7 @@ import { git } from "../core/git.js";
 import { jcs, sha256, ulid } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { fail, type Finding } from "../core/output.js";
-import { validate } from "../core/schema.js";
+import { safeFactoryText, validate } from "../core/schema.js";
 import { activeLeases } from "../kernel/leases.js";
 import { replay } from "../kernel/replay.js";
 import { subject } from "../kernel/subjects.js";
@@ -15,6 +15,8 @@ import { firstLoopStep, loadKit, loadPolicy } from "../policy/index.js";
 import type { Event, Loop, Packet } from "../types/generated.js";
 import { withDefinitionRequest } from "./approvals.js";
 import { defineNext } from "./define-loop.js";
+import { factoryPurpose, recordFactoryRun } from "./factory.js";
+import { factorySelectors } from "../policy/factory.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
   actorFor,
@@ -36,7 +38,7 @@ type SharedOperation = OperationResult<MutationResult>;
 type WorkNextInput = WorkContext & { work: string };
 type RecordRunInput = WorkContext & { work: string; file: string };
 
-const packetTypes = new Set(["feature", "defect", "risk", "debt", "spec", "experiment", "ops", "agent"]);
+const packetTypes = new Set(["feature", "defect", "risk", "debt", "spec", "experiment", "ops", "agent", "factory"]);
 const lanes = new Set(["quick", "careful", "deep"]);
 
 function utcSeconds(now: Date): string {
@@ -145,6 +147,8 @@ type CreationIntent = {
   title: string;
   type: string;
   work_type: string;
+  purpose?: string;
+  improvement?: string;
   lane: string;
   base: string;
   base_commit: string;
@@ -153,7 +157,7 @@ type CreationIntent = {
 
 async function matchingCreationIntent(
   cwd: string,
-  input: { title: string; type: string; workType: string; lane: string },
+  input: { title: string; type: string; workType: string; lane: string; purpose?: string; improvement?: string },
 ): Promise<{ filename: string; value: CreationIntent } | undefined> {
   const directory = path.join(cwd, ".tenet", "runs", "new");
   try {
@@ -162,7 +166,8 @@ async function matchingCreationIntent(
       const filename = path.join(directory, name);
       const value = JSON.parse(await readFile(filename, "utf8")) as CreationIntent;
       if (value.title === input.title && value.type === input.type &&
-          value.work_type === input.workType && value.lane === input.lane) {
+          value.work_type === input.workType && value.lane === input.lane &&
+          value.purpose === input.purpose && value.improvement === input.improvement) {
         return { filename, value };
       }
     }
@@ -416,6 +421,9 @@ type NewWorkInput = {
   lane?: string;
   base?: string;
   parent?: string;
+  purpose?: string;
+  improvement?: string;
+  allowedDirty?: string[] | undefined;
 };
 
 export async function workNew(
@@ -431,6 +439,7 @@ export async function workNew(
       "Pass --type, --work-type, and a supported --lane.",
     );
   }
+  factoryPurpose(input);
   if (lane === "quick") {
     return {
       result: {
@@ -464,7 +473,8 @@ async function createWork(
         "x-work-type"?: string;
       };
       if (existing.title === input.title && existing.type === input.type &&
-          existing.lane === lane && existing["x-work-type"] === input.workType) {
+          existing.lane === lane && existing["x-work-type"] === input.workType &&
+          existing.purpose === input.purpose && existing.improvement === input.improvement) {
         const branch = `tenet/${entry.name}`;
         await git(["switch", branch], { cwd });
         const identity = await selectedWork(cwd, existing.id);
@@ -488,6 +498,8 @@ async function createWork(
     type: input.type,
     workType: input.workType,
     lane,
+    ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
+    ...(input.improvement !== undefined ? { improvement: input.improvement } : {}),
   });
   const dirty = await dirtyTracked(cwd);
   const recoveryRelative = recovery
@@ -499,6 +511,10 @@ async function createWork(
   const knownPackets = new Map<string, Promise<boolean>>();
   const unexpectedDirty: string[] = [];
   for (const entry of dirty) {
+    if (input.allowedDirty?.some((allowed) => {
+      const prefix = allowed.replaceAll("\\", "/").replace(/\/+$/, "");
+      return entry.path === prefix || entry.path.startsWith(`${prefix}/`);
+    })) continue;
     if (entry.path === ".tenet/runs/new/.lock" || entry.path.startsWith(".tenet/runs/new/.lock.stale-") ||
         entry.path.startsWith(".tenet/runs/new/.lock.owner-")) continue;
     if (entry.path === recoveryRelative || (recoveryStaging && entry.path.startsWith(recoveryStaging + "/"))) continue;
@@ -546,6 +562,8 @@ async function createWork(
   const intent: CreationIntent = recovery?.value ?? {
     ulid: id, alias, slug, title: input.title, type: input.type, work_type: input.workType,
     lane, base: baseRef, base_commit: baseCommit, branch,
+    ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
+    ...(input.improvement !== undefined ? { improvement: input.improvement } : {}),
   };
   if (!recovery) await writeAtomic(intentPath, JSON.stringify(intent, null, 2) + "\n");
   const switchArgs: string[] = branchExists
@@ -564,7 +582,8 @@ async function createWork(
     if (recoveredPacket !== undefined) {
       const packet = parse(recoveredPacket) as Packet & { "x-ulid"?: string; "x-work-type"?: string };
       if (packet.id === alias && packet["x-ulid"] === id &&
-          packet.title === input.title && packet["x-work-type"] === input.workType) {
+          packet.title === input.title && packet["x-work-type"] === input.workType &&
+          packet.purpose === input.purpose && packet.improvement === input.improvement) {
         await rm(intentPath, { force: true });
         const identity = await selectedWork(cwd, id);
         return {
@@ -586,7 +605,7 @@ async function createWork(
     work: alias,
     time: utcSeconds(now),
     by: actor,
-    data: { station: "intake", lane, type: input.type, work_type: input.workType },
+    data: { station: "intake", lane, type: input.type, work_type: input.workType, ...factoryPurpose(input) },
   };
   try {
     await mkdir(path.join(staging, "events"), { recursive: true });
@@ -603,6 +622,7 @@ async function createWork(
       "x-base-commit": baseCommit,
       title: input.title,
       type: input.type as Packet["type"],
+      ...factoryPurpose(input),
       lane: lane as Exclude<Packet["lane"], null | undefined>,
       priority: "standard",
       stage: "intake",
@@ -1812,7 +1832,8 @@ export async function recordRun(
     throw issue("TN-WORK-AUTHORITY", "Run events cannot store transcripts.", "Keep transcript pointers in runner metadata.");
   }
   const allowed = runKeys[runType];
-  const unexpected = Object.keys(data).filter((key) => !allowed.has(key as never));
+  const unexpected = Object.keys(data).filter((key) => !allowed.has(key as never) &&
+    !(runType === "run.started" && ["role", "complexity", "route"].includes(key)));
   if (unexpected.length > 0) {
     throw issue(
       "TN-WORK-AUTHORITY",
@@ -1832,6 +1853,19 @@ export async function recordRun(
   const duplicateEvent = events.find((event) =>
     event.type === request.type && event.data?.run_id === runIdValue && event.data?.seq === request.seq);
   if (duplicateEvent) return duplicate(duplicateEvent.id, shared(identity));
+  const previous = events.findLast((event) => event.data?.run_id === runIdValue && event.type === "run.started");
+  const factory = await recordFactoryRun(identity.cwd, identity.packet, data, previous?.data);
+  if (factory) {
+    for (const field of ["role", "complexity"] as const) {
+      const value = data[field];
+      if (value === undefined) continue;
+      if (!safeFactoryText(value)) throw issue("TN-WORK-AUTHORITY", `Run event ${runType} field ${field} is not a factory name.`,
+        "Use a bounded factory identifier, not opaque text or a credential.");
+      sanitized[field] = value;
+    }
+    if (data.route !== undefined) sanitized.route = factorySelectors(data.route);
+    sanitized.factory = factory;
+  }
   const event = await appendWorkEvent(identity, String(request.type), {
     run_id: runIdValue,
     seq: request.seq,

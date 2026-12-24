@@ -13,6 +13,7 @@ import type { ForgeAdapter } from "./forge.js";
 import { readHealthFloor, recordedHealthDecisions } from "./health-record.js";
 import type { GateDecisionHandoff } from "./record.js";
 import type { RecordsStore } from "./records.js";
+import { countsWithoutSignature } from "./person-present.js";
 
 type Input = {
   cwd: string;
@@ -179,7 +180,7 @@ export async function readIntegrationAnchor(input: Input): Promise<AnchorResult>
   const allowed = (account: string, strength: string) =>
     owners.some((owner) => sameLogin(owner, account)) && !bots.some((bot) => sameLogin(bot, account)) &&
     (before.level !== "verify" && before.level !== "assure" || !!pr.author && !sameLogin(pr.author, account)) &&
-    (strength === "person-present" || before.level !== "assure" && strength === "forge-verified");
+    countsWithoutSignature(strength, before.level);
 
   // The question was asked against the default branch as it stood between the branch point and the merge.
   const askedAgainst = async () => {

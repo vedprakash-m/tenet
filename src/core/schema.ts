@@ -13,8 +13,10 @@ const schemaNames = [
   "claim",
   "criteria",
   "decision",
+  "durability-state",
   "event",
   "evidence",
+  "factory",
   "finding",
   "health-baseline",
   "health-input",
@@ -49,6 +51,67 @@ export type ValidationResult = {
   errors: SchemaError[];
 };
 
+const factorySecret = /(?:^|[-_.:/@])(?:gh[pousr]_[A-Za-z0-9]{4,}|github_pat_[A-Za-z0-9_]{8,}|xox[baprs]-[A-Za-z0-9-]{8,}|sk-(?:proj|ant|svcacct|admin)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|[sr]k_(?:live|test)_[A-Za-z0-9]{8,}|npm_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]{16,}\.)/i;
+
+export function safeFactoryText(value: unknown, _reference = false): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 256) return false;
+  const grammar = /^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$/;
+  return grammar.test(value) && !factorySecret.test(value);
+}
+
+function factoryReferences(value: unknown): SchemaError[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const factory = value as Record<string, unknown>;
+  const workers = factory.workers;
+  if (!workers || typeof workers !== "object" || Array.isArray(workers)) return [];
+  const routing = factory.routing;
+  const errors: SchemaError[] = [];
+  const error = (pointer: string, message: string) => errors.push({ pointer, keyword: "reference", message });
+  const exists = (value: unknown, key: string) => value !== null && typeof value === "object" &&
+    !Array.isArray(value) && Object.hasOwn(value, key);
+  const worker = (id: unknown, pointer: string) => {
+    if (typeof id === "string" && !exists(workers, id)) error(pointer, "unknown worker");
+  };
+  if (routing && typeof routing === "object" && !Array.isArray(routing)) {
+    const routes = routing as Record<string, unknown>;
+    worker(routes.default, "/routing/default");
+    const selectors = new Map<string, string>();
+    if (Array.isArray(routes.rules)) routes.rules.forEach((rule: unknown, index) => {
+      if (!rule || typeof rule !== "object" || Array.isArray(rule)) return;
+      const route = rule as Record<string, unknown>;
+      worker(route.worker, `/routing/rules/${index}/worker`);
+      for (const field of ["role", "complexity"] as const) {
+        if (route[field] !== undefined && !safeFactoryText(route[field])) error(`/routing/rules/${index}/${field}`, `invalid ${field}`);
+      }
+      if (typeof route.worker !== "string") return;
+      const key = JSON.stringify([route.lane, route.role, route.complexity]);
+      const prior = selectors.get(key);
+      if (prior !== undefined && prior !== route.worker) error(`/routing/rules/${index}`, "conflicting workers for the same selectors");
+      selectors.set(key, route.worker);
+    });
+  }
+  for (const [id, item] of Object.entries(workers)) {
+    if (typeof id !== "string" || !safeFactoryText(id)) error("/workers", "invalid worker name");
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    for (const field of ["role", "agent_definition", "model", "harness"] as const) {
+      if (entry[field] !== undefined && !safeFactoryText(entry[field], field !== "role")) {
+        error(`/workers/${field}`, `invalid ${field}`);
+      }
+    }
+    for (const [field, collection] of [["environment", "environments"], ["identity", "identities"]] as const) {
+      const reference = entry[field];
+      if (typeof reference === "string" && !exists(factory[collection], reference)) {
+        error(`/workers/${field}`, `unknown ${field}`);
+      }
+    }
+    if (Array.isArray(entry.channels)) for (const channel of entry.channels) {
+      if (typeof channel === "string" && !exists(factory.channels, channel)) error("/workers/channels", "unknown channel");
+    }
+  }
+  return errors;
+}
+
 type JsonSchema = {
   $id?: string;
   $defs?: Record<string, JsonSchema>;
@@ -80,7 +143,10 @@ export function validate(name: SchemaName, data: unknown, options: { propertyPoi
   const validator = ajv.getSchema(name);
   if (!validator) throw new RangeError(`Unknown schema: ${name}`);
   const ok = validator(data);
-  if (ok) return { ok: true, errors: [] };
+  if (ok) {
+    const errors = name === "factory" ? factoryReferences(data) : [];
+    return { ok: errors.length === 0, errors };
+  }
   return {
     ok: false,
     errors: (validator.errors ?? []).map((error) => {

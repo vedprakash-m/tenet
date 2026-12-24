@@ -505,6 +505,43 @@ export type Decision = {
 };
 };
 
+export type DurabilityState = {
+  schema_version: 1;
+  processed_head: string | null;
+  as_of: string | null;
+  commits: Record<string, {
+  integrated_at: string | null;
+  time_source: "receipt" | "git" | null;
+  work_id: string | null;
+  agent_definition: string | null;
+  work_type: string | null;
+  attribution_revision: string | null;
+  added_lines: number | null;
+}>;
+  open_lines: Record<string, Array<{
+  line: number;
+  origin_commit: string;
+  origin_path?: string | null;
+  origin_line?: number | null;
+  integrated_at: string | null;
+  attribution_revision?: string | null;
+}>>;
+  outcomes: Array<{
+  origin_commit: string;
+  origin_path: string | null;
+  origin_line: number | null;
+  changed_in: string;
+  kind: "rewritten" | "reverted";
+}>;
+  gaps: Array<{
+  from_commit: string | null;
+  to_commit: string | null;
+  path: string | null;
+  reason: "lineage-unavailable" | "oversize-path" | "attribution-conflict";
+  uncertain_lines: number | null;
+}>;
+};
+
 export type Event = {
   id: string;
   prev: Array<string>;
@@ -553,6 +590,42 @@ export type Evidence = {
   identity?: {
   run: string;
   attempt: number;
+};
+};
+
+export type Factory = {
+  schema_version?: 1;
+  workers: {
+  [key: string]: {
+  role: string;
+  agent_definition: string;
+  model?: string;
+  harness?: string;
+  skills?: Array<string>;
+  tool_grants?: Array<string>;
+  environment?: string;
+  identity?: string;
+  channels?: Array<string>;
+};
+};
+  routing?: {
+  default?: string;
+  rules?: Array<{
+  worker: string;
+  lane?: "express" | "quick" | "careful" | "deep";
+  role?: string;
+  complexity?: string;
+}>;
+};
+  environments?: Record<string, Record<string, unknown> | string>;
+  identities?: Record<string, Record<string, unknown> | string>;
+  channels?: Record<string, Record<string, unknown> | string>;
+  triggers?: Record<string, Record<string, unknown> | string>;
+  scorers?: Record<string, Record<string, unknown> | string>;
+  comparison_suites?: Record<string, Record<string, unknown> | string>;
+  critic_model_families?: Array<string>;
+  engine_adapter?: string | {
+  id: string;
 };
 };
 
@@ -854,7 +927,9 @@ export type Pack = {
 export type Packet = {
   id: string;
   title: string;
-  type: "feature" | "defect" | "risk" | "debt" | "spec" | "experiment" | "ops" | "agent";
+  type: "feature" | "defect" | "risk" | "debt" | "spec" | "experiment" | "ops" | "agent" | "factory";
+  purpose?: "improvement" | "mandatory-replacement" | "containment" | "restoration";
+  improvement?: string;
   lane?: "express" | "quick" | "careful" | "deep" | null;
   intent_kind?: "deliver" | "prototype" | "findings-only";
   risk?: {
@@ -1130,6 +1205,9 @@ export type TenetYaml = {
   budget?: number;
 }>;
 };
+  holdout?: {
+  mode: "external" | "in-repo";
+};
   owners?: Array<{
   id: string;
   name: string;
@@ -1287,8 +1365,10 @@ export type Work = {
   alias: string;
   ulid: string;
   title: string;
-  type: "feature" | "defect" | "risk" | "debt" | "spec" | "experiment" | "ops" | "agent" | null;
+  type: "feature" | "defect" | "risk" | "debt" | "spec" | "experiment" | "ops" | "agent" | "factory" | null;
   work_type: string | null;
+  purpose?: "improvement" | "mandatory-replacement" | "containment" | "restoration";
+  improvement?: string;
   created: string;
   parent_campaign?: string;
   lane?: "express" | "quick" | "careful" | "deep" | null;

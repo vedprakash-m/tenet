@@ -2,6 +2,7 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { sha256 } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import type { HealthInput } from "../types/generated.js";
+import { canonicalFindings, sarifArtifact, sarifMessage, sarifRule } from "./sarif.js";
 
 export const healthFormats = ["tenet-health-json", "sarif", "lcov", "cobertura"] as const;
 export type HealthFormat = (typeof healthFormats)[number];
@@ -100,29 +101,35 @@ function native(value: unknown): HealthReport {
   return { format: "tenet-health-json", ...report, findings: [], rawItems };
 }
 
-function sarifLocation(result: Record<string, unknown>, location: unknown): HealthFinding {
+function sarifLocation(result: Record<string, unknown>, location: unknown, run: Record<string, unknown>): HealthFinding {
   const physical = stringObject(stringObject(location).physicalLocation);
   const artifact = stringObject(physical.artifactLocation);
   const region = stringObject(physical.region);
   const properties = stringObject(result.properties);
   const line = region.startLine;
   const endLine = region.endLine ?? line;
-  if (typeof result.ruleId !== "string" || !result.ruleId || typeof artifact.uri !== "string" ||
+  const rule = sarifRule(result, run);
+  if (!rule ||
     typeof line !== "number" || typeof endLine !== "number" || !Number.isSafeInteger(line) ||
     !Number.isSafeInteger(endLine) || line < 1 || endLine < line) malformed("invalid SARIF result location");
   let file: string;
-  try { file = portablePath(decodeURIComponent(artifact.uri)); }
+  try { file = sarifArtifact(artifact, run, portablePath); }
   catch { return malformed("invalid SARIF artifact URI"); }
-  const message = stringObject(result.message).text;
   const snippet = stringObject(region.snippet).text;
   const snippetHash = properties.snippet_hash;
+  const legacy = typeof result.ruleId === "string" && !!result.ruleId &&
+    typeof artifact.uri === "string" && !!artifact.uri;
+  const legacyMessage = stringObject(result.message).text;
+  const message = legacy ? undefined : sarifMessage(result, rule.descriptor);
+  const identityMessage = legacy ? (typeof legacyMessage === "string" ? legacyMessage : "") : message;
+  const hint = legacy ? legacyMessage : message;
   return {
-    rule_id: result.ruleId, file, line, end_line: endLine,
+    rule_id: rule.id, file, line, end_line: endLine,
     ...(typeof properties.symbol === "string" ? { symbol: properties.symbol } : {}),
     snippet_hash: typeof snippetHash === "string" && digest.test(snippetHash) ? snippetHash :
-      "sha256:" + sha256((typeof snippet === "string" ? snippet : typeof message === "string" ? message : "")
+      "sha256:" + sha256((typeof snippet === "string" ? snippet : typeof identityMessage === "string" ? identityMessage : "")
         .replaceAll("\r\n", "\n").replace(/[ \t]+/g, " ")),
-    ...(typeof message === "string" && message ? { hint: message } : {}),
+    ...(typeof hint === "string" && hint ? { hint } : {}),
     ...(strings(properties.referenced_paths) ? { referenced_paths: properties.referenced_paths.map(portablePath) } : {}),
   };
 }
@@ -164,13 +171,13 @@ function sarif(value: unknown): HealthReport {
       if (!locations.length) malformed("SARIF result is missing a location");
       for (const location of locations) {
         checkItems(findings.length + 1);
-        findings.push(sarifLocation(result, location));
+        findings.push(sarifLocation(result, location, run));
       }
     }
   }
   if (!scopeDigest) malformed("missing SARIF scope digest");
   return {
-    format: "sarif", entries: [], findings, rawItems, scope_digest: scopeDigest,
+    format: "sarif", entries: [], findings: canonicalFindings(findings), rawItems, scope_digest: scopeDigest,
     coverage: {
       complete,
       ...(hasPaths ? { analyzed_paths: [...paths].sort(ascii) } : {}),

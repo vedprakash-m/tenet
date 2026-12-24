@@ -7,6 +7,11 @@ export type GitOptions = {
   onStderr?: (message: string) => void;
 };
 
+/** For readers that must stay offline: Git may not fetch a missing object of a partial clone. */
+export function gitEnvironment(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  return { ...process.env, ...extra, GIT_NO_LAZY_FETCH: "1" };
+}
+
 function runGit(args: string[], options: GitOptions = {}, binary = false): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn("git", ["-c", "core.quotepath=false", ...args], {

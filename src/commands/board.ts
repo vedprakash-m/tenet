@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { commandHelp } from "../core/cli-help.js";
 import type { CommandContext } from "../core/commands.js";
@@ -7,7 +8,11 @@ import { catFileBatch, git } from "../core/git.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import { loadPolicy } from "../policy/index.js";
+import { healthAreaDefinitions } from "../policy/load.js";
+import type { Selector } from "../policy/types.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
+import { durabilityView, emptyDurabilityState, reduceDurability } from "../verify/durability.js";
+import { durabilityInputs, durabilityScopeHasHistory, readDurabilityHistory } from "../verify/durability-history.js";
 import type { Board } from "../types/generated.js";
 import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
 import type {
@@ -493,7 +498,7 @@ export async function publishBoard(
 
 export const boardCommand = {
 	...commandHelp.board,
-	usage: "tenet board [--all] [--since <ref>] [--fetch] [--open]",
+	usage: "tenet board [--all] [--since <ref>] [--fetch] [--open] [--durability]",
 	options: [
 		...(commandHelp.board.options ?? []),
 		{ flags: "--since <ref>", description: "Show records changed since a ref" },
@@ -502,8 +507,9 @@ export const boardCommand = {
 			flags: "--open",
 			description: "Publish now.md and now.html, then open it",
 		},
+		{ flags: "--durability", description: "Show 30-day durability cohorts and gaps" },
 	],
-	network: (options: CommandContext["options"]) => options["--fetch"] === true,
+	network: (options: CommandContext["options"]) => options["--fetch"] === true && options["--durability"] !== true,
 	async run(context: CommandContext) {
 		if (context.args.length > 0) {
 			const words = message("TN-USAGE-BOARD", {
@@ -513,6 +519,48 @@ export const boardCommand = {
 			throw fail("TN-USAGE-BOARD", words.message, words.fix);
 		}
 		const since = text(context.options["--since"]);
+		if (context.options["--durability"] === true) {
+			if (context.options["--fetch"] === true || context.options["--all"] === true || context.options["--since"] !== undefined || context.options["--open"] === true) {
+				const words = message("TN-USAGE-BOARD", { command: "board", detail: "--durability cannot be combined with --fetch, --all, --since or --open" });
+				throw fail("TN-USAGE-BOARD", words.message, words.fix);
+			}
+			let paths: Selector[] = [];
+			try {
+				const policy = await loadPolicy({ cwd: context.cwd });
+				paths = [...healthAreaDefinitions(policy).values()].map((area) => area.paths);
+			} catch (error) {
+				if ((error as { code?: string }).code !== "TN-POLICY-MISSING") throw error;
+			}
+			const now = context.now().toISOString();
+			let matched = false;
+			let state = emptyDurabilityState();
+			const inputs = paths.length ? await durabilityInputs(context.cwd) : { integrations: [], attribution: [] };
+			if (paths.length) {
+				state = await readDurabilityHistory({ cwd: context.cwd, asOf: now,
+					evidenceCommits: [...inputs.integrations, ...inputs.attribution].map((item) => item.commit),
+					paths, onMatch: () => { matched = true; } });
+			} else {
+				state.processed_head = await git(["rev-parse", "--verify", "--quiet", "HEAD"], { cwd: context.cwd }).then((value) => value.trim(), () => null);
+			}
+			const unavailable = paths.length > 0 && !Object.keys(state.commits).length &&
+				state.gaps.some((gap) => gap.from_commit === null && gap.to_commit === state.processed_head && gap.path === null && gap.reason === "lineage-unavailable");
+			const scopeHistory = !matched && paths.length && !unavailable ? await durabilityScopeHasHistory(context.cwd, paths) : matched;
+			if (!paths.length) {
+				state.gaps.push({ from_commit: null, to_commit: state.processed_head, path: null, reason: "lineage-unavailable", uncertain_lines: null });
+			}
+			const reduced = reduceDurability(state, inputs.integrations, inputs.attribution, now);
+			const value = durabilityView(reduced, now);
+			if (paths.length && !matched && !unavailable && scopeHistory !== true) {
+				value.status = "incomplete";
+				value.complete = false;
+			}
+			if (!matched) value.message = !paths.length ? "No paths are configured to measure." :
+				unavailable || scopeHistory === null ? "History is incomplete; durability is unknown." :
+				scopeHistory ? "No paths matched the project policy in this window." : "No paths matched the project policy.";
+			if (context.json) return { result: value };
+			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n${value.unknown_author_commits} ${value.unknown_author_commits === 1 ? "commit has" : "commits have"} no known author.\n${value.message ? `${value.message}\n` : ""}`);
+			return { value: null };
+		}
 		const resolvedSince = since
 			? await sinceCommit(since, context.cwd)
 			: undefined;

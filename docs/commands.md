@@ -17,7 +17,7 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet level` | Changes the adoption level after policy authorization. The result names the previous and current level and any rule mode changes. `tenet level` without a target exits 2; pass `observe`, `protect`, `verify` or `assure`. |
 | `tenet rules` | Lists rule modes or changes one rule mode after the required policy decision. |
 | `tenet agent check [card]` | Checks reference agent cards, permissions and references. Omit the card to check them all; add `--json` for structured output. |
-| `tenet build --target agents-md [--check]` | Regenerates managed host bindings. `--check` reports drift without writing. |
+| `tenet build --target agents-md [--check]` | Regenerates managed host bindings. `--check` reports drift without writing. With `--target claude-code [--check \| --remove]` it manages the optional [Claude Code binding](claude-code.md): agents, skills and a hook that refuses file-tool writes to protected paths. |
 | `tenet skill list [--host <host>]` | Lists kit and project skills for host bindings. Use `--host` to filter the list. |
 | `tenet context` | Selects relevant specification context. Use `--paths app.py,src/lib.py`, repeat `--paths` (for example `--paths app.py --paths src/lib.py`), or use separate values after one flag (`--paths app.py src/lib.py`). Use `--ids`, `--query` or `--budget-tokens` to narrow or budget the result. Add `--include-drafts` to select labeled draft text with the same rules. |
 | `tenet mcp` | Starts a local MCP server on standard input and output. It exposes context, check and status tools to a compatible host. |
@@ -31,6 +31,7 @@ These commands manage a work item and append structured effects to its history. 
 | Command | What it does |
 |---|---|
 | `tenet new` | Creates a work packet and branch. |
+| `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `pull-requests` from `gh issue list --json` or `gh pr list --json` output. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. `--dry-run` writes nothing. |
 | `tenet status` | Shows current work state, requests, leases and conflicts. |
 | `tenet next` | Shows a work item's next actions. |
 | `tenet inspect` | Inspects work events, decisions, leases, runs and pins. |

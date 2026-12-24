@@ -23,19 +23,20 @@ export const commandHelp = {
   board: {
     name: "board",
     description: "Show specification state and spec debt",
-    usage: "tenet board [--all] [--since <ref>] [--fetch] [--open]",
+    usage: "tenet board [--all] [--since <ref>] [--fetch] [--open] [--durability]",
     options: [
       { flags: "--all" },
       { flags: "--since <ref>", description: "Show records changed since a ref" },
       { flags: "--fetch", description: "Fetch the records ref before reading" },
       { flags: "--open", description: "Publish now.md and now.html, then open it" },
+      { flags: "--durability", description: "Show 30-day durability cohorts and gaps" },
     ],
   },
   build: {
     name: "build",
     description: "Regenerate managed host bindings",
-    usage: "tenet build --target agents-md [--check]",
-    options: ["--target <target>", "--check"],
+    usage: "tenet build --target agents-md [--check] | --target claude-code [--check | --remove]",
+    options: ["--target <target>", "--check", "--remove"],
   },
   check: {
     name: "check",
@@ -97,6 +98,16 @@ export const commandHelp = {
     usage: "tenet init [--yes] [--host <name>] [--local-hosts] [--vendor] [--force]",
     options: ["--yes", "--host <name>", "--local-hosts", "--vendor", "--force"],
   },
+  import: {
+    name: "import",
+    description: "Import local issue or pull-request exports, or Markdown files and folders, as work packets",
+    usage: "tenet import <path> [--format folder|issues|pull-requests] [--dry-run] [--json]",
+    options: [
+      { flags: "--format <folder|issues|pull-requests>" },
+      { flags: "--dry-run" },
+      { flags: "--json" },
+    ],
+  },
   inspect: {
     name: "inspect",
     description: "Inspect work events, decisions, leases, runs, and pins",
@@ -123,8 +134,8 @@ export const commandHelp = {
   new: {
     name: "new",
     description: "Create a work packet and branch",
-    usage: "tenet new --title <text> --type <type> --work-type <type> [--lane <lane>] [--base <branch>] [--parent <work>]",
-    options: ["--title <text>", "--type <type>", "--work-type <type>", "--lane <lane>", "--base <branch>", "--parent <work>"],
+    usage: "tenet new --title <text> --type <type> --work-type <type> [--lane <lane>] [--base <branch>] [--parent <work>] [--purpose <purpose>] [--improvement <reference>]",
+    options: ["--title <text>", "--type <type>", "--work-type <type>", "--lane <lane>", "--base <branch>", "--parent <work>", "--purpose <purpose>", "--improvement <reference>"],
   },
   next: {
     name: "next",
