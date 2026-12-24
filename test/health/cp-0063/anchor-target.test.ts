@@ -12,10 +12,10 @@ const owners = [{ id: "ved", forge_accounts: ["owner-account"] }];
 const anchor = "health.integration_anchor";
 
 type Revisions = Record<"older" | "base" | "tip" | "side" | "added" | "merge", string>;
-type Answer = { kind?: string; target?: string; revision?: keyof Revisions; base?: keyof Revisions };
+type Answer = { kind?: string; target?: string; revision?: keyof Revisions; base?: keyof Revisions; head?: string };
 
 /** The default branch moves while the pull request that adds the block is open; it is then merged. */
-async function moved(t: TestContext) {
+async function moved(t: TestContext, pushedAgain = false) {
   const repo = await tmpRepo("cp0063-anchor-target");
   t.after(repo.cleanup);
   const policy: Record<string, any> = { level: "protect", owners, health: {} };
@@ -37,6 +37,7 @@ async function moved(t: TestContext) {
   policy.health.integration_anchor = block;
   await repo.write("tenet.yaml", JSON.stringify(policy));
   const added = await commit("add the anchor");
+  const head = pushedAgain ? await commit("pushed again") : added;
   repo.git(["checkout", "-q", main]);
   await repo.write("other.txt", "someone else's change\n");
   const tip = await commit("the default branch moves");
@@ -51,16 +52,16 @@ async function moved(t: TestContext) {
         const revision = decisionRevision(revisions[answer.revision ?? "base"]);
         const decision = { kind: answer.kind ?? "approve", ...(answer.kind === "choose" ? { choice_id: "1", request_id: "sha256:" + "c".repeat(64), evaluation_id: "e" } : {}),
           name: "change-policy", target: answer.target ?? anchor,
-          actor: "ved", subject: { kind: "commit", digest: decisionRevision(added),
+          actor: "ved", subject: { kind: "commit", digest: decisionRevision(answer.head ?? added),
             base: answer.base ? decisionRevision(revisions[answer.base]) : revision },
           proof: { strength: "forge-verified", via: "review", policy_revision: revision } };
         return [`observations/pr-9/${String(index + 1).repeat(64)}.json`, JSON.stringify({ kind: "decision-observation",
           data: { repository, pr: 9, observation: { forge_actor: "owner-account" }, decision } })];
       })) }) },
-    forge: { getPullRequest: async () => ({ number: 9, body: "", head: added, base: tip, author: "someone",
+    forge: { getPullRequest: async () => ({ number: 9, body: "", head, base: tip, author: "someone",
       mergedAt: "2026-12-23T00:00:00Z", mergeCommit: merge }) },
   });
-  return { repo, read, base };
+  return { repo, read, base, added, head };
 }
 
 test("an approval of another target does not start", async (t) => {
@@ -108,4 +109,11 @@ test("the approval of a starting commit is no approval to raise the level", asyn
 test("a stop on the starting commit still blocks", async (t) => {
   const { read } = await moved(t);
   assert.match((await read([{}, { kind: "choose" }])).reason!, /refused or withdrawn/);
+});
+
+test("an approval of an earlier head does not count, and one of the merged head does", async (t) => {
+  const { read, base, added, head } = await moved(t, true);
+  assert.notEqual(head, added);
+  assert.equal((await read([{ head: added }])).anchor, undefined);
+  assert.deepEqual((await read([{ head }])).anchor, { commit: base, seq: 0 });
 });
