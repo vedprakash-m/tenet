@@ -46,6 +46,25 @@ function parse<T>(text: string | undefined): T | null {
   catch { return null; }
 }
 
+const text = (value: unknown) => typeof value === "string" && value !== "";
+const time = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value));
+const texts = (value: unknown) => Array.isArray(value) && value.every(text);
+const count = (value: unknown) => Number.isSafeInteger(value);
+/** The version 1 data of `work.integrated`, and nothing else. */
+const shape: Record<string, (value: unknown) => boolean> = {
+  schema_version: (value) => value === 1, repository: text, default_branch: text, integration_commit: text,
+  first_parent_commit: text, prev_integration_commit: text, seq: count, integrated_at: time, first_observed_at: time,
+  work_ids: texts, evaluation_id: text, waiver_decision_ids: texts, evidence_store_path: text,
+};
+
+function isIntegration(receipt: Record<string, unknown>, commit: string): boolean {
+  const data = receipt.data as Record<string, unknown> | undefined;
+  return receipt.type === "work.integrated" && receipt.id === "work-integrated" && receipt.subject === commit &&
+    !!data && typeof data === "object" && Object.keys(data).length === Object.keys(shape).length &&
+    Object.entries(shape).every(([key, holds]) => holds(data[key])) &&
+    data.integration_commit === commit && data.evidence_store_path === storePath(commit);
+}
+
 /** What a receipt says, apart from when this recorder first saw the commit. */
 function tuple(data: Record<string, unknown>): string {
   const { first_observed_at: _, ...immutable } = data;
@@ -92,15 +111,16 @@ async function replayOne(input: Input, integration: Integration, previous: strin
       return { verified: false, provenance: true, first_observed_at: null, reason: "the index entry is unreadable" };
     }
     const file = evidenceFilePath(path);
-    const text = (await input.evidence.read([file])).files[file];
-    let signed = parse<SignedReceipt>(text);
+    const stored = (await input.evidence.read([file])).files[file];
+    let signed = parse<SignedReceipt>(stored);
     const trusted = (value: SignedReceipt | null) => !!value?.receipt && !!value.envelope &&
-      value.envelope.store_path === path && verifyReceipt({ ...value, key: input.verifyKey }).valid;
-    if (text !== undefined && !trusted(signed)) {
+      value.envelope.store_path === path && verifyReceipt({ ...value, key: input.verifyKey }).valid &&
+      isIntegration(value.receipt, commit);
+    if (stored !== undefined && !trusted(signed)) {
       return { verified: false, provenance: true, first_observed_at: index?.first_observed_at ?? null,
         reason: "the receipt does not verify" };
     }
-    if (text === undefined && index?.receipt_digest) {
+    if (stored === undefined && index?.receipt_digest) {
       return { verified: false, provenance: true, first_observed_at: index.first_observed_at,
         reason: "the indexed receipt is missing" };
     }
