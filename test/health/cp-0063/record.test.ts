@@ -4,12 +4,14 @@ import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { jcs, sha256 } from "../../../dist/core/hash.js";
 import { renderCheckSummary } from "../../../dist/verify/card.js";
-import { decisionRevision, makeRequest } from "../../../dist/verify/decisions.js";
+import { decisionRevision } from "../../../dist/verify/decisions.js";
+import { makeRequest } from "../../../dist/verify/decisions.js";
 import { decodeBundle } from "../../../dist/verify/bundle.js";
 import { healthScopeDigest } from "../../../dist/verify/health.js";
 import { healthBasisDigest, overlayPath } from "../../../dist/verify/health-tighten.js";
 import { record } from "../../../dist/verify/record.js";
-import { persistDecisionAnswer, retainDecisionPresentation, retainDecisionRequest } from "../../../dist/verify/records.js";
+import { persistDecisionAnswer } from "../../../dist/verify/records.js";
+import { retainDecisionPresentation, retainDecisionRequest } from "../../../dist/verify/records.js";
 import { readIntegrationAnchor } from "../../../dist/verify/health-anchor.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 

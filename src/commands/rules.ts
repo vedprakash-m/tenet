@@ -11,6 +11,7 @@ import type {
   PolicyDecision,
 } from "../types/cp0050-local-types.js";
 import { loadPolicy } from "../policy/index.js";
+import { anchorTarget } from "../verify/health-anchor.js";
 import {
   changeRule,
   isApprovedPolicyChange,
@@ -146,6 +147,8 @@ export async function storedPolicyDecision(
       scope?: { rule?: string };
     };
       const target = decision.data?.rule ?? decision.scope?.rule ?? decision.target;
+      // The approval of a starting commit is about that commit only, never a rule or the level.
+      if (decision.target === anchorTarget) continue;
       if (!isApprovedPolicyChange(decision) || rule && target && target !== rule) continue;
       if (decision.expiry && Date.parse(decision.expiry) <= now.getTime()) continue;
       const id = decision.id || itemPath;

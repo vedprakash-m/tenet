@@ -181,10 +181,20 @@ export async function readIntegrationAnchor(input: Input): Promise<AnchorResult>
     (before.level !== "verify" && before.level !== "assure" || !!pr.author && !sameLogin(pr.author, account)) &&
     (strength === "person-present" || before.level !== "assure" && strength === "forge-verified");
 
+  // The question was asked against the default branch as it stood between the branch point and the merge.
+  const askedAgainst = async () => {
+    const landed = (await git(["rev-parse", `${pr.mergeCommit}^1`], { cwd })).trim();
+    const fork = (await git(["merge-base", pr.head, landed], { cwd })).trim();
+    const since = (await git(["rev-list", "--first-parent", `${fork}..${landed}`], { cwd })).split("\n");
+    return new Set([fork, ...since].filter((commit) => commit !== "" && mainline.has(commit)).map((commit) => decisionRevision(commit)));
+  };
+
   const kept = await input.records.readDecisions?.(block.approval_pr);
   let approved = false;
   for (const { decision, account } of answers(kept?.files ?? {}, input.repository, block.approval_pr)) {
-    if (decision.name !== "change-policy" || !account || !allowed(account, decision.proof.strength)) continue;
+    // A decision about anything else neither approves nor stops the start.
+    if (decision.name !== "change-policy" || decision.target !== anchorTarget || !account ||
+        !allowed(account, decision.proof.strength)) continue;
     const subject = decision.subject.digest?.split(":")[1];
     // Only an answer about the head that was merged counts.
     if (!subject || decisionRevision(subject) !== decision.subject.digest || subject !== pr.head ||
@@ -193,6 +203,8 @@ export async function readIntegrationAnchor(input: Input): Promise<AnchorResult>
     if (!held || jcs(held) !== jcs(block)) continue;
     // Any other answer from someone who may approve holds it back.
     if (decision.kind !== "approve") return invalid("is not approved: its change-policy decision was refused or withdrawn");
+    const revision = decision.proof.policy_revision;
+    if (revision !== decision.subject.base || !(await askedAgainst()).has(revision)) continue;
     approved = true;
   }
   return approved ? { anchor: { commit: block.commit, seq: block.sequence },

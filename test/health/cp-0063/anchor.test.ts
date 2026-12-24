@@ -31,7 +31,7 @@ async function world(t: TestContext, setup: Setup = {}) {
   if (setup.headOwners) policy.owners = setup.headOwners;
   await repo.write("tenet.yaml", JSON.stringify(policy));
   const added = await commit("add the anchor");
-  const decision = { kind: setup.kind ?? "approve", name: "change-policy", target: "tenet.yaml", actor: "ved",
+  const decision = { kind: setup.kind ?? "approve", name: "change-policy", target: "health.integration_anchor", actor: "ved",
     subject: { kind: "commit", digest: decisionRevision(added), base: decisionRevision(base) },
     proof: { strength: setup.strength ?? "forge-verified", via: "review", policy_revision: decisionRevision(base) } };
   const files: Record<string, string> = setup.decided === false ? {} : {
