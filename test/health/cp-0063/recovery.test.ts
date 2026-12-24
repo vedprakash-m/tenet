@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import test from "node:test";
+import { replayIntegrations } from "../../../dist/verify/health-integration.js";
+
+const oid = (digit: string) => digit.repeat(40);
+const anchor = { commit: oid("0"), seq: 4 };
+const first = oid("1");
+const second = oid("2");
+const at = (hours: number) => new Date(Date.parse("2026-12-23T00:00:00Z") + hours * 3_600_000);
+
+const pair = () => {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  return { signingKey: { private_key: privateKey, key_id: "recorder" }, verifyKey: { public_key: publicKey, key_id: "recorder" } };
+};
+const keys = pair();
+
+/** A records or evidence store held in memory, with the same compare-and-swap rule. */
+function store() {
+  const files: Record<string, string> = {};
+  let version = 0;
+  const control = { refuseWrites: false };
+  return {
+    files, control,
+    async read(paths: string[]) {
+      return { tip: String(version), files: Object.fromEntries(paths.flatMap((name) => name in files ? [[name, files[name]!]] : [])) };
+    },
+    async write(snapshot: { tip: string | null }, written: Record<string, string>) {
+      if (control.refuseWrites || snapshot.tip !== String(version)) return false;
+      Object.assign(files, written);
+      version += 1;
+      return true;
+    },
+  };
+}
+
+const fact = (waivers: string[] = ["decision-1"]) => ({
+  integrated_at: "2026-12-23T00:00:00Z", work_ids: ["pr-1"], evaluation_id: "evaluation-1", waiver_decision_ids: waivers,
+});
+const commit = (id: string, parent: string, known?: ReturnType<typeof fact>) =>
+  ({ commit: id, first_parent: parent, ...known ? { fact: known } : {} });
+
+function world() {
+  const records = store();
+  const evidence = store();
+  const replay = (inventory: ReturnType<typeof commit>[], hours: number, extra: Record<string, unknown> = {}) =>
+    replayIntegrations({ repository: "fixture/project", default_branch: "main", anchor, inventory, records, evidence,
+      ...keys, now: at(hours), ...extra });
+  return { records, evidence, replay };
+}
+const index = (records: ReturnType<typeof store>, id: string) => JSON.parse(records.files[`health/integrations/${id}.json`]!);
+const states = (result: Awaited<ReturnType<typeof replayIntegrations>>) => result.integrations.map(({ state }) => state);
+
+test("a missing waived integration stays unknown, is declined at 24 hours and never becomes waiver free", async () => {
+  const { replay, records, evidence } = world();
+  const found = await replay([commit(first, anchor.commit)], 1);
+  assert.deepEqual(states(found), ["unknown"]);
+  assert.deepEqual(found.head, anchor);
+  assert.deepEqual(found.issues, [{ id: first, kind: "gap", areas: null, first_observed_at: at(1).toISOString() }]);
+  assert.equal(index(records, first).first_observed_at, at(1).toISOString());
+  assert.deepEqual(Object.keys(evidence.files), []);
+  assert.deepEqual(states(await replay([commit(first, anchor.commit)], 24.9)), ["unknown"]);
+  assert.deepEqual(states(await replay([commit(first, anchor.commit)], 25)), ["declined"]);
+});
+
+test("a late trusted receipt repairs the gap by replay and keeps the first observation", async () => {
+  const { replay, records } = world();
+  await replay([commit(first, anchor.commit)], 1);
+  const repaired = await replay([commit(first, anchor.commit, fact()), commit(second, first, fact([]))], 40);
+  assert.deepEqual(states(repaired), ["verified", "verified"]);
+  assert.deepEqual(repaired.head, { commit: second, seq: 6 });
+  assert.deepEqual(repaired.issues, []);
+  assert.equal(repaired.integrations[0]!.first_observed_at, at(1).toISOString());
+  assert.equal(index(records, first).first_observed_at, at(1).toISOString());
+});
+
+test("exact redelivery writes nothing, and a later run needs no facts", async () => {
+  const { replay, records, evidence } = world();
+  const inventory = [commit(first, anchor.commit, fact())];
+  const once = await replay(inventory, 1);
+  const before = JSON.stringify([records.files, evidence.files]);
+  assert.deepEqual(await replay(inventory, 9), once);
+  assert.deepEqual(await replay([commit(first, anchor.commit)], 90), once);
+  assert.equal(JSON.stringify([records.files, evidence.files]), before);
+});
+
+test("a receipt that does not verify holds the commit and is not replaced", async () => {
+  const { replay, evidence } = world();
+  await replay([commit(first, anchor.commit, fact())], 1);
+  const before = JSON.stringify(evidence.files);
+  const other = pair();
+  const held = await replay([commit(first, anchor.commit, fact())], 2, { verifyKey: other.verifyKey });
+  assert.deepEqual(states(held), ["unknown"]);
+  assert.deepEqual(held.head, anchor);
+  assert.deepEqual(held.issues.map(({ kind }) => kind), ["provenance"]);
+  assert.equal(JSON.stringify(evidence.files), before);
+});
+
+test("a competing tuple keeps the earlier receipt and stays reported", async () => {
+  const { replay, evidence } = world();
+  await replay([commit(first, anchor.commit, fact())], 1);
+  const before = JSON.stringify(evidence.files);
+  for (const inventory of [[commit(first, anchor.commit, fact([]))], [commit(first, anchor.commit)]]) {
+    const result = await replay(inventory, 2);
+    assert.deepEqual(states(result), ["verified"]);
+    assert.deepEqual(result.head, { commit: first, seq: 5 });
+    assert.deepEqual(result.issues, [{ id: first, kind: "provenance", areas: null }]);
+  }
+  assert.equal(JSON.stringify(evidence.files), before);
+});
+
+test("a receipt chained to another predecessor does not advance the head", async () => {
+  const { replay } = world();
+  await replay([commit(first, anchor.commit, fact()), commit(second, first, fact())], 1);
+  // The first commit leaves the inventory, so the second receipt no longer descends from what precedes it.
+  const result = await replay([commit(second, anchor.commit)], 2);
+  assert.deepEqual(states(result), ["unknown"]);
+  assert.deepEqual(result.head, anchor);
+  assert.deepEqual(result.issues.map(({ kind }) => kind), ["provenance"]);
+});
+
+test("an interrupted index write grants nothing and the next run finishes it with the same receipt", async () => {
+  const { replay, records, evidence } = world();
+  records.control.refuseWrites = true;
+  const interrupted = await replay([commit(first, anchor.commit, fact())], 1);
+  assert.deepEqual(states(interrupted), ["unknown"]);
+  assert.deepEqual(interrupted.head, anchor);
+  const signed = JSON.stringify(evidence.files);
+  records.control.refuseWrites = false;
+  const finished = await replay([commit(first, anchor.commit, fact())], 30);
+  assert.deepEqual(states(finished), ["verified"]);
+  assert.equal(finished.integrations[0]!.first_observed_at, at(1).toISOString());
+  assert.equal(JSON.stringify(evidence.files), signed);
+});
+
+test("without a trusted time or a signing key the integration stays unknown", async () => {
+  const { replay, evidence } = world();
+  const untimed = await replay([commit(first, anchor.commit, { ...fact(), integrated_at: "" })], 1);
+  assert.deepEqual(states(untimed), ["unknown"]);
+  const unsigned = await replay([commit(first, anchor.commit, fact())], 2, { signingKey: undefined });
+  assert.deepEqual(states(unsigned), ["unknown"]);
+  assert.deepEqual(Object.keys(evidence.files), []);
+});
+
+test("an index that points at no receipt grants nothing", async () => {
+  const { replay, records, evidence } = world();
+  await replay([commit(first, anchor.commit, fact())], 1);
+  for (const name of Object.keys(evidence.files)) delete evidence.files[name];
+  const result = await replay([commit(first, anchor.commit)], 2);
+  assert.deepEqual(states(result), ["unknown"]);
+  assert.deepEqual(result.issues.map(({ kind }) => kind), ["provenance"]);
+  assert.ok(records.files[`health/integrations/${first}.json`]);
+});
+
+test("a first observation that was never written starts no deadline", async () => {
+  const { replay, records } = world();
+  records.control.refuseWrites = true;
+  const result = await replay([commit(first, anchor.commit)], 1);
+  assert.deepEqual(result.issues, [{ id: first, kind: "gap", areas: null, first_observed_at: null }]);
+});
+
+test("an inventory with a hole in it does not advance the head", async () => {
+  const { replay } = world();
+  const result = await replay([commit(second, first, fact())], 1);
+  assert.deepEqual(states(result), ["unknown"]);
+  assert.deepEqual(result.head, anchor);
+  assert.deepEqual(result.issues.map(({ kind }) => kind), ["provenance"]);
+});

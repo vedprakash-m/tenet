@@ -168,7 +168,7 @@ export function healthObservations(results: HealthResult[], work: string, at: st
 }
 
 export function recordedHealthDecisions(files: Record<string, string>, repository: string, pr: number) {
-  const records: { decision: Decision; account?: string }[] = [];
+  const records: { decision: Decision; account?: string; record_key?: string }[] = [];
   for (const [file, raw] of Object.entries(files)) {
     if (!file.startsWith("observations/pr-" + pr + "/")) continue;
     try {
@@ -177,7 +177,9 @@ export function recordedHealthDecisions(files: Record<string, string>, repositor
       if (entry.kind !== "decision-observation" || entry.data?.repository !== repository ||
           entry.data?.pr !== pr || !validate("decision", decision).ok) continue;
       const account = entry.data.observation?.forge_actor;
-      records.push({ decision: decision as Decision, ...(typeof account === "string" ? { account } : {}) });
+      const key = /^observations\/pr-[1-9][0-9]*\/([0-9a-f]{64})\.json$/.exec(file)?.[1];
+      records.push({ decision: decision as Decision, ...(typeof account === "string" ? { account } : {}),
+        ...(key ? { record_key: key } : {}) });
     } catch { continue; }
   }
   return records;
@@ -192,6 +194,7 @@ export function applyHealthDecisions(input: {
   evaluation: string;
   subject: { author: string; committers: string[] };
   now: Date;
+  appliedWaiver?: (id: string | undefined) => void;
 }) {
   const { policy, results, areas, records, tested, evaluation, subject, now } = input;
   const bots = policy.bots?.flatMap((bot) => bot.forge_accounts ?? []) ?? [];
@@ -205,7 +208,7 @@ export function applyHealthDecisions(input: {
     const different = new Set(eligible.filter(({ decision }) => decision.evaluation_id === evaluation)
       .map(({ decision }) => jcs({ scope: decision.scope ?? null, expiry: decision.expiry ?? null })));
     if (different.size > 1) continue;
-    for (const { decision, account } of eligible) {
+    for (const { decision, account, record_key } of eligible) {
       const scope = decision.scope;
       if (!scope || typeof scope !== "object" || !("area" in scope) || typeof scope.area !== "string" ||
           !("indicator" in scope) || typeof scope.indicator !== "string") continue;
@@ -221,6 +224,7 @@ export function applyHealthDecisions(input: {
         }, evaluatedAt: now,
       });
       if (verdict.disposition === "waived") {
+        input.appliedWaiver?.(decision.id ?? record_key);
         result.status = "waived";
         result.blocks = false;
         result.gateCredit = 0;

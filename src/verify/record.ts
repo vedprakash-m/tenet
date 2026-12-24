@@ -17,7 +17,10 @@ import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry
 import { renderCard, SummaryOverflow } from "./card.js";
 import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type DefinitionAwaitingApproval } from "./approval.js";
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthSupervisionSubject, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
-import { keepHealthBaseline, type KeepBaselineResult, type Observation } from "./health-tighten.js";
+import { keepHealthBaseline, overlayPath, type KeepBaselineResult, type Observation } from "./health-tighten.js";
+import { observeHealthMerge, readHealthIntegrationInventory, readHealthMergeWaivers, remoteCandidateRevision } from "./health-merge-record.js";
+import { replayIntegrations, type Integration } from "./health-integration.js";
+import { evaluateAreaReadiness, healthHoldsLane } from "./health-readiness.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
@@ -25,7 +28,7 @@ import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, 
 import { decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
 import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
-import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
+import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 
 export type VerifyEvent =
@@ -66,6 +69,8 @@ type Evaluation = CardResult & {
     policy_resolved: boolean;
   };
   healthBaseline?: KeepBaselineResult;
+  healthMergeObservation?: { text: string; requiredControlUnavailable: boolean };
+  healthIntegration?: { areas: string[]; enforced: boolean; fact?: NonNullable<Integration["fact"]> };
   outcome?: Omit<NonNullable<RecordEntry["outcome"]>, "signed">;
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
@@ -83,6 +88,8 @@ export type RecordOptions = {
   decisionHandoff?: (card: ProofCard) => Promise<GateDecisionHandoff | null>;
   currentCandidateRevision?: (ref: string, cwd: string) => Promise<string | null>;
   signingKey?: ReceiptKey;
+  healthIntegrationAnchor?: { commit: string; seq: number };
+  healthIntegrationVerifyKey?: ReceiptKey;
   evidence?: RecordsStore;
   publishCheck?: boolean;
   workflow?: string;
@@ -717,11 +724,72 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     }
     result.wrote &&= evidenceKept && candidateKept;
   }
+  // A live refresh can differ on redelivery even when its run and candidate proof do not.
+  for (const result of results) {
+    const refresh = result.healthMergeObservation;
+    if (!refresh) continue;
+    result.card.why.push({ text: refresh.text, class: "host" });
+    if (refresh.requiredControlUnavailable) result.conclusion = "failure";
+  }
+  await reportHealthIntegrations(event, results, options);
   void initial;
   void lost;
   void evidenceDegraded;
   if (options.publishCheck !== false) await publish(results, summaries(results, options).text, options);
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
+}
+
+async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[], options: RecordOptions): Promise<void> {
+  if (event.kind !== "workflow_run") return;
+  const { run, repository } = event;
+  if (run.event !== "push" || !run.default_branch || run.branch !== run.default_branch || run.repository !== repository) return;
+  const relevant = results.filter((result) => result.healthIntegration && result.card.tested.commit === run.head);
+  if (!relevant.length) return;
+  const report = (text: string) => {
+    for (const { card } of relevant) card.why.push({ text, class: "host" });
+  };
+  const anchor = options.healthIntegrationAnchor;
+  if (!anchor) {
+    report("integration readiness: unknown · no reviewed anchor");
+    return;
+  }
+  const verifyKey = options.healthIntegrationVerifyKey ?? options.signingKey;
+  const { evidence } = options;
+  if (!evidence || !verifyKey) {
+    report("integration readiness: unknown · signed integration receipts unavailable");
+    return;
+  }
+
+  const facts = relevant.flatMap(({ wrote, healthIntegration }) => wrote && healthIntegration?.fact ? [healthIntegration.fact] : []);
+  const observed = new Map(facts.length === 1 && facts[0] ? [[run.head, facts[0]]] : []);
+  try {
+    const inventory = await readHealthIntegrationInventory(options.cwd, anchor.commit, run.head, observed);
+    const at = options.now();
+    const replayed = await replayIntegrations({
+      repository, default_branch: run.default_branch, anchor, inventory, records: options.records, evidence, verifyKey, now: at,
+      ...(options.signingKey ? { signingKey: options.signingKey } : {}),
+    });
+    for (const result of relevant) {
+      const health = result.healthIntegration!;
+      const areas = Object.fromEntries(health.areas.map((area) => [area, "ready" as const]));
+      const { areas: readiness } = evaluateAreaReadiness(areas, replayed.issues, at);
+      const states = Object.values(readiness).map(({ state }) => state);
+      const state = states.includes("declined") ? "declined" :
+        states.includes("unknown") || replayed.issues.length ? "unknown" : "ready";
+      const hold = states.some((value) => healthHoldsLane(value, "quick", "intake", health.enforced));
+      const disposition = hold ? " · new express and quick work held" : health.enforced ? "" : " · advisory";
+      const reasons = [...new Set([
+        ...replayed.integrations.flatMap(({ reason }) => reason ? [reason] : []),
+        ...replayed.issues.filter(({ kind }) => kind === "provenance").map(({ id }) => "integration provenance unresolved for " + id),
+      ])];
+      result.card.why.push({
+        text: `integration readiness: ${state}${disposition}${reasons.length ? " · " + reasons.join(", ") : ""}`,
+        class: "host",
+      });
+    }
+  } catch {
+    report("integration readiness: unknown · first-parent history or integration records unavailable");
+  }
 }
 
 const summaryLimit = 60_000;
@@ -935,6 +1003,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let declared: Awaited<ReturnType<typeof declaredTags>> = { acceptance: {}, requirement: {} };
   let weakened: Awaited<ReturnType<typeof weakening>> = { found: false, by: [], notes: [], not_checked: [] };
   let candidateStale = false;
+  let healthInitialRecords: RecordsSnapshot | null = null;
+  let healthInitialWaivers: Record<string, string> | null = null;
+  const currentRevision = options.currentCandidateRevision ?? remoteCandidateRevision;
+  const policyBlobAt = options.policyBlob ?? (async (ref: string, project: string) =>
+    (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd: project })).trim());
   let outcomeTouchesPacket: boolean | undefined;
   let careful: Careful | undefined;
   let health: Awaited<ReturnType<typeof collectHealth>> | undefined;
@@ -1000,11 +1073,16 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       candidateStale = snapshot.stale;
       if (snapshot.stale) host.push("merge-candidate-stale");
       if (validCandidateBinding && typeof candidateRef === "string") {
-        const current = await (options.currentCandidateRevision ?? (async (ref, project) => {
-          if (!/^refs\/[A-Za-z0-9._/-]+$/.test(ref)) throw new Error("invalid candidate ref");
-          const line = (await git(["ls-remote", "origin", ref], { cwd: project })).trim();
-          return line.split(/\s+/)[0] || null;
-        }))(candidateRef, cwd).catch(() => null);
+        const current = await currentRevision(candidateRef, cwd).catch(() => null);
+        if (policy.health && typeof candidateId === "string" && Array.isArray(candidateMembers)) {
+          const candidate = { id: candidateId, tested_commit: tested.commit, member_work: candidateMembers as string[] };
+          [healthInitialRecords, healthInitialWaivers] = await Promise.all([
+            options.records.read([overlayPath]).catch(() => null),
+            readHealthMergeWaivers({
+              records: options.records, policy, repository: event.repository, candidate, target: tested.base, at: options.now(),
+            }).catch(() => null),
+          ]);
+        }
         candidateStale ||= current !== tested.commit;
         if (candidateStale) host.push("merge-candidate-stale");
       }
@@ -1094,8 +1172,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (evidence.checkFailedAfterPass) host.push("check failed after its tests passed");
   if (data.some(({ bundle }) => bundle.checks.some(proposedCheck))) host.push("proposed check · approve tenet.yaml to pin");
   const work = pr ? `pr-${pr.number}` : "main";
-  const policyBlob = loaded ? await (options.policyBlob ?? (async (ref, cwd) =>
-    (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd })).trim()))(loaded.ref, cwd) : "";
+  const policyBlob = loaded ? await policyBlobAt(loaded.ref, cwd) : "";
   const implemented = subject.requirements.filter((item) =>
     (Reflect.get(acceptance, "implements") as string[]).includes(item.id))
     .map(({ id, blessed_digest }) => ({ id, blessed_digest })).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -1104,6 +1181,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     acceptance_digest: acceptance.digest, implemented, policy_blob: policyBlob, tenet_version: options.version,
   });
   const healthRequests: GateDecisionHandoff[] = [];
+  const appliedWaivers: Array<string | undefined> = [];
   const now = options.now();
   if (health && loaded) {
     const { policy } = loaded;
@@ -1119,7 +1197,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       if (committers) {
         const healthNotes = applyHealthDecisions({ results: health.results, policy, areas: health.areas,
         records: decisionsForChange, tested, evaluation,
-        subject: { author: pr.author, committers }, now });
+        subject: { author: pr.author, committers }, now,
+        appliedWaiver: (id) => appliedWaivers.push(id) });
         if (healthNotes.length || approvedHealthPolicy) healthDecisionKey = sha256(jcs({ healthNotes, approvedHealthPolicy }));
         notes.push(...healthNotes);
       }
@@ -1266,7 +1345,45 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       stale: candidateStale,
     }
     : null;
+  let healthMergeObservation: Evaluation["healthMergeObservation"];
+  if (candidate && run && loaded?.policy.health && typeof candidateRef === "string") {
+    const mergeCandidate = { id: candidate.id, tested_commit: candidate.revision, member_work: candidate.member_work };
+    const observation = await observeHealthMerge({
+      cwd, run, workflow, candidate: mergeCandidate,
+      candidateRef, target: candidate.target, policyDigest: policyBlob,
+      reportsDigest: loaded.warning || loaded.ref !== candidate.target || unavailable || evidence.missing || evidence.malformed
+        ? null : sha256(jcs(data.map(({ bundle }) => ({ run: bundle.run, checks: bundle.checks })))),
+      initialRecords: healthInitialRecords, initialWaivers: healthInitialWaivers,
+      passed: !candidate.stale && conclusion === "success",
+      readWaivers: (at) => readHealthMergeWaivers({
+        records: options.records, policy: loaded.policy, repository: event.repository,
+        candidate: mergeCandidate, target: candidate.target, at,
+      }),
+      at: options.now, forge, readRevision: currentRevision,
+      readRecords: () => options.records.read([overlayPath]),
+      readPolicyDigest: async () => {
+        const refreshed = await policyFor(candidate.target, deps, options);
+        return !refreshed.warning && refreshed.ref === candidate.target ? policyBlobAt(candidate.target, cwd) : null;
+      },
+    });
+    const detail = observation.findings.length ? ` (${observation.findings.join(", ")})` : "";
+    healthMergeObservation = {
+      text: `merge safety: ${observation.verdict}${detail} · refresh before merging`,
+      requiredControlUnavailable: (observation.verdict === "re-evaluate" || observation.verdict === "unavailable") &&
+        (level === "verify" || level === "assure") && ruleMode(loaded.policy, "health-ratchet") === "enforce",
+    };
+  }
+  const healthIntegration = health && loaded && !loaded.warning ? {
+    areas: [...health.areas.keys()].sort(),
+    enforced: health.results.some(({ mode }) => mode === "enforce"),
+    ...(run?.conclusion === "success" && conclusion === "success" && pr?.mergeCommit === tested.commit &&
+        pr.mergedAt && Date.parse(pr.mergedAt) <= now.getTime() && appliedWaivers.every((id) => id !== undefined)
+      ? { fact: { integrated_at: pr.mergedAt, work_ids: [work], evaluation_id: evaluation,
+        waiver_decision_ids: appliedWaivers.filter((id): id is string => id !== undefined) } } : {}),
+  } : undefined;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
+    ...(healthIntegration ? { healthIntegration } : {}),
+    ...(healthMergeObservation ? { healthMergeObservation } : {}),
     ...(!unavailable && loaded && !loaded.warning && !evidence.missing && !evidence.malformed && !evidence.report.inconclusive &&
       (outcomeTouchesPacket === false || careful) && run && pr?.title && pr.createdAt && pr.mergedAt && pr.mergeCommit
       ? { outcome: {

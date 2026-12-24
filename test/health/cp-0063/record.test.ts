@@ -1,0 +1,256 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { test, type TestContext } from "node:test";
+import { jcs, sha256 } from "../../../dist/core/hash.js";
+import { renderCheckSummary } from "../../../dist/verify/card.js";
+import { decisionRevision } from "../../../dist/verify/decisions.js";
+import { decodeBundle } from "../../../dist/verify/bundle.js";
+import { healthScopeDigest } from "../../../dist/verify/health.js";
+import { healthBasisDigest, overlayPath } from "../../../dist/verify/health-tighten.js";
+import { record } from "../../../dist/verify/record.js";
+import { tmpRepo } from "../../helpers/tmpRepo.ts";
+
+type Change = "unrelated" | "floor" | "redelivery-floor" | "waiver-basis" | "waiver-expired" | "records-unavailable" | "policy-unavailable" | "replaced" | "target-moved";
+const at = "2026-12-08T12:00:00Z";
+const fixture = JSON.parse(readFileSync("pkg/conformance/health/p08-native-enforce/input.json", "utf8"));
+
+type IntegrationOptions = { anchor: boolean; enforced: boolean; pull?: boolean };
+
+async function candidate(t: TestContext, change: Change, integration?: IntegrationOptions) {
+  const repo = await tmpRepo("cp0063-record");
+  t.after(repo.cleanup);
+  const policy = structuredClone(fixture.policy);
+  policy.level = integration?.enforced ? "verify" : "observe";
+  if (integration && !integration.enforced) policy.rules["health-ratchet"] = "advise";
+  policy.specs = { id_prefix: "R" };
+  policy.paths = { records: "tenet" };
+  policy.checks.unit = { run: "fixture", report: "junit" };
+  const indicator = policy.health.indicators["payment-health"];
+  const scope = healthScopeDigest(indicator, { ...policy.areas.payments, source: "tenet.yaml" });
+  const report = JSON.parse(readFileSync("pkg/conformance/health/n26-one-line-regression/report.json", "utf8"));
+  report.scope_digest = scope;
+  const [finding] = report.entries[0].findings;
+  const key = "sha256:" + sha256(jcs({ rule_id: finding.rule_id, file: finding.file, symbol: finding.symbol, snippet_hash: finding.snippet_hash }));
+  const floor = structuredClone(fixture.baseline);
+  const entry = floor.entries["payments::payment-health"];
+  entry.scope_digest = scope;
+  entry.allowed_counts = { [key]: 2 };
+  await repo.write("tenet.yaml", JSON.stringify(policy));
+  await repo.write(".tenet/health-baseline.json", JSON.stringify(floor));
+  await repo.write("src/payments/a.ts", "before\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("src/payments/a.ts", "after\n");
+  await repo.write("test/feature.test.ts", '// [AB-1]\ntest("[AB-1] passes", () => {});\n');
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "tested"]);
+  const tested = repo.git(["rev-parse", "HEAD"]).trim();
+  const repository = "fixture/project";
+  const run = { repository, id: "77", attempt: 1, head: tested, workflow: "Tenet tests",
+    event: integration ? "push" : "merge_group",
+    ...(integration ? { branch: "main" } : {}),
+    default_branch: "main", conclusion: "success", startedAt: at };
+  const xml = Buffer.from('<testsuite><testcase name="[AB-1] passes"/></testsuite>');
+  const bytes = Buffer.from(JSON.stringify(report));
+  const bundle = decodeBundle(new Map([
+    ["bundle.json", Buffer.from(JSON.stringify({
+      schema_version: 1, "x-repository": repository,
+      run: { id: run.id, attempt: 1, workflow: run.workflow, job: "test", index: 0 },
+      tested: { commit: tested, head: tested, base, kind: integration ? "head" : "merge-candidate" },
+      ...(!integration ? { "x-candidate-id": "candidate-63", "x-candidate-ref": "refs/heads/queue/main/candidate-63",
+        "x-member-work": ["pr-7"] } : {}),
+      checks: [
+        { name: "check-payments", exit_code: 0, outcome: "success", duration_ms: 1, report: "health.json",
+          inputs: policy.checks["check-payments"].inputs, report_sha256: sha256(bytes) },
+        { name: "unit", exit_code: 0, outcome: "success", duration_ms: 1, report: "unit.xml",
+          inputs: [], report_sha256: sha256(xml) },
+      ],
+    }))],
+    ["health.json", bytes], ["unit.xml", xml],
+  ]));
+  const files: Record<string, string> = {};
+  if (change === "waiver-expired") {
+    files["observations/pr-7/" + "1".repeat(64) + ".json"] = JSON.stringify({
+      kind: "decision-observation",
+      data: { repository, pr: 7, observation: { forge_actor: "pay-owner" }, decision: {
+        kind: "waive", name: "accept-health-regression", evaluation_id: "candidate-evaluation",
+        request_id: "sha256:" + "2".repeat(64),
+        subject: { kind: "commit", digest: decisionRevision(tested), base: decisionRevision(base) },
+        target: "payment-health", scope: { area: "payments", indicator: "payment-health" },
+        actor: "payments", reason: "an authorized waiver", expiry: "2026-12-08T12:01:00Z",
+        proof: { strength: "forge-verified", via: "review", policy_revision: decisionRevision(base) },
+      } },
+    });
+  }
+  let tip = 0;
+  let refreshed = false;
+  let candidateReads = 0;
+  let evaluations = 0;
+  const published: string[] = [];
+  const pull = { number: 7, head: tested, base, body: "## Acceptance\n- [AB-1] passes\n" };
+  const records = {
+    read: async (paths: string[]) => {
+      if (refreshed && change === "records-unavailable" && paths.includes(overlayPath)) throw new Error("ref cannot be read");
+      return { tip: String(tip), files: { ...files } };
+    },
+    readDecisions: async () => ({ tip: String(tip), files: { ...files } }),
+    write: async (snapshot: { tip: string | null }, changed: Record<string, string>) => {
+      if (snapshot.tip !== String(tip)) return false;
+      Object.assign(files, changed);
+      tip++;
+      return true;
+    },
+  };
+  const pair = generateKeyPairSync("ed25519");
+  const keptEvidence: Record<string, string> = {};
+  const evidence = {
+    read: async () => ({ tip: null, files: { ...keptEvidence } }),
+    write: async (_snapshot: unknown, changed: Record<string, string>) => { Object.assign(keptEvidence, changed); return true; },
+  };
+  let now = new Date(at);
+  let mergeTime = at;
+  const runRecorder = () => record({ kind: "workflow_run", repository, run, base }, {
+    check: async () => {
+      evaluations++;
+      refreshed = true;
+      if (change === "waiver-expired") now = new Date("2026-12-08T12:01:00Z");
+      tip++;
+      if (change === "floor" || change === "waiver-basis" || change === "redelivery-floor" && evaluations > 1) {
+        const entries = structuredClone(floor.entries);
+        if (change !== "waiver-basis") entries["payments::payment-health"].allowed_counts[key] = 1;
+        entries["payments::payment-health"].reset_seq = 0;
+        files[overlayPath] = JSON.stringify({ schema_version: 1, main_commit: base, floor_sha256: sha256(JSON.stringify(floor)),
+          health_basis_digest: healthBasisDigest(entries, change === "waiver-basis" ? { waiver: "2026-12-08T12:01:00Z" } : {}), snapshot_sha256: "sha256:" + "a".repeat(64), entries });
+      }
+      return { findings: [] };
+    },
+    touched: async () => [], deltas: async () => [],
+    policy: async () => { if (refreshed && change === "policy-unavailable") throw new Error("policy unavailable"); return policy; },
+    verifyLock: async () => {},
+    specification: async () => ({ blessed: false, requirements: [], blessings_changed: [] }),
+  }, {
+    cwd: repo.path, now: () => now, version: "0.2.0", render: renderCheckSummary, records,
+    ...(integration ? {
+      evidence, signingKey: { private_key: pair.privateKey, key_id: "fixture" },
+      ...(integration.anchor ? { healthIntegrationAnchor: { commit: base, seq: 4 } } : {}),
+    } : {}),
+    checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
+    currentCandidateRevision: async (ref) => {
+      if (ref === "refs/heads/main") return change === "target-moved" ? tested : base;
+      candidateReads++;
+      return refreshed && change === "replaced" ? base : tested;
+    },
+    forge: {
+      getPullRequest: async () => pull,
+      findPullRequests: async () => integration?.pull ? [{ ...pull, head: base, mergedAt: mergeTime, mergeCommit: tested,
+        title: "merge", createdAt: "2026-12-08T11:00:00Z", lastEditedAt: null }] : [],
+      latestRun: async () => run,
+      downloadBundles: async () => ({ bundles: [bundle], total: 1, missing: 0 }),
+      upsertCheckRun: async ({ summary }) => { published.push(summary); },
+    },
+  });
+  const result = await runRecorder();
+  now = new Date(now.getTime() + 86_400_000);
+  return { result, published, candidateReads, files, keptEvidence, runAgain: (time = mergeTime) => {
+    mergeTime = time;
+    return runRecorder();
+  } };
+}
+
+test("a fresh merge-candidate report discloses detection after an unrelated records append", async (t) => {
+  const { result, published, candidateReads } = await candidate(t, "unrelated");
+  assert.equal(candidateReads, 2);
+  assert.match(result.card.why.map(({ text }) => text).join("\n"), /merge safety: detected/);
+  assert.match(published.join("\n"), /refresh before merging/i);
+});
+
+for (const [change, reason] of [
+  ["floor", "basis_changed"], ["waiver-basis", "basis_changed"], ["waiver-expired", "waiver_expired"], ["target-moved", "basis_changed"], ["replaced", "candidate_superseded"],
+  ["records-unavailable", "required_control_unavailable"], ["policy-unavailable", "required_control_unavailable"],
+] as const) {
+  test("the recorder exposes " + reason + " when " + change, async (t) => {
+    const { result, published } = await candidate(t, change);
+    assert.match(result.card.why.map(({ text }) => text).join("\n"), new RegExp(reason));
+    assert.match(published.join("\n"), new RegExp(reason));
+  });
+}
+
+
+test("integration inventory keeps every first-parent commit and only exact observed facts", async (t) => {
+  const repo = await tmpRepo("cp0063-inventory");
+  t.after(repo.cleanup);
+  repo.git(["commit", "--allow-empty", "-qm", "reviewed anchor"]);
+  const anchor = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["commit", "--allow-empty", "-qm", "unobserved integration"]);
+  const first = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["commit", "--allow-empty", "-qm", "observed integration"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  const fact = { integrated_at: at, work_ids: ["pr-7"], evaluation_id: "evaluation", waiver_decision_ids: [] };
+  const { readHealthIntegrationInventory } = await import("../../../dist/verify/health-merge-record.js");
+  const facts = new Map([[head, fact]]);
+  assert.deepEqual(await readHealthIntegrationInventory(repo.path, anchor, head, facts), [
+    { commit: first, first_parent: anchor },
+    { commit: head, first_parent: first, fact },
+  ]);
+  assert.deepEqual(await readHealthIntegrationInventory(repo.path, head, head, facts), []);
+  const tree = repo.git(["rev-parse", "HEAD^{tree}"]).trim();
+  const unrelated = repo.git(["commit-tree", tree, "-m", "not an ancestor"]).trim();
+  await assert.rejects(readHealthIntegrationInventory(repo.path, unrelated, head, facts), /reviewed anchor/);
+});
+
+
+test("absent reviewed anchor is explicitly unknown and cannot hold a lane", async (t) => {
+  const { result, files } = await candidate(t, "unrelated", { anchor: false, enforced: true });
+  const why = result.card.why.map(({ text }) => text).join("\n");
+  assert.match(why, /integration.*unknown.*no reviewed anchor/i);
+  assert.doesNotMatch(why, /express and quick work held/i);
+  assert.equal(Object.keys(files).some((name) => name.startsWith("health/integrations/")), false);
+});
+
+test("a recorded gap holds enforced readiness immediately and declines after 24 hours", async (t) => {
+  const { result, runAgain, files } = await candidate(t, "unrelated", { anchor: true, enforced: true });
+  const why = result.card.why.map(({ text }) => text).join("\n");
+  assert.match(why, /integration readiness.*unknown.*express and quick work held/i);
+  assert.ok(Object.keys(files).some((name) => name.startsWith("health/integrations/")));
+  const later = await runAgain();
+  assert.match(later.card.why.map(({ text }) => text).join("\n"), /integration readiness.*declined.*express and quick work held/i);
+});
+
+test("the same gap is shown without a lane hold in an advisory project", async (t) => {
+  const { result, runAgain } = await candidate(t, "unrelated", { anchor: true, enforced: false });
+  for (const card of [result.card, (await runAgain()).card]) {
+    const why = card.why.map(({ text }) => text).join("\n");
+    assert.match(why, /integration readiness.*(?:unknown|declined).*advisory/i);
+    assert.doesNotMatch(why, /express and quick work held/i);
+  }
+});
+
+test("the recorder stores a signed fact for the forge's exact merge commit and time", async (t) => {
+  const { keptEvidence, result } = await candidate(t, "unrelated", { anchor: true, enforced: true, pull: true });
+  const signed = Object.entries(keptEvidence).find(([name]) => name.endsWith("/work-integrated.json"));
+  assert.ok(signed);
+  const fact = JSON.parse(signed[1]).receipt.data;
+  assert.equal(fact.integration_commit, result.card.tested.commit);
+  assert.equal(fact.integrated_at, at);
+  assert.deepEqual(fact.work_ids, ["pr-7"]);
+  assert.equal(result.card.why.some(({ text }) => /integration readiness.*ready/i.test(text)), true);
+});
+
+test("a competing integration receipt remains a visible provenance issue", async (t) => {
+  const { runAgain } = await candidate(t, "unrelated", { anchor: true, enforced: true, pull: true });
+  const changed = await runAgain("2026-12-08T12:01:00Z");
+  const why = changed.card.why.map(({ text }) => text).join("\n");
+  assert.match(why, /integration readiness.*unknown.*express and quick work held/i);
+  assert.match(why, /integration provenance unresolved/i);
+});
+
+test("an advisory redelivery can report a new floor while keeping the immutable proof", async (t) => {
+  const { result, runAgain } = await candidate(t, "redelivery-floor");
+  assert.equal(result.conclusion, "success");
+  assert.equal(result.wrote, true);
+  const refreshed = await runAgain();
+  assert.match(refreshed.card.why.map(({ text }) => text).join("\n"), /basis_changed/);
+  assert.equal(refreshed.conclusion, "success");
+  assert.equal(refreshed.wrote, true);
+  assert.doesNotMatch(refreshed.card.degraded.join("\n"), /results not kept/);
+});
