@@ -34,6 +34,7 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 - No real security key has been tried. `assure` is still not available.
 - Nothing starts the check of a continuing promise by itself.
 - A reply that is lost or deleted does not restart the check, an edited reply never counts as an approval, and two answers at the same moment can still need a re-run.
+- The recorder does not support live merge-queue runs; the merge safety report does not run there. Run the tests on the pull request or push to the default branch.
 - Factory dispatch, triggers and scoring are not connected. No check uses the mutation reader. No area can be reported ready yet.
 - The independent specification reader is not in the package and is unfinished.
 - Trusting other tools' health reports (CP-0064) is left out of 0.4.x.

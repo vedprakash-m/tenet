@@ -7,6 +7,15 @@ import { tmpRepo } from "../helpers/tmpRepo.ts";
 const repository = "fixture/checkout";
 const at = "2026-12-24T09:00:00Z";
 
+test("[AB-1] fallback plainly refuses merge-group recorder events", async () => {
+  const { recorderEvent } = await import("../../dist/commands/verify.js");
+  const event = { action: "completed", repository: { full_name: repository }, workflow_run: {
+    id: 42, run_attempt: 1, name: "Tenet tests", head_sha: "a".repeat(40), run_started_at: at, event: "merge_group",
+  } };
+  assert.throws(() => recorderEvent(event, { GITHUB_EVENT_NAME: "workflow_run", GITHUB_REPOSITORY: repository }),
+    /merge-queue results are not supported; run the tests on the pull request or push to the default branch/);
+});
+
 function zip(files: Array<[string, Buffer]>): Buffer {
   const local: Buffer[] = [], directory: Buffer[] = [];
   let offset = 0;

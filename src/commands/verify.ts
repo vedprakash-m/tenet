@@ -82,9 +82,10 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   const run = workflowRun({ ...raw, repository: { ...object(event.repository), ...object(raw.repository) } });
   // The capture workflow runs on a review or a reply, so its run carries that event.
   const capture = run.workflow === "Tenet decision capture" && (run.event === "issue_comment" || run.event === "pull_request_review");
-  const mergeGroup = run.event === "merge_group" && run.workflow !== "Tenet decision capture" &&
-    run.path !== ".github/workflows/tenet-decision-capture.yml";
-  if (run.event && !capture && !mergeGroup && run.event !== "pull_request" && run.event !== "push") {
+  if (run.event === "merge_group") {
+    throw new Error("merge-queue results are not supported; run the tests on the pull request or push to the default branch");
+  }
+  if (run.event && !capture && run.event !== "pull_request" && run.event !== "push") {
     throw new Error("expected a pull request or push workflow run");
   }
   if (run.event === "push" && run.branch && run.default_branch && run.branch !== run.default_branch) {
