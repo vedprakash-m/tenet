@@ -122,3 +122,57 @@ test('a set step may not lower a counter; a shared account is named', () => {
   const shared = evaluate({ op: 'observeTrustAndDecision', pr_opened_by_agent_session_for: 'a', decision_actor_account: 'a', host_t4_attested: false });
   assert.deepEqual(shared.reasons, ['shared-decision-account']);
 });
+
+// Kernel §1: an event that is a head of an open conflict is held: it is listed in held, not in applied.
+test('the heads of an open conflict are held, not applied', () => {
+  const move = (id, station) => ({ id, prev: ['E1'], type: 'work.moved', work: 'CP-9000', time: '2026-01-01T01:00:00Z', by: 'b', data: { station } });
+  const r = evaluate({ op: 'reduce', as_of: '2026-01-02T00:00:00Z', events: [created(), move('M1', 'verify'), move('M2', 'define')] });
+  assert.deepEqual(r.conflicts, [['M1', 'M2']]);
+  assert.deepEqual(r.applied, ['E1']);
+  assert.deepEqual(r.held, ['M1', 'M2']);
+});
+
+// CI §10: required claim evidence missing or expired is advisory at observe and protect, failure at verify and assure.
+test('expired required claim evidence concludes by level', () => {
+  const run = (level, at) => evaluate({ op: 'requiredOutcome', level, evaluated_at: at, evidence_valid_until: '2026-01-01T00:00:00Z' });
+  const strict = run('assure', '2026-01-01T00:00:00Z');
+  assert.equal(strict.conclusion, 'failure');
+  assert.equal(strict.line, 'required claim evidence unavailable');
+  assert.equal(run('observe', '2026-01-02T00:00:00Z').advisory, true);
+  assert.equal(run('observe', '2026-01-02T00:00:00Z').conclusion, undefined);
+  assert.equal(run('verify', '2025-12-31T23:59:59Z').conclusion, undefined);
+});
+
+const request = {
+  request_id: 'sha256:r', work: 'pr-7', target: 'AB-1', decision_kind: 'approve', evaluation_id: 'ev1', policy_revision: 'p',
+  choices: [{ id: 'approve', label: 'Approve' }], allowed_actors: ['o'], expires_at: '2026-01-02T00:00:00Z',
+};
+const snapshot = (level) => ({ level, tested_commit: sha, pr_author: 'bot', owners: [{ id: 'o', forge_accounts: ['o'] }] });
+const record = (level, event) => evaluate({ op: 'recordAnswer', request, snapshot: snapshot(level), event: { source_id: 's', created_at: '2026-01-01T00:00:00Z', content_digest: 'd', ...event } });
+
+// Kernel §3: a native review observation records reviewed_commit; when stale, also reviewed_revision with the same value.
+test('a review observation names the reviewed commit', () => {
+  const review = (commit) => record('protect', { kind: 'pull_request_review', state: 'approved', reviewer_login: 'o', reviewed_commit: commit }).observation;
+  assert.equal(review(sha).reviewed_commit, sha);
+  assert.equal(Object.hasOwn(review(sha), 'reviewed_revision'), false);
+  const old = 'b'.repeat(40);
+  assert.equal(review(old).reviewed_commit, old);
+  assert.equal(review(old).reviewed_revision, old);
+});
+
+// CI §6: at assure, a reply without the suffix is kept as an observation, reports TN-DEC-AMBIGUOUS and prompts a fresh decision.
+test('an unsuffixed reply at assure is reported as ambiguous', () => {
+  const r = record('assure', { kind: 'issue_comment', author_login: 'o', body: '/tenet approve' });
+  assert.equal(r.status, 'observation');
+  assert.equal(r.code, 'TN-DEC-AMBIGUOUS');
+  assert.equal(r.decision, null);
+  assert.equal(r.record_kind, 'decision-observation');
+  assert.equal(record('assure', { kind: 'issue_comment', author_login: 'o', body: '/tenet approve @ev1' }).status, 'accepted');
+});
+
+// Kernel §3: import problems name the schema legacy-packet.
+test('import problems name the legacy-packet schema', () => {
+  const [problem] = evaluateSchemas(legacy([{ at: '2026-11-23T09:00Z', to: 'parked', by: 'o' }])).problems;
+  assert.match(problem.message, / failed legacy-packet schema validation at /);
+  assert.match(problem.fix, / match the legacy-packet schema\.$/);
+});

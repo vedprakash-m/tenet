@@ -232,6 +232,8 @@ More: [express records](ci/express-records.md), [decision replies](ci/decision-r
 - either a native approving review whose commit is the current subject
 - or a reply (`/tenet approve`, `/tenet pick <n>`, `/tenet bless <section>`, `/tenet not-useful <finding>`) from an account in `owners[].forge_accounts`, which binds the **evaluation** the latest card showed and is refused if that has changed; an `@<evaluation>` suffix is optional, and required at `assure`
 
+At `assure`, a reply without the suffix is kept as an observation, reports `TN-DEC-AMBIGUOUS` and prompts a fresh decision.
+
 **Recording and limits.**
 - The recorder records two-factor status as `enforced`, `not-enforced` or `unobservable`.
 - A pull-request author can't approve their own pull request on most forges, so from `verify` agents open pull requests as a `bots[]` identity, or the decision-maker uses the comment form.
@@ -269,6 +271,7 @@ One table decides what every situation concludes. "Advisory" means the item, rul
 | Coverage not confirmed | advisory | `failure` for that item | 0 | "coverage not confirmed" |
 | Non-zero exit with a passing report | the check fails; items keep their case results (`degraded`: `"check failed after its tests passed"`) | `failure` | 0 | "check failed after its tests passed" |
 | CI unavailable, a check timed out, or the bundle was refused | `neutral`, "not checked" (`degraded`: `"not checked: bundle refused (TN-RECORD-BUNDLE)"` or `"not checked: check timed out"`) | `failure` | — | "not checked" |
+| Required claim evidence is missing or expired | advisory | `failure` | 0 | "required claim evidence unavailable" |
 | Signature or key unavailable | not applicable | `failure` (evidence `unsigned`) | — | "unsigned" |
 | Records not kept | `neutral`, "results not kept" (`degraded` includes `"results not kept"`) | `failure` | — | "results not kept" |
 | Policy or kit fails to load | `neutral`; the previous policy is used and named (`degraded`: `"policy failed to load at head; using previous policy from base (tenet.yaml)"`) | `failure` | 3 | the reason |

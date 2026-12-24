@@ -40,7 +40,9 @@ const refused = (status, code) => ({ status, code, decision: null });
 export function observed({ result, event, work }) {
   const observation = {
     forge_source_id: event.source_id, created_at: event.created_at, content_digest: event.content_digest,
-    ...(event.reviewed_commit ? { reviewed_revision: event.reviewed_commit } : {}),
+    // Kernel §3: a native review records reviewed_commit; a stale one also records reviewed_revision for compatibility.
+    ...(event.kind === 'pull_request_review' && event.reviewed_commit ? { reviewed_commit: event.reviewed_commit,
+      ...(result.code === 'TN-DEC-STALE' ? { reviewed_revision: event.reviewed_commit } : {}) } : {}),
     ...(event.state ? { state: event.state } : {}),
     ...(result.observation ?? {}),
   };
@@ -79,7 +81,8 @@ export function answer({ requests, event, snapshot, section_context, findings, w
 
   if (!actor || !request.allowed_actors.includes(actor.id)) return refused('rejected', 'TN-DEC-ACTOR');
   if (Date.parse(event.created_at) >= Date.parse(request.expires_at)) return refused('rejected', 'TN-DEC-EXPIRED');
-  if (!review && snapshot.level === 'assure' && !reply.evaluation) return refused('observation', null);
+  // ci.md §6: at assure an unsuffixed reply is kept as an observation and prompts a fresh decision.
+  if (!review && snapshot.level === 'assure' && !reply.evaluation) return refused('observation', 'TN-DEC-AMBIGUOUS');
 
   const self = login === snapshot.pr_author || actor.id === snapshot.pr_author;
   if (self && ['verify', 'assure'].includes(snapshot.level)) return refused('rejected', 'TN-DEC-SELF-VERIFY');

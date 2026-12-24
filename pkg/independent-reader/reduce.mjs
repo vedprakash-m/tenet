@@ -194,7 +194,9 @@ export function reduce({ events, asOf, pendingHours = 24, context = {} }) {
   const moves = applied.map((id) => all.get(id)).filter((e) => e.type === 'work.moved' && !e.data?.tentative);
   const inConflict = new Set([...grouped.values()].flat());
   const justified = moves.filter((e) => !inConflict.has(e.id)).at(-1)?.data?.station ?? creation.data?.station ?? null;
-  return finish(state, justified, tentative, [...grouped.values()], applied);
+  // Kernel §1: an event that is a head of an open conflict is held: listed in held, not in applied.
+  for (const id of inConflict) held.add(id);
+  return finish(state, justified, tentative, [...grouped.values()], applied.filter((id) => !inConflict.has(id)));
 
   function finish(s, station, moves_, groups, done) {
     findings.sort((a, b) => ascii(a.f.code, b.f.code) || ascii(a.id, b.id));

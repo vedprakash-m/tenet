@@ -28,6 +28,14 @@ export function requiredOutcome({ level, situation }) {
   }
 }
 
+/** ci.md §10, "Required claim evidence is missing or expired"; kernel §2: a value is expired at its deadline. */
+export function claimEvidence({ level, evaluated_at: at, evidence_valid_until: until }) {
+  if (!(Date.parse(at) >= Date.parse(until))) return { claim_state: 'satisfied' };
+  const row = { claim_state: 'unsatisfied', cli_exit: 0, line: 'required claim evidence unavailable' };
+  // "advisory" names no conclusion, so none is given below verify.
+  return level === 'verify' || level === 'assure' ? { ...row, conclusion: 'failure' } : { ...row, advisory: true };
+}
+
 /** ci.md §10: "An override is a waiver recorded as accepted-without-verification." */
 export const override = (waiver) => (waiver.kind === 'waive' && waiver.name === 'override'
   ? { accepted_without_verification: true, label: 'accepted-without-verification' }
