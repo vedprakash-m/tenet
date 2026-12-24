@@ -16,7 +16,7 @@ const event = (id: string, actor: string, body: string, at: string): DecisionAns
 });
 
 /** Alice holds the right and delegates it to Bob; both have their own security key. */
-async function world(t: test.TestContext, strength: "forge-verified" | "person-present") {
+async function world(t: test.TestContext, strength: "forge-verified" | "person-present", lane = "careful") {
   const origin = await tmpRepo("join-key-origin");
   const checkout = await tmpRepo("join-key-checkout");
   t.after(async () => { await checkout.cleanup(); await origin.cleanup(); });
@@ -26,7 +26,7 @@ async function world(t: test.TestContext, strength: "forge-verified" | "person-p
   checkout.git(["add", "."]);
   checkout.git(["commit", "-qm", "base"]);
   const base = checkout.git(["rev-parse", "HEAD"]).trim();
-  await checkout.write("tenet/packets/CP-1234-test/packet.yaml", "id: CP-1234\nlane: careful\n");
+  await checkout.write("tenet/packets/CP-1234-test/packet.yaml", `id: CP-1234\nlane: ${lane}\n`);
   await checkout.write("tenet/packets/CP-1234-test/definition.md", "definition");
   await checkout.write("tenet/packets/CP-1234-test/criteria.json", "criteria");
   checkout.git(["add", "."]);
@@ -35,7 +35,8 @@ async function world(t: test.TestContext, strength: "forge-verified" | "person-p
   const keys = { alice: securityKey(), bob: securityKey() };
   const owners = (["alice", "bob"] as const).map((id) => ({ id, forge_accounts: [id],
     keys: [{ public_key: keys[id].line, added: "2028-01-01" }] }));
-  const policy = { level: "verify" as const, approvals: {}, owners, bots: [] };
+  const carol = { id: "carol", forge_accounts: ["carol"], keys: [] };
+  const policy = { level: "verify" as const, approvals: {}, owners: [...owners, carol], bots: [] };
   const store = new GitRecords(checkout.path);
   const request = makeRequest({
     repository: repo, work: "pr-7", target: "CP-1234", subject: { kind: "change", digest: "sha256:" + sha256("definition") },
@@ -65,8 +66,10 @@ async function world(t: test.TestContext, strength: "forge-verified" | "person-p
       committers: ["other"], bots: [], wait: async () => {},
       delegation: { policy, pr: { number: 7, head, base, author: "author" }, committers: ["other"] } });
   };
-  const owed = () => approvalsOwed({ policy, level: "verify", cwd: checkout.path, repository: repo, base, head,
-    pr: { number: 7, author: "author" }, records: store, forge: { pullRequestReviews: async () => [] } });
+  const owed = (...reviewers: string[]) => approvalsOwed({ policy, level: "verify", cwd: checkout.path, repository: repo, base,
+    head, pr: { number: 7, author: "author" }, records: store, forge: { pullRequestReviews: async () =>
+      reviewers.map((actor, index) => ({ id: String(900 + index), state: "APPROVED", commit: head, actor,
+        submittedAt: `2029-01-01T00:1${index}:00Z`, contentDigest: "sha256:" + sha256(actor) })) } });
   return { store, answer, sign, owed };
 }
 
@@ -95,4 +98,13 @@ test("where a reply is enough, a delegate's approval counts and needs its grant"
       .filter(([name]) => !name.startsWith("decisions/delegations/"))) };
   };
   assert.match(await owed() ?? "", /It has 0\./u);
+});
+
+test("a delegate and the owner who gave them the right count as one person", async (t) => {
+  const { answer, owed } = await world(t, "forge-verified", "deep");
+  const reply = await answer("2", "bob", "/tenet approve @eval", "2029-01-01T00:02:00Z");
+  assert.equal(reply.result.decision?.actor, "bob");
+  assert.match(await owed("alice") ?? "", /It has 1 /u);
+  assert.match(await owed("alice", "bob") ?? "", /It has 1 /u);
+  assert.equal(await owed("carol"), undefined);
 });
