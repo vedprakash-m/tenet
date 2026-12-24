@@ -130,3 +130,26 @@ for (const [change, reason] of [
     assert.match(published.join("\n"), new RegExp(reason));
   });
 }
+
+
+test("integration inventory keeps every first-parent commit and only exact observed facts", async (t) => {
+  const repo = await tmpRepo("cp0063-inventory");
+  t.after(repo.cleanup);
+  repo.git(["commit", "--allow-empty", "-qm", "reviewed anchor"]);
+  const anchor = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["commit", "--allow-empty", "-qm", "unobserved integration"]);
+  const first = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["commit", "--allow-empty", "-qm", "observed integration"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  const fact = { integrated_at: at, work_ids: ["pr-7"], evaluation_id: "evaluation", waiver_decision_ids: [] };
+  const { readHealthIntegrationInventory } = await import("../../../dist/verify/health-merge-record.js");
+  const facts = new Map([[head, fact]]);
+  assert.deepEqual(await readHealthIntegrationInventory(repo.path, anchor, head, facts), [
+    { commit: first, first_parent: anchor },
+    { commit: head, first_parent: first, fact },
+  ]);
+  assert.deepEqual(await readHealthIntegrationInventory(repo.path, head, head, facts), []);
+  const tree = repo.git(["rev-parse", "HEAD^{tree}"]).trim();
+  const unrelated = repo.git(["commit-tree", tree, "-m", "not an ancestor"]).trim();
+  await assert.rejects(readHealthIntegrationInventory(repo.path, unrelated, head, facts), /reviewed anchor/);
+});

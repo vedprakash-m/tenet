@@ -84,3 +84,34 @@ export async function observeHealthMerge(input: MergeHealthInput): Promise<Obser
     return unavailable();
   }
 }
+
+
+type IntegrationFact = {
+  integrated_at: string;
+  work_ids: string[];
+  evaluation_id: string;
+  waiver_decision_ids: string[];
+};
+
+/** Read the entire first-parent suffix. A shallow or disconnected read cannot imply a clean inventory. */
+export async function readHealthIntegrationInventory(
+  cwd: string,
+  anchor: string,
+  head: string,
+  observed: ReadonlyMap<string, IntegrationFact>,
+): Promise<Array<{ commit: string; first_parent: string; fact?: IntegrationFact }>> {
+  const commitId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+  if (!commitId.test(anchor) || !commitId.test(head)) throw new Error("invalid health integration inventory endpoints");
+  const revisions = (await git(["rev-list", "--parents", "--first-parent", "--reverse", anchor + ".." + head], { cwd })).trim();
+  let prior = anchor;
+  const inventory: Array<{ commit: string; first_parent: string; fact?: IntegrationFact }> = [];
+  for (const line of revisions.split("\n").filter(Boolean)) {
+    const [commit, firstParent] = line.trim().split(/\s+/);
+    if (!commit || firstParent !== prior) throw new Error("cannot read contiguous first-parent history from the reviewed anchor");
+    const fact = observed.get(commit);
+    inventory.push({ commit, first_parent: firstParent, ...(fact ? { fact } : {}) });
+    prior = commit;
+  }
+  if (prior !== head) throw new Error("health integration inventory does not reach the default-branch head");
+  return inventory;
+}
