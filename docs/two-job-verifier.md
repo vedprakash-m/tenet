@@ -68,6 +68,10 @@ The CI §10 rule and `requiredOutcome` helper also describe unavailable controls
 
 The boundary does not make self-testing infallible. Independent tests, distinguishing evidence, review and external holdout cover that honest limit.
 
+At `assure`, the App pinned by the protected policy must report the external holdout check on the exact tested
+commit. When a pull-request workflow tests GitHub's temporary merge commit, the App must report on that commit
+for the recorder to give credit. The receipt records the Owner's declaration of isolation.
+
 ## Override and unavailable outcomes
 
 An unavailable required control is a different recorded result from a valid override. At `verify` or `assure`, an unavailable required control remains `failure`; it is not changed to `neutral` and is not silently treated as passing. A valid override is an accepted waiver recorded as `accepted-without-verification`, with no verified credit. It does not replace the missing control's evidence or make the unavailable control less visible.

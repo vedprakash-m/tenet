@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import path from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { run } from "../../dist/cli.js";
 import { sha256 } from "../../dist/core/hash.js";
 import { verifyReceipt } from "../../dist/core/sign.js";
@@ -46,7 +46,7 @@ function archive(files: Array<[string, Buffer]>): Buffer {
   return Buffer.concat([...local, ...directory, end]);
 }
 
-test("the recorder signs only a completed hidden check from the App pinned on the target", async (t) => {
+async function recorderFixture(t: TestContext, merge = false) {
   const repo = await tmpRepo("holdout-producer");
   const remote = await tmpRepo("holdout-store");
   t.after(async () => { await repo.cleanup(); await remote.cleanup(); });
@@ -72,26 +72,27 @@ test("the recorder signs only a completed hidden check from the App pinned on th
   const base = commit("protected target");
   await repo.write("src/a.ts", "export const value = 1;\n");
   const head = commit("tested change");
+  const tested = merge ? repo.git(["commit-tree", `${head}^{tree}`, "-p", base, "-p", head, "-m", "temporary merge"]).trim() : head;
   const forgeUrl = "https://forge.invalid/" + repository + ".git";
   remote.git(["clone", "--bare", "--quiet", repo.path, upstream]);
   remote.git(["--git-dir", upstream, "update-ref", "refs/pull/1/head", head]);
-  remote.git(["--git-dir", upstream, "update-ref", "refs/pull/1/merge", head]);
+  remote.git(["--git-dir", upstream, "update-ref", "refs/pull/1/merge", tested]);
   repo.git(["remote", "add", "origin", forgeUrl]);
   repo.git(["config", "url." + upstream.replaceAll("\\", "/") + ".insteadOf", forgeUrl]);
   repo.git(["checkout", "-q", "--detach", base]);
 
   const report = Buffer.from('<testsuite><testcase name="[AB-1] passes"/></testsuite>');
-  let runId = 42;
+  let runId = 41;
   const artifact = () => archive([["bundle.json", Buffer.from(JSON.stringify({
     schema_version: 1, "x-repository": repository,
     run: { id: String(runId), attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
-    tested: { commit: head, head, base, kind: "head" },
+    tested: { commit: tested, head, base, kind: merge ? "merge-candidate" : "head" },
     checks: [{ name: "unit", exit_code: 0, outcome: "success", duration_ms: 1, report: "unit.xml", inputs: [],
       report_sha256: sha256(report) }],
   }))], ["unit.xml", report]]);
-  const trusted = { id: 73, name: "hidden-cases", head_sha: head, status: "completed", conclusion: "success",
+  const trusted = { id: 73, name: "hidden-cases", head_sha: tested, status: "completed", conclusion: "success",
     completed_at: "2026-12-24T21:00:00Z", app: { id: 1234, slug: "external-checker" } };
-  let checks = [{ ...trusted, app: { id: 999, slug: "other-app" } }];
+  let checks: Array<typeof trusted> = [];
   const reads: URL[] = [];
   const published: Array<{ output: { summary: string } }> = [];
   t.mock.method(globalThis, "fetch", async (url: URL, options: RequestInit) => {
@@ -103,7 +104,7 @@ test("the recorder signs only a completed hidden check from the App pinned on th
       { id: 2, name: "tenet-bundle-test-0", size_in_bytes: artifact().length },
     ] });
     if (route === "/actions/artifacts/2/zip") return new Response(new Uint8Array(artifact()));
-    if (route === "/commits/" + head + "/check-runs") {
+    if ([head, tested].some((sha) => route === "/commits/" + sha + "/check-runs")) {
       if (url.searchParams.get("check_name") === "Tenet") return Response.json({ check_runs: [] });
       reads.push(url);
       return Response.json({ total_count: checks.length, check_runs: checks });
@@ -125,7 +126,9 @@ test("the recorder signs only a completed hidden check from the App pinned on th
     process.env[name] = value;
     t.after(() => { if (original === undefined) delete process.env[name]; else process.env[name] = original; });
   }
-  const invoke = async () => {
+  const invoke = async (rows: Array<typeof trusted>) => {
+    checks = rows;
+    runId += 1;
     await remote.write("event.json", JSON.stringify({ action: "completed", repository: full,
       workflow_run: { id: runId, run_attempt: 1, name: "Tenet tests", path: ".github/workflows/tenet-tests.yml",
         head_sha: head, head_branch: "topic", run_started_at: at, event: "pull_request", status: "completed",
@@ -141,44 +144,44 @@ test("the recorder signs only a completed hidden check from the App pinned on th
       .filter((signed) => signed.receipt.observation?.type === "external-holdout");
   };
 
-  await invoke();
+  return { repo, tested, head, pair, policy, policyBytes, trusted, reads, published, invoke, receipts };
+}
+
+test("the recorder signs only a completed hidden check from the App pinned on the target", async (t) => {
+  const { repo, tested, pair, policy, policyBytes, trusted, reads, published, invoke, receipts } = await recorderFixture(t);
+  await invoke([{ ...trusted, app: { id: 999, slug: "other-app" } }]);
   assert.equal(receipts().length, 0, "a successful check from another App cannot count");
-  checks = [trusted, { ...trusted, id: 70, conclusion: "failure", completed_at: "2026-12-24T20:00:00Z" }];
-  runId += 1;
-  await invoke();
+  await invoke([trusted, { ...trusted, id: 70, conclusion: "failure", completed_at: "2026-12-24T20:00:00Z" }]);
   const [signed] = receipts();
   assert.equal(receipts().length, 1, "the matching protected result must be kept");
   const observation = signed.receipt.observation;
   assert.equal(observation.check_run_id, trusted.id);
   assert.equal(observation.app_id, trusted.app.id);
   assert.equal(observation.isolation, "declared");
-  assert.equal(observation.tested_commit, head);
+  assert.equal(observation.tested_commit, tested);
   assert.equal(observation.policy_digest, "sha256:" + sha256(Buffer.from(policyBytes)));
   assert.equal(verifyReceipt({ ...signed, key: { public_key: pair.publicKey, key_id: "fixture" } }).valid, true);
   assert.equal(reads.length, 2);
   assert.ok(reads.every((url) => url.searchParams.get("check_name") === "hidden-cases" &&
-    url.searchParams.get("app_id") === "1234"));
-  checks = [trusted, { ...trusted, id: 79, conclusion: "failure", completed_at: "2026-12-24T22:00:00Z" }];
-  runId += 1;
-  await invoke();
+    url.searchParams.get("app_id") === "1234" && url.pathname.endsWith(`/commits/${tested}/check-runs`)));
+  const checks = [trusted, { ...trusted, id: 79, conclusion: "failure", completed_at: "2026-12-24T22:00:00Z" }];
+  await invoke(checks);
   const failed = receipts().find(({ receipt }) => receipt.observation.check_run_id === 79);
   assert.equal(failed?.receipt.observation.passed, false, "the newer completed failure is retained");
   assert.match(published.at(-1)?.output.summary ?? "", /signed observation of the external holdout check/);
 
   checks.push({ ...trusted, id: 80, completed_at: "2026-12-24T22:10:00Z" });
-  runId += 1;
-  await invoke();
+  await invoke(checks);
   assert.equal(receipts().find(({ receipt }) => receipt.observation.check_run_id === 80)?.receipt.observation.passed,
     true, "a new successful check supersedes the failure");
   assert.doesNotMatch(published.at(-1)?.output.summary ?? "", /signed observation of the external holdout check/);
 
   checks.push({ ...trusted, id: 81, status: "in_progress" });
-  runId += 1;
-  await invoke();
+  await invoke(checks);
   assert.match(published.at(-1)?.output.summary ?? "", /signed observation of the external holdout check/);
   assert.equal(receipts().some(({ receipt }) => receipt.observation.check_run_id === 81), false);
 
-  const binding = { repository, tested_commit: head, policy_digest: observation.policy_digest, check: trusted.name };
+  const binding = { repository, tested_commit: tested, policy_digest: observation.policy_digest, check: trusted.name };
   const evidence = new GitEvidence(repo.path);
   const key = { key_id: "fixture", private_key: pair.privateKey };
   const keep = (id: number, passed: boolean) =>
@@ -193,4 +196,17 @@ test("the recorder signs only a completed hidden check from the App pinned on th
   assert.equal(await evidence.write(await evidence.read([damaged]), { [damaged]: "damaged" }, "fixture"), true);
   assert.ok((await assess()).missing.some((item) => item.includes("external holdout check")),
     "an unreadable newest receipt cannot uncover an older success");
+});
+
+test("a check on the PR head gives no credit for GitHub's temporary merge", async (t) => {
+  const { tested, head, trusted, reads, published, invoke, receipts } = await recorderFixture(t, true);
+  assert.notEqual(tested, head);
+  await invoke([{ ...trusted, head_sha: head }]);
+  assert.equal(receipts().length, 0, "a successful check on the head cannot count for the temporary merge");
+  assert.match(published.at(-1)?.output.summary ?? "", /signed observation of the external holdout check/);
+  await invoke([trusted]);
+  assert.equal(receipts().length, 1, "the same pinned App can report success on the tested merge");
+  assert.equal(receipts()[0].receipt.observation.tested_commit, tested);
+  assert.equal(reads.length, 2);
+  assert.ok(reads.every((url) => url.pathname.endsWith(`/commits/${tested}/check-runs`)));
 });
