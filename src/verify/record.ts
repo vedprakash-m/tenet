@@ -101,7 +101,7 @@ const emptySubject: Subject = { blessed: false, requirements: [], protected: [],
 const noTests = { expected: 0, passed: 0, failed: 0, skipped: 0, not_run: 0 };
 const rules = ["tests-not-weakened", "protected-surfaces", "acceptance-passed", "citations-valid", "budget"] as const;
 const defaultProtected = [
-  "tenet.yaml", "tenet.lock", "CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS",
+  "tenet.yaml", "factory.yaml", "tenet.lock", "CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS",
   ".github/workflows/tenet.yml", ".github/workflows/tenet-tests.yml", ".github/workflows/tenet-decision-capture.yml",
 ];
 
@@ -430,7 +430,7 @@ async function firstSetupPaths(tested: VerificationBundle["tested"], cwd: string
   return paths;
 }
 
-async function changedSurfaces(tested: VerificationBundle["tested"], policy: Policy, cwd: string): Promise<Pick<Subject, "protected" | "workflow_changed"> & { firstSetup: boolean }> {
+export async function changedSurfaces(tested: VerificationBundle["tested"], policy: Policy, cwd: string): Promise<Pick<Subject, "protected" | "workflow_changed"> & { firstSetup: boolean }> {
   const workflow = policy.ci?.test_workflow;
   const files = (await git(["diff", "--name-only", "--no-renames", "-z", tested.base, tested.commit], { cwd })).split("\0").filter(Boolean);
   const workflowFiles = [".github/workflows/tenet-tests.yml", ".github/workflows/tenet.yml"];

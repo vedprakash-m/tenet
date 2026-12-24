@@ -64,3 +64,5 @@ export {
 export { recordPinTests, workAssign, workResult } from "./work/assignments.js";
 export { definitionAnswer, type DefinitionAnswer } from "./work/approvals.js";
 export { buildAgentsMd, skillList } from "./bindings/agents-md.js";
+export { loadFactory, routeFactory, validateFactory } from "./policy/factory.js";
+export { recordFactoryRun } from "./work/factory.js";
