@@ -58,6 +58,8 @@ test("CP0030: unsafe and cyclic SARIF URI bases stay malformed", () => {
   }
   assert.throws(() => parse([run([finding("rule", "../outside.ts")])]),
     (error: { code?: string }) => error.code === "TN-REPORT-MALFORMED");
+  assert.throws(() => parse([run([finding("rule", "%2e%2e%2foutside.ts")])]),
+    (error: { code?: string }) => error.code === "TN-REPORT-MALFORMED");
 });
 
 test("CP0030: run-checks still admits SARIF and reports its coverage", async (t) => {
@@ -74,4 +76,10 @@ test("CP0030: run-checks still admits SARIF and reports its coverage", async (t)
     touched: async () => [], deltas: async () => [] });
   assert.equal(result.bundle.checks[0]?.outcome, "success");
   assert.equal(result.bundle.checks[0]?.complete, true);
+  await repo.write(".tenet/reports/health.sarif", Buffer.from('{"version":"2.1.0","runs":[]}'));
+  const invalid = await bundleExisting(policy, { cwd: repo.path, directory: "invalid", tested, repository: "fixture/project",
+    run: { id: "42", attempt: 1, workflow: "test", job: "health", index: 0 }, outcome: "success" },
+  { check: async () => ({ findings: [], summary: { errors: 0, warnings: 0, advises: 0 } }),
+    touched: async () => [], deltas: async () => [] });
+  assert.equal(invalid.bundle.checks[0]?.outcome, "report-malformed");
 });

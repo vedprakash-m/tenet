@@ -4,7 +4,8 @@
 // decision brief in PR #153 (`health-followon-decisions.md`, CP-0061 §§1–5); each is isolated and named below.
 import { jcs } from "../core/hash.js";
 import { match } from "../policy/index.js";
-import type { HealthEntry, HealthFinding, HealthReport } from "../reports/health.js";
+import type { HealthEntry, HealthReport } from "../reports/health.js";
+import { canonicalFindings } from "../reports/sarif.js";
 import type { TenetYaml } from "../types/generated.js";
 
 type Check = NonNullable<TenetYaml["checks"]>[string];
@@ -79,17 +80,6 @@ function validManifest(matrix: MatrixManifest): boolean {
   // Distinct shards need their own selector; agree shards default to the indicator's scope (#153 CP-0061 §1).
   return matrix.shards.length > 0 && new Set(ids).size === ids.length &&
     (matrix.mode === "matrix-agree" || matrix.shards.every(({ scope_globs }) => scope_globs?.length));
-}
-
-/** Deduplicate exact ALG-16 locations and sort canonically. */
-function canonicalFindings(findings: readonly HealthFinding[]): HealthFinding[] {
-  const seen = new Map<string, HealthFinding>();
-  for (const item of findings) {
-    const key = jcs({ rule_id: item.rule_id, file: item.file, line: item.line, end_line: item.end_line,
-      symbol: item.symbol ?? "", snippet_hash: item.snippet_hash });
-    if (!seen.has(key)) seen.set(key, item);
-  }
-  return [...seen].sort(([a], [b]) => ascii(a, b)).map(([, item]) => item);
 }
 
 /** A report with exact ALG-16 locations deduplicated across SARIF runs and shards, in canonical order (#153 CP-0061 §4). */
