@@ -42,7 +42,8 @@ async function world(t: TestContext, setup: Setup = {}) {
   const read = (head = added) => readIntegrationAnchor({
     cwd: repo.path, head, repository, default_branch: "main",
     policy: async (ref) => JSON.parse(repo.git(["show", `${ref}:tenet.yaml`])),
-    records: { readDecisions: async (pr) => { assert.equal(pr, 9); return { tip: "1", files }; } },
+    records: { read: async () => ({ tip: "1", files: {} }),
+      readDecisions: async (pr) => { assert.equal(pr, 9); return { tip: "1", files }; } },
     forge: { getPullRequest: async (number) => {
       asked++;
       return { number, body: "", head: added, base, author: setup.author ?? "someone",
@@ -80,8 +81,8 @@ test("a project without the block has no anchor and asks the forge nothing", asy
 
 test("an approved block starts at its commit with sequence zero", async (t) => {
   const { read, base, commit } = await world(t);
-  assert.deepEqual(await read(), { anchor: { commit: base, seq: 0 } });
-  assert.deepEqual(await read(await commit("later work")), { anchor: { commit: base, seq: 0 } });
+  assert.deepEqual(await read(), { anchor: { commit: base, seq: 0 }, known: [] });
+  assert.deepEqual(await read(await commit("later work")), { anchor: { commit: base, seq: 0 }, known: [] });
 });
 
 test("only an approval the earlier policy allows counts", async (t) => {
