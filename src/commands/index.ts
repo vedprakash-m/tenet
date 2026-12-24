@@ -11,6 +11,7 @@ export { doctorCommand } from "./doctor.js";
 export { escalateCommand } from "./escalate.js";
 export { fixCommand } from "./fix.js";
 export { initCommand } from "./init.js";
+export { importCommand } from "./import.js";
 export { inspectCommand } from "./inspect.js";
 export { leaseCommand } from "./lease.js";
 export { levelCommand } from "./level.js";

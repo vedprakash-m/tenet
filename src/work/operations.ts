@@ -416,6 +416,7 @@ type NewWorkInput = {
   lane?: string;
   base?: string;
   parent?: string;
+  allowedDirty?: string[] | undefined;
 };
 
 export async function workNew(
@@ -499,6 +500,10 @@ async function createWork(
   const knownPackets = new Map<string, Promise<boolean>>();
   const unexpectedDirty: string[] = [];
   for (const entry of dirty) {
+    if (input.allowedDirty?.some((allowed) => {
+      const prefix = allowed.replaceAll("\\", "/").replace(/\/+$/, "");
+      return entry.path === prefix || entry.path.startsWith(`${prefix}/`);
+    })) continue;
     if (entry.path === ".tenet/runs/new/.lock" || entry.path.startsWith(".tenet/runs/new/.lock.stale-") ||
         entry.path.startsWith(".tenet/runs/new/.lock.owner-")) continue;
     if (entry.path === recoveryRelative || (recoveryStaging && entry.path.startsWith(recoveryStaging + "/"))) continue;
