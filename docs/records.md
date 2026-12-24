@@ -26,6 +26,12 @@ Pull-request reviews are tracked by source ID. An edit or withdrawal is kept as 
 
 Visual evidence can be recorded as an `attestation` with `method: visual-runtime` and `payload.artifacts` entries containing `kind` (`screenshot`, `recording` or `trace`), `path` and `digest`. Tenet checks the exact file bytes against that digest when a work result proposes the evidence. Paths stay inside the repository; Tenet does not fetch the artifact. The limit is 200 artifacts and 50 MiB per file.
 
+## Who did what
+
+For each merged change the recorder writes `attribution/<integration commit>.json` on the records ref. It says who authored, reviewed, authorized and released the change by kind only: an agent, an owner account or unknown. No account or name is written. A missing record means unknown.
+
+In the file, the value `person` means an owner account acted. Tenet cannot tell an owner from an agent using that account. Nothing recorded shows whether a person edited a change, so that stays unknown, and so does the autonomous share. `tenet board` shows how many changes each kind authored.
+
 ## Fetch and read the ref
 
 Fetch only when you want network data:

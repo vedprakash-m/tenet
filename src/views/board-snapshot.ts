@@ -1,3 +1,4 @@
+import type { Attribution } from "../verify/attribution.js";
 // Temporary CP-0008 snapshot seam. These local types cover the operation-specific
 // records in the independent fixtures until CP-0049 and CP-0050 publish shared types.
 export type BoardSpecSnapshot = {
@@ -260,6 +261,8 @@ export type BoardSnapshot = {
 	alpha0_records?: Record<string, unknown>;
 	flow_window_days?: number;
 	verified_outcomes?: BoardOutcomeSnapshot[];
+	/** `attribution/<commit>.json` records, by integrated commit (CP-0037). */
+	attributions?: Record<string, Attribution>;
 	work_outcomes?: BoardOutcomeSnapshot[];
 	findings?: Array<Record<string, unknown>>;
 	[key: string]: unknown;

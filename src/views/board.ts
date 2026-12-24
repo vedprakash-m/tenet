@@ -1,3 +1,4 @@
+import { attributionShares } from "../verify/attribution.js";
 import type { Finding } from "../core/output.js";
 import { message } from "../core/messages.js";
 import type { Board } from "../types/generated.js";
@@ -904,6 +905,12 @@ function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 		}
 	}
 	const selected = [...byWork.values()].map(({ outcome }) => outcome);
+	// The recorder's record for the merged commit, unless the outcome already carries its own attribution.
+	const attributionOf = (outcome: BoardOutcomeSnapshot) => {
+		const recorded = snapshot.attributions?.[String(outcome.tested_commit)];
+		return outcome.attribution ?? (recorded ? { ...recorded.roles, human_edits: recorded.human_edits } : undefined);
+	};
+	const authorship = attributionShares(selected.map((outcome) => ({ roles: attributionOf(outcome) ?? {} })));
 	const laneCounts = { quick: 0, careful: 0, deep: 0, express: 0 };
 	const leads: number[] = [];
 	let autonomous = 0;
@@ -942,7 +949,7 @@ function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 				status: costStatus,
 			});
 		}
-		const attribution = outcome.attribution;
+		const attribution = attributionOf(outcome);
 		let autonomousValue: boolean | null = null;
 		if (typeof outcome.autonomy === "boolean") autonomousValue = outcome.autonomy;
 		else if (attribution) {
@@ -1035,6 +1042,7 @@ function flow(snapshot: BoardSnapshot, asOf: Date): BoardFlow {
 			unit: "changes",
 			sample_size: escapeMetric.sampleSize,
 		},
+		...(selected.some(attributionOf) ? { authorship } : {}),
 		autonomy_share: {
 			value:
 				autonomySample === 0
@@ -1491,6 +1499,11 @@ function renderMarkdown(board: Board): string {
 			lines.push(
 				`  Escapes · ${boardFlow.escapes.value ?? "unavailable"} · n=${boardFlow.escapes.sample_size}`,
 			);
+		}
+		if (boardFlow.authorship) {
+			const { agent, person, unknown, total } = boardFlow.authorship;
+			lines.push(`  Authored by · agent ${agent} · owner account ${person} · unknown ${unknown} · n=${total}`);
+			lines.push("  Tenet cannot tell an owner from an agent using that account.");
 		}
 		if (boardFlow.autonomy_share) {
 			lines.push(

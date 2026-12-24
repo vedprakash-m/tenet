@@ -12,6 +12,7 @@ import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
 
+import { attributeChange, attributionPath } from "./attribution.js";
 import { deriveOutcome, projectOutcomes, type OutcomeInput } from "./outcomes.js";
 
 export const recordsRef = "refs/tenet/records";
@@ -43,7 +44,11 @@ export type RecordEntry = {
   fullCard?: string;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
-  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean };
+  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & {
+    signed: boolean;
+    /** Accounts stay in memory: attribution keeps only their kind. */
+    people?: { merger?: string | undefined; owners: string[]; bots: string[] };
+  };
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -173,11 +178,43 @@ function outcomeFiles(
   return files;
 }
 
+/** After the proof and the outcome are kept, so that a fault here loses neither. Written once, never replaced. */
+async function keepAttribution(store: RecordsStore, entry: RecordEntry, wait: () => Promise<unknown>): Promise<void> {
+  const outcome = entry.outcome;
+  if (!outcome) return;
+  const commit = entry.card.tested.commit;
+  const name = attributionPath(commit);
+  for (let retry = 0; retry <= 8; retry += 1) {
+    const snapshot = await store.read([name, "works/"]);
+    if (snapshot.files[name] !== undefined) return;
+    const closed = streamEvents(snapshot, `works/pr-${outcome.pull.number}/events/`)
+      .find((event) => event.type === "work.closed" && event.data?.tested_commit === commit);
+    if (!closed) return;
+    const record = attributeChange({
+      commit, work: outcome.careful?.data.packet ?? `pr-${outcome.pull.number}`,
+      verified: closed.data?.endpoint === "integrated", careful: outcome.careful?.authors,
+      merger: outcome.people?.merger, owners: outcome.people?.owners ?? [], bots: outcome.people?.bots ?? [],
+    });
+    if (await store.write(snapshot, { [name]: jcs(record) + "\n" }, `tenet: attribution ${commit}`)) return;
+    if (retry < 8) await wait();
+  }
+  throw new Error("attribution was not written after retries");
+}
+
 export async function keepRecord(
   store: RecordsStore,
   entry: RecordEntry,
   wait: () => Promise<unknown> = () => delay(500 + Math.floor(Math.random() * 2501)),
 ): Promise<boolean> {
+  const kept = await keepProof(store, entry, wait);
+  if (kept) {
+    await keepAttribution(store, entry, wait)
+      .catch((error) => reportRecorderStorageError(recordsRef, "attribution not kept", error));
+  }
+  return kept;
+}
+
+async function keepProof(store: RecordsStore, entry: RecordEntry, wait: () => Promise<unknown>): Promise<boolean> {
   const prefix = `proof/${safeKey(entry.work)}/`;
   const paths = [
     proofEntryKey(entry),

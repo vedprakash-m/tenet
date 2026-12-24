@@ -1,3 +1,4 @@
+import { nativeWorkType, type CarefulAuthors } from "./attribution.js";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
@@ -179,6 +180,8 @@ export type Careful = {
   reasons: string[]; data: CarefulData;
   /** The approved acceptance items, each of which must pass in this evaluation. */
   items: Array<{ id: string; text: string }>;
+  /** Who did the work, by definition, for attribution (CP-0037). */
+  authors?: CarefulAuthors;
   /** The pinned test files and every case they must prove, matched against this evaluation's reports. */
   pinned: { cases: string[]; files: string[] } | null;
 };
@@ -480,6 +483,18 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
     data.pin_digest = String(pin.digest);
     result.pinned = { cases, files: tests.map((test) => String(test.path)) };
   }
+
+  const written = outputs(builder.outputs);
+  let builtChanged: boolean | null = written?.length ? false : null;
+  for (const output of written ?? []) {
+    const at = output.lastIndexOf("@");
+    builtChanged ||= await blob(output.slice(0, at)) !== output.slice(at + 1);
+  }
+  result.authors = {
+    ...(typeof builder.card_digest === "string" ? { builder_card: builder.card_digest } : {}),
+    judged: !!results.judge, changed_after_result: builtChanged,
+    work_type: nativeWorkType(packet),
+  };
 
   const baseline = object(pin.baseline);
   const bases = (await run("merge-base", "--all", input.base, input.head).catch(() => "")).split("\n").filter(Boolean);
