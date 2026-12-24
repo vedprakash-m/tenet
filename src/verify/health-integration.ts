@@ -176,7 +176,11 @@ async function replayOne(input: Input, integration: Integration, previous: strin
     if (!chained) {
       return { verified: false, provenance: true, first_observed_at: observed, reason: "it does not follow the commit before it" };
     }
-    return { verified: !!signed, provenance: conflicts.length > 0, first_observed_at: observed,
+    // Conflicting authority is held: it verifies nothing until a person resolves it.
+    if (conflicts.length) {
+      return { verified: false, provenance: true, first_observed_at: observed, reason: "a competing receipt was delivered" };
+    }
+    return { verified: !!signed, provenance: false, first_observed_at: observed,
       ...signed ? {} : { reason: reason ?? "no trusted receipt" } };
   }
   return { verified: false, provenance: false, first_observed_at: durable, reason: "the index was not written" };
