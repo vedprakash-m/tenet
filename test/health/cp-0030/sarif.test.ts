@@ -4,6 +4,7 @@ import test from "node:test";
 import { sha256 } from "../../../dist/core/hash.js";
 import { loadPolicy } from "../../../dist/policy/index.js";
 import { readHealthReport } from "../../../dist/reports/health.js";
+import { canonicalFindings } from "../../../dist/reports/sarif.js";
 import { bundleExisting } from "../../../dist/verify/run-checks.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
@@ -97,6 +98,34 @@ test("CP0030: duplicate SARIF findings retain the sorted union of referenced pat
   const result = parse([run([a, b]), run([a])]);
   assert.equal(result.rawItems, 3);
   assert.deepEqual(result.findings[0]?.referenced_paths, ["x.ts", "y.ts", "z.ts"]);
+});
+
+test("CP0030: accepted SARIF never expands descriptor messages and new shapes bound expansion", () => {
+  const argument = "x".repeat(2_000_000);
+  const rules = [{ id: "rule", messageStrings: { k: { text: "{0}".repeat(1_000) } } }];
+  const descriptor = { id: "k", arguments: [argument] };
+  const legacy = { ...finding("rule", "src/a.ts"), message: descriptor };
+  const report = parse([run([legacy], { tool: { driver: { name: "tool", rules } } })]);
+  assert.deepEqual(report.findings, [{ rule_id: "rule", file: "src/a.ts", line: 1, end_line: 1,
+    snippet_hash: "sha256:" + sha256("") }]);
+  const newShape = { ...legacy, ruleId: undefined, ruleIndex: 0 };
+  assert.throws(() => parse([run([newShape], { tool: { driver: { name: "tool", rules } } })]),
+    (error: { code?: string }) => error.code === "TN-REPORT-MALFORMED");
+});
+
+test("CP0030: 10,000 duplicate referenced paths are collected and sorted once", () => {
+  const findings = Array.from({ length: 10_000 }, (_, index) => ({
+    rule_id: "rule", file: "src/a.ts", line: 1, end_line: 1, snippet_hash: "sha256:" + sha256(""),
+    referenced_paths: [`ref-${String(9_999 - index).padStart(5, "0")}`],
+  }));
+  const start = performance.now();
+  const merged = canonicalFindings(findings);
+  const elapsed = performance.now() - start;
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0]?.referenced_paths?.length, 10_000);
+  assert.equal(merged[0]?.referenced_paths?.[0], "ref-00000");
+  assert.equal(merged[0]?.referenced_paths?.[9_999], "ref-09999");
+  assert.ok(elapsed < 1_000, `10,000 references took ${elapsed.toFixed(0)} ms`);
 });
 
 test("CP0030: real SARIF rule indexes, message IDs and artifact bases normalize", () => {
