@@ -1,6 +1,7 @@
 /**
- * Approvals by risk (R-145, CP-0034): from level `verify`, a change needs its lane's number of human decisions before it
- * can merge, and the approval of its definition counts as one. Whatever cannot be read counts as not given.
+ * Approvals by risk (R-145, CP-0034): when a project lists `approvals`, then from level `verify` a change needs its
+ * lane's number of human decisions before it can merge, and the approval of its definition counts as one. Without the
+ * key nothing is asked. Whatever cannot be read counts as not given.
  */
 import { parseDocument } from "yaml";
 import { git } from "../core/git.js";
@@ -123,7 +124,7 @@ export async function approvalsOwed(input: {
   records: Pick<RecordsStore, "readDecisions">; forge: Pick<ForgeAdapter, "pullRequestReviews">;
 }): Promise<string | undefined> {
   const { policy, pr, repository } = input;
-  if ((input.level !== "verify" && input.level !== "assure") || pr.mergedAt) return undefined;
+  if (!policy.approvals || (input.level !== "verify" && input.level !== "assure") || pr.mergedAt) return undefined;
   const changed = await changedPackets(input.cwd, input.base, input.head, policy.paths?.records ?? "tenet")
     .catch(() => undefined);
   // A change with no packet is quick work (R-186). One that cannot be read may be anything.

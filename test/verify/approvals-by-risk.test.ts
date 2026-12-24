@@ -22,7 +22,7 @@ const criteria = JSON.stringify({ schema_version: 1, work: "CP-0001", implements
 type Review = { actor: string; state?: string; at?: string; old?: boolean };
 type Setup = {
   level?: "observe" | "protect" | "verify"; lane?: string | null; baseLane?: string; definedBy?: string;
-  author?: string; reviews?: Review[]; noReviews?: boolean; storedDismissal?: string; raised?: number;
+  author?: string; reviews?: Review[]; noReviews?: boolean; storedDismissal?: string; raised?: number; unlisted?: boolean;
 };
 
 async function world(t: TestContext, setup: Setup = {}) {
@@ -41,7 +41,8 @@ async function world(t: TestContext, setup: Setup = {}) {
   delete policy.lane_checks;
   policy.owners = [{ id: "ann", forge_accounts: ["Ann", "ann-alt"] }, { id: "bob", forge_accounts: ["bob"] }];
   policy.bots = [{ id: "robot", forge_accounts: ["robot"] }];
-  if (setup.raised !== undefined) policy.approvals = { quick: setup.raised };
+  delete policy.approvals;
+  if (!setup.unlisted) policy.approvals = setup.raised === undefined ? {} : { quick: setup.raised };
   const commit = (message: string) => { repo.git(["add", "."]); repo.git(["commit", "--allow-empty", "-qm", message]); return repo.git(["rev-parse", "HEAD"]).trim(); };
   const folder = "tenet/packets/CP-0001-change";
   const packet = (lane: string | null) => `id: CP-0001\ntitle: A change\nlane: ${lane}\n`;
@@ -170,6 +171,17 @@ test("[CP-0034] the change cannot lower its own lane", async (t) => {
   const { result, why } = await world(t, { baseLane: "deep", lane: "quick" });
   assert.equal(result.conclusion, "failure");
   assert.match(why, /deep lane, which needs 2/);
+});
+
+test("[CP-0034] a verify project without `approvals` keeps the 0.4.5 card and conclusion", async (t) => {
+  for (const lane of ["deep", "careful"]) {
+    const { result, stored, published, asked } = await world(t, { unlisted: true, lane });
+    assert.equal(result.conclusion, "success", lane);
+    assert.equal(asked(), 0, lane);
+    assert.deepEqual(result.card.rules, [], lane);
+    assert.deepEqual(result.card.why, [{ text: "tests written in this change require reviewer judgment", class: "judge" }], lane);
+    for (const text of [stored, published]) assert.doesNotMatch(text, /approvals[:-]/, lane);
+  }
 });
 
 test("[CP-0034] below verify nothing changes", async (t) => {
