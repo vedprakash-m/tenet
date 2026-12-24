@@ -52,12 +52,15 @@ tenet --version
 In an existing repository, preview and apply the setup, then take stock:
 
 ~~~sh
+git switch -c tenet-setup
 tenet init
+git add -A
+git commit -m "Set up Tenet"
 tenet onboard --inventory-only
 ~~~
 
-Tenet shows every setup write before applying it. Review the setup plan, commit
-it on a branch, and open a pull request. Ask your agent to follow the installed
+Tenet shows every setup write before applying it. Review the setup plan before
+you confirm, and open a pull request for the branch. Ask your agent to follow the installed
 `tenet-draft-specs` skill, review every citation and conflict, then bless the
 sections yourself. Never ask the agent to bless on your behalf.
 
@@ -76,7 +79,8 @@ You can also copy [the starter repository][starter]. If a global install is
 unavailable, use the same version with
 `npx -y @vedprakash-m/tenet@<version>`.
 
-If the registry cannot be reached, rerun setup as `tenet init --offline`.
+If Tenet cannot reach the public npm registry, it asks whether to record local
+package integrity; answer `y` (Enter cancels), or run `tenet init --offline`.
 In an unattended terminal, add `--yes` as well.
 
 The [quick-start journeys][quick-start] cover existing repositories, new

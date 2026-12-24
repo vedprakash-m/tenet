@@ -4,6 +4,15 @@ Use this journey when the project is not governed yet. A starter repository can
 save setup time, but this local journey also works from an empty Git
 repository.
 
+Start in a new, empty folder, with your Git name and email set. To install the
+published release, run this and skip the line in the block below that installs a
+tarball (that line is for testing a release candidate):
+
+~~~sh
+npm install --global @vedprakash-m/tenet@0.4.5
+tenet --version
+~~~
+
 The order of the commands below matters. `tenet init` must run before the
 repository's first commit so it recognizes a new project and writes the starter
 `tenet/intent.md`. A repository that already has a commit is treated as an
@@ -43,7 +52,11 @@ It supplies a scripted terminal and default answers; it does not use
 `--offline`. It reports the first useful finding and the full journey time and
 fails if either is above ten minutes.
 
-Answer the purpose and project-kind prompts. If registry verification is
+Setup can take a few minutes. If Tenet cannot reach the public npm registry it
+asks `Record local package integrity instead (same as `--offline`)? [y/N]`.
+Answer `y`: pressing Enter cancels and changes no files.
+
+Answer the purpose and project-kind prompts, then `Continue? [Y/n]`. If registry verification is
 unavailable, use `tenet init --offline`; add `--yes` only when running without a
 terminal. Tenet writes the draft intent and repository setup but leaves the
 draft unblessed.
@@ -69,8 +82,29 @@ Run tenet onboard and draft our specifications; ask me what you need.
 ```
 
 The agent must cite observed sources, distinguish documented and asked facts,
-and preserve conflicts as conflicts. Review and bless the vision and
-requirements before the design, experience, and plan.
+and preserve conflicts as conflicts. When it has drafted, check the draft,
+commit it, and print the summary:
+
+~~~sh
+tenet fix
+tenet check
+git add -A
+git commit -m "Draft specifications"
+tenet onboard --card
+~~~
+
+`tenet onboard --card` records the revision it read in the draft. Commit the
+files it lists, then bless the sections yourself, in your own terminal:
+
+~~~sh
+git add -A
+git commit -m "Record the draft revision"
+tenet bless
+~~~
+
+`tenet bless` asks who is blessing, then `bless / edit / reject / defer?` for
+each section; type the word. Review the vision and requirements before the
+design, experience, and plan. Then commit with the command it prints.
 
 This human and agent interaction is pending in the automated proof. The local
 prover creates the onboarding inventory only.
@@ -80,6 +114,12 @@ prover creates the onboarding inventory only.
 Use the blessed requirements for the first change and keep its acceptance
 block in the pull request. The change should add the test command that belongs
 in `tenet.yaml`; the proof card makes any proposed policy change visible.
+
+A careful change also needs the runner, at the same version as Tenet:
+
+~~~sh
+npm install --global @vedprakash-m/tenet-runner@0.4.5
+~~~
 
 The work commands and the reference runner are available. [Careful changes are an early preview: they have not run on a live project yet.](../status.md#shipped-by-release)
 The automated prover records it as pending instead of claiming a host run. See
