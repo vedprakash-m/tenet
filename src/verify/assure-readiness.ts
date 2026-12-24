@@ -44,8 +44,8 @@ export type AssureReadinessInput = {
   currentHoldoutCheck?: number | null;
   /** The protected key that the attest job signs with. */
   verifyKey?: ReceiptKey | undefined;
-  /** Set when the change turns `assure` on: the head an activation decision must be about. */
-  activation?: { head: string } | undefined;
+  /** Set when the change turns `assure` on: the head and target revision an activation decision must be about. */
+  activation?: { head: string; base: string } | undefined;
 };
 
 export type HoldoutBinding = { repository: string; tested_commit: string; policy_digest: string; check: string };
@@ -190,10 +190,15 @@ export function ratification(input: AssureReadinessInput): { ratified: boolean; 
   return { ratified: visionRatified(answers, digest), dates: [...new Set(answers.map((item) => item.received_at.slice(0, 10)))] };
 }
 
-/** Whether the change's head has a signed activation decision. */
-export function activationApproved(input: AssureReadinessInput, head: string): boolean {
-  return signedAnswers(input, "change-policy").some(({ request }) =>
+function headApprovals(input: AssureReadinessInput, head: string) {
+  return signedAnswers(input, "change-policy").filter(({ request }) =>
     request.target === activationTarget && request.subject.digest === decisionRevision(head));
+}
+
+/** Whether the change's head has a signed activation decision made for the target revision it would join. */
+export function activationApproved(input: AssureReadinessInput, head: string): boolean {
+  const base = input.activation && decisionRevision(input.activation.base);
+  return headApprovals(input, head).some(({ request }) => request.policy_revision === base);
 }
 
 export async function assureReadiness(input: AssureReadinessInput): Promise<{ ready: boolean; missing: string[] }> {
@@ -213,7 +218,8 @@ export async function assureReadiness(input: AssureReadinessInput): Promise<{ re
     missing.push("two signed amend-vision approvals of the current vision, on different UTC dates");
   }
   if (input.activation && !activationApproved(input, input.activation.head)) {
-    missing.push(activationMissing);
+    missing.push(headApprovals(input, input.activation.head).length
+      ? `${activationMissing}; the one given was for an earlier target revision, so approve it again` : activationMissing);
   }
   if (check && app !== undefined && app !== actionsAppId) {
     const problem = await holdoutProblem(input, check, app);
@@ -244,7 +250,20 @@ export type AssureGate = {
   missing: string[];
   /** A person-present request to show on the pull request. */
   request?: { request: DecisionRequestInput; proof: DecisionProof };
+  /** The signed activation covers this change to tenet.yaml: nothing but `level` differs from the target. */
+  levelOnly?: true;
 };
+
+async function onlyLevelChanges(input: AssureGateInput): Promise<boolean> {
+  try {
+    const [before, after] = await Promise.all([input.base, input.tested].map(async (ref) => {
+      const { level: _level, ...rest } = parse(await git(["show", `${ref}:tenet.yaml`], { cwd: input.cwd })) as
+        Record<string, unknown>;
+      return jcs(rest);
+    }));
+    return before === after;
+  } catch { return false; }
+}
 
 /** What the change's own tenet.yaml asks for, read as text, so that a policy that cannot load is still seen to ask. */
 async function asksForAssure(input: AssureGateInput): Promise<boolean> {
@@ -302,15 +321,16 @@ export async function assureGate(input: AssureGateInput): Promise<AssureGate | n
     vision_digest: await visionDigest(input),
     files: Object.assign({}, ...snapshots.map((snapshot) => snapshot?.files)) as Record<string, string>,
     evidence: input.evidence, verifyKey: input.verifyKey,
-    ...(activating ? { activation: { head: pr?.head ?? input.tested } } : {}),
+    ...(activating ? { activation: { head: pr?.head ?? input.tested, base: input.base } } : {}),
   };
   const { missing } = await assureReadiness(facts);
   // `assure` is turned on from a protected `verify` target and from nothing lower: nothing is asked for otherwise.
   if (activating && input.policy.level !== "verify") {
     return { missing: ["a protected target at level verify to turn assure on", ...missing] };
   }
+  if (activating && !missing.length) return { missing, ...(await onlyLevelChanges(input) ? { levelOnly: true as const } : {}) };
   // The activation is asked for only when it is the one thing left.
-  const last = missing.every((item) => item === activationMissing);
+  const last = missing.every((item) => item.startsWith(activationMissing));
   const request = pr?.author && !pr.mergedAt ? nextRequest(input, facts, pr.head, pr.author, last) : undefined;
   return { missing, ...(request ? { request } : {}) };
 }
