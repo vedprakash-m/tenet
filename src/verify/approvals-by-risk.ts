@@ -6,30 +6,34 @@
 import { parseDocument } from "yaml";
 import { git } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
+import { reviewSourceRevoked } from "../kernel/review-validity.js";
 import { requiredApprovals, type ApprovalLane, type Policy } from "../policy/index.js";
-import { APPROVE_DEFINITION } from "./approval.js";
 import { decisionRecordFilter } from "./decisions.js";
+import { definitionRecords, overallVerdict, type Stored } from "./definition-answers.js";
 import type { ForgeAdapter, PullRequestReview } from "./forge.js";
 import type { RecordsStore } from "./records.js";
 
 const order: readonly ApprovalLane[] = ["express", "quick", "careful", "deep"];
 
-type Changed = { lanes: ApprovalLane[]; packets: Array<{ id: string; definition: string; criteria: string }> };
+/** One changed packet: its strongest lane, and what an approval of its definition must be about. */
+type Packet = { lane: ApprovalLane; id?: string; definition?: string; criteria?: string };
 
 /** `unknown` is a lane that is written but cannot be understood. */
 function packetOf(text: string): { id: string; lane: ApprovalLane | "unknown" | undefined } {
   try {
     const document = parseDocument(text, { uniqueKeys: true });
     const value = document.errors.length ? undefined : document.toJS({ maxAliasCount: 100 }) as { id?: unknown; lane?: unknown };
-    if (!value) return { id: "", lane: "unknown" };
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { id: "", lane: "unknown" };
     const lane = value.lane === "standard" ? "careful" : value.lane;
     return { id: typeof value.id === "string" ? value.id : "", lane: lane === undefined || lane === null ? undefined :
       order.includes(lane as ApprovalLane) ? lane as ApprovalLane : "unknown" };
   } catch { return { id: "", lane: "unknown" }; }
 }
 
-/** The changed packets' lanes, before and after: a change cannot lower its own. */
-async function changedPackets(cwd: string, base: string, head: string, records: string): Promise<Changed> {
+const stronger = (most: ApprovalLane, next: ApprovalLane) => order.indexOf(next) > order.indexOf(most) ? next : most;
+
+/** The changed packets, each with its strongest lane before and after: a change cannot lower its own. */
+async function changedPackets(cwd: string, base: string, head: string, records: string): Promise<Packet[]> {
   const root = records.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
   const prefix = root === "." || !root ? "packets/" : `${root}/packets/`;
   const fork = (await git(["merge-base", base, head], { cwd })).trim();
@@ -37,25 +41,23 @@ async function changedPackets(cwd: string, base: string, head: string, records: 
     .split("\0").filter(Boolean);
   const folders = [...new Set(paths.map((name) => name.slice(prefix.length).split("/")).filter((parts) => parts.length > 1)
     .map(([folder]) => prefix + folder))];
-  const result: Changed = { lanes: [], packets: [] };
   const show = async (revision: string, name: string) =>
     (await git(["cat-file", "-e", `${revision}:${name}`], { cwd }).then(() => true, () => false))
       ? git(["show", `${revision}:${name}`], { cwd }) : undefined;
-  for (const folder of folders) {
+  return Promise.all(folders.map(async (folder) => {
     const after = await show(head, `${folder}/packet.yaml`);
     const texts = [await show(fork, `${folder}/packet.yaml`), await show(base, `${folder}/packet.yaml`), after];
-    for (const text of texts) {
-      if (text === undefined) continue;
-      const { lane } = packetOf(text);
-      if (lane) result.lanes.push(lane === "unknown" ? "deep" : lane);
-    }
+    const lanes = texts.flatMap((text): ApprovalLane[] => {
+      const lane = text === undefined ? undefined : packetOf(text).lane;
+      return lane ? [lane === "unknown" ? "deep" : lane] : [];
+    });
+    // A packet that names no lane is quick work (R-186).
+    const lane = lanes.length ? lanes.reduce(stronger) : "quick";
     const [definition, criteria] = await Promise.all([show(head, `${folder}/definition.md`), show(head, `${folder}/criteria.json`)]);
-    if (after !== undefined && definition !== undefined && criteria !== undefined) {
-      result.packets.push({ id: packetOf(after).id, definition: `sha256:${sha256(Buffer.from(definition))}`,
-        criteria: `sha256:${sha256(Buffer.from(criteria))}` });
-    }
-  }
-  return result;
+    if (after === undefined || definition === undefined || criteria === undefined) return { lane };
+    return { lane, id: packetOf(after).id, definition: `sha256:${sha256(Buffer.from(definition))}`,
+      criteria: `sha256:${sha256(Buffer.from(criteria))}` };
+  }));
 }
 
 /** One person per owner; owners who share an account are one person. Bots and accounts no owner lists are nobody. */
@@ -80,85 +82,107 @@ function people(policy: Policy) {
   };
 }
 
-/** The reviewers whose latest verdict approves exactly this commit. */
+/**
+ * The reviewers who approve exactly this commit and have not objected since. The order is the one every reader of a
+ * stored review uses (`reviewSourceRevoked`); a time that cannot be read counts against the approval.
+ */
 function approvingAccounts(reviews: PullRequestReview[], head: string,
   active: (review: PullRequestReview) => boolean): string[] {
-  const latest = new Map<string, PullRequestReview>();
-  for (const review of [...reviews].sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt))) {
-    // A comment changes no verdict.
-    if (["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state.toUpperCase())) {
-      latest.set(review.actor.toLowerCase(), review);
-    }
-  }
-  return [...latest.values()].filter((review) => review.state.toUpperCase() === "APPROVED" && review.commit === head &&
+  // A comment changes no verdict.
+  const verdicts = reviews.filter((review) => ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(review.state.toUpperCase()));
+  const observations = verdicts.map((review) => ({ forge_source_id: review.actor.toLowerCase(), created_at: review.submittedAt,
+    content_digest: review.contentDigest, state: review.state }));
+  const readable = (review: PullRequestReview) => Number.isFinite(Date.parse(review.submittedAt));
+  const unclear = new Set(verdicts.filter((review) => !readable(review)).map((review) => review.actor.toLowerCase()));
+  return verdicts.filter((review) => review.state.toUpperCase() === "APPROVED" && review.commit === head &&
+    !unclear.has(review.actor.toLowerCase()) && !reviewSourceRevoked(observations, review.actor.toLowerCase()) &&
     active(review)).map((review) => review.actor);
 }
 
-type Stored = { data?: { repository?: unknown; decision?: Record<string, unknown> | null; candidate?: Record<string, unknown> } };
+/**
+ * The people whose approval of this packet's definition, as it now reads, is recorded and still stands. The check of
+ * each answer is the one the local reader uses; here each answer must also have been kept by the recorder, belong to
+ * a request whose approval was filed, and name the policy revision it was asked under.
+ */
+function definers(files: Array<[string, Stored]>, repository: string, level: Policy["level"], packet: Packet): string[] {
+  const { id: target, definition, criteria } = packet;
+  if (target === undefined || definition === undefined || criteria === undefined) return [];
+  const { requests, answers } = definitionRecords({ files, repository: repository.toLowerCase(), target, definition,
+    criteria, level });
+  // Answers that disagree approve nothing.
+  if (overallVerdict(answers) !== "approve" || answers.some(({ verdict }) => verdict !== "approve")) return [];
+  const filed = new Set(answers.filter(({ file }) => file !== null).map(({ value }) => value.request_id));
+  return answers.filter(({ kept, value }) => kept && filed.has(value.request_id) &&
+    (value.proof as { policy_revision?: unknown } | undefined)?.policy_revision === requests.get(value.request_id)?.policy_revision)
+    .map(({ value }) => String(value.actor));
+}
 
-/** Owners whose approval of a changed packet's definition, as it now reads, still stands. */
-function definers(files: Record<string, string>, repository: string, pr: number, packets: Changed["packets"],
-  active: (name: string, value: unknown) => boolean): string[] {
-  const answers = Object.entries(files).flatMap(([name, raw]) => {
-    if (!name.startsWith(`observations/pr-${pr}/`)) return [];
-    try {
-      const data = (JSON.parse(raw) as Stored).data;
-      const decision = data?.candidate ?? data?.decision;
-      return data?.repository === repository && decision?.name === APPROVE_DEFINITION && active(name, data) ? [decision] : [];
-    } catch { return []; }
-  });
-  return packets.flatMap(({ id, definition, criteria }) => {
-    const about = answers.filter((answer) => answer.target === id && answer["x-criteria-digest"] === criteria &&
-      (answer.subject as { digest?: unknown } | undefined)?.digest === definition);
-    // Answers that disagree approve nothing.
-    return about.every((answer) => answer.kind === "approve") ? about.map((answer) => String(answer.actor)) : [];
-  });
+/** The pull request's own records, and every filed decision with its observation: an approval may be older. */
+async function storedRecords(records: Pick<RecordsStore, "readDecisions" | "readObservations" | "readFiledDecisions">,
+  pr: number): Promise<Record<string, string> | undefined> {
+  const reads = await Promise.all([records.readDecisions?.(pr), records.readObservations?.(),
+    records.readFiledDecisions?.()]).catch(() => undefined);
+  if (!reads || reads.some((snapshot) => !snapshot)) return undefined;
+  return Object.assign({}, ...reads.map((snapshot) => snapshot!.files)) as Record<string, string>;
 }
 
 const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** Why the change may not merge yet, in plain words, or nothing when it has what its lane needs. */
+/** Why the change may not merge yet, in plain words, or nothing when every changed packet has what its lane needs. */
 export async function approvalsOwed(input: {
   policy: Policy; level: Policy["level"]; cwd: string; repository: string; base: string; head: string;
   pr: { number: number; author?: string; mergedAt?: string };
-  records: Pick<RecordsStore, "readDecisions">; forge: Pick<ForgeAdapter, "pullRequestReviews">;
+  records: Pick<RecordsStore, "readDecisions" | "readObservations" | "readFiledDecisions">;
+  forge: Pick<ForgeAdapter, "pullRequestReviews">;
 }): Promise<string | undefined> {
   const { policy, pr, repository } = input;
   if (!policy.approvals || (input.level !== "verify" && input.level !== "assure") || pr.mergedAt) return undefined;
   const changed = await changedPackets(input.cwd, input.base, input.head, policy.paths?.records ?? "tenet")
     .catch(() => undefined);
   // A change with no packet is quick work (R-186). One that cannot be read may be anything.
-  const lanes: ApprovalLane[] = !changed ? ["deep"] : changed.lanes.length ? changed.lanes : ["quick"];
+  const packets: Packet[] = !changed ? [{ lane: "deep" }] : changed.length ? changed : [{ lane: "quick" }];
   const needs = (lane: ApprovalLane) => requiredApprovals(policy, lane).humans;
-  const lane = lanes.reduce((most, next) => needs(next) > needs(most) ||
-    needs(next) === needs(most) && order.indexOf(next) > order.indexOf(most) ? next : most);
-  const need = needs(lane);
-  if (!need) return undefined;
+  if (!packets.some(({ lane }) => needs(lane))) return undefined;
   const person = people(policy);
   const author = pr.author ? person.ofAccount(pr.author) : undefined;
-  const given = new Set<string>();
+  const reviewed: string[] = [];
   const unread: string[] = [];
-  const add = (who: string | undefined) => { if (who && who !== author) given.add(who); };
-  const stored = await input.records.readDecisions?.(pr.number).catch(() => undefined);
+  let files: Array<[string, Stored]> = [];
+  const stored = await storedRecords(input.records, pr.number);
   if (!pr.author) unread.push("The author is unknown, so no approval counts.");
   else if (!stored) unread.push("The records could not be read, so no approval counts.");
   else {
-    const active = decisionRecordFilter(Object.entries(stored.files), repository);
-    for (const id of definers(stored.files, repository, pr.number, changed?.packets ?? [], active)) add(person.ofOwner(id));
+    files = Object.entries(stored).flatMap(([name, raw]): Array<[string, Stored]> => {
+      try { return [[name, JSON.parse(raw) as Stored]]; } catch { return []; }
+    });
+    const active = decisionRecordFilter(Object.entries(stored), repository);
     const reviews = await input.forge.pullRequestReviews?.(pr.number).catch(() => undefined);
     if (!reviews) unread.push("The pull request's reviews could not be read, so none of them counts.");
     else {
       for (const account of approvingAccounts(reviews, input.head, (review) => active("", { source_kind: "pull_request_review",
         repository, observation: { forge_source_id: review.id, created_at: review.submittedAt,
-          content_digest: review.contentDigest, state: review.state } }))) add(person.ofAccount(account));
+          content_digest: review.contentDigest, state: review.state } }))) {
+        const who = person.ofAccount(account);
+        if (who) reviewed.push(who);
+      }
     }
   }
-  if (given.size >= need) return undefined;
-  const missing = need - given.size;
+  const short = packets.flatMap((packet) => {
+    const defined = definers(files, repository, input.level, packet).flatMap((id) => person.ofOwner(id) ?? []);
+    const given = new Set([...defined, ...reviewed].filter((who) => who !== author));
+    const missing = needs(packet.lane) - given.size;
+    return missing > 0 ? [{ packet, given, missing }] : [];
+  });
+  // The packet furthest from what it needs is the one to name.
+  const worst = short.sort((a, b) => b.missing - a.missing || needs(b.packet.lane) - needs(a.packet.lane) ||
+    order.indexOf(b.packet.lane) - order.indexOf(a.packet.lane))[0];
+  if (!worst) return undefined;
+  const { packet, given, missing } = worst;
   const others = person.all().filter((who) => who !== author && !given.has(who));
   return [
-    `approvals: this change is in the ${lane} lane, which needs ${counted(need, "human decision")}. It has ${given.size}` +
-      `${given.size ? ` (${[...given].sort().join(", ")})` : ""}.`,
+    `approvals: this change is in the ${packet.lane} lane, which needs ${counted(needs(packet.lane), "human decision")}. ` +
+      `It has ${given.size}${given.size ? ` (${[...given].sort().join(", ")})` : ""}.`,
+    ...(packets.length > 1 && packet.id ? [`That is packet ${packet.id}.`] : []),
     others.length >= missing
       ? `Still needed: ${counted(missing, "approval")} of the latest commit from: ${others.join(", ")}.`
       : `Still needed: ${counted(missing, "approval")}, and tenet.yaml lists too few other people who could give ` +
