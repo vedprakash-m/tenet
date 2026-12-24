@@ -65,7 +65,8 @@ export function definitionRecords(input: {
         value.evaluation_id !== request.evaluation_id ||
         (!holders(request).includes(String(value.actor)) &&
           !storedDelegationAllows(files, repository, String(request.decision_name ?? request.decision_kind),
-            String(request.work), String(request.policy_revision), holders(request), value, time)) ||
+            String(request.work), String(request.policy_revision), holders(request), value, time,
+            proof?.strength === "person-present" ? "person-present" : "forge-verified")) ||
         !attributedStrength(proof?.strength, level) ||
         !storedDecisionValid(files, value, { repository, level }) ||
         !presentations.some((shown) => shown.request_id === value.request_id &&

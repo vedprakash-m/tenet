@@ -943,6 +943,10 @@ async function publish(results: Evaluation[], summary: string, options: RecordOp
 
 async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: VerifyDeps, options: RecordOptions): Promise<Evaluation> {
   const { forge, cwd } = options;
+  const waiverSubject = async (number: number) => {
+    const pull = pr?.number === number ? pr : await forge.getPullRequest(number);
+    return { author: pull.author ?? "", committers: await forge.pullRequestCommitters?.(number) ?? [] };
+  };
   const head = commit(event.kind === "workflow_run" && pr?.mergeCommit === event.run.head
     ? event.run.head
     : pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
@@ -1168,6 +1172,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
             options.records.read([overlayPath]).catch(() => null),
             readHealthMergeWaivers({
               records: options.records, policy, repository: event.repository, candidate, target: tested.base, at: options.now(),
+              subject: waiverSubject,
             }).catch(() => null),
           ]);
         }
@@ -1324,8 +1329,12 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     if (pr?.author && decisions && forge.pullRequestCommitters) {
       const committers = await forge.pullRequestCommitters(pr.number).catch(() => undefined);
       if (committers) {
+        const authorized = recordedHealthDecisions(decisions.files, event.repository, pr.number, {
+          policyRevision: decisionRevision(tested.base), owners: policy.owners ?? [], author: pr.author,
+          committers, bots: policy.bots ?? [],
+        });
         const healthNotes = applyHealthDecisions({ results: health.results, policy, areas: health.areas,
-        records: decisionsForChange, tested, evaluation,
+        records: authorized, tested, evaluation,
         subject: { author: pr.author, committers }, now,
         appliedWaiver: (id) => appliedWaivers.push(id) });
         if (healthNotes.length || approvedHealthPolicy) healthDecisionKey = sha256(jcs({ healthNotes, approvedHealthPolicy }));
@@ -1527,7 +1536,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       passed: !candidate.stale && conclusion === "success",
       readWaivers: (at) => readHealthMergeWaivers({
         records: options.records, policy: loaded.policy, repository: event.repository,
-        candidate: mergeCandidate, target: candidate.target, at,
+        candidate: mergeCandidate, target: candidate.target, at, subject: waiverSubject,
       }),
       at: options.now, forge, readRevision: currentRevision,
       readRecords: () => options.records.read([overlayPath]),

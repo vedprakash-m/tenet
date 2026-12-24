@@ -45,7 +45,7 @@ export interface DelegationResult {
 }
 
 /** The right to delegate, and changes to the trust controls, stay with their holders. */
-const neverDelegated = new Set(["delegate", "change-policy", "widen-permission", "amend-vision"]);
+const neverDelegated = new Set(["delegate", "change-policy", "widen-permission", "amend-vision", "campaign-approval"]);
 
 export function canDelegate(name: string): boolean { return !neverDelegated.has(name); }
 

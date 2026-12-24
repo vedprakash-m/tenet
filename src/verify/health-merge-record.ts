@@ -104,6 +104,7 @@ export async function observeHealthMerge(input: MergeHealthInput): Promise<Obser
 /** Read active, candidate-bound waivers as inputs to detection. This does not apply a waiver to a candidate check. */
 export async function readHealthMergeWaivers(input: {
   records: RecordsStore; policy: Policy; repository: string; candidate: MergeCandidate; target: string; at: Date;
+  subject?: (pr: number) => Promise<{ author: string; committers: readonly string[] }>;
 }): Promise<Record<string, string>> {
   const { records, policy, repository, candidate, target, at } = input;
   if (!records.readDecisions) return {};
@@ -111,7 +112,16 @@ export async function readHealthMergeWaivers(input: {
   const revisions = { candidate: decisionRevision(candidate.tested_commit), target: decisionRevision(target) };
   const approvals = await Promise.all(candidate.member_work.map(async (work) => {
     const pr = Number(work.slice(3));
-    return recordedHealthDecisions((await records.readDecisions!(pr)).files, repository, pr);
+    const files = (await records.readDecisions!(pr)).files;
+    const delegated = Object.entries(files).some(([name, raw]) => {
+      if (!name.startsWith("observations/pr-" + pr + "/")) return false;
+      try { return typeof JSON.parse(raw).data?.decision?.["x-delegation"] === "string"; } catch { return false; }
+    });
+    const subject = delegated && input.subject ? await input.subject(pr).catch(() => undefined) : undefined;
+    return recordedHealthDecisions(files, repository, pr, subject ? {
+      policyRevision: revisions.target, owners: policy.owners ?? [], author: subject.author,
+      committers: subject.committers, bots: policy.bots ?? [],
+    } : undefined);
   }));
   const entries: Array<[string, string]> = [];
   for (const { decision, account, record_key } of approvals.flat()) {
