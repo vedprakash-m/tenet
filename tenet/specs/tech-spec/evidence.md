@@ -99,7 +99,7 @@ The attest job observes:
 
 **T4** (agents never hold decision-makers' credentials) is declared and spot-checked: agent commits come from `bots[]`, and no owner acts on a pull request their agent session opened. It supports enforced\* only where a host binding attests it.
 
-Separately, the attest job observes **whether merging requires the Tenet status** (`unavailable` on forge plans without merge protection). `enforced*` counts as enforced while the latest observation is under 7 days old and holds; otherwise it counts as detected. `tenet doctor` reads it offline.
+Separately, the attest job observes **whether merging requires the Tenet status** (`unavailable` on forge plans without merge protection). `enforced*` counts as enforced while the latest observation holds and is no more than 7 days old; otherwise it counts as detected. `tenet doctor` reads it offline.
 
 | Rule | Mode A (deterministic engine) | Mode B (host-driven) with CI |
 |---|---|---|
