@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, readFile, rm, symlink } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import picomatch from "picomatch";
@@ -281,4 +281,124 @@ test("the command line reaches the target", async (t) => {
 	);
 	assert.equal(code, 0);
 	await read(repo.path, guardPath);
+});
+
+/** A main checkout and two linked worktrees, each with the installed hook committed. */
+async function threeCheckouts(t: { after(fn: () => unknown): void }) {
+	const repo = await project(t);
+	await build(repo.path);
+	repo.git(["add", "-A", "-f"]);
+	repo.git(["commit", "-qm", "install"]);
+	const linked = [`${repo.path}-one`, `${repo.path}-two`] as const;
+	t.after(() => Promise.all(linked.map((tree) => rm(tree, { recursive: true, force: true }))));
+	linked.forEach((tree, index) => {
+		repo.git(["worktree", "add", "-q", "-b", `side-${index}`, tree]);
+	});
+	return { repo, checkouts: [repo.path, ...linked] };
+}
+
+const writeFrom = (root: string, file: string) =>
+	hook(root, call(root, "Write", { file_path: file, content: "x" })).status;
+
+test("every checkout guards every other checkout of the repository", async (t) => {
+	const { checkouts } = await threeCheckouts(t);
+	for (const root of checkouts) {
+		for (const tree of checkouts) {
+			const where = `${path.basename(root)} -> ${path.basename(tree)}`;
+			assert.equal(writeFrom(root, path.join(tree, "tenet.yaml")), 2, where);
+			assert.equal(writeFrom(root, path.join(tree, "secure", "new.txt")), 2, where);
+			assert.equal(writeFrom(root, path.join(tree, "src", "a.ts")), 0, where);
+		}
+	}
+});
+
+test("another repository is left alone", async (t) => {
+	const { checkouts } = await threeCheckouts(t);
+	const other = await tmpRepo("claude-code-other");
+	t.after(() => rm(other.path, { recursive: true, force: true }));
+	for (const root of checkouts) {
+		assert.equal(writeFrom(root, path.join(other.path, "tenet.yaml")), 0, root);
+	}
+});
+
+test("a Git directory that cannot be resolved refuses protected-looking paths", async (t) => {
+	const { repo, checkouts } = await threeCheckouts(t);
+	const [main, one, two] = checkouts as [string, string, string];
+	const broken = [
+		"not a pointer\n",
+		`gitdir: ${path.join(repo.path, "nowhere")}\n`,
+		`gitdir: ${"x".repeat(5000)}\n`,
+	];
+	for (const content of broken) {
+		await rm(path.join(one, ".git"), { force: true });
+		await writeFile(path.join(one, ".git"), content);
+		const label = content.slice(0, 40);
+		for (const tree of [main, two]) {
+			assert.equal(writeFrom(one, path.join(tree, "tenet.yaml")), 2, label);
+			assert.equal(writeFrom(one, path.join(tree, "src", "a.ts")), 0, label);
+		}
+		// Seen from a good checkout, the damaged one is still guarded.
+		assert.equal(writeFrom(main, path.join(one, "tenet.yaml")), 2, label);
+	}
+});
+
+test("remove after an edit keeps values and order, and says so", async (t) => {
+	const repo = await project(t);
+	await repo.write(settingsPath, userSettings);
+	await build(repo.path);
+	const installed = await read(repo.path, settingsPath);
+	const added = `"env" :   {"z": "1", "10": "2", "2": "3"},\n    "permissions"`;
+	const later = `\n            { "matcher":"Read",  "hooks":[{"type":"command","command":"later.sh"}] },`;
+	const edited = installed
+		.replace('"permissions"', added)
+		.replace('"PreToolUse": [', `"PreToolUse": [${later}`);
+	assert.notEqual(edited, installed);
+	await repo.write(settingsPath, edited);
+	const result = await build(repo.path, { remove: true });
+	assert.equal(result.notices.length, 1);
+	assert.match(result.notices[0] ?? "", /^\.claude\/settings\.json was edited after installation[^\n]*$/);
+	const after = await read(repo.path, settingsPath);
+	// The person's text survives, so key order does too, numeric keys included.
+	assert.ok(after.includes(added), after);
+	assert.ok(after.includes(later), after);
+	assert.ok(!after.includes("tenet-protect"), after);
+	assert.deepEqual(
+		JSON.parse(after).hooks.PreToolUse.map((group: { matcher: string }) => group.matcher),
+		["Read", "Bash"],
+	);
+});
+
+test("remove takes out only our hook from a group a person added to", async (t) => {
+	const repo = await project(t);
+	await build(repo.path);
+	const installed = await read(repo.path, settingsPath);
+	const mine = `{"type": "command",    "command": "mine.sh"}`;
+	await repo.write(settingsPath, installed.replace(/"hooks": \[\r?\n(\s*)\{/, `"hooks": [\n$1${mine},\n$1{`));
+	await build(repo.path, { remove: true });
+	const after = await read(repo.path, settingsPath);
+	assert.ok(after.includes(mine), after);
+	assert.ok(!after.includes("tenet-protect"), after);
+	assert.equal(JSON.parse(after).hooks.PreToolUse[0].hooks.length, 1);
+});
+
+test("the command line prints the notice only after an edit", async (t) => {
+	const repo = await project(t);
+	const remove = async (edit: boolean, json: boolean) => {
+		await repo.write(settingsPath, userSettings);
+		await build(repo.path);
+		if (edit) await repo.write(settingsPath, (await read(repo.path, settingsPath)).replace('"permissions"', '"model": "m",\n    "permissions"'));
+		let out = "";
+		const stream = { write: (chunk: string) => { out += chunk; return true; } } as unknown as NodeJS.WritableStream;
+		const code = await run(
+			["--cwd", repo.path, ...(json ? ["--json"] : []), "build", "--target", "claude-code", "--remove"],
+			{ stdout: stream, stderr: stream },
+		);
+		assert.equal(code, 0, out);
+		return out;
+	};
+	assert.match(await remove(true, false), /^\.claude\/settings\.json was edited after installation[^\n]*$/m);
+	const parsed = JSON.parse(await remove(true, true));
+	assert.match(parsed.result.notices[0], /settings\.json was edited after installation/);
+	assert.doesNotMatch(await remove(false, false), /edited after installation/);
+	assert.equal(await read(repo.path, settingsPath), userSettings);
 });
