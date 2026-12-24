@@ -179,6 +179,11 @@ async function replayOne(input: Input, integration: Integration, previous: strin
     }
     // Only a time that is written somewhere, in the index or in a receipt, is reported.
     const firstSeen = indexed ? observed : durable ?? (data?.first_observed_at as string | undefined) ?? null;
+    // A conflict no write kept would be gone at the next replay without this delivery, so it is said now.
+    if (competing && !indexed && !index?.conflicts.includes(competing)) {
+      return { verified: false, provenance: true, first_observed_at: firstSeen,
+        reason: "a competing receipt was delivered and could not be recorded" };
+    }
     if (!chained) {
       return { verified: false, provenance: true, first_observed_at: firstSeen, reason: "it does not follow the commit before it" };
     }

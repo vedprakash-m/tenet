@@ -242,6 +242,7 @@ test("a read-only replay uses a trusted receipt that has no index entry, and not
   assert.deepEqual(states(competing), ["declined"]); // held, and first seen 29 hours ago
   assert.deepEqual(competing.head, anchor);
   assert.deepEqual(competing.issues, [{ id: first, kind: "provenance", areas: null }]);
+  assert.equal(competing.integrations[0]!.reason, "a competing receipt was delivered and could not be recorded");
   assert.deepEqual(Object.keys(records.files), []);
 });
 

@@ -17,7 +17,9 @@ const fixture = JSON.parse(readFileSync("pkg/conformance/health/p08-native-enfor
 
 type IntegrationOptions = { anchor: boolean; enforced: boolean; pull?: boolean; level?: "observe" | "protect" | "verify";
   /** A block in the policy that no decision approves. */
-  unapproved?: boolean };
+  unapproved?: boolean;
+  /** Every write of the integration index is refused. */
+  refuseIndex?: boolean };
 
 async function candidate(t: TestContext, change: Change, integration?: IntegrationOptions) {
   const repo = await tmpRepo("cp0063-record");
@@ -102,6 +104,7 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
     readDecisions: async () => ({ tip: String(tip), files: { ...files } }),
     write: async (snapshot: { tip: string | null }, changed: Record<string, string>) => {
       if (snapshot.tip !== String(tip)) return false;
+      if (integration?.refuseIndex && Object.keys(changed).some((name) => name.startsWith("health/integrations/"))) return false;
       Object.assign(files, changed);
       tip++;
       return true;
@@ -264,6 +267,12 @@ test("a competing integration receipt remains a visible provenance issue", async
   const why = changed.card.why.map(({ text }) => text).join("\n");
   assert.match(why, /integration readiness.*unknown.*express and quick work held/i);
   assert.match(why, /integration provenance unresolved/i);
+});
+
+test("a conflict that no index write keeps is said on the proof card", async (t) => {
+  const { runAgain } = await candidate(t, "unrelated", { anchor: true, enforced: true, pull: true, refuseIndex: true });
+  const changed = await runAgain("2026-12-08T12:01:00Z");
+  assert.match(changed.card.why.map(({ text }) => text).join("\n"), /a competing receipt was delivered and could not be recorded/);
 });
 
 test("an advisory redelivery can report a new floor while keeping the immutable proof", async (t) => {
