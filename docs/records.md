@@ -54,7 +54,7 @@ tenet intake --source issue:123 --show --json
 
 <!-- needs GPT --> The readiness writer supplies a signed test-run list at `refs/tenet/evidence/<subject.digest>/test-runs-<YYYYMMDD>T<hhmmss>Z.json`; its payload names the repository, window, completeness and runs (`run_id`, `attempt`, `commit`, `started_at`, `completed_at`, `result`). The receipt's `result: "pass"` means the list was made, not that every run passed. The reader accepts only the newest file not later than now; if it does not verify or names another repository, the area stays unknown instead of falling back to an older list.
 
-<!-- needs GPT --> The assure holdout writer supplies a signed observation at `refs/tenet/evidence/<subject.digest>/external-holdout.json`. Its binding names the repository, tested commit, policy digest and check; the observation names completion, pass, `isolation: "declared"`, the check run ID and the App ID.
+The assure holdout writer supplies a signed observation at `refs/tenet/evidence/<subject.digest>/external-holdout-<check-run-id>.json`. Its binding names the repository, tested commit, policy digest and check; the observation names completion, pass, `isolation: "declared"`, the check run ID and the App ID. A later completed check gets its own immutable file; a result changed on GitHub under the same check ID does not replace the record. Rerunning the Tenet recorder workflow with the same bundle can pick up a later check.
 
 ## Who did what
 
