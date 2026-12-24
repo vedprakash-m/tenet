@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import test, { type TestContext } from "node:test";
+import { packageVersion } from "../helpers/packageVersion.ts";
+import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { buildVerify, emptyDeps } from "./build.ts";
+
+buildVerify();
+const { jcs, sha256 } = await import("../../dist/core/hash.js");
+const { decodeBundle } = await import("../../dist/verify/bundle.js");
+const { campaignDigest } = await import("../../dist/verify/campaign-approval.js");
+const { decisionRevision } = await import("../../dist/verify/decisions.js");
+const { record, recordAll } = await import("../../dist/verify/record.js");
+const { GitRecords, recordsRef } = await import("../../dist/verify/records.js");
+
+const baseBranch = "claude/046-third";
+const repository = "fixture/checkout";
+const parent = "CP-1000";
+const child = "CP-1001";
+const at = "2026-12-23T00:00:00Z";
+const body = "## Acceptance\n- [AB-1] service works\n";
+
+function packet(id: string, title: string, campaign = false): string {
+  return [
+    `id: ${id}`,
+    `title: ${title}`,
+    "type: feature",
+    "lane: careful",
+    "stage: intake",
+    "status: active",
+    "history: [{at: 2026-12-23T00:00Z, to: intake, by: Owner}]",
+    ...(campaign ? [`x-parent-campaign: ${parent}`, "x-campaign-target: svc-a"] : []),
+    "",
+  ].join("\n");
+}
+
+function bundle(head: string, base: string) {
+  const report = Buffer.from("<testsuite><testcase name=\"[AB-1] service works\"/></testsuite>");
+  return decodeBundle(new Map([
+    ["bundle.json", Buffer.from(JSON.stringify({
+      schema_version: 1, "x-repository": repository,
+      run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+      tested: { commit: head, head, base, kind: "head" },
+      checks: [{ name: "unit", exit_code: 0, outcome: "success", duration_ms: 2,
+        report: "report.xml", report_sha256: sha256(report), inputs: [] }],
+    }))],
+    ["report.xml", report],
+  ]));
+}
+
+async function fixture(t: TestContext, changed: string) {
+  const origin = await tmpRepo("campaign-record-origin");
+  const repo = await tmpRepo("campaign-record-work");
+  t.after(async () => {
+    await repo.cleanup();
+    await origin.cleanup();
+  });
+  origin.git(["init", "--bare", "--quiet", "remote.git"]);
+  const remote = path.join(origin.path, "remote.git");
+  repo.git(["remote", "add", "origin", remote]);
+  await repo.write("tenet.yaml", [
+    "standard: 0.1.0-alpha.0",
+    "level: observe",
+    "paths: {records: tenet}",
+    "specs: {id_prefix: R}",
+    "checks:",
+    "  unit: {run: 'node -e 0', report: junit, report_from: stdout}",
+    "",
+  ].join("\n"));
+  await repo.write(`tenet/packets/${parent}-parent/packet.yaml`, packet(parent, "Campaign parent"));
+  await repo.write(`tenet/packets/${parent}-parent/campaign.yaml`, [
+    "targets: [svc-a]",
+    "excluded: []",
+    "scope: [services/**]",
+    "stop: {failed: 1}",
+    "",
+  ].join("\n"));
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "campaign target"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["branch", "-M", baseBranch]);
+  repo.git(["checkout", "-qb", "fixture/child"]);
+  await repo.write(`tenet/packets/${child}-child/packet.yaml`, packet(child, "Campaign child", true));
+  await repo.write(changed, "export const value = 1;\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "campaign child"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["push", "--quiet", "origin", `${base}:refs/heads/${baseBranch}`,
+    `${head}:refs/pull/1/head`, `${head}:refs/pull/1/merge`]);
+
+  const records = new GitRecords(repo.path);
+  const digest = campaignDigest(["svc-a"], ["services/**"]);
+  const decision = {
+    id: "campaign-approval", kind: "approve", name: "campaign-approval", target: parent,
+    subject: { kind: "campaign", digest }, actor: "Ana",
+    proof: { strength: "forge-verified", via: "reply", policy_revision: decisionRevision(base) },
+  };
+  const filename = `decisions/${sha256(jcs(decision))}.json`;
+  const empty = await records.read([]);
+  assert.equal(await records.write(empty, { [filename]: jcs(decision) + "\n" }, "file campaign approval"), true);
+  assert.ok(repo.git(["ls-remote", "origin", recordsRef]).trim());
+  assert.deepEqual((await records.readFiledDecisions()).files, { [filename]: jcs(decision) + "\n" });
+
+  const run = { id: "42", attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at };
+  const pull = { number: 1, head, base, body, author: "Bot" };
+  const event = { kind: "workflow_run" as const, repository, run, base };
+  const deps = { ...emptyDeps, verifyLock: async () => {} };
+  const options = {
+    cwd: repo.path, now: () => new Date(at), version: packageVersion, render: () => "card", records,
+    waitForRetry: async () => {},
+    forge: {
+      findPullRequests: async () => [pull], getPullRequest: async () => pull, latestRun: async () => run,
+      downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, base)] }),
+      pullRequestCommitters: async () => ["Bot"], upsertCheckRun: async () => {},
+    },
+  };
+  return { event, deps, options, records };
+}
+
+test("recorder inherits a filed campaign approval for a child inside scope", async (t) => {
+  const { event, deps, options, records } = await fixture(t, "services/a.ts");
+  const results = await recordAll(event, deps, options);
+  assert.equal(results.length, 1);
+  const [result] = results;
+  assert.ok(result);
+  assert.equal(result.wrote, true);
+  assert.ok(result.card.why.some(({ text }) => text.includes("campaign approval: inherited")));
+  const latest = (await records.read(["proof/pr-1/latest"])).files["proof/pr-1/latest"];
+  assert.ok(latest);
+  assert.equal(JSON.parse(latest).evaluation_id, result.card.evaluation_id);
+});
+
+test("recorder reports an outside-scope child without inheriting the filed approval", async (t) => {
+  const { event, deps, options } = await fixture(t, "other/a.ts");
+  const result = await record(event, deps, options);
+  assert.equal(result.wrote, true);
+  const notes = result.card.why.map(({ text }) => text).filter((text) => /campaign/i.test(text));
+  assert.ok(notes.some((text) => text.includes("outside-scope")), notes.join("\n"));
+  assert.ok(!notes.some((text) => text.includes("campaign approval: inherited")), notes.join("\n"));
+});
