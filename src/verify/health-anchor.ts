@@ -4,8 +4,7 @@
  * pull request; it writes nothing.
  */
 import { catFileBatch, git } from "../core/git.js";
-import { jcs } from "../core/hash.js";
-import { makeRequest } from "./decisions.js";
+import { jcs, sha256 } from "../core/hash.js";
 import type { Policy } from "../policy/index.js";
 import { decisionRevision, sameLogin } from "./decisions.js";
 import type { ForgeAdapter } from "./forge.js";
@@ -83,7 +82,6 @@ type RequestInput = {
   policy: Policy;
   load: (ref: string) => Promise<Policy>;
   base: string;
-  evaluation: string;
   records: Pick<RecordsStore, "read" | "readDecisions" | "readFiledDecisions">;
   now: Date;
   publish: (markdown: string) => Promise<{ visible_source_id: string; presented_at: string }>;
@@ -108,27 +106,36 @@ export async function anchorRequest(input: RequestInput): Promise<{ handoff?: Ga
     .filter(({ forge_accounts }) => forge_accounts.length);
   if (!owners.length) return { note: "reviewed anchor: no owner has a forge account to approve it" };
 
+  // A branch name reaches the comment, so it must be one Git accepts and short enough to show.
+  const named = block.default_branch.length <= 255 && await git(["check-ref-format", `refs/heads/${block.default_branch}`],
+    { cwd }).then(() => !block.default_branch.startsWith("-"), () => false);
+  if (!named) return { note: "reviewed anchor: default_branch is not a usable branch name, so no approval was asked" };
+  if (block.repository !== input.repository) {
+    return { note: "reviewed anchor: the block names another repository, so no approval was asked" };
+  }
+  // One request for one pull request, block and head: nothing else about the evaluation may ask again.
+  const asked = sha256(jcs({ pr: pr.number, head: pr.head, block })).replace(/^sha256:/, "").slice(0, 16);
+  const kept = await input.records.readDecisions?.(pr.number);
+  const shown = Object.entries(kept?.files ?? {}).some(([name, raw]) =>
+    name.startsWith("decisions/presentations/") && raw.includes(`"${asked}"`));
+  if (shown) return {};
   const revision = decisionRevision(input.base);
   const subject = decisionRevision(pr.head);
   const known = await openAtAdoption(input.records, cwd, block.commit, input.now).catch(() => null);
-  const plain = (value: string) => value.replace(/[\r\n`<>@]+/g, " ");
+  // Shown as literal text, and bounded.
+  const literal = (value: string) => "`" + value.replace(/[\r\n`]+/g, " ").slice(0, 255) + "`";
+  const listed = known === null ? "could not be read" : !known.length ? "nothing recorded"
+    : known.slice(0, 20).map(literal).join(", ") + (known.length > 20 ? ` and ${known.length - 20} more` : "");
   const request = {
     repository: input.repository, work: `pr-${pr.number}`, target: anchorTarget,
     subject: { kind: "commit" as const, digest: subject, base: revision },
     decision_kind: "approve" as const, decision_name: "change-policy" as const,
-    question: `Approve the reviewed integration start: repository ${plain(block.repository)}, branch ` +
-      `${plain(block.default_branch)}, commit ${block.commit}, sequence ${block.sequence}, health floor ` +
-      `${block.health_floor}, approval_pr #${block.approval_pr}. Still open at adoption: ` +
-      (known === null ? "could not be read" : known.length ? plain(known.join("; ")) : "nothing recorded") + ".",
-    choices: [{ id: "1", label: "stop" }], evaluation_id: input.evaluation, policy_revision: revision,
+    question: `Approve the reviewed integration start: repository ${literal(block.repository)}, branch ` +
+      `${literal(block.default_branch)}, commit ${literal(block.commit)}, sequence ${block.sequence}, health floor ` +
+      `${literal(block.health_floor)}, approval_pr #${block.approval_pr}. Still open at adoption: ${listed}.`,
+    choices: [{ id: "1", label: "stop" }], evaluation_id: asked, policy_revision: revision,
     allowed_actors: owners.map(({ id }) => id),
   };
-  // A redelivery posts nothing new: this request has already been shown.
-  const id = makeRequest(request).request_id;
-  const kept = await input.records.readDecisions?.(pr.number);
-  const shown = Object.entries(kept?.files ?? {}).some(([name, raw]) =>
-    name.startsWith("decisions/presentations/") && raw.includes(id));
-  if (shown) return {};
   return { handoff: {
     gate: { next: { action: "request-decision" } }, commit: pr.head, publish: input.publish, request,
     proof: { owners, level: policy.level, pr_author: pr.author, minimum_strength: "forge-verified" },
@@ -174,7 +181,9 @@ export async function readIntegrationAnchor(input: Input): Promise<AnchorResult>
   for (const { decision, account } of answers(kept?.files ?? {}, input.repository, block.approval_pr)) {
     if (decision.name !== "change-policy" || !account || !allowed(account, decision.proof.strength)) continue;
     const subject = decision.subject.digest?.split(":")[1];
-    if (!subject || decisionRevision(subject) !== decision.subject.digest || !await hasCommit(subject, cwd)) continue;
+    // Only an answer about the head that was merged counts.
+    if (!subject || decisionRevision(subject) !== decision.subject.digest || subject !== pr.head ||
+        !await hasCommit(subject, cwd)) continue;
     const held = (await input.policy(subject).catch(() => undefined))?.health?.integration_anchor;
     if (!held || jcs(held) !== jcs(block)) continue;
     // Any other answer from someone who may approve holds it back.

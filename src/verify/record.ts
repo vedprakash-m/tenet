@@ -1280,7 +1280,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (loaded && pr?.author && !pr.mergedAt && forge.postDecisionRequest) {
     const asked = await anchorRequest({
       cwd, pr: { number: pr.number, head: pr.head, author: pr.author }, repository: event.repository,
-      policy: loaded.policy, base: tested.base, evaluation, records: options.records, now,
+      policy: loaded.policy, base: tested.base, records: options.records, now,
       load: (ref) => deps.policy ? deps.policy(ref, cwd) : loadPolicy({ ref, cwd }),
       publish: forge.postDecisionRequest.bind(forge, pr.number),
     }).catch(() => ({ handoff: undefined, note: "reviewed anchor: the approval request could not be prepared" }));
