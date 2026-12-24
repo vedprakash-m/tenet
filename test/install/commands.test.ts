@@ -358,6 +358,7 @@ test("[AB-B4] [F-21] init passes repeated --host selections and explains a host-
     request.captures.stdout.text(),
     /No agent host found; skills are in \.agents\/skills\/\. Rerun with `--host claude` to set up Claude Code\./,
   );
+  assert.match(request.captures.stdout.text(), /then `tenet build --target claude-code` adds its agents, skills and protected-file hook\./);
 
   const invalid = await command.run?.(context({
     options: { "--yes": true, "--host": "unknown" },
