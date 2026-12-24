@@ -94,7 +94,7 @@ export type DurabilityView = {
 export type DurabilityIntegration = {
   commit: string;
   work_id?: string | null;
-  integrated_at: string;
+  integrated_at: string | null;
   revision?: string;
   accepted?: boolean;
   supersedes?: string | null;
@@ -239,7 +239,7 @@ function receiptChain(head: DurabilityIntegration, byId: Map<string, DurabilityI
   const visited = new Set<string>();
   let current: DurabilityIntegration | undefined = head;
   while (current) {
-    const id = current.revision ?? current.integrated_at;
+    const id = current.revision ?? current.integrated_at ?? "";
     if (visited.has(id)) return false;
     visited.add(id);
     if (!current.supersedes) return true;
@@ -269,10 +269,11 @@ export function durabilityFixture(input: {
   const state = emptyDurabilityState();
   for (const cohort of input.cohorts) {
     const commit = cohort.origin_commit;
-    state.commits[commit] = { integrated_at: cohort.integrated_at ?? cohort.late_receipt_at ?? null,
-      time_source: cohort.late_receipt_at ? "receipt" : "git", work_id: cohort.work_id ?? null,
+    state.commits[commit] = { integrated_at: cohort.integrated_at ?? null,
+      time_source: cohort.integrated_at ? "git" : null, work_id: cohort.work_id ?? null,
       agent_definition: cohort.agent_definition ?? null, work_type: cohort.work_type ?? null,
       attribution_revision: cohort.attribution_revision ?? null, added_lines: cohort.open_lines?.length ?? 0 };
+    if (cohort.integrated_at == null && cohort.late_receipt_at != null) integrationGap(state, commit);
     if (cohort.late_attribution) {
       const prior = cohort.attribution_revision ?? cohort.open_lines?.find((line) => line.attribution_revision)?.attribution_revision ?? null;
       if (prior && prior !== cohort.late_attribution.attribution_revision && cohort.late_attribution.supersedes !== prior) {
@@ -455,28 +456,34 @@ export function reduceDurability(
     const commit = next.commits[sha];
     if (!commit) continue;
     let invalid = false;
+    const hasTime = (receipt: DurabilityIntegration) => receipt.integrated_at !== null && Number.isFinite(Date.parse(receipt.integrated_at));
+    const matching = (receipt: DurabilityIntegration) => receipt.work_id == null || commit.work_id === null || receipt.work_id === commit.work_id;
+    if (group.some((receipt) => matching(receipt) && !hasTime(receipt)) && !group.some((receipt) => matching(receipt) && hasTime(receipt))) {
+      commit.integrated_at = null;
+      commit.time_source = null;
+    }
     const applicable = group.filter((receipt) => {
       if (receipt.work_id !== undefined && receipt.work_id !== null && commit.work_id !== null && commit.work_id !== receipt.work_id) {
         integrationGap(next, sha);
         invalid = true;
         return false;
       }
-      if (!Number.isFinite(Date.parse(receipt.integrated_at))) { integrationGap(next, sha); invalid = true; return false; }
+      if (!hasTime(receipt)) { integrationGap(next, sha); invalid = true; return false; }
       return true;
     });
     const byId = new Map<string, DurabilityIntegration>();
-    for (const receipt of ordered(applicable, (item) => item.revision ?? item.integrated_at)) {
-      const id = receipt.revision ?? receipt.integrated_at;
+    for (const receipt of ordered(applicable, (item) => item.revision ?? item.integrated_at ?? "")) {
+      const id = receipt.revision ?? receipt.integrated_at ?? "";
       if (byId.has(id) && jcs(byId.get(id)) !== jcs(receipt)) { integrationGap(next, sha); invalid = true; continue; }
       byId.set(id, receipt);
     }
     const superseded = new Set(applicable.map((item) => item.supersedes).filter((value): value is string => typeof value === "string"));
-    const heads = [...byId.values()].filter((item) => !superseded.has(item.revision ?? item.integrated_at));
+    const heads = [...byId.values()].filter((item) => !superseded.has(item.revision ?? item.integrated_at ?? ""));
     const workIds = new Set(applicable.map((item) => item.work_id).filter((value): value is string => typeof value === "string"));
     if (commit.work_id === null && workIds.size > 1) { integrationGap(next, sha); continue; }
     const head = heads[0];
     if (heads.length !== 1 || !head || !receiptChain(head, byId) ||
-      revisionCycle(applicable.map((item) => ({ id: item.revision ?? item.integrated_at, supersedes: item.supersedes })))) {
+      revisionCycle(applicable.map((item) => ({ id: item.revision ?? item.integrated_at ?? "", supersedes: item.supersedes })))) {
       integrationGap(next, sha);
       continue;
     }

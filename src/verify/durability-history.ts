@@ -118,7 +118,7 @@ export async function readDurabilityHistory(options: DurabilityHistoryOptions = 
 }
 
 export async function durabilityInputs(cwd: string): Promise<{
-  integrations: Array<{ commit: string; work_id?: string | null; integrated_at: string; revision?: string; accepted?: boolean; supersedes?: string | null }>;
+  integrations: Array<{ commit: string; work_id?: string | null; integrated_at: string | null; revision?: string; accepted?: boolean; supersedes?: string | null }>;
   attribution: Array<{ commit: string; work_id?: string | null; agent_definition: string | null; work_type?: string | null; revision: string; supersedes?: string | null; accepted?: boolean }>;
 }> {
   const tip = await git(["rev-parse", "--verify", "--quiet", "refs/tenet/records"], { cwd }).then((value) => value.trim(), () => "");
@@ -148,8 +148,8 @@ export async function durabilityInputs(cwd: string): Promise<{
       if (!applied.has(event.id) || data.accepted !== true) continue;
       const commit = typeof data.commit === "string" ? data.commit : typeof data.integration_commit === "string" ? data.integration_commit : null;
       if (!commit) continue;
-      if (event.type === "work.integrated" && typeof data.integrated_at === "string") {
-        integrations.push({ commit, work_id: event.work, integrated_at: data.integrated_at, revision: event.id,
+      if (event.type === "work.integrated") {
+        integrations.push({ commit, work_id: event.work, integrated_at: typeof data.integrated_at === "string" ? data.integrated_at : null, revision: event.id,
           ...(typeof data.supersedes === "string" ? { supersedes: data.supersedes } : {}), accepted: data.accepted });
       } else if (event.type === "attribution" && (typeof data.agent_definition === "string" || data.agent_definition === null) &&
           typeof data.revision === "string") {

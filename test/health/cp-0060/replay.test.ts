@@ -104,7 +104,7 @@ test("CP0060-4: all existing durability fixture cases have identical warm and co
 				attribution.push({ commit: sha, work_id: cohort.work_id, agent_definition: cohort.agent_definition, work_type: cohort.work_type,
 					revision: cohort.attribution_revision ?? `fixture-${sha}`, accepted: true });
 			}
-			if (cohort.late_receipt_at) integrations.push({ commit: sha, work_id: cohort.work_id ?? null, integrated_at: cohort.late_receipt_at, revision: `receipt-${sha}`, accepted: true });
+			if (cohort.late_receipt_at) integrations.push({ commit: sha, work_id: cohort.work_id ?? null, integrated_at: cohort.integrated_at ?? null, revision: `receipt-${sha}`, accepted: true });
 			if (cohort.late_attribution) attribution.push({ commit: sha, work_id: cohort.work_id ?? null, agent_definition: cohort.late_attribution.agent_definition,
 				work_type: cohort.work_type ?? null, revision: cohort.late_attribution.attribution_revision, supersedes: cohort.late_attribution.supersedes ?? null, accepted: true });
 			if (cohort.changed_lines && cohort.changed_lines > 20_000) {
