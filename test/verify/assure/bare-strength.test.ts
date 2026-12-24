@@ -96,10 +96,11 @@ test("definition approval: a recorded bare person-present needs a level that is 
       repo.git(["update-ref", "refs/tenet/records", root]);
       await writeRefFiles("refs/tenet/records", records(strength, `sha1:${work.base}`), "records", { cwd: repo.path });
       for (const level of levels) {
-        await repo.write("tenet.yaml", `standard: ~0.1\nlevel: ${level}\n`);
+        const holdout = level === "assure" ? "holdout:\n  mode: external\n  check: hidden-cases\n  app: 4242\n" : "";
+        await repo.write("tenet.yaml", `standard: ~0.1\nlevel: ${level}\n${holdout}`);
         const answer = await definitionAnswer(identity as never, []);
-        // `assure` is not an available level yet: tenet.yaml asking for it loads as `observe`, here as everywhere.
-        assert.equal(answer.verdict, "approve", `${level} ${strength}`);
+        // At `assure` a bare "person-present" is a claim nobody checked.
+        assert.equal(answer.verdict, level === "assure" && strength === "person-present" ? null : "approve", `${level} ${strength}`);
       }
       // A policy that cannot be read proves nothing about the level.
       await repo.write("tenet.yaml", "level: [\n");
