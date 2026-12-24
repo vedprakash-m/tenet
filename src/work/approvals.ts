@@ -10,7 +10,7 @@ import { fail } from "../core/output.js";
 import type { Event } from "../types/generated.js";
 import { loadPolicy } from "../policy/index.js";
 import type { WorkIdentity } from "./records.js";
-import { attributedStrength } from "../verify/person-present.js";
+import { attributedStrength, storedDecisionValid } from "../verify/person-present.js";
 
 type Work = Pick<WorkIdentity, "cwd" | "directory" | "packet">;
 
@@ -108,6 +108,7 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
         value.evaluation_id !== request.evaluation_id ||
         !(request.allowed_actors as unknown[] | undefined)?.includes(value.actor) ||
         !attributedStrength(proof?.strength, level) ||
+        !storedDecisionValid(files, value, { repository, level }) ||
         !presentations.some((shown) => shown.request_id === value.request_id &&
           shown.evaluation_id === request.evaluation_id && shown.work === request.work &&
           String(shown.repository).toLowerCase() === repository)) return null;

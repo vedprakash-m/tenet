@@ -110,8 +110,8 @@ export async function anchorRequest(input: RequestInput): Promise<{ handoff?: Ga
     return { note: "reviewed anchor: at assure this needs a person-present approval, which a comment cannot give" };
   }
   const bots = policy.bots?.flatMap((bot) => bot.forge_accounts ?? []) ?? [];
-  const owners = (policy.owners ?? []).map(({ id, forge_accounts }) => ({ id,
-    forge_accounts: (forge_accounts ?? []).filter((account) => !bots.some((bot) => sameLogin(bot, account))) }))
+  const owners = (policy.owners ?? []).map(({ id, forge_accounts, keys }) => ({ id,
+    forge_accounts: (forge_accounts ?? []).filter((account) => !bots.some((bot) => sameLogin(bot, account))), ...(keys ? { keys } : {}) }))
     .filter(({ forge_accounts }) => forge_accounts.length);
   if (!owners.length) return { note: "reviewed anchor: no owner has a forge account to approve it" };
 
@@ -149,7 +149,7 @@ export async function anchorRequest(input: RequestInput): Promise<{ handoff?: Ga
   };
   return { handoff: {
     gate: { next: { action: "request-decision" } }, commit: pr.head, publish: input.publish, request,
-    proof: { owners, level: policy.level, pr_author: pr.author, minimum_strength: "forge-verified" },
+    proof: { owners, level: policy.level, pr_author: pr.author, minimum_strength: "forge-verified", bots },
   } };
 }
 

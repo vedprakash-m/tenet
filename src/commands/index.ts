@@ -27,6 +27,7 @@ export { resultCommand } from "./result.js";
 export { resumeCommand } from "./resume.js";
 export { rulesCommand } from "./rules.js";
 export { skillCommand } from "./skill.js";
+export { signCommand } from "./sign.js";
 export { splitCommand } from "./split.js";
 export { statusCommand } from "./status.js";
 export { taskCommand } from "./task.js";

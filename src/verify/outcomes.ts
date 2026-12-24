@@ -11,7 +11,7 @@ import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
 import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
-import { attributedStrength } from "./person-present.js";
+import { attributedStrength, storedDecisionValid } from "./person-present.js";
 
 export type OutcomeCard = Pick<ProofCard,
   "evaluation_id" | "acceptance_digest" | "protected" | "workflow_changed"
@@ -267,7 +267,8 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     return !!request && shown.has(value.request_id) && value.name === APPROVE_DEFINITION && value.target === packet &&
       object(value.subject).digest === definition && value["x-criteria-digest"] === criteria &&
       value.evaluation_id === request.evaluation_id && list(request.allowed_actors).includes(value.actor) &&
-      owners.has(String(value.actor)) && attributedStrength(strength, input.level);
+      owners.has(String(value.actor)) && attributedStrength(strength, input.level) &&
+      storedDecisionValid(parsed, value, { repository: input.repository, level: input.level });
   };
   const approves = (value: Stored) => value.kind === "approve" ||
     definitionChoices.find(({ id }) => id === value.choice_id)?.label === "approve";

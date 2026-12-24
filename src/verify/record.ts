@@ -1314,8 +1314,9 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           decision_name: "accept-health-regression", question: `Accept the ${result.indicator} regression for this evaluation?`,
           choices: [], evaluation_id: evaluation, policy_revision: decisionRevision(tested.base), allowed_actors: ownerIds, expires_at: expiry },
         proof: { owners: (policy.owners ?? []).filter(({ id }) => ownerIds.includes(id))
-          .map(({ id, forge_accounts }) => ({ id, forge_accounts: forge_accounts ?? [] })), level: policy.level,
+          .map(({ id, forge_accounts, keys }) => ({ id, forge_accounts: forge_accounts ?? [], ...(keys ? { keys } : {}) })), level: policy.level,
           pr_author: pr.author, minimum_strength: "forge-verified", waiver: { scope: { area: result.area, indicator: result.indicator }, expiry },
+          bots: (policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? []),
           finding_ids: result.findingKeys?.map((key) => result.indicator + "/" + key) ?? [] },
       });
     }
@@ -1581,8 +1582,9 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
       choices: [...definitionChoices], evaluation_id: input.evaluation, policy_revision: revision,
       allowed_actors: [owner.id],
     },
-    proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [] }], level: input.policy.level,
+    proof: { owners: [{ id: owner.id, forge_accounts: owner.forge_accounts ?? [], ...(owner.keys ? { keys: owner.keys } : {}) }], level: input.policy.level,
       pr_author: input.pr.author, minimum_strength: "forge-verified",
+      bots: (input.policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? []),
       ...(sessionAccounts.some((account) => sameLogin(account, input.pr.author)) ? { agent_session_owner: owner.id } : {}) },
   } };
 }

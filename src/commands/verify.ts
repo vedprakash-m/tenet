@@ -521,6 +521,10 @@ async function decisionRecorder(
   }
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
+    ...(captured.event.kind === "issue_comment" && /^\/tenet[ \t]+sign[ \t]+@/u.test(captured.event.body) ? {
+      committers: await forge.pullRequestCommitters?.(pr.number).catch(() => null) ?? null,
+      bots: (await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null))?.bots?.flatMap((bot) => bot.forge_accounts ?? []) ?? null,
+    } : {}),
   });
   const { decision, findings } = outcome.result;
   if (!outcome.kept) {
