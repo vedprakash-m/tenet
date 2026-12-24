@@ -535,13 +535,17 @@ async function decisionRecorder(
     evaluation_id = required(object(latest.data).evaluation_id);
   }
   const level = await loadPolicy({ cwd: context.cwd, ref: pr.base }).then(requestedLevel, () => "assure");
+  // A change that turns `assure` on is already checked as one: every commit of it needs a linked account.
+  const everyAccount = level === "assure" ||
+    await loadPolicy({ cwd: context.cwd, ref: pr.head }).then((policy) => requestedLevel(policy) === "assure", () => false);
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
     level, policyDigest,
-    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, policyDigest, pr, committers: () => forge.pullRequestCommitters?.(pr.number).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
+    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, policyDigest, pr, committers: () => forge.pullRequestCommitters?.(pr.number, everyAccount).then((value) => value ?? [],
+      (error) => { if (everyAccount) return []; throw error; }) ?? Promise.resolve([]) } } : {}),
     // At `assure` every answer, not only a signed one, is checked against who wrote the change.
     ...(level === "assure" || captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
-      committers: await forge.pullRequestCommitters?.(pr.number).catch(() => null) ?? null,
+      committers: await forge.pullRequestCommitters?.(pr.number, everyAccount).catch(() => null) ?? null,
       bots: decisionBotAccounts(await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null)),
     } : {}),
   });

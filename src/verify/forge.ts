@@ -59,7 +59,8 @@ export interface ForgeAdapter {
   downloadBundles(run: WorkflowRun): Promise<Downloaded>;
   jobReran?(run: WorkflowRun, job: BundleJob, artifactCreatedAt?: string): Promise<boolean | null>;
   latestRun(head: string, workflow: string): Promise<WorkflowRun | null>;
-  pullRequestCommitters?(number: number): Promise<string[]>;
+  /** With `everyAccount`, a commit without a linked author or committer account makes the whole list unknown. */
+  pullRequestCommitters?(number: number, everyAccount?: boolean): Promise<string[]>;
   pullRequestReviews?(number: number): Promise<PullRequestReview[]>;
   postDecisionRequest?(number: number, markdown: string): Promise<{ visible_source_id: string; presented_at: string }>;
 }
@@ -273,11 +274,12 @@ export class GitHubForge implements ForgeAdapter {
     return pull;
   }
 
-  async pullRequestCommitters(number: number): Promise<string[]> {
+  async pullRequestCommitters(number: number, everyAccount = false): Promise<string[]> {
     if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid pull request number");
     const commits = await this.pages(`/pulls/${number}/commits`);
     return [...new Set(commits.flatMap((commit) => ["author", "committer"].flatMap((field) => {
       const login = text(object(object(commit)[field]).login);
+      if (!login && everyAccount) throw new Error(`a commit of pull request ${number} has no linked account`);
       return login ? [login] : [];
     })))];
   }

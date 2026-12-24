@@ -944,9 +944,19 @@ export async function persistDecisionAnswer(input: {
       };
       const signedChanges = binding && prepared?.request_id === binding.request.request_id ? prepared.changes : {};
       const signed = binding && prepared?.request_id === binding.request.request_id ? prepared.signed : null;
-      const proof = binding ? { ...binding.presentation.proof,
+      // At `assure`, facts that cannot be read now are unknown: what the request was shown with does not stand in.
+      const strict = input.level === "assure" || binding?.presentation.proof.level === "assure";
+      let proof = binding ? { ...binding.presentation.proof,
         ...(input.committers ? { committers: input.committers } : {}),
         ...(input.bots ? { bots: input.bots } : {}) } : undefined;
+      if (proof && strict && input.committers === null) {
+        const { committers: _shown, ...rest } = proof;
+        proof = rest;
+      }
+      if (proof && strict && input.bots === null) {
+        const { bots: _shown, ...rest } = proof;
+        proof = rest;
+      }
       result = binding ? recordAnswer(binding.request, event, {
         current_evaluation_id: currentEvaluation, current_tested_commit: current.commit,
         presentation: { ...binding.presentation, proof: proof ?? binding.presentation.proof }, eligible_count: eligible.length,
@@ -962,16 +972,17 @@ export async function persistDecisionAnswer(input: {
         result.findings.push({ code: "TN-DEC-ACTOR", severity: "error", rule: null, file: null, line: null,
           ...message("TN-DEC-ACTOR", { actor: event.actor_login }) });
       }
-      if (binding && reply?.kind === "sign") {
-        const committers = input.committers ?? binding.presentation.proof.committers;
-        const bots = input.bots ?? binding.presentation.proof.bots;
+      // What separation was checked against is kept: for signed answers, and at `assure` for every answer.
+      if (binding && (reply?.kind === "sign" || strict)) {
+        const committers = strict ? proof?.committers : input.committers ?? binding.presentation.proof.committers;
+        const bots = strict ? proof?.bots : input.bots ?? binding.presentation.proof.bots;
         if (Array.isArray(committers)) result.observation.committers = committers;
         if (Array.isArray(bots)) result.observation.bots = bots;
       }
       // At `assure` unknown authorship counts as no approval: nobody can show the answer is not the author's own.
+      // The recorder gives `null` when it cannot read them; a caller that gives no facts at all is as before.
       if ((result.decision?.kind === "approve" || result.decision?.kind === "waive") &&
-          (input.level === "assure" || proof?.level === "assure") &&
-          !(Array.isArray(proof?.committers) && Array.isArray(proof?.bots))) {
+          strict && (input.committers === null || input.bots === null)) {
         result = { ...result, decision: null, findings: [...result.findings,
           { code: "TN-GATE-UNKNOWN", severity: "error", rule: null, file: null, line: null,
             ...message("TN-GATE-UNKNOWN", { missing: "the list of the change's committers and bot accounts" }) }] };

@@ -173,7 +173,7 @@ export async function approvalsOwed(input: {
   }
   const committers = input.forge.pullRequestCommitters?.bind(input.forge);
   const authorship = await authorshipFacts(files, { owners: policy.owners ?? [], bots: policy.bots ?? [],
-    author: pr.author, ...(committers ? { committers: () => committers(pr.number) } : {}) });
+    author: pr.author, ...(committers ? { committers: () => committers(pr.number, input.level === "assure") } : {}) });
   const policyDigest = await policyDigestAt(input.cwd, input.base);
   const short = packets.flatMap((packet) => {
     const answers = definers(files, repository, input.level, packet, authorship, policyDigest);

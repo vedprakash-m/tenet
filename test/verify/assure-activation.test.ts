@@ -64,19 +64,19 @@ async function world(t: TestContext, baseLevel: "protect" | "verify" | "assure",
     return repo.git(["rev-parse", "HEAD"]).trim();
   };
   const runs = new Map<string, number>();
-  const run = async (head: string, at: string, author = "agent-bot", number = 1) => {
+  const run = async (head: string, at: string, author = "agent-bot", number = 1, onto = base) => {
     if (!runs.has(head)) runs.set(head, runs.size + 1);
     const workflow = { id: String(runs.get(head)), attempt: 1, workflow: "Tenet tests", head, repository, startedAt: at };
-    const pull = { number, head, base, body: "## Acceptance\nImplements: R-1\n- [AB-1] works\n", author, state: "open" };
+    const pull = { number, head, base: onto, body: "## Acceptance\nImplements: R-1\n- [AB-1] works\n", author, state: "open" };
     const report = Buffer.from('<testsuite><testcase name="[AB-1] works"/></testsuite>');
     const files = new Map([["bundle.json", Buffer.from(JSON.stringify({
       schema_version: 1, "x-repository": repository,
       run: { id: workflow.id, attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
-      tested: { commit: head, head, base, kind: "head" },
+      tested: { commit: head, head, base: onto, kind: "head" },
       checks: [{ name: "unit", exit_code: 0, outcome: "success", duration_ms: 2, report: "report.xml",
         report_sha256: sha256(report), inputs: [] }],
     }))], ["report.xml", report]]);
-    const result = await record({ kind: "workflow_run", repository, run: workflow, base },
+    const result = await record({ kind: "workflow_run", repository, run: workflow, base: onto },
       { ...emptyDeps, verifyLock: async () => {} } as never, {
         cwd: repo.path, now: () => new Date(at), version: packageVersion, render: () => "card",
         checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
@@ -186,6 +186,32 @@ test("signed-activation-from-verify: one unchanged candidate, two dates, then th
   const ready = await w.run(head, day(2, 15));
   assert.equal(ready.reason, "", JSON.stringify(ready.card.why));
   assert.equal(ready.wrote, true, "a redelivery with a new outcome is kept beside the first record");
+  assert.deepEqual(ready.card.rules, [], "nothing else holds the change that turns assure on");
+  assert.equal(ready.conclusion, "success");
+
+  // The approval was for that target revision: on a moved base it is asked again, and the card says why.
+  const moved = w.repo.git(["commit-tree", `${w.base}^{tree}`, "-p", w.base, "-m", "moved"]).trim();
+  const stale = await w.run(head, day(2, 16), "agent-bot", 1, moved);
+  assert.match(stale.reason, /earlier target revision/u);
+  assert.equal(stale.conclusion, "failure");
+  assert.equal((await names()).filter((name) => name === "change-policy").length, 2);
+
+  // The approval clears the level change in tenet.yaml and nothing beside it.
+  let hour = 3;
+  for (const [what, files] of [
+    ["another key of tenet.yaml", { "tenet.yaml": tenetYaml("assure", w.key).replace("run: tests", "run: tests --all") }],
+    ["another protected file", { "tenet.yaml": tenetYaml("assure", w.key), CODEOWNERS: "* @owner-login\n" }],
+  ] as const) {
+    const wider = await w.commit(files);
+    await w.observe(wider);
+    await w.run(wider, day(hour, 1));
+    assert.equal((await w.sign("change-policy", day(hour, 2))).decision?.kind, "approve", what);
+    const held = await w.run(wider, day(hour, 3));
+    assert.equal(held.reason, "", what);
+    assert.equal(held.conclusion, "failure", what);
+    assert.ok(held.card.rules.some((item) => item.rule === "protected-surfaces"), what);
+    hour += 1;
+  }
 });
 
 test("activation needs a protected verify base", async (t) => {
@@ -302,7 +328,10 @@ test("external-holdout-required: missing, wrong-target, incomplete and forged ob
   }
   const head = await w.commit();
   await w.observe(head);
-  assert.equal((await w.run(head, day(3))).reason, "", "a complete observation is accepted");
+  const complete = await w.run(head, day(3));
+  assert.equal(complete.reason, "", "a complete observation is accepted");
+  assert.deepEqual(complete.card.rules, [], "a normal change with assure on and everything satisfied");
+  assert.equal(complete.conclusion, "success");
 });
 
 test("no-opt-in-identical: a project at verify gets no assure rule, request or note", async (t) => {

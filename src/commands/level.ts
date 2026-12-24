@@ -21,6 +21,7 @@ import type {
 import { loadPolicy } from "../policy/index.js";
 import { exitCodeFor } from "../core/output.js";
 import { storedPolicyDecision } from "./rules.js";
+import { securityKeyTypes } from "../verify/person-present.js";
 
 type LevelOptions = {
   cwd?: string;
@@ -38,7 +39,8 @@ function assurePrerequisites(policy: Policy): void {
     ...policy.holdout?.mode === "external" ? [] : ["holdout.mode external"],
     ...policy.holdout?.check ? [] : ["holdout.check"],
     ...policy.holdout?.app ? [] : ["holdout.app"],
-    ...policy.owners?.some((owner) => owner.keys?.some((key) => !key.revoked && key.public_key.startsWith("sk-")))
+    ...policy.owners?.some((owner) => owner.keys?.some((key) =>
+      !key.revoked && securityKeyTypes.includes(key.public_key.trim().split(/\s+/u)[0] ?? "")))
       ? [] : ["an owner with a registered security key"],
   ];
   if (missing.length) {

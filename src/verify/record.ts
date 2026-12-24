@@ -955,9 +955,11 @@ async function publish(results: Evaluation[], summary: string, options: RecordOp
 
 async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: VerifyDeps, options: RecordOptions): Promise<Evaluation> {
   const { forge, cwd } = options;
+  // At `assure` a commit without a linked account makes the committers unknown; set once the policy is loaded.
+  let everyAccount = false;
   const waiverSubject = async (number: number) => {
     const pull = pr?.number === number ? pr : await forge.getPullRequest(number);
-    return { author: pull.author ?? "", committers: await forge.pullRequestCommitters?.(number) ?? [] };
+    return { author: pull.author ?? "", committers: await forge.pullRequestCommitters?.(number, everyAccount) ?? [] };
   };
   const head = commit(event.kind === "workflow_run" && pr?.mergeCommit === event.run.head
     ? event.run.head
@@ -976,6 +978,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
     return undefined;
   }) : undefined;
+  everyAccount = loaded?.policy.level === "assure";
   const workflow = options.workflow ?? loaded?.policy.ci?.test_workflow ?? "Tenet tests";
   if (!run) run = await forge.latestRun(head, workflow);
 
@@ -1248,7 +1251,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
             cwd: snapshot.cwd, merge: tested.commit, mergedAt: pr.mergedAt, head: pr.head, base: pr.base, pr: pr.number,
             repository: event.repository, records: policy.paths.records, prefix: policy.specs.id_prefix, owners: policy.owners ?? [],
             level: requestedLevel(policy), author: pr.author, bots: policy.bots ?? [],
-            ...(forge.pullRequestCommitters ? { committers: () => forge.pullRequestCommitters!(pr.number) } : {}),
+            ...(forge.pullRequestCommitters ? { committers: () => forge.pullRequestCommitters!(pr.number, everyAccount) } : {}),
             shared: { ...(await options.records.readDecisions?.(pr.number))?.files,
               ...(await options.records.readFiledDecisions?.())?.files },
             judgeCards: await judgeCardDigests(policy),
@@ -1320,7 +1323,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     ? await campaignRecord({
       cwd, base: tested.base, head: tested.commit, records: loaded.policy.paths?.records ?? "tenet", repository: event.repository,
       store: options.records, pr: pr.number, ...(pr.author ? { author: pr.author } : {}),
-      ...(campaignCommitters ? { loadCommitters: () => campaignCommitters(pr.number) } : {}),
+      ...(campaignCommitters ? { loadCommitters: () => campaignCommitters(pr.number, everyAccount) } : {}),
       owners: loaded.policy.owners ?? [], level: campaignLevel,
       protected: subject.protected, at: now.toISOString(),
     }).catch(() => undefined) : undefined;
@@ -1360,7 +1363,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       decision.subject.digest === decisionRevision(tested.commit) &&
       countsWithoutSignature(decision.proof.strength, policy.level));
     if (pr?.author && decisions && forge.pullRequestCommitters) {
-      const committers = await forge.pullRequestCommitters(pr.number).catch(() => undefined);
+      const committers = await forge.pullRequestCommitters(pr.number, everyAccount).catch(() => undefined);
       if (committers) {
         const authorized = recordedHealthDecisions(decisions.files, event.repository, pr.number, {
           policyRevision: decisionRevision(tested.base), policyDigest: await policyDigestAt(cwd, tested.base),
@@ -1525,6 +1528,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     records: options.records, evidence: options.evidence,
     verifyKey: options.healthIntegrationVerifyKey ?? options.signingKey, now,
   }) : null;
+  // The signed activation clears the protected-file refusal for the level change in tenet.yaml and nothing beside it.
+  if (assure?.levelOnly && card.protected.length === 1 && card.protected[0] === "tenet.yaml") {
+    for (const outcome of ruleOutcomes) if (outcome.rule === "protected-surfaces") outcome.would_block = false;
+  }
   if (assure?.missing.length) {
     const reason = `assure: missing ${assure.missing.join("; ")}`;
     ruleOutcomes.push({ rule: "person-present-policy", mode: "enforce", would_block: true, reason });
