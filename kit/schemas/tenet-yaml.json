@@ -210,6 +210,14 @@
               "type": "string",
               "minLength": 1
             },
+            "dimension": {
+              "type": "string",
+              "pattern": "^(?:functional|compatibility|non-functional|health|safety-security|outcome|x-.+)$"
+            },
+            "method": {
+              "type": "string",
+              "pattern": "^(?:static|health-ratchet|unit|integration|contract|e2e|property|fuzz|mutation|differential|simulation|model-check|proof|benchmark|holdout|visual-runtime|review|production-observation|x-.+)$"
+            },
             "report": {
               "enum": [
                 "junit",
@@ -220,7 +228,8 @@
                 "tenet-health-json",
                 "sarif",
                 "lcov",
-                "cobertura"
+                "cobertura",
+                "mutation"
               ]
             },
             "report_from": {
@@ -369,7 +378,11 @@
           "required": [
             "run",
             "report"
-          ]
+          ],
+          "allOf": [{
+            "if": { "properties": { "report": { "const": "mutation" } }, "required": ["report"] },
+            "then": { "required": ["dimension"], "properties": { "dimension": {}, "method": { "const": "mutation" }, "matrix": false } }
+          }]
         }
       }
     },

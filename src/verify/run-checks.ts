@@ -6,6 +6,7 @@ import { git } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
 import type { Policy } from "../policy/index.js";
 import { isHealthFormat, readHealthReport } from "../reports/health.js";
+import { mutationReport } from "./mutation-evidence.js";
 import { superviseHealthCheck, type SupervisionCommand, type SupervisionScope } from "./health-supervision.js";
 import {
   bundleLimit, parseBundledReport, safeEntry, writeBundle,
@@ -32,7 +33,7 @@ type Production = {
 
 const extensions: Record<ReportKind, string> = {
   junit: "xml", ctrf: "json", "go-test-json": "json", "jest-json": "json", none: "txt",
-  "tenet-health-json": "json", sarif: "sarif", lcov: "lcov", cobertura: "xml",
+  "tenet-health-json": "json", sarif: "sarif", lcov: "lcov", cobertura: "xml", mutation: "json",
 };
 
 export async function sealedSubject(cwd: string): Promise<{ digest: string; dirty: boolean }> {
@@ -130,6 +131,8 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
     let stdout: Buffer | undefined;
     let report: Buffer | undefined;
     let healthMetadata: Pick<CheckEntry, "config_digest" | "complete" | "missing_metadata"> = {};
+    let mutationDiagnostic: CheckEntry["x-mutation-diagnostic"];
+    let oversizedMutation = false;
     const protection = options.health_supervision?.[name];
     let runnerReceipt: Awaited<ReturnType<typeof superviseHealthCheck>>["runner_receipt"] = null;
     const sealed = options.sealed === true || process.env.TENET_SEALED === "1";
@@ -180,23 +183,39 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
     }
     if (!sealedDirty && kind !== "none") {
       if (execute && check.report_from === "stdout" && stdout) {
-        await mkdir(path.dirname(reportPath), { recursive: true });
-        await writeFile(await confine(path.relative(options.cwd, reportPath), options.cwd), stdout);
+        if (kind === "mutation" && stdout.length > bundleLimit) {
+          oversizedMutation = true;
+          mutationDiagnostic = "TN-REPORT-MALFORMED";
+        } else {
+          await mkdir(path.dirname(reportPath), { recursive: true });
+          await writeFile(await confine(path.relative(options.cwd, reportPath), options.cwd), stdout);
+        }
       }
-      if (report === undefined) {
+      if (report === undefined && !oversizedMutation) {
         try {
           const confined = await confine(path.relative(options.cwd, reportPath), options.cwd);
           const details = await lstat(confined);
-          if (!details.isFile() || details.size > bundleLimit) throw new Error("invalid report file");
-          report = await readFile(confined);
+          if (kind === "mutation" && details.size > bundleLimit) {
+            oversizedMutation = true;
+            mutationDiagnostic = "TN-REPORT-MALFORMED";
+          } else {
+            if (!details.isFile() || details.size > bundleLimit) throw new Error("invalid report file");
+            report = await readFile(confined);
+          }
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         }
       }
-      if (!report && outcome !== "timeout" && !protection) outcome = "report-missing";
+      if (!report && !oversizedMutation && outcome !== "timeout" && !protection) {
+        if (kind === "mutation") mutationDiagnostic = "TN-REPORT-MISSING";
+        else outcome = "report-missing";
+      }
       if (report && outcome !== "timeout") {
         try {
-          if (isHealthFormat(kind)) {
+          if (kind === "mutation") {
+            const admitted = mutationReport(report, name);
+            if ("diagnostic" in admitted) mutationDiagnostic = admitted.diagnostic;
+          } else if (isHealthFormat(kind)) {
             const admitted = readHealthReport(kind, report);
             healthMetadata = {
               ...(check.tool ? { config_digest: check.tool.config_digest } : {}),
@@ -209,7 +228,8 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
             if (parsed.teardown_failed || parsed.cases.some((item) => item.status === "error" || item.status === "fail")) outcome = "failure";
           }
         } catch {
-          outcome = "report-malformed";
+          if (kind === "mutation") mutationDiagnostic = "TN-REPORT-MALFORMED";
+          else outcome = "report-malformed";
         }
       }
       if (protection && !runnerReceipt) healthMetadata = { ...healthMetadata, complete: null, missing_metadata: ["runner_receipt"] };
@@ -222,6 +242,9 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
       ...healthMetadata,
       ...(runnerReceipt ? { runner_receipt: runnerReceipt } : {}),
       "x-report-kind": kind,
+      ...(mutationDiagnostic ? { "x-mutation-diagnostic": mutationDiagnostic } : {}),
+      ...(check.dimension ? { "x-dimension": check.dimension } : {}),
+      ...(check.method ? { "x-method": check.method } : {}),
       ...(proposed ? { "x-proposed": true } : {}),
       ...(proposedCommand ? { "x-proposed-command": true } : {}),
       ...(subjectBefore && subjectAfter ? {

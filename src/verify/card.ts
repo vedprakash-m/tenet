@@ -65,6 +65,14 @@ function markdown(model: ProofCard, omitPassingNames: boolean): string {
     ? `! protected files touched: ${model.protected.join(", ")}${model.workflow_changed ? " (test workflow changed)" : ""}`
     : "✓ no protected files touched";
   lines.push(`Tests ${testsClause} · ${weakened} · ${protectedFiles}`);
+  for (const entry of model["x-mutation"] ?? []) {
+    const payload = entry.evidence.payload as { mutation_counts?: Record<string, number>; catching_tests?: { value: number; unit: string } } | undefined;
+    const counts = payload?.mutation_counts ?? {};
+    const shown = ["generated", "executed", "killed", "survived"].map((name) => `${name}: ${counts[name] ?? "unknown"}`);
+    if (payload?.catching_tests) shown.push(`catching tests: ${payload.catching_tests.value} (unit: ${payload.catching_tests.unit})`);
+    else shown.push("catching tests: unknown");
+    lines.push(`Mutation ${entry.check}: advisory · ${entry.evidence.result === "inconclusive" ? "inconclusive · " : ""}${shown.join(" · ")}`);
+  }
   if (model.health) {
     const { totals, sections } = model.health;
     lines.push(`Health: ${totals.holding} holding · ${totals.improved} improved · ${totals.regressed} regressed · ${totals.waived} waived · ${totals.unknown} unknown · ${totals.n_a} n/a`);
