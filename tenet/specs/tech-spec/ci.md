@@ -221,7 +221,7 @@ Records live at `refs/tenet/evidence/<subject-digest>/<id>.json`, written as in 
 
 ## 6. Decisions and proof
 
-More: [express records](ci/express-records.md), [decision replies](ci/decision-replies.md).
+More: [express records](ci/express-records.md), [decision replies](ci/decision-replies.md), [assure](ci/assure.md).
 
 | Decision (name → kind) | Required strength |
 |---|---|

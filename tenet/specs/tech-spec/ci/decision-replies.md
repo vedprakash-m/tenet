@@ -29,6 +29,6 @@ On a pull request, an owner may reply `/tenet delegate <decision> <owner-id> <ex
 
 Strict separation of duties at `assure`: no author, committer or bot account of a change may approve or waive it with a signed answer, and unknown accounts do not satisfy it. For plain replies the committers are not checked yet.
 
-A vision is ratified twice when two valid, signed `amend-vision` approvals of the same digest, given to different requests, were received on different UTC dates. Nothing calls this two-ratification rule yet.
+A vision is ratified twice when two valid, signed `amend-vision` approvals of the same digest, given to different requests, were created on different UTC dates, counting the forge's own server-set creation time of each approval, which the approver cannot set. The `assure` gate ([assure.md](assure.md)) applies this rule.
 
 At `assure`, a project without an external holdout is refused.
