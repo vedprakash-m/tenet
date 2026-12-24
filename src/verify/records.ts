@@ -6,7 +6,7 @@ import { jcs, sha256, ulid } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { reduce, type ReplayPack } from "../kernel/reduce.js";
-import { answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
+import { decisionRevision, answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
 import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
@@ -772,7 +772,10 @@ export async function persistDecisionAnswer(input: {
       const reply = event.kind === "issue_comment" ? parseDecisionReply(event.body) : null;
       const explicit = reply && "evaluation_id" in reply ? reply.evaluation_id : undefined;
       const matching = bindings.filter(({ request, presentation }) =>
-        (explicit === undefined ? presentation.evaluation_id === currentEvaluation : presentation.evaluation_id === explicit) &&
+        (explicit !== undefined ? presentation.evaluation_id === explicit
+          // A change-policy request is bound to the head, not to one evaluation of it.
+          : request.decision_name === "change-policy" ? request.subject.digest === decisionRevision(current.commit)
+          : presentation.evaluation_id === currentEvaluation) &&
         (reply?.kind !== "bless" || request.target === reply.doc + "#" + reply.section) &&
         (reply?.kind !== "waive" || request.target === reply.indicator && request.decision_name === "accept-health-regression") &&
         (reply?.kind !== "not-useful" || presentation.proof.finding_ids?.includes(reply.finding_id)));

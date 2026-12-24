@@ -265,7 +265,7 @@ Each work ends `reached` (exit 0), `waiting-human`, `waiting-ci`, `escalated`, `
 2. **Agent step:**
    - reserve the item in `.tenet/runner/works/<work>.json` and lease it (30 min, renewed under one fence when less than 10 minutes remain)
    - create or reuse the runner's own worktree under `.tenet/runs/` on the work's branch; a branch is never checked out twice, so when another checkout holds it, or its packet is not yet committed, the work ends `waiting-human` and the person is asked to commit and switch that checkout away. The runner never switches or edits a person's checkout ([R3-E8](../../packets/CP-0055-reference-runner/decisions-proposed.md#r3-e8-one-checkout-per-branch))
-   - write assignment (`tenet assign`), start adapter, poll `status` every 10 s until done, timeout, or budget limit
+   - write assignment (`tenet assign`), start adapter, poll `status` every 250 ms until done, timeout, or budget limit
    - submit outputs via `tenet result`, publish accepted output only, commit with `Tenet-Agent: <card>`
 3. **Script step:** run the named `tenet` command in the worktree.
 4. **After an accepted candidate:** push before waiting for CI; mark the PR ready when requested. Never read or store credentials.

@@ -2788,7 +2788,7 @@ async function runTenetScript(cwd: string, command: string): Promise<void> {
 	}
 }
 
-async function pollAdapter(
+export async function pollAdapter(
 	adapter: Adapter,
 	runId: string,
 	timeoutMinutes: number,
@@ -2796,12 +2796,17 @@ async function pollAdapter(
 	heartbeat: () => Promise<void> = async () => {},
 ): Promise<AdapterStatus> {
 	const deadline = now().getTime() + timeoutMinutes * 60_000;
+	let beat = Number.NEGATIVE_INFINITY;
 	while (true) {
-		await heartbeat();
+		// The lease keeps its ten second pace; the host's status is cheap enough to ask often.
+		if (performance.now() - beat >= 10_000) {
+			beat = performance.now();
+			await heartbeat();
+		}
 		const status = await adapter.status(runId);
 		if (status.state !== "running") return status;
 		if (now().getTime() >= deadline) return { state: "running" as const };
-		await sleep(10_000);
+		await sleep(250);
 	}
 }
 

@@ -20,8 +20,9 @@ Additional health features have different status:
 | Automatic baseline tightening | Reducer and signed snapshot modules exist, but automatic writes are not a running main-branch workflow. |
 | Paired-hunk finding ratchet | Implemented and tested for opted-in finding indicators; it is not enabled for every finding. |
 | 30-day durability view | Not built. |
-| Merge-time atomicity | Not built. |
-| Protected runner supervision | Not built. |
+| Merge safety report | Built in 0.4.5 for merge-queue candidates of projects with health indicators. The proof card says whether what was checked still holds. At `verify` or `assure` with `health-ratchet` enforced, the check fails if that basis changed or cannot be read. Otherwise it only reports. |
+| Merge-time atomicity | Not built. Tenet does not itself stop or make a merge. |
+| Protected runner supervision | Built in 0.4.4 for checks that use Tenet's own checker: Tenet confirms that every expected file was analyzed. Each such check covers one scope and needs its checker pinned. Checks from other tools are not supervised. |
 
 ## Repository health on main
 
@@ -137,4 +138,38 @@ The ratchet does not allow a check change or suppression pattern to hide a regre
 
 The core health evaluator and changed-line diff mapping are built. Matrix reduction and paired-hunk reduction are also implemented and covered by tests, but protection and live CI completeness remain separate concerns.
 
-Automatic baseline overlay tightening, merge-time atomicity, durability and protected runner supervision are proposed follow-on contracts until their implementation and release proof are complete.
+Automatic baseline overlay tightening, merge-time atomicity and durability are proposed follow-on contracts until their implementation and release proof are complete.
+
+## Set a starting commit
+
+Merge records are tracked from a commit you choose and approve. Before that, readiness is `unknown` and nothing is held. This needs health indicators configured. It has not been tried on a live GitHub project.
+
+It reports only. Tenet does not itself stop or make a merge, and does not hold express or quick work. Receipts are written only at `verify`, with a [signing key](getting-started.md#configure-signing); at `observe` and `protect` readiness after the start stays `unknown`. At `assure` the start cannot be approved yet.
+
+1. Upgrade to 0.4.5 and merge the upgrade first. Older versions reject a `tenet.yaml` with this block.
+2. Make sure your entry under `owners` in `tenet.yaml` has `forge_accounts`, already on the default branch. At `verify` the approver must not be the person who opens the pull request.
+3. Pick a commit on the default branch that has `.tenet/health-baseline.json`. Setup does not create this file, and Git ignores it by default. If you do not have one yet, configure health and write the [baseline](#baseline-and-ratchet) first, add it with `git add -f .tenet/health-baseline.json`, and merge it. Then get the digest of that file there (on Windows, use Git Bash):
+
+   ~~~sh
+   git cat-file blob <commit>:.tenet/health-baseline.json | sha256sum
+   ~~~
+
+4. Open a pull request that adds the block under `health`:
+
+   ~~~yaml
+   health:
+     integration_anchor:
+       repository: owner/name
+       default_branch: main
+       commit: <full commit id>
+       sequence: 0
+       health_floor: sha256:<digest from step 3>
+       approval_pr: 1
+   ~~~
+
+5. Put the pull request's own number in `approval_pr` and push.
+6. Wait for the recorder's approval request on the pull request. It names the commit and digest, and lists what is still open: unexpired waivers and known missing or conflicting receipts.
+7. Before merging, an owner approves the pull request or replies with the `/tenet approve` line it shows. `/tenet pick 1` stops it.
+8. Merge. The next push to the default branch starts from that commit.
+
+To move the start, change the block in a new pull request and approve it the same way.

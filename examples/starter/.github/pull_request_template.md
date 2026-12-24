@@ -1,6 +1,6 @@
 <!-- Summary of what changed and why. -->
 
-<!-- tenet:begin v0.4.4 -->
+<!-- tenet:begin v0.4.5 -->
 ## Acceptance
 
 <!--

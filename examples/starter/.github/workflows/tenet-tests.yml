@@ -1,4 +1,4 @@
-# Tenet package pin: 0.4.4
+# Tenet package pin: 0.4.5
 name: Tenet tests
 on:
   pull_request: {types: [opened, synchronize, reopened, ready_for_review]}
