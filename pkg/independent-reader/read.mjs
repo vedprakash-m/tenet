@@ -7,7 +7,8 @@ import { requestIdentity, renderRequest, answer, answerBatch, revokedAt } from '
 
 const unsupported = (why) => ({ supported: false, why });
 const PRIMITIVES = ['subject', 'actor', 'claim', 'evidence', 'decision', 'event', 'work', 'criteria', 'step-assignment', 'step-result', 'loop'];
-const checked = (schema, doc) => { const errors = validate(schema, doc); return { schema, valid: errors.length === 0, errors }; };
+const checked = (schema, doc) => { const errors = validate(schema, doc); const limit = schema === 'loop' && errors.length === 0 ? { effective_steps_limit: doc.limits.steps ?? 20 } : {};
+  return { schema, valid: errors.length === 0, errors, ...limit }; };
 
 function schemas(j) {
   if (j.old) return migrate(j.old, { workTypes: j.workTypes ?? j.work_types });

@@ -20,11 +20,11 @@ export function renderRequest(r) {
 
 function parse(body = '') {
   const [line] = body.trim().split(/\r?\n/);
-  let m = line.match(/^\/tenet approve(?:\s+@([0-9a-f]{16}))?\s*$/);
+  let m = line.match(/^\/tenet approve(?:\s+@(\S+))?\s*$/);
   if (m) return { verb: 'approve', evaluation: m[1] ?? null };
-  m = line.match(/^\/tenet pick (\S+)(?:\s+@([0-9a-f]{16}))?\s*$/);
+  m = line.match(/^\/tenet pick (\S+)(?:\s+@(\S+))?\s*$/);
   if (m) return { verb: 'pick', choice: m[1], evaluation: m[2] ?? null };
-  m = line.match(/^\/tenet bless (\S+?)#(\S+)(?:\s+@([0-9a-f]{16}))?\s*$/);
+  m = line.match(/^\/tenet bless (\S+?)#(\S+)(?:\s+@(\S+))?\s*$/);
   if (m) return { verb: 'bless', doc: m[1], section: m[2], evaluation: m[3] ?? null };
   m = line.match(/^\/tenet not-useful (\S+)\s+(.+)$/);
   if (m) return { verb: 'not-useful', finding: m[1], reason: m[2], evaluation: null };
@@ -69,8 +69,7 @@ export function answer({ requests, event, snapshot, section_context, findings, w
   if (Date.parse(event.created_at) >= Date.parse(request.expires_at)) return refused('rejected', 'TN-DEC-EXPIRED');
   if (!review && snapshot.level === 'assure' && !reply.evaluation) return refused('observation', null);
 
-  const self = login === snapshot.pr_author || actor.id === snapshot.pr_author
-    || (snapshot.pr_agent_session_owner && [login, actor.id].includes(snapshot.pr_agent_session_owner));
+  const self = login === snapshot.pr_author || actor.id === snapshot.pr_author;
   if (self && ['verify', 'assure'].includes(snapshot.level)) return refused('rejected', 'TN-DEC-SELF-VERIFY');
 
   const labelled = (label) => request.choices.find((c) => c.label.toLowerCase() === label || c.id === label);
@@ -95,10 +94,11 @@ export function answer({ requests, event, snapshot, section_context, findings, w
   if (decision.kind === 'waive') {
     // A waiver needs claim, scope, reason and expiry (R-203); they come from the pinned presentation.
     const pinned = snapshot.presented_evaluation;
-    if (!pinned?.claim || !pinned?.scope || !pinned?.expiry || !event.reason) return refused('observation', null);
-    Object.assign(decision, { claim: pinned.claim, scope: pinned.scope, expires_at: pinned.expiry, reason: event.reason });
+    if (pinned?.target !== request.target || !pinned?.scope || !pinned?.expiry || !event.reason) return refused('observation', null);
+    Object.assign(decision, { scope: pinned.scope, expiry: pinned.expiry, reason: event.reason });
   }
-  return { status: 'accepted', code: null, decision };
+  const unattested = snapshot.host_credential_separation_attested === false;
+  return { status: 'accepted', code: null, decision, ...(unattested ? { guarantee: 'detected' } : {}) };
 }
 
 /** Exact redelivery returns the first result; competing choices leave the request unresolved. */
@@ -111,6 +111,8 @@ export function answerBatch({ events, ...rest }) {
     return seen.get(key);
   });
   const accepted = [...seen.values()].filter((r) => r.status === 'accepted' && r.decision);
+  const resolving = events.map((e, i) => (e.resolves_conflict ? results[i] : null)).filter((r) => r?.status === 'accepted' && r.decision).at(-1);
+  if (resolving) return { status: 'accepted', code: null, decision: resolving.decision, results };
   const choices = [...new Set(accepted.map((r) => r.decision.choice_id))].sort();
   if (choices.length > 1) return { status: 'unresolved', code: 'TN-DEC-CONFLICT', choices, decision: null, results };
   return { status: accepted.length ? 'accepted' : 'unresolved', code: null, decision: accepted[0]?.decision ?? null, results };

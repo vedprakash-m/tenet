@@ -33,7 +33,8 @@ export function migrate(old, { workTypes = [], path = 'packet.yaml' } = {}) {
   const native = load('work').properties ?? {};
   const fits = (sub, v) => !sub?.enum || sub.enum.includes(v);
   for (const key of COPIED) {
-    if (old[key] === undefined || old[key] === null) continue;
+    if (old[key] === undefined) continue;
+    if (old[key] === null) { work[key] = null; continue; }
     const unsupported = !(key in native) || !fits(native[key], old[key]) || (key === 'candidate' && typeof old[key] === 'string');
     if (unsupported) findings.push(finding('TN-MIG-LEGACY', 'warning', `File ${path} kept the legacy value at /${key} only in the import snapshot.`));
     else work[key] = old[key];
