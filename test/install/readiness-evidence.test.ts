@@ -49,7 +49,7 @@ async function project(t: { after: (hook: () => Promise<void>) => void }, policy
 }
 
 type Run = { id: string; attempt?: number; hoursAgo?: number; minutes?: number; result?: string; commit?: string };
-type List = { complete?: boolean; repository?: string; key?: string; to?: Date };
+type List = { complete?: boolean; repository?: string; key?: string; from?: Date; to?: Date };
 
 const utc = (time: number) => new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -62,7 +62,7 @@ async function observe(repo: Project, runs: Run[], list: List = {}) {
     claims: ["readiness:test-runs"], method: "observe", result: "pass", producer: { source: "ci" }, kind: "observation",
     payload: {
       repository: list.repository ?? "acme/app",
-      window: { from: utc(asOf.getTime() - 30 * 24 * 3_600_000), to },
+      window: { from: utc(list.from?.getTime() ?? asOf.getTime() - 30 * 24 * 3_600_000), to },
       complete: list.complete ?? true,
       runs: runs.map((run, index) => {
         const completed = asOf.getTime() - (run.hoursAgo ?? index + 1) * 3_600_000;
@@ -153,6 +153,20 @@ test("missing-failed-or-stale-sample: a missing fact is named and never yields r
     assert.equal(area.state, expected === "met" ? "ready" : "unknown", name);
     assert.equal(area.evidence!.missing.length === 0, expected === "met", name);
   }
+});
+
+test("a window shorter than seven days counts only when it already proves everything", async (t) => {
+  // A busy project: the writer read only the newest runs, so the window starts at the oldest one read whole.
+  const from = new Date(asOf.getTime() - 10 * 3_600_000);
+  const enough = await project(t);
+  await observe(enough, five(), { from });
+  assert.equal((await core(enough)).area.state, "ready");
+
+  const few = await project(t);
+  await observe(few, five().slice(1), { from });
+  const short = (await core(few)).area;
+  assert.equal(short.state, "unknown");
+  assert.match(short.evidence!.missing.join("\n"), /4 of 5 completed runs/);
 });
 
 test("a newer list that cannot be verified is not replaced by an older one", async (t) => {
