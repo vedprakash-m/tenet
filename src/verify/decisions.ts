@@ -354,7 +354,7 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     result.decision = { ...base, kind: "approve" };
   }
   if (result.decision?.kind === "approve" && self) result.decision.proof.self_accepted = true;
-  if (result.decision && snapshot.delegation_via?.[actor]) {
+  if (result.decision && !request.allowed_actors.includes(actor) && snapshot.delegation_via?.[actor]) {
     Object.assign(result.decision, { "x-delegation": snapshot.delegation_via[actor], "x-delegation-authorship": true });
   }
   return result;

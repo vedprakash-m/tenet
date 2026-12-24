@@ -111,7 +111,8 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
           !storedDelegationAllows(files, repository, String(request.decision_name ?? request.decision_kind),
             String(request.work), String(request.policy_revision),
             Array.isArray(request.allowed_actors) ? request.allowed_actors.filter((id): id is string => typeof id === "string") : [],
-            value, time ?? observed.find((item) => item.key === key)?.time ?? null)) ||
+            value, time ?? observed.find((item) => item.key === key)?.time ?? null,
+            proof?.strength === "person-present" ? "person-present" : "forge-verified")) ||
         !attributedStrength(proof?.strength, level) ||
         !presentations.some((shown) => shown.request_id === value.request_id &&
           shown.evaluation_id === request.evaluation_id && shown.work === request.work &&

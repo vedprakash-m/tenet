@@ -12,7 +12,7 @@ export type DelegationContext = {
   committers?: readonly string[] | (() => Promise<readonly string[]>);
 };
 
-type Grant = { kind: "delegation-grant"; id: string; issued_at: string; decision: Decision; giver_accounts: readonly string[] };
+type Grant = { kind: "delegation-grant"; id: string; issued_at: string; decision: Decision; giver_accounts: readonly string[]; receiver_accounts?: readonly string[] };
 type Revoke = { kind: "delegation-revoke"; id: string; at: string; actor: string; decision: Decision };
 type Entry = (Grant | Revoke) & { schema_version: 1; repository: string; pr: number; source_id: string; content_digest: string };
 
@@ -27,16 +27,26 @@ function object(value: unknown): Record<string, unknown> | undefined {
 }
 
 function entries(snapshot: RecordsSnapshot, repository: string): Array<[string, Entry]> {
-  const active = decisionRecordFilter(Object.entries(snapshot.files), repository);
-  return Object.entries(snapshot.files).flatMap(([name, text]) => {
+  return entriesFrom(Object.entries(snapshot.files), repository);
+}
+
+function entriesFrom(files: Iterable<readonly [string, unknown]>, repository: string): Array<[string, Entry]> {
+  const values = [...files];
+  const active = decisionRecordFilter(values, repository);
+  return values.flatMap(([name, text]) => {
     if (!name.startsWith(delegationPrefix) || !/^decisions\/delegations\/[a-f0-9]{64}\.json$/.test(name)) return [];
     try {
-      const value = object(JSON.parse(text));
+      const value = object(typeof text === "string" ? JSON.parse(text) : text);
       if (!value || value.schema_version !== 1 || typeof value.repository !== "string" ||
           value.repository.toLowerCase() !== repository.toLowerCase() ||
           (value.kind !== "delegation-grant" && value.kind !== "delegation-revoke") ||
           typeof value.id !== "string" || typeof value.source_id !== "string" || typeof value.content_digest !== "string" ||
           !validate("decision", value.decision).ok || !active(name, value)) return [];
+      const decision = value.decision as Decision;
+      if (value.kind === "delegation-grant" && (decision.kind !== "delegate" ||
+          decision.name !== undefined && decision.name !== "delegate" || typeof value.issued_at !== "string")) return [];
+      if (value.kind === "delegation-revoke" && (decision.kind !== "resolve" || decision.name !== "revoke-delegation" ||
+          typeof value.at !== "string" || typeof value.actor !== "string")) return [];
       return [[name, value as unknown as Entry]];
     } catch { return []; }
   });
@@ -91,7 +101,8 @@ export async function persistDelegationReply(
     const prior = all.find(([name]) => name === path)?.[1];
     if (prior) return { kept: true, filename: path, result: { decision: prior.decision, observation: observation(event), findings: [] } };
     if (reply.kind === "delegate") {
-      const receiver = (context.policy.owners ?? []).find((item) => item.id === reply.owner);
+      const receivers = (context.policy.owners ?? []).filter((item) => item.id === reply.owner);
+      const receiver = receivers.length === 1 ? receivers[0] : undefined;
       if (!receiver || receiver.id === giver.id || !receiver.forge_accounts?.length || isBot(context, receiver.forge_accounts) ||
           receiver.forge_accounts.some((account) => giver.forge_accounts?.some((own) => sameLogin(account, own))) ||
           !canDelegate(reply.decision) || !validDelegationExpiry(reply.expiry) ||
@@ -103,7 +114,7 @@ export async function persistDelegationReply(
         scope: { to: receiver.id, work: reply.work === "*" ? "*" : [reply.work] }, expiry: reply.expiry });
       const entry: Entry = { schema_version: 1, kind: "delegation-grant", repository: event.repository, pr: context.pr.number,
         source_id: event.source_id, content_digest: event.content_digest, id, issued_at: event.created_at,
-        giver_accounts: giver.forge_accounts ?? [], decision: granted };
+        giver_accounts: giver.forge_accounts ?? [], receiver_accounts: receiver.forge_accounts ?? [], decision: granted };
       result = { decision: granted, observation: observation(event), findings: [] };
       if (await store.write(snapshot, { [path]: jcs(entry) + "\n" }, "tenet: delegation grant")) return { kept: true, filename: path, result };
     } else {
@@ -145,7 +156,8 @@ export function delegationActors(
     if (value.decision.target !== name || !scope || scope.work !== "*" &&
         (!Array.isArray(scope.work) || !scope.work.includes(request.work))) return [];
     const withdrawals = all.flatMap(([, item]) => item.kind === "delegation-revoke" && item.id === value.id &&
-      item.actor === value.decision.actor && Number.isFinite(Date.parse(item.at)) ? [item.at] : []).sort();
+      item.actor === value.decision.actor && Number.isFinite(Date.parse(item.at)) ? [item.at] : [])
+      .sort((left, right) => Date.parse(left) - Date.parse(right));
     return [{ decision: value.decision, issued_at: value.issued_at, ...(withdrawals[0] ? { withdrawn_at: withdrawals[0] } : {}) }];
   });
   if (!records.length) return { actors: [], via: {} };
@@ -161,23 +173,21 @@ export function storedDelegationAllows(
   files: Iterable<readonly [string, unknown]>, repository: string, name: string, work: string,
   revision: string, holders: readonly string[],
   decision: Decision | Record<string, unknown>, at: number | null,
+  required?: "forge-verified" | "person-present",
 ): boolean {
   const fields = object(decision) ?? {};
   const id = fields["x-delegation"];
   if (typeof id !== "string" || fields["x-delegation-authorship"] !== true || at === null ||
       !Number.isFinite(at) || !canDelegate(name)) return false;
-  const values = [...files];
-  const active = decisionRecordFilter(values, repository);
-  const all = values.flatMap(([name, value]) => {
-    if (!name.startsWith(delegationPrefix)) return [];
-    try {
-      const parsed = typeof value === "string" ? JSON.parse(value) : value;
-      return parsed && typeof parsed === "object" && parsed.repository?.toLowerCase() === repository.toLowerCase() &&
-        active(name, parsed) ? [parsed as Entry] : [];
-    } catch { return []; }
-  });
-  const grant = all.find((item) => item.kind === "delegation-grant" && item.id === id);
+  const all = entriesFrom(files, repository).map(([, value]) => value);
+  const copies = all.filter((item): item is Entry & Grant => item.kind === "delegation-grant" && item.id === id);
+  if (new Set(copies.map((item) => jcs([item.decision, item.issued_at, item.giver_accounts ?? [], item.receiver_accounts ?? []]))).size !== 1) return false;
+  const grant = copies[0];
   if (!grant || grant.kind !== "delegation-grant" || !validate("decision", grant.decision).ok) return false;
+  const answerStrength = object(fields.proof)?.strength;
+  const strength = required ?? (answerStrength === "person-present" ? "person-present" : "forge-verified");
+  if (grant.decision.proof.strength !== "person-present" &&
+      !(grant.decision.proof.strength === "forge-verified" && strength === "forge-verified")) return false;
   const scope = object(grant.decision.scope);
   if (!scope || scope.to !== fields.actor || !holders.includes(grant.decision.actor) ||
       grant.decision.target !== name || grant.decision.proof.policy_revision !== revision ||
@@ -188,13 +198,32 @@ export function storedDelegationAllows(
     item.actor === grant.decision.actor && Number.isFinite(Date.parse(item.at)) && at >= Date.parse(item.at));
 }
 
+export type DelegationHealthContext = {
+  policyRevision: string;
+  owners: readonly { id: string; forge_accounts?: readonly string[] }[];
+  author?: string;
+  committers?: readonly string[];
+  bots?: readonly { forge_accounts?: readonly string[] }[];
+};
+
 export function delegationGiverAccount(
   files: Iterable<readonly [string, unknown]>, repository: string, pr: number, decision: Decision, at: string,
+  context?: DelegationHealthContext,
 ): string | undefined {
+  if (!context || !context.author || !context.committers?.length || context.committers.some((login) => !login) ||
+      decision.proof.policy_revision !== context.policyRevision) return undefined;
   const values = [...files];
-  const grant = entries({ tip: null, files: Object.fromEntries(values.filter(([, value]) => typeof value === "string")) as Record<string, string> },
-    repository).find(([, value]) => value.kind === "delegation-grant" && value.id === Reflect.get(decision, "x-delegation"))?.[1];
+  const grant = entriesFrom(values, repository).find(([, value]) => value.kind === "delegation-grant" &&
+    value.id === Reflect.get(decision, "x-delegation"))?.[1];
   if (!grant || grant.kind !== "delegation-grant" || !storedDelegationAllows(values, repository, decision.name ?? decision.kind,
       "pr-" + pr, decision.proof.policy_revision, [grant.decision.actor], decision, Date.parse(at))) return undefined;
-  return grant.giver_accounts[0];
+  const giver = context.owners.find((owner) => owner.id === grant.decision.actor);
+  const receiver = context.owners.find((owner) => owner.id === object(grant.decision.scope)?.to);
+  const giverAccounts = [...new Set([...(grant.giver_accounts ?? []), ...(giver?.forge_accounts ?? [])])];
+  const receiverAccounts = [...new Set([...(grant.receiver_accounts ?? []), ...(receiver?.forge_accounts ?? [])])];
+  if (!giverAccounts.length || !receiverAccounts.length) return undefined;
+  const writers = [context.author, ...context.committers];
+  const bots = (context.bots ?? []).flatMap((bot) => bot.forge_accounts ?? []);
+  if ([...giverAccounts, ...receiverAccounts].some((account) => [...writers, ...bots].some((other) => sameLogin(account, other)))) return undefined;
+  return giverAccounts[0];
 }
