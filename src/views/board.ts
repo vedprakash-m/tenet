@@ -1,4 +1,4 @@
-import { attributionShares } from "../verify/attribution.js";
+import { attributionShares } from "../kernel/attribution.js";
 import type { Finding } from "../core/output.js";
 import { message } from "../core/messages.js";
 import type { Board } from "../types/generated.js";

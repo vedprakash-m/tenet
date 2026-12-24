@@ -1,4 +1,4 @@
-import type { Attribution } from "../verify/attribution.js";
+import type { Attribution } from "../kernel/attribution.js";
 // Temporary CP-0008 snapshot seam. These local types cover the operation-specific
 // records in the independent fixtures until CP-0049 and CP-0050 publish shared types.
 export type BoardSpecSnapshot = {

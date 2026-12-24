@@ -3,22 +3,15 @@
  * account or a person's name, and null means nothing recorded proves it.
  */
 import { jcs, sha256 } from "../core/hash.js";
+import { attributionShares, type Attribution, type Kind } from "../kernel/attribution.js";
 import { sameLogin } from "./decisions.js";
+
+export { attributionShares, type Attribution };
 
 /** What a verified careful change recorded about the work itself. */
 export type CarefulAuthors = {
   builder_card?: string; judged: boolean; changed_after_result: boolean | null; work_type: string | null;
 };
-type Kind = "agent" | "person" | null;
-export type Attribution = {
-  schema_version: 1; integration_commit: string; work: string; work_type: string | null;
-  agent_definition: string | null; revision: string; supersedes: null; accepted: true;
-  roles: { selection: Kind; authorship: Kind; review: Kind; authorization: Kind; release: Kind };
-  changed_after_result: boolean | null;
-  /** Nothing recorded proves whether a person edited a change. */
-  human_edits: null;
-};
-
 /** The work type `tenet new` admitted, or unknown: the packet's own `type` is something else. */
 export function nativeWorkType(packet: Readonly<Record<string, unknown>>): string | null {
   const value = packet["x-work-type"];
@@ -57,11 +50,4 @@ export function readAttribution(raw: string | undefined, commit: string): Attrib
     return body.schema_version === 1 && body.integration_commit === commit && revision === "sha256:" + sha256(jcs(body))
       ? { ...body, revision } : null;
   } catch { return null; }
-}
-
-export function attributionShares(records: ReadonlyArray<{ roles?: { authorship?: string | null } } | null>) {
-  const count = (kind: string) => records.filter((record) => record?.roles?.authorship === kind).length;
-  const agent = count("agent");
-  const person = count("person");
-  return { agent, person, unknown: records.length - agent - person, total: records.length };
 }
