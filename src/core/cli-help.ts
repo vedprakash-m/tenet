@@ -98,6 +98,16 @@ export const commandHelp = {
     usage: "tenet init [--yes] [--host <name>] [--local-hosts] [--vendor] [--force]",
     options: ["--yes", "--host <name>", "--local-hosts", "--vendor", "--force"],
   },
+  import: {
+    name: "import",
+    description: "Import local issue or pull-request exports, or Markdown files and folders, as work packets",
+    usage: "tenet import <path> [--format folder|issues|pull-requests] [--dry-run] [--json]",
+    options: [
+      { flags: "--format <folder|issues|pull-requests>" },
+      { flags: "--dry-run" },
+      { flags: "--json" },
+    ],
+  },
   inspect: {
     name: "inspect",
     description: "Inspect work events, decisions, leases, runs, and pins",
