@@ -15,13 +15,13 @@ type Change = "unrelated" | "floor" | "redelivery-floor" | "waiver-basis" | "wai
 const at = "2026-12-08T12:00:00Z";
 const fixture = JSON.parse(readFileSync("pkg/conformance/health/p08-native-enforce/input.json", "utf8"));
 
-type IntegrationOptions = { anchor: boolean; enforced: boolean; pull?: boolean };
+type IntegrationOptions = { anchor: boolean; enforced: boolean; pull?: boolean; level?: "observe" | "protect" | "verify" };
 
 async function candidate(t: TestContext, change: Change, integration?: IntegrationOptions) {
   const repo = await tmpRepo("cp0063-record");
   t.after(repo.cleanup);
   const policy = structuredClone(fixture.policy);
-  policy.level = integration?.enforced ? "verify" : "observe";
+  policy.level = integration?.level ?? (integration?.enforced ? "verify" : "observe");
   if (integration && !integration.enforced) policy.rules["health-ratchet"] = "advise";
   policy.specs = { id_prefix: "R" };
   policy.paths = { records: "tenet" };
@@ -226,7 +226,7 @@ test("the same gap is shown without a lane hold in an advisory project", async (
 });
 
 test("the recorder stores a signed fact for the forge's exact merge commit and time", async (t) => {
-  const { keptEvidence, result } = await candidate(t, "unrelated", { anchor: true, enforced: true, pull: true });
+  const { keptEvidence, result, files } = await candidate(t, "unrelated", { anchor: true, enforced: true, pull: true });
   const signed = Object.entries(keptEvidence).find(([name]) => name.endsWith("/work-integrated.json"));
   assert.ok(signed);
   const fact = JSON.parse(signed[1]).receipt.data;
@@ -254,3 +254,18 @@ test("an advisory redelivery can report a new floor while keeping the immutable 
   assert.equal(refreshed.wrote, true);
   assert.doesNotMatch(refreshed.card.degraded.join("\n"), /results not kept/);
 });
+
+for (const level of ["observe", "protect", "verify"] as const) {
+  test("integration evidence signing follows the attest level: " + level, async (t) => {
+    const { keptEvidence, result, files } = await candidate(t, "unrelated", {
+      anchor: true, enforced: level === "verify", pull: true, level,
+    });
+    const written = Object.keys(keptEvidence);
+    assert.equal(written.some((name) => name.endsWith("/work-integrated.json")), level === "verify");
+    if (level !== "verify") {
+      assert.deepEqual(written, []);
+      assert.equal(Object.keys(files).some((name) => name.startsWith("health/integrations/")), false);
+      assert.match(result.card.why.map(({ text }) => text).join("\n"), /integration readiness.*unknown.*advisory/i);
+    }
+  });
+}
