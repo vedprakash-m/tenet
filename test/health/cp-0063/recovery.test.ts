@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
+import { signReceipt } from "../../../dist/core/sign.js";
+import { evidenceFilePath } from "../../../dist/verify/evidence.js";
 import { replayIntegrations } from "../../../dist/verify/health-integration.js";
 
 const oid = (digit: string) => digit.repeat(40);
@@ -102,8 +104,9 @@ test("a competing tuple keeps the earlier receipt and stays reported", async () 
   const before = JSON.stringify(evidence.files);
   for (const inventory of [[commit(first, anchor.commit, fact([]))], [commit(first, anchor.commit)]]) {
     const result = await replay(inventory, 2);
-    assert.deepEqual(states(result), ["verified"]);
-    assert.deepEqual(result.head, { commit: first, seq: 5 });
+    // Replay holds conflicting authority: the first receipt is kept, and it grants nothing.
+    assert.deepEqual(states(result), ["unknown"]);
+    assert.deepEqual(result.head, anchor);
     assert.deepEqual(result.issues, [{ id: first, kind: "provenance", areas: null }]);
   }
   assert.equal(JSON.stringify(evidence.files), before);
@@ -165,4 +168,60 @@ test("an inventory with a hole in it does not advance the head", async () => {
   assert.deepEqual(states(result), ["unknown"]);
   assert.deepEqual(result.head, anchor);
   assert.deepEqual(result.issues.map(({ kind }) => kind), ["provenance"]);
+});
+
+test("two recorders at once both finish, and the losing receipt stays recorded", async () => {
+  const { records, evidence, replay } = world();
+  // Both recorders read the evidence store before either has written to it.
+  const read = evidence.read;
+  let reads = 0;
+  let release!: () => void;
+  const both = new Promise<void>((resolve) => { release = resolve; });
+  evidence.read = async (paths: string[]) => {
+    const snapshot = await read(paths);
+    if (++reads <= 2) { if (reads === 2) release(); await both; }
+    return snapshot;
+  };
+  const calls = await Promise.allSettled([
+    replay([commit(first, anchor.commit, fact())], 1), replay([commit(first, anchor.commit, fact([]))], 1),
+  ]);
+  assert.deepEqual(calls.map(({ status }) => status), ["fulfilled", "fulfilled"]);
+  assert.equal(index(records, first).conflicts.length, 1);
+  const later = await replay([commit(first, anchor.commit)], 3);
+  assert.deepEqual(later.issues, [{ id: first, kind: "provenance", areas: null }]);
+});
+
+test("only a whole work.integrated version 1 receipt is accepted", async () => {
+  const data = { schema_version: 1, repository: "fixture/project", default_branch: "main", integration_commit: first,
+    first_parent_commit: anchor.commit, prev_integration_commit: anchor.commit, seq: 5,
+    integrated_at: at(0).toISOString(), first_observed_at: at(1).toISOString(), work_ids: ["pr-1"],
+    evaluation_id: "evaluation-1", waiver_decision_ids: [],
+    evidence_store_path: `refs/tenet/evidence/${first}/work-integrated.json` };
+  const receipt = { type: "work.integrated", id: "work-integrated", subject: first, data };
+  const { waiver_decision_ids: _, ...unwaived } = data;
+  for (const wrong of [{ ...receipt, type: "not-work-integrated" }, { ...receipt, subject: second },
+    { ...receipt, data: { ...data, schema_version: 2 } }, { ...receipt, data: unwaived },
+    { ...receipt, data: { ...data, work_ids: "pr-1" } }, { ...receipt, data: { ...data, extra: true } },
+    { ...receipt, data: { ...data, integrated_at: "yesterday" } }]) {
+    const { evidence, replay } = world();
+    const signed = signReceipt(wrong, keys.signingKey);
+    // Kept where the integration receipt would be, whatever subject it names.
+    const path = `refs/tenet/evidence/${first}/work-integrated.json`;
+    evidence.files[evidenceFilePath(path)] = JSON.stringify(signed);
+    const result = await replay([commit(first, anchor.commit)], 2);
+    assert.deepEqual(result.head, anchor, JSON.stringify(wrong));
+    assert.deepEqual(result.issues.map(({ kind }) => kind), ["provenance"]);
+  }
+});
+
+test("a competing receipt stops the head, also under a later clean merge", async () => {
+  const { replay } = world();
+  await replay([commit(first, anchor.commit, fact())], 1);
+  const later = [commit(first, anchor.commit, fact([])), commit(second, first, fact())];
+  for (const inventory of [later, [commit(first, anchor.commit), commit(second, first)]]) {
+    const result = await replay(inventory, 2);
+    assert.deepEqual(states(result), ["unknown", "verified"]);
+    assert.deepEqual(result.head, anchor);
+    assert.deepEqual(result.issues, [{ id: first, kind: "provenance", areas: null }]);
+  }
 });

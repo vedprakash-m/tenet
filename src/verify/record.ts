@@ -537,6 +537,14 @@ export function protectedDefaultBranchTip(run: WorkflowRun | null, policyBase: s
     run.head === tested && run.head === policyBase;
 }
 
+function signedEvidenceLevel(level: Policy["level"]): boolean {
+  return level === "verify" || level === "assure";
+}
+
+function readOnlyStore(store: RecordsStore): RecordsStore {
+  return { read: (paths) => store.read(paths), write: async () => false };
+}
+
 export class StaleRecorderDelivery extends Error {
   readonly finding: Finding;
 
@@ -605,7 +613,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         }
       }
     }
-    const signedLevel = result.level === "verify" || result.level === "assure";
+    const signedLevel = signedEvidenceLevel(result.level);
     if (signedLevel) {
       let signed: ReturnType<typeof signReceipt> | undefined;
       if (options.signingKey) {
@@ -765,9 +773,12 @@ async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[
   try {
     const inventory = await readHealthIntegrationInventory(options.cwd, anchor.commit, run.head, observed);
     const at = options.now();
+    const signedLevel = relevant.every(({ level }) => signedEvidenceLevel(level));
     const replayed = await replayIntegrations({
-      repository, default_branch: run.default_branch, anchor, inventory, records: options.records, evidence, verifyKey, now: at,
-      ...(options.signingKey ? { signingKey: options.signingKey } : {}),
+      repository, default_branch: run.default_branch, anchor, inventory, verifyKey, now: at,
+      records: signedLevel ? options.records : readOnlyStore(options.records),
+      evidence: signedLevel ? evidence : readOnlyStore(evidence),
+      ...(signedLevel && options.signingKey ? { signingKey: options.signingKey } : {}),
     });
     for (const result of relevant) {
       const health = result.healthIntegration!;
