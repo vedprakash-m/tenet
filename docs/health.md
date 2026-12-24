@@ -20,7 +20,8 @@ Additional health features have different status:
 | Automatic baseline tightening | Reducer and signed snapshot modules exist, but automatic writes are not a running main-branch workflow. |
 | Paired-hunk finding ratchet | Implemented and tested for opted-in finding indicators; it is not enabled for every finding. |
 | 30-day durability view | Not built. |
-| Merge-time atomicity | Not built. |
+| Merge safety report | Built in 0.4.5 for merge-queue candidates of projects with health indicators. The proof card says whether what was checked still holds. At `verify` or `assure` with `health-ratchet` enforced, the check fails if that basis changed or cannot be read. Otherwise it only reports. |
+| Merge-time atomicity | Not built. Tenet does not itself stop or make a merge. |
 | Protected runner supervision | Not built. |
 
 ## Repository health on main

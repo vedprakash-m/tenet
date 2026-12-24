@@ -6,10 +6,7 @@ More of merge safety is reported on the proof card, and the runner waits less be
 - **You can set a starting commit for merge records.** After the Owner approves it, the recorder keeps a signed receipt for each later merge at `verify` (with a signing key), and the card says when one is missing or conflicts. On an enforced project it says new express and quick work in those areas should wait; Tenet does not stop that work. See [set a starting commit](../../../docs/health.md#set-a-starting-commit).
 - **At `observe` and `protect` this only reports.** No merge receipts are written there, so readiness after the starting commit stays `unknown`.
 - **At `assure` a starting commit cannot be approved yet,** because a comment cannot give the in-person approval that level needs.
-
 - **A shorter wait after each runner step.** The runner notices within a quarter of a second that a step has finished, where it could wait up to ten seconds.
-
-- **30-day view.** `tenet board --durability` looks at changes that reached the default branch 30 to 60 days ago and counts how many of their lines were rewritten or reverted within 30 days. When history or records are missing, it says so. Add `--json` for the numbers. It blocks nothing.
 
 **To upgrade:** install `@vedprakash-m/tenet@0.4.5`, then run `tenet upgrade` in your repository, and commit and merge every file it changed. If you use the runner, install `@vedprakash-m/tenet-runner@0.4.5` too. There are no migrations. Do this before adding a starting commit: older versions reject a `tenet.yaml` that has one.
 

@@ -116,8 +116,6 @@ New in 0.4.5:
 - **Merge safety reports more,** and you can set a starting commit for merge records. It reports; Tenet does not itself stop or make a merge, and does not hold express or quick work. At `observe` and `protect` it only reports, and at `assure` a starting commit cannot be approved yet. See [set a starting commit](docs/health.md#set-a-starting-commit). Not yet tried on a live GitHub project.
 - **A shorter wait after each runner step.** The runner notices within a quarter of a second that a step has finished, where it could wait up to ten seconds.
 
-- **30-day view.** `tenet board --durability` looks at changes that reached the default branch 30 to 60 days ago and counts how many of their lines were rewritten or reverted within 30 days. When history or records are missing, it says so. Add `--json` for the numbers. It blocks nothing.
-
 Added in 0.4.4:
 
 - **Merged changes keep their proof.** With the standard setup, versions 0.4.0 to 0.4.3 never counted a merged change as verified. Run `tenet upgrade` and merge the files it changes to get the fix.

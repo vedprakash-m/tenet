@@ -48,7 +48,7 @@ PR [#236](https://github.com/vedprakash-m/tenet/pull/236) merged the repository 
 Not built:
 
 - automatic baseline tightening;
-- merge-time health atomicity;
+- merge-time health atomicity (0.4.5 reports merge safety on the proof card, but Tenet does not itself stop or make a merge);
 - protected runner supervision;
 - 30-day durability view;
 - enforced health policy for this repository.

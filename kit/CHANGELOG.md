@@ -11,7 +11,6 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 - The optional `health.integration_anchor` policy block names a reviewed starting commit for merge records. A pull request that adds or changes it gets one `change-policy` approval request; a comment cannot approve it at `assure`.
 - From an approved start, at `verify`, with a signing key, the recorder keeps a signed receipt for each merge and reports missing or conflicting ones. Below `verify` nothing is written and readiness stays `unknown`. Express and quick work is not held.
 - On merge-queue candidates of projects with health indicators, the proof card reports whether the checked basis still holds.
-- `tenet board --durability` shows how many lines of changes merged 30 to 60 days ago were rewritten or reverted within 30 days.
 
 ### Changed
 
