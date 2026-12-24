@@ -117,7 +117,17 @@ test("factory text used in run events is bounded and schema-shaped", () => {
   ] } }).ok, false);
 });
 
-test("factory reader refuses links and oversize and never echoes YAML source in errors", async (context) => {
+test("ordinary factory names remain valid while real key shapes are refused", () => {
+  for (const name of ["task-runner", "risk-reviewer", "desk-agent", "tokenizer", "documentationwriter"]) {
+    assert.equal(validate("factory", { workers: { [name]: { ...definition.workers.normal, role: name, model: name, harness: name } }, routing: { default: name } }).ok, true, name);
+  }
+  assert.equal(validate("factory", { workers: { builder: { ...definition.workers.normal, agent_definition: "agents/secrets-scanner.md" } } }).ok, true);
+  for (const key of ["ghp_abcd1234", "github_pat_abcd1234", "sk-abcd1234", "npm_abcd1234", "AKIA" + "A".repeat(16)]) {
+    assert.equal(validate("factory", { workers: { builder: { ...definition.workers.normal, model: key } } }).ok, false, key);
+  }
+});
+
+test("factory reader refuses symlinks to outside files", async (context) => {
   const repo = await tmpRepo("factory-safe");
   const outside = await tmpRepo("factory-outside");
   try {
@@ -137,6 +147,9 @@ test("factory reader refuses links and oversize and never echoes YAML source in 
     await repo.cleanup();
     await outside.cleanup();
   }
+});
+
+test("factory reader caps size and never echoes YAML source in errors", async () => {
   const limit = await tmpRepo("factory-limit");
   try {
     await limit.write("factory.yaml", "x".repeat(65_537));
@@ -144,7 +157,8 @@ test("factory reader refuses links and oversize and never echoes YAML source in 
     await limit.write("factory.yaml", "workers: {}\nsecret-sentinel-unsafe: [\n");
     await assert.rejects(loadFactory(limit.path), (error: unknown) => {
       const message = (error as { message?: string }).message ?? "";
-      return (error as { code?: string }).code === "TN-SCHEMA" && !message.includes("secret-sentinel-unsafe");
+      return (error as { code?: string }).code === "TN-SCHEMA" && !message.includes("secret-sentinel-unsafe") &&
+        /line \d+, column \d+/.test(message);
     });
   } finally {
     await limit.cleanup();

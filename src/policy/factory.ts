@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import path from "node:path";
-import { parseDocument } from "yaml";
+import { LineCounter, parseDocument } from "yaml";
 import { confine } from "../core/fs.js";
 import { sha256 } from "../core/hash.js";
 import { fail } from "../core/output.js";
@@ -76,9 +76,12 @@ export async function loadFactory(cwd: string): Promise<LoadedFactory | null> {
   }
   let data: unknown;
   try {
-    const document = parseDocument(bytes.toString("utf8"), { merge: false, uniqueKeys: true, prettyErrors: false });
+    const lineCounter = new LineCounter();
+    const document = parseDocument(bytes.toString("utf8"), { merge: false, uniqueKeys: true, prettyErrors: false, lineCounter });
     if (document.errors.length) {
-      const position = document.errors[0]?.linePos?.[0];
+      const error = document.errors[0];
+      const offset = error?.pos[0];
+      const position = error?.linePos?.[0] ?? (offset !== undefined ? lineCounter.linePos(offset) : undefined);
       invalid(position ? `YAML syntax at line ${position.line}, column ${position.col}` : "YAML syntax is invalid");
     }
     data = document.toJS({ maxAliasCount: 100 });

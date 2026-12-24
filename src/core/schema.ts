@@ -50,13 +50,12 @@ export type ValidationResult = {
   errors: SchemaError[];
 };
 
-const factorySecret = /api[-_]?key|token|secret|password|passwd|credential|authorization|bearer|gh[pousr]_|github_pat_|xox[baprs]-|sk-[A-Za-z0-9]|npm_|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]+\./i;
+const factorySecret = /(?:^|[-_.:/@])(?:gh[pousr]_[A-Za-z0-9]{4,}|github_pat_[A-Za-z0-9_]{8,}|xox[baprs]-[A-Za-z0-9-]{8,}|sk-[A-Za-z0-9]{8,}|npm_[A-Za-z0-9]{8,}|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]{16,}\.)/i;
 
 export function safeFactoryText(value: unknown, reference = false): value is string {
   if (typeof value !== "string" || value.length === 0 || value.length > 256) return false;
   const grammar = reference ? /^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$/ : /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-  return grammar.test(value) && !factorySecret.test(value) &&
-    !value.split(/[-_.:@/ ]/).some((part) => part.length >= 16 && /^[A-Za-z0-9]+$/.test(part));
+  return grammar.test(value) && !factorySecret.test(value);
 }
 
 function factoryReferences(value: unknown): SchemaError[] {
