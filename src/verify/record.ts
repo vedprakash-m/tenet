@@ -31,6 +31,7 @@ import { evidenceRef, keepEvidence } from "./evidence.js";
 import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
+import { countsWithoutSignature } from "./person-present.js";
 
 export type VerifyEvent =
   | {
@@ -1160,6 +1161,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           const read = await readCareful({
             cwd: snapshot.cwd, merge: tested.commit, mergedAt: pr.mergedAt, head: pr.head, base: pr.base, pr: pr.number,
             repository: event.repository, records: policy.paths.records, prefix: policy.specs.id_prefix, owners: policy.owners ?? [],
+            level: policy.level,
             shared: { ...(await options.records.readDecisions?.(pr.number))?.files,
               ...(await options.records.readFiledDecisions?.())?.files },
             judgeCards: await judgeCardDigests(policy),
@@ -1222,7 +1224,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     approvedHealthPolicy = decisionsForChange.some(({ decision }) => decision.kind === "approve" && decision.name === "change-policy" &&
       decision.target !== anchorTarget && decision.evaluation_id === evaluation && decision.proof.policy_revision === decisionRevision(tested.base) &&
       decision.subject.digest === decisionRevision(tested.commit) &&
-      (decision.proof.strength === "person-present" || policy.level !== "assure" && decision.proof.strength === "forge-verified"));
+      countsWithoutSignature(decision.proof.strength, policy.level));
     if (pr?.author && decisions && forge.pullRequestCommitters) {
       const committers = await forge.pullRequestCommitters(pr.number).catch(() => undefined);
       if (committers) {

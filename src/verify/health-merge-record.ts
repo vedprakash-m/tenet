@@ -10,6 +10,7 @@ import { evaluateMergeTransition, type MergeBasis, type MergeCandidate } from ".
 import type { ForgeAdapter, WorkflowRun } from "./forge.js";
 import type { RecordsSnapshot, RecordsStore } from "./records.js";
 import type { Integration } from "./health-integration.js";
+import { countsWithoutSignature } from "./person-present.js";
 
 type ReadRevision = (ref: string, cwd: string) => Promise<string | null>;
 
@@ -118,7 +119,7 @@ export async function readHealthMergeWaivers(input: {
     if (decision.kind !== "waive" || decision.name !== "accept-health-regression" || !account || !scope?.area ||
         scope.indicator !== decision.target || decision.subject.base !== revisions.target ||
         decision.proof.policy_revision !== revisions.target || decision.subject.digest !== revisions.candidate ||
-        (decision.proof.strength !== "person-present" && (policy.level === "assure" || decision.proof.strength !== "forge-verified")) ||
+        !countsWithoutSignature(decision.proof.strength, policy.level) ||
         !decision.expiry || !(Date.parse(decision.expiry) > at.getTime())) continue;
     const indicator = policy.health?.indicators[decision.target];
     if (!indicator) continue;
