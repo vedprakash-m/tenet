@@ -54,6 +54,16 @@ const paths = (stateHome: string, key: string) => ({
 });
 const pendingPath = (stateHome: string, commit: string) => path.join(stateHome, "pending", commit + ".json");
 
+/** The real path of a folder that may not exist yet: links are followed in the part that does. */
+async function resolved(folder: string): Promise<string> {
+  try { return await realpath(folder); }
+  catch (error) {
+    const parent = path.dirname(folder);
+    if (!isMissingPath(error) || parent === folder) return folder;
+    return path.join(await resolved(parent), path.basename(folder));
+  }
+}
+
 async function stateHome(cwd: string, supplied?: string): Promise<string> {
   const raw = supplied ?? process.env.TENET_POST_MERGE_HOME;
   if (!raw || !path.isAbsolute(raw)) throw new RunnerError("TN-RUNNER-CONFIG",
@@ -65,7 +75,7 @@ async function stateHome(cwd: string, supplied?: string): Promise<string> {
     const relative = path.relative(checkout, home);
     return !relative || !relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative);
   };
-  if (inside(path.resolve(raw))) throw new RunnerError("TN-RUNNER-CONFIG", "The post-merge state home must be outside the cleaned checkout.",
+  if (inside(await resolved(path.resolve(raw)))) throw new RunnerError("TN-RUNNER-CONFIG", "The post-merge state home must be outside the cleaned checkout.",
     { exitCode: 2, fix: "Choose a persistent directory outside the checkout; checkout cleaning must not remove it." });
   const home = await realpath(raw).catch((error: unknown) => {
     if (isMissingPath(error)) throw new RunnerError("TN-RUNNER-CONFIG", `Post-merge state home ${raw} does not exist.`,

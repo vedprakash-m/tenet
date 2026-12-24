@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -59,6 +59,16 @@ test("[AB-16] post-merge state home is required and may not be in the checkout",
   }
 });
 
+test("[AB-16] a missing state home inside the checkout is refused as inside, also through a link", async () => {
+  const { root, checkout } = await roots();
+  try {
+    const link = path.join(root, "link");
+    await symlink(checkout, link, "junction");
+    await assert.rejects(verifyPostMerge({ cwd: checkout, commit, stateHome: path.join(link, "missing", "state"),
+      input: async () => input, adapter: adapter() }), /outside the cleaned checkout/i);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test("[AB-17] pending and receipts survive two cleaned fresh checkouts", async () => {
   const { root, checkout, home } = await roots();
   try {
@@ -82,7 +92,7 @@ test("[AB-17] pending and receipts survive two cleaned fresh checkouts", async (
     const second = await verifyPostMerge({ cwd: checkout2, commit, stateHome: home, input: read, adapter: host });
     assert.equal(host.calls, 1);
     assert.equal(second.reports.length, 1);
-    assert.ok(second.reports[0]?.startsWith(home));
+    assert.ok(second.reports[0]?.startsWith(await realpath(home)));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
