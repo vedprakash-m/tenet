@@ -19,6 +19,7 @@ const mutation = (status = "Killed", killedBy: string[] | undefined = ["a", "b"]
 });
 const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 const mutationCheck = { run: "mutation-tool", report: "mutation", dimension: "functional" };
+let bundle = 0;
 
 async function fixture(t: test.TestContext) {
   const repo = await tmpRepo("categories-recorder");
@@ -43,13 +44,19 @@ async function produced(input: Awaited<ReturnType<typeof fixture>>, check: Recor
   const data = await runChecks(policy(check) as never, {
     cwd: input.repo.path, repository: "fixture/checkout", tested,
     run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+    directory: `.tenet/test-bundle-${++bundle}`,
   }, { execute: async () => ({ exitCode: 0, stdout: stdout ?? Buffer.alloc(0), timedOut: false }) } as never);
   if (raw) assert.deepEqual(data.files.get("reports/mutate.json"), raw);
   return data;
 }
 
-async function recorded(input: Awaited<ReturnType<typeof fixture>>, check: Record<string, unknown>, raw: Buffer) {
+async function recorded(input: Awaited<ReturnType<typeof fixture>>, check: Record<string, unknown>, raw: Buffer, forged = false) {
   const data = await produced(input, check, raw);
+  if (forged) {
+    const manifest = JSON.parse(data.files.get("bundle.json")!.toString());
+    manifest.checks[0]["x-mutation"] = { mutation_counts: { generated: 99 }, catching_tests: { value: 99, unit: "test case" } };
+    data.files.set("bundle.json", bytes(manifest));
+  }
   const run = { id: "42", attempt: 1, workflow: "Tenet tests", head: input.head, repository: "fixture/checkout", startedAt: at };
   const pr = { number: 1, head: input.head, base: input.base, body: "", title: "Plain" };
   return record({ kind: "workflow_run", repository: "fixture/checkout", run, pulls: [1], base: input.base }, {
@@ -79,7 +86,7 @@ test("[AB-2] raw mutation reports are re-read by the real recorder and never inv
   const raw = bytes(mutation());
   await input.repo.write(".tenet/reports/mutate.json", raw);
   const result = await recorded(input, mutationCheck, raw);
-  assert.equal(result.conclusion, "success");
+  assert.equal(result.conclusion, "neutral");
   assert.equal(result.wrote, true);
   assert.deepEqual(result.card.tests, { report: "missing", total: 0, passed: 0, failed: 0, skipped: 0, failing: [] });
   const entry = (result.card as never as { "x-mutation": Array<{ check: string; dimension: string; evidence: Record<string, unknown> }> })["x-mutation"]?.[0];
@@ -92,6 +99,7 @@ test("[AB-2] raw mutation reports are re-read by the real recorder and never inv
     generated: 1, executed: 1, killed: 1, survived: 0, timed_out: 0, invalid: 0, excluded: 0, "x-no_coverage": 0,
   }, catching_tests: { value: 2, unit: "test case" }, report_digest: "sha256:" + sha256(raw) });
   assert.equal(validate("evidence", entry?.evidence).ok, true);
+  assert.equal(validate("proof-card", { ...result.card, "x-mutation": [{ ...entry, evidence: { ...entry?.evidence, kind: undefined } }] }).ok, false);
   const snapshot = await input.store.read([`proof/pr-1/${result.card.evaluation_id}/42-1.json`]);
   assert.ok(Object.values(snapshot.files).some((value) => value.includes("x-mutation")));
 });
@@ -106,9 +114,10 @@ test("[AB-3] mutation stdout is captured and partial counts never become zero", 
   assert.deepEqual(data.files.get("reports/mutate.json"), raw);
   const result = await recorded(input, mutationCheck, raw);
   const entry = (result.card as never as { "x-mutation": Array<{ evidence: { result: string; payload: Record<string, unknown> } }> })["x-mutation"]?.[0];
-  assert.equal(entry?.evidence.result, "inconclusive");
-  assert.equal((entry?.evidence.payload.mutation_counts as Record<string, unknown>).executed, undefined);
-  assert.equal(entry?.evidence.payload.catching_tests, undefined);
+  assert.ok(entry);
+  assert.equal(entry.evidence.result, "inconclusive");
+  assert.equal((entry.evidence.payload.mutation_counts as Record<string, unknown>).executed, undefined);
+  assert.equal(entry.evidence.payload.catching_tests, undefined);
 });
 
 test("[AB-4] malformed mutation data is advisory and does not fail a successful process", async (t) => {
@@ -119,7 +128,7 @@ test("[AB-4] malformed mutation data is advisory and does not fail a successful 
   assert.equal(data.bundle.checks[0]?.outcome, "success");
   assert.equal((data.bundle.checks[0] as Record<string, unknown>)["x-mutation-diagnostic"], "TN-REPORT-MALFORMED");
   const result = await recorded(input, mutationCheck, raw);
-  assert.equal(result.conclusion, "success");
+  assert.equal(result.conclusion, "neutral");
   assert.equal(result.card.tests.total, 0);
   assert.ok(result.card.why.some(({ text }) => text.includes("TN-REPORT-MALFORMED")));
   assert.equal((result.card as never as { "x-mutation"?: unknown })["x-mutation"], undefined);
@@ -158,4 +167,26 @@ test("[AB-6] local mutation-only project has zero test totals and a malformed re
   await input.repo.write("mutation.mjs", 'process.stdout.write("{broken"); process.exitCode = 1;\n');
   stdout = "";
   assert.equal(await execute(), 1);
+});
+
+test("[AB-7] ordinary checks keep explicit dimension and method in their bundle", async (t) => {
+  const input = await fixture(t);
+  const data = await runChecks(policy({ run: "nothing", report: "none", dimension: "functional", method: "unit" }) as never, {
+    cwd: input.repo.path, repository: "fixture/checkout",
+    tested: { commit: input.head, head: input.head, base: input.base, kind: "head" },
+    run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+    directory: `.tenet/test-bundle-${++bundle}`,
+  }, { execute: async () => ({ exitCode: 0, stdout: Buffer.alloc(0), timedOut: false }) } as never);
+  assert.equal((data.bundle.checks[0] as Record<string, unknown>)["x-dimension"], "functional");
+  assert.equal((data.bundle.checks[0] as Record<string, unknown>)["x-method"], "unit");
+});
+
+test("[AB-8] a forged bundle summary never replaces the raw mutation report", async (t) => {
+  const input = await fixture(t);
+  const raw = bytes(mutation());
+  await input.repo.write(".tenet/reports/mutate.json", raw);
+  const result = await recorded(input, mutationCheck, raw, true);
+  const entry = (result.card as never as { "x-mutation": Array<{ evidence: { payload: { mutation_counts: { generated: number }; catching_tests: { value: number } } } }> })["x-mutation"]?.[0];
+  assert.equal(entry?.evidence.payload.mutation_counts.generated, 1);
+  assert.equal(entry?.evidence.payload.catching_tests.value, 2);
 });
