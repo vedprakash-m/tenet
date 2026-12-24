@@ -7,16 +7,19 @@
 - **You can hand a decision to another owner** until a date, and take it back.
 - **Campaigns:** approve one intent over several targets once; each child change is still verified by itself, and repeated failures halt the campaign.
 - **Signed decisions with a security key** (`tenet sign`).
-- **Promises that keep being checked:** what a change promised to preserve can later be reported as broken.
+- **Promises that keep being checked:** what a change promised to preserve can later be reported as broken. A project can opt into a post-merge verifier workflow that starts when qualifying evidence exists; its report alone does not change a promise.
 - **Health limits can tighten themselves**, if you turn it on.
 - **A record of who did what** for each merged change, by kind only, with no names.
 - **Also:** `tenet import`, an optional Claude Code binding, readiness and review reports, better SARIF handling, fix hints for agents, and stricter handling of withdrawn reviews and visual evidence.
+- **[Independent specification reader](../../../pkg/independent-reader/README.md):** available in the repository, without the SDK, network or a model; its fixture comparison reports 90 agree and 1 partial across 91 cases. The partial case measures Git batching, not reader behavior. It is not in the npm package and does not gate `tenet check`.
+- **Check categories and advisory mutation reports:** a `mutation` report needs a `dimension`. Missing or malformed reports and survivors do not set a verdict or enter test totals.
 
 Details and examples: [owner controls](../../../docs/owner-controls.md).
 
 - **Saving a record no longer slows down as history grows.**
 - **Fixed: replies now count.** In 0.4.0 to 0.4.5, Tenet refused every captured `/tenet` reply and review ("expected a pull request or push workflow run"), so an approval given as a reply was never recorded. If you approved that way, reply again after the upgrade.
 - **An approval can turn the check green by itself:** the same change is evaluated again after the approvals [owner controls](../../../docs/owner-controls.md) lists.
+- **The GitHub check conclusion controls merge under branch protection:** a failed check can still say `advisory`; an unblessed intent does not by itself cancel explicit approvals at `verify`. A dismissal also restarts the check when `approvals` is set at `verify`.
 - **Fixed:** in older versions, a save started from a subfolder of your repository could drop earlier records.
 
 ## What you must do
@@ -27,14 +30,14 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 4. To turn automatic health limits off again, set `false`; do not delete the key.
 5. After a reply that does not restart the check, such as a delegation, push again or re-run the check.
 6. If a root `factory.yaml` of another tool exists, expect it to be treated as protected.
+7. To start a verifier after integration, copy the [post-merge workflow](../../../docs/post-merge-verifier.md) yourself. Tenet does not install it; no standard loop starts it.
 
 ## Known limits
 
 - None of the above has been tried on a live GitHub project; tests used stand-in forges and test keys.
 - No real security key has been tried. `assure` is still not available.
-- Nothing starts the check of a continuing promise by itself.
+- A continuing promise alone starts no check; the opt-in workflow can start a verifier when qualifying evidence exists. A report alone does not change a promise.
 - A reply that is lost or deleted does not restart the check, an edited reply never counts as an approval, and two answers at the same moment can still need a re-run.
-- Factory dispatch, triggers and scoring are not connected. No check uses the mutation reader. No area can be reported ready yet.
-- The independent specification reader is not in the package and is unfinished.
+- Factory dispatch, triggers and scoring are not connected. Mutation reports do not start automatic fixes or set a gate verdict. No area can be reported ready yet.
 - Trusting other tools' health reports (CP-0064) is left out of 0.4.x.
 - The live real-sandbox careful-lane proof remains pending.
