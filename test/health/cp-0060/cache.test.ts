@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile, unlink } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { boardCommand } from "../../../dist/commands/board.js";
 import { advanceDurability, canonicalDurability, durabilityView, reduceDurability, retainDurability, trimDurabilityLineage } from "../../../dist/verify/durability.js";
 import type { DurabilityAttribution, DurabilityCohort, DurabilityGap, DurabilityHistory, DurabilityIntegration } from "../../../dist/verify/durability.js";
+import { readDurabilityHistory } from "../../../dist/verify/durability-history.js";
 import { tmpRepo, type TemporaryRepository } from "../../helpers/tmpRepo.ts";
 
 const at = "2026-12-08T12:00:00Z";
@@ -43,7 +44,7 @@ async function board(repo: TemporaryRepository) {
 	return result.result as { status: string; cohorts: DurabilityCohort[]; gaps: DurabilityGap[] };
 }
 
-test("CP0060-6: two works for one Git commit replay identically after the board cache was written", async (t) => {
+test("CP0060-6: two works for one Git commit replay identically after an earlier board run", async (t) => {
 	const repo = await tmpRepo("durability-competing-cache");
 	t.after(repo.cleanup);
 	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
@@ -58,8 +59,8 @@ test("CP0060-6: two works for one Git commit replay identically after the board 
 	records(repo, [first, second]);
 	const warm = await board(repo);
 	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
-	const cache = JSON.parse(await readFile(cachePath, "utf8"));
-	await unlink(cachePath);
+	await assert.rejects(readFile(cachePath), { code: "ENOENT" });
+	const cache = await readDurabilityHistory({ cwd: repo.path });
 	const cold = await board(repo);
 	assert.equal(canonicalDurability(warm), canonicalDurability(cold));
 	assert.deepEqual(cold.cohorts, [{ agent_definition: null, work_type: null, eligible_lines: 1, rewritten_lines: 0, reverted_lines: 0, uncertain_lines: 2 }]);
@@ -71,7 +72,7 @@ test("CP0060-6: two works for one Git commit replay identically after the board 
 	assert.deepEqual(cache.gaps, []);
 });
 
-test("CP0060-6: an older board cache is rebuilt, never half-read", async (t) => {
+test("CP0060-6: an older stored view is ignored and left untouched", async (t) => {
 	const repo = await tmpRepo("durability-old-cache");
 	t.after(repo.cleanup);
 	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
@@ -81,19 +82,16 @@ test("CP0060-6: an older board cache is rebuilt, never half-read", async (t) => 
 	const sha = repo.git(["rev-parse", "HEAD"]).trim();
 	await board(repo);
 	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
-	const old = JSON.parse(await readFile(cachePath, "utf8"));
+	const old = await readDurabilityHistory({ cwd: repo.path });
+	old.as_of = at;
 	old.commits[sha].work_id = "CP-OLD";
 	old.commits[sha].integrated_at = "2026-11-18T12:00:00Z";
 	old.commits[sha].time_source = "receipt";
 	for (const version of [0, 2]) {
-		await repo.write(".tenet/durability-state.json", JSON.stringify({ ...old, schema_version: version }));
+		const raw = JSON.stringify({ ...old, schema_version: version });
+		await repo.write(".tenet/durability-state.json", raw);
 		const value = await board(repo);
-		const cache = JSON.parse(await readFile(cachePath, "utf8"));
-		assert.equal(cache.schema_version, 1);
-		assert.equal(cache.processed_head, sha);
-		assert.equal(cache.commits[sha]?.work_id, null);
-		assert.equal(cache.commits[sha]?.integrated_at, new Date(gitTime).toISOString());
-		assert.equal(cache.commits[sha]?.time_source, "git");
+		assert.equal(await readFile(cachePath, "utf8"), raw);
 		assert.equal(value.cohorts[0]?.eligible_lines, 1);
 	}
 });
@@ -110,10 +108,10 @@ test("CP0060-8: the warm board retains a 54-day unattributed Git origin", async 
 	const initial = await board(repo);
 	const warm = await board(repo);
 	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
-	const cache = JSON.parse(await readFile(cachePath, "utf8"));
-	assert.equal(cache.commits[sha]?.added_lines, 1);
-	assert.equal(cache.open_lines[file], undefined);
-	await unlink(cachePath);
+	await assert.rejects(readFile(cachePath), { code: "ENOENT" });
+	const state = await readDurabilityHistory({ cwd: repo.path });
+	assert.equal(state.commits[sha]?.added_lines, 1);
+	assert.equal(trimDurabilityLineage(state, at).open_lines[file], undefined);
 	const cold = await board(repo);
 	assert.deepEqual(initial, cold);
 	assert.deepEqual(warm, cold);

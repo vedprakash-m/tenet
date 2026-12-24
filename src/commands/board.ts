@@ -9,7 +9,7 @@ import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import { loadPolicy } from "../policy/index.js";
 import { fetchRecordsWithContinuity } from "../verify/records-reader.js";
-import { durabilityView, reduceDurability, retainDurability, trimDurabilityLineage } from "../verify/durability.js";
+import { durabilityView, reduceDurability } from "../verify/durability.js";
 import { durabilityInputs, readDurabilityHistory } from "../verify/durability-history.js";
 import type { Board } from "../types/generated.js";
 import { normalizeBoard, projectBoard, renderBoard } from "../views/board.js";
@@ -518,13 +518,11 @@ export const boardCommand = {
 		}
 		const since = text(context.options["--since"]);
 		if (context.options["--durability"] === true) {
-			const filename = path.join(context.cwd, ".tenet", "durability-state.json");
 			const now = context.now().toISOString();
 			const inputs = await durabilityInputs(context.cwd);
 			const state = await readDurabilityHistory({ cwd: context.cwd });
 			const reduced = reduceDurability(state, inputs.integrations, inputs.attribution, now);
 			const value = durabilityView(reduced, now);
-			await writeAtomic(filename, `${JSON.stringify(retainDurability(trimDurabilityLineage({ ...state, as_of: now }, now), now), null, 2)}\n`);
 			if (context.json) return { result: value };
 			if (!context.quiet) context.stdout.write(`Durability: ${value.status}\n${value.cohorts.length} cohort(s), ${value.gaps.length} gap(s)\n`);
 			return { value: null };

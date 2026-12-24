@@ -85,7 +85,7 @@ test("CP-0060: Git history reader pages first-parent history and ignores a prior
   assert.deepEqual(next.open_lines, full.open_lines);
 });
 
-test("CP-0060: board durability returns JSON and writes rebuildable cache", async (t) => {
+test("CP-0060: board durability returns JSON without a snapshot dependency", async (t) => {
   const repo = await tmpRepo("durability-board");
   t.after(repo.cleanup);
   await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
@@ -99,9 +99,7 @@ test("CP-0060: board durability returns JSON and writes rebuildable cache", asyn
   const value = result.result as { status: string; complete: boolean };
   assert.equal(value.status, "holding");
   assert.equal(value.complete, true);
-  const cache = JSON.parse(await (await import("node:fs/promises")).readFile(`${repo.path}/.tenet/durability-state.json`, "utf8"));
-  assert.equal(cache.schema_version, 1);
-  assert.equal(cache.processed_head, repo.git(["rev-parse", "HEAD"]).trim());
+  await assert.rejects((await import("node:fs/promises")).readFile(`${repo.path}/.tenet/durability-state.json`, "utf8"), { code: "ENOENT" });
 });
 
 test("CP-0060: only 45-day open-line lineage is retained in the cache", () => {
@@ -240,7 +238,8 @@ test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reach
   await boardCommand.run(context);
   const cachePath = `${repo.path}/.tenet/durability-state.json`;
   const fs = await import("node:fs/promises");
-  assert.equal(JSON.parse(await fs.readFile(cachePath, "utf8")).open_lines[file], undefined);
+  await assert.rejects(fs.readFile(cachePath, "utf8"), { code: "ENOENT" });
+  assert.equal(trimDurabilityLineage(await readDurabilityHistory({ cwd: repo.path }), at).open_lines[file], undefined);
   const creation = "01JDF000000000000000000098";
   const integration = "01JDF000000000000000000099";
   const events = [
@@ -258,12 +257,12 @@ test("CP0060-3: board rebuilds trimmed lineage when late accepted evidence reach
   const tip = repo.git(["commit-tree", root, "-m", "records"]).trim();
   repo.git(["update-ref", "refs/tenet/records", tip]);
   const late = await boardCommand.run(context);
-  const cached = JSON.parse(await fs.readFile(cachePath, "utf8"));
   assert.ok(late && typeof late === "object" && "result" in late);
-  assert.equal(cached.open_lines[file], undefined);
-  assert.equal(cached.commits[originCommit]?.integrated_at, new Date(old).toISOString());
-  assert.equal(cached.commits[originCommit]?.time_source, "git");
-  assert.equal(cached.as_of, new Date(at).toISOString());
+  await assert.rejects(fs.readFile(cachePath, "utf8"), { code: "ENOENT" });
+  const raw = await readDurabilityHistory({ cwd: repo.path });
+  assert.equal(trimDurabilityLineage(raw, at).open_lines[file], undefined);
+  assert.equal(raw.commits[originCommit]?.integrated_at, new Date(old).toISOString());
+  assert.equal(raw.commits[originCommit]?.time_source, "git");
   const again = await boardCommand.run(context);
   assert.deepEqual(again, late);
 });

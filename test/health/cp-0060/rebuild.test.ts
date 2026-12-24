@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile, unlink } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { boardCommand } from "../../../dist/commands/board.js";
+import { trimDurabilityLineage } from "../../../dist/verify/durability.js";
+import { readDurabilityHistory } from "../../../dist/verify/durability-history.js";
 import { tmpRepo, type TemporaryRepository } from "../../helpers/tmpRepo.ts";
 
 const at = "2026-12-08T12:00:00Z";
@@ -38,11 +40,11 @@ async function fixture(t: import("node:test").TestContext) {
 test("CP0060-REBUILD: a later commit recounts rewrites from full Git history after trimming", async (t) => {
 	const { repo, cache } = await fixture(t);
 	await board(repo);
-	assert.equal(JSON.parse(await readFile(cache, "utf8")).open_lines[file], undefined);
+	await assert.rejects(readFile(cache), { code: "ENOENT" });
+	assert.equal(trimDurabilityLineage(await readDurabilityHistory({ cwd: repo.path }), at).open_lines[file], undefined);
 	await repo.write(file, Array.from({ length: 8 }, (_, index) => `line-${index + 3}`).join("\n") + "\n");
 	commit(repo, changed, "rewrite");
 	const warm = await board(repo);
-	await unlink(cache);
 	const cold = await board(repo);
 	assert.deepEqual(warm, cold);
 	assert.deepEqual(warm.cohorts, [{ agent_definition: null, work_type: null, eligible_lines: 10, rewritten_lines: 2, reverted_lines: 0, uncertain_lines: 10 }]);
@@ -62,13 +64,15 @@ test("CP0060-REBUILD: a rewritten non-ancestor history never carries old origins
 	const value = await board(repo);
 	assert.equal(value.cohorts.length, 0);
 	assert.deepEqual(value.gaps, []);
-	assert.equal(JSON.parse(await readFile(cache, "utf8")).commits[sha], undefined);
+	await assert.rejects(readFile(cache), { code: "ENOENT" });
+	assert.equal((await readDurabilityHistory({ cwd: repo.path })).commits[sha], undefined);
 });
 
 test("CP0060-REBUILD: same head with another branch or policy cannot reuse a stored count", async (t) => {
 	const { repo, sha, cache } = await fixture(t);
 	await board(repo);
-	const saved = JSON.parse(await readFile(cache, "utf8"));
+	const saved = await readDurabilityHistory({ cwd: repo.path });
+	saved.as_of = at;
 	saved.commits[sha].added_lines = 99;
 	await repo.write(".tenet/durability-state.json", JSON.stringify(saved));
 	repo.git(["branch", "other"]);
@@ -79,18 +83,16 @@ test("CP0060-REBUILD: same head with another branch or policy cannot reuse a sto
 	assert.equal((await board(repo)).cohorts[0]?.eligible_lines, 10);
 });
 
-test("CP0060-REBUILD: unreadable and old stored views are discarded and overwritten", async (t) => {
+test("CP0060-REBUILD: unreadable and old stored views are ignored and left untouched", async (t) => {
 	const { repo, sha, cache } = await fixture(t);
 	await board(repo);
-	const valid = JSON.parse(await readFile(cache, "utf8"));
+	const valid = { ...await readDurabilityHistory({ cwd: repo.path }), as_of: at };
 	for (const raw of ["{broken", JSON.stringify({ ...valid, schema_version: 0 }), JSON.stringify({ ...valid, schema_version: 2 }), JSON.stringify({ ...valid, commits: null })]) {
 		await repo.write(".tenet/durability-state.json", raw);
 		const value = await board(repo);
 		assert.equal(value.cohorts[0]?.eligible_lines, 10);
-		const rebuilt = JSON.parse(await readFile(cache, "utf8"));
-		assert.equal(rebuilt.schema_version, 1);
-		assert.equal(rebuilt.processed_head, sha);
-		assert.equal(rebuilt.commits[sha]?.added_lines, 10);
+		assert.equal(await readFile(cache, "utf8"), raw);
+		assert.equal((await readDurabilityHistory({ cwd: repo.path })).commits[sha]?.added_lines, 10);
 	}
 });
 
