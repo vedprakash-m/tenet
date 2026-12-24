@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import { sha256 } from "../../../dist/core/hash.js";
 import { validate } from "../../../dist/core/schema.js";
 import { decisionRevision } from "../../../dist/verify/decisions.js";
-import { anchorRequest, readIntegrationAnchor } from "../../../dist/verify/health-anchor.js";
+import { anchorRequest, openAtAdoption, readIntegrationAnchor } from "../../../dist/verify/health-anchor.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
 const repository = "fixture/project";
@@ -169,4 +169,16 @@ test("values from the policy are shown as literal text", async (t) => {
   const { question } = (await ask("evaluation-one")).handoff!.request!;
   assert.match(question, /branch `release\/\(x\) z`/);
   assert.ok(question.length < 4_000);
+});
+
+test("an indexed receipt the evidence store lost is listed at adoption, as replay reports it", async (t) => {
+  const { repo, base } = await world(t);
+  const name = `health/integrations/${base}.json`;
+  const listed = await openAtAdoption({ read: async () => ({ tip: "1", files: { [name]: JSON.stringify({
+    schema_version: 1, integration_commit: base, first_observed_at: "2026-12-01T00:00:00Z",
+    evidence_store_path: "x", receipt_digest: "sha256:" + "a".repeat(64), conflicts: [] }) } }) },
+  repo.path, base, new Date("2026-12-23T00:00:00Z"), {
+    evidence: { read: async () => ({ tip: "1", files: {} }) }, verifyKey: undefined,
+    repository, default_branch: "main" });
+  assert.deepEqual(listed, [`the indexed receipt is missing for ${base}`]);
 });
