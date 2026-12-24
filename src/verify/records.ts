@@ -968,6 +968,14 @@ export async function persistDecisionAnswer(input: {
         if (Array.isArray(committers)) result.observation.committers = committers;
         if (Array.isArray(bots)) result.observation.bots = bots;
       }
+      // At `assure` unknown authorship counts as no approval: nobody can show the answer is not the author's own.
+      if ((result.decision?.kind === "approve" || result.decision?.kind === "waive") &&
+          (input.level === "assure" || proof?.level === "assure") &&
+          !(Array.isArray(proof?.committers) && Array.isArray(proof?.bots))) {
+        result = { ...result, decision: null, findings: [...result.findings,
+          { code: "TN-GATE-UNKNOWN", severity: "error", rule: null, file: null, line: null,
+            ...message("TN-GATE-UNKNOWN", { missing: "the list of the change's committers and bot accounts" }) }] };
+      }
       const revoked = event.kind === "pull_request_review" && !active(fallback, { source_kind: event.kind, repository: event.repository, observation });
       if (revoked) result = { ...result, decision: null };
       filename = binding ? stem + answerRecorderKey(binding.request, event) + ".json" : fallback;

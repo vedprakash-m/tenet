@@ -20,7 +20,7 @@ const { GitRecords, persistDecisionAnswer } = await import("../../dist/verify/re
 const { personPresentPayload } = await import("../../dist/verify/attest.js");
 const { makeRequest, recordAnswer } = await import("../../dist/verify/decisions.js");
 const { keyChallengePaths } = await import("../../dist/verify/person-present.js");
-const { holdoutReceipt } = await import("../../dist/verify/assure-readiness.js");
+const { holdoutReceipt, ratification } = await import("../../dist/verify/assure-readiness.js");
 const { policyDigestAt } = await import("../../dist/verify/policy-digest.js");
 const { loadPolicy } = await import("../../dist/policy/index.js");
 
@@ -317,4 +317,28 @@ test("tenet level assure names the missing prerequisite and writes nothing", asy
   await repo.write("tenet.yaml", text);
   await assert.rejects(level("assure", { cwd: repo.path }), /holdout\.check/u);
   assert.equal(await readFile(path.join(repo.path, "tenet.yaml"), "utf8"), text);
+});
+
+test("a key revoked later keeps its earlier approvals; a proposed policy that cannot load is refused by name", async (t) => {
+  const w = await world(t, "verify");
+  const head = await w.commit({ "tenet.yaml": tenetYaml("assure", w.key, { check: false }) });
+  const refused = await w.run(head, day(1));
+  assert.match(refused.reason, /holdout\.check/u);
+  assert.equal(refused.conclusion, "failure");
+  assert.deepEqual(await w.requests(), [], "nothing is asked for a policy that cannot load");
+
+  const active = await world(t, "assure");
+  await active.ratify();
+  const records = new GitRecords(active.repo.path);
+  const files = Object.assign({}, ...(await Promise.all(
+    [records.readDecisions(1), records.readFiledDecisions(), records.readObservations()])).map((item) => item.files));
+  const dates = (revoked?: string) => ratification({
+    policy: {}, bots: [], repository, tested_commit: active.base, policy_digest: "", files,
+    vision_digest: `sha256:${sha256("# Vision\nFirst words.\n")}`,
+    owners: [{ id: "owner", forge_accounts: ["owner-login"],
+      keys: [{ public_key: active.key.line, added: "2028-01-01", ...(revoked ? { revoked } : {}) }] }],
+  }).dates.length;
+  assert.equal(dates(), 2);
+  assert.equal(dates("2029-02-01"), 2, "revoked after the approvals");
+  assert.equal(dates("2029-01-02"), 1, "revoked before the second approval");
 });
