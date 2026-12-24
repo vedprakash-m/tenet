@@ -6,6 +6,7 @@ import { validate } from "../core/schema.js";
 import { loadPolicy } from "../policy/index.js";
 import { match } from "../policy/selectors.js";
 import type { Decision } from "../types/generated.js";
+import { policyDigestAt } from "./policy-digest.js";
 import { campaignDigest, inheritedApproval, type CampaignDecision, type Inheritance } from "./campaign-approval.js";
 import { decisionRecordFilter, sameLogin } from "./decisions.js";
 import type { RecordsStore } from "./records.js";
@@ -179,8 +180,8 @@ function decisions(files: Record<string, string>, repository: string, campaign: 
   return [...entries.values()];
 }
 
-export async function campaignDecision(records: RecordsStore, repository: string, campaign: CampaignConfig,
-  policyRevision: string, pr?: number): Promise<CampaignDecision | undefined> {
+async function campaignDecisions(records: RecordsStore, repository: string, campaign: CampaignConfig,
+  policyDigest: string | undefined, pr?: number): Promise<CampaignDecision[]> {
   const [filed, observed, current] = await Promise.all([
     records.readFiledDecisions?.().catch(() => undefined),
     records.readObservations?.().catch(() => undefined),
@@ -189,21 +190,26 @@ export async function campaignDecision(records: RecordsStore, repository: string
   const files = { ...observed?.files, ...current?.files, ...filed?.files };
   const eligible = decisions(files, repository, campaign).filter(({ decision }) =>
     decision.target === campaign.id && decision.subject.kind === "campaign" &&
-    decision.subject.digest === campaign.digest && decision.proof.policy_revision === policyRevision &&
+    decision.subject.digest === campaign.digest &&
+    // It stands on the content of tenet.yaml, not on the commit it was asked at.
+    policyDigest !== undefined && Reflect.get(decision, "x-policy-digest") === policyDigest &&
     // A campaign approval is never delegable, so one that says it was delegated approves nothing.
     !(decision.kind === "approve" && Reflect.get(decision, "x-delegation") !== undefined));
+  const view = ({ key, decision }: StoredDecision): CampaignDecision => ({ id: decision.id ?? key, kind: decision.kind,
+    name: "campaign-approval", campaign: campaign.id, campaign_digest: campaign.digest, actor: decision.actor,
+    strength: decision.proof.strength, policy_revision: policyDigest ?? "",
+    ...(decision.expiry ? { expiry: decision.expiry } : {}) });
   const competing = eligible.find(({ decision }) => decision.kind !== "approve");
-  if (competing) return { id: competing.decision.id ?? competing.key, kind: competing.decision.kind, name: "campaign-approval",
-    campaign: campaign.id, campaign_digest: campaign.digest, actor: competing.decision.actor,
-    strength: competing.decision.proof.strength, policy_revision: competing.decision.proof.policy_revision };
-  if (eligible.length !== 1) return undefined;
-  const entry = eligible[0];
-  if (!entry) return undefined;
-  const { decision } = entry;
-  return { id: decision.id ?? entry.key, kind: decision.kind, name: decision.name ?? "",
-    campaign: campaign.id, campaign_digest: campaign.digest, actor: decision.actor,
-    strength: decision.proof.strength, policy_revision: decision.proof.policy_revision,
-    ...(decision.expiry ? { expiry: decision.expiry } : {}) };
+  if (competing) return [view(competing)];
+  // Children open side by side can each be approved; those answers agree. The longest-lasting comes first.
+  const until = ({ decision }: StoredDecision) => decision.expiry ? Date.parse(decision.expiry) || 0 : Number.MAX_SAFE_INTEGER;
+  return [...eligible].sort((a, b) => until(b) - until(a) || a.key.localeCompare(b.key)).map(view);
+}
+
+/** The approval, or the veto, that stands for this campaign now. */
+export async function campaignDecision(records: RecordsStore, repository: string, campaign: CampaignConfig,
+  policyDigest: string | undefined, pr?: number): Promise<CampaignDecision | undefined> {
+  return (await campaignDecisions(records, repository, campaign, policyDigest, pr))[0];
 }
 
 export async function campaignHaltedAt(cwd: string, ref: string, records: string, campaign: CampaignConfig): Promise<boolean> {
@@ -234,7 +240,7 @@ export async function campaignRecord(input: {
   cwd: string; base: string; head: string; records: string; repository: string; store: RecordsStore; pr?: number;
   author?: string; committers?: string[] | undefined; loadCommitters?: () => Promise<string[] | undefined>;
   owners?: readonly { id: string; forge_accounts?: readonly string[] }[]; level?: string;
-  protected: string[]; at: string; policyRevision: string;
+  protected: string[]; at: string;
 }): Promise<{ child: string; campaign?: CampaignConfig; target?: string; paths: string[]; configChanged: boolean; halted?: boolean;
   inheritance: Inheritance; unavailable?: string } | undefined> {
   const child = await campaignChildAt(input.cwd, input.base, input.head, input.records).catch(() => undefined);
@@ -251,21 +257,26 @@ export async function campaignRecord(input: {
   if (halted !== false) return { child: child.work, campaign, paths: child.paths, configChanged: child.configChanged,
     halted: halted === true, inheritance: { inherited: false, reason: halted ? "halted" : "no-decision" },
     ...(halted === undefined ? { unavailable: "campaign children could not be read" } : {}) };
-  const decision = await campaignDecision(input.store, input.repository, campaign, input.policyRevision, input.pr);
+  const policyDigest = await policyDigestAt(input.cwd, input.base);
+  const found = await campaignDecisions(input.store, input.repository, campaign, policyDigest, input.pr);
   const target = child.target ?? (campaign.targets.length === 1 ? campaign.targets[0] : undefined);
   const owners = input.owners ?? await loadPolicy({ cwd: input.cwd, ref: input.base }).then((policy) => policy.owners ?? [], () => []);
-  const owner = decision ? owners.find((item) => sameLogin(item.id, decision.actor) ||
-    item.forge_accounts?.some((account) => sameLogin(account, decision.actor))) : undefined;
   const level = input.level ?? await campaignTargetLevel(input.cwd, input.base);
-  const committers = input.committers ?? (decision?.kind === "approve" && input.loadCommitters ? await input.loadCommitters().catch(() => undefined) : undefined);
-  const inheritance = inheritedApproval({
-    campaign: { id: campaign.id, targets: campaign.targets, excluded: campaign.excluded, scope: campaign.scope, digest: campaign.digest },
-    decision: decision ? { ...decision, actor_accounts: owner?.forge_accounts ?? [] } : undefined,
-    child: { work: child.work, parent_campaign: child.parent, target: target ?? "",
-      paths: child.paths, author: input.author ?? "", committers,
-      protected: child.configChanged || input.protected.some((file) => child.paths.includes(file)) },
-    policy_revision: input.policyRevision, at: input.at, ...(level ? { level } : {}),
-  });
+  const committers = input.committers ?? (found[0]?.kind === "approve" && input.loadCommitters ? await input.loadCommitters().catch(() => undefined) : undefined);
+  const judge = (decision: CampaignDecision | undefined) => {
+    const owner = decision ? owners.find((item) => sameLogin(item.id, decision.actor) ||
+      item.forge_accounts?.some((account) => sameLogin(account, decision.actor))) : undefined;
+    return inheritedApproval({
+      campaign: { id: campaign.id, targets: campaign.targets, excluded: campaign.excluded, scope: campaign.scope, digest: campaign.digest },
+      decision: decision ? { ...decision, actor_accounts: owner?.forge_accounts ?? [] } : undefined,
+      child: { work: child.work, parent_campaign: child.parent, target: target ?? "",
+        paths: child.paths, author: input.author ?? "", committers,
+        protected: child.configChanged || input.protected.some((file) => child.paths.includes(file)) },
+      policy_revision: policyDigest ?? "unreadable", at: input.at, ...(level ? { level } : {}),
+    });
+  };
+  // One approver may have written this child; another's approval still covers it.
+  const inheritance = found.map(judge).find((result) => result.inherited) ?? judge(found[0]);
   return { child: child.work, campaign, ...(target ? { target } : {}), paths: child.paths,
     configChanged: child.configChanged, halted: false, inheritance };
 }

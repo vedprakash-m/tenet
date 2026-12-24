@@ -112,6 +112,8 @@ export async function observeHealthMerge(input: MergeHealthInput): Promise<Obser
 /** Read active, candidate-bound waivers as inputs to detection. This does not apply a waiver to a candidate check. */
 export async function readHealthMergeWaivers(input: {
   records: RecordsStore; policy: Policy; repository: string; candidate: MergeCandidate; target: string; at: Date;
+  /** `policyDigestAt` of the target commit, for waivers answered through a grant. */
+  policyDigest?: string | undefined;
   subject?: (pr: number) => Promise<{ author: string; committers: readonly string[] }>;
 }): Promise<Record<string, string>> {
   const { records, policy, repository, candidate, target, at } = input;
@@ -127,7 +129,7 @@ export async function readHealthMergeWaivers(input: {
     });
     const subject = delegated && input.subject ? await input.subject(pr).catch(() => undefined) : undefined;
     return recordedHealthDecisions(files, repository, pr, subject ? {
-      policyRevision: revisions.target, owners: policy.owners ?? [], author: subject.author,
+      policyRevision: revisions.target, policyDigest: input.policyDigest, owners: policy.owners ?? [], author: subject.author,
       committers: subject.committers, bots: policy.bots ?? [],
     } : undefined, requestedLevel(policy));
   }));

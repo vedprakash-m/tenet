@@ -12,6 +12,7 @@ import { signingKeyFromEnvironment } from "../core/sign.js";
 import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { healthAreaDefinitions, requestedLevel } from "../policy/load.js";
+import { policyDigestAt } from "../verify/policy-digest.js";
 import { isHealthFormat } from "../reports/health.js";
 import { check } from "../specs/check.js";
 import { deltas } from "../specs/deltas.js";
@@ -525,6 +526,7 @@ async function decisionRecorder(
   if (!captured) return { value: { decision: null, degraded: ["decision needed"] } };
   const pr = await forge.getPullRequest(captured.number);
   const delegationPolicy = await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => undefined);
+  const policyDigest = await policyDigestAt(context.cwd, pr.base);
   const latestPath = "proof/pr-" + pr.number + "/latest";
   const { files } = await records.read([latestPath]);
   let evaluation_id = "";
@@ -534,8 +536,8 @@ async function decisionRecorder(
   }
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
-    level: await loadPolicy({ cwd: context.cwd, ref: pr.base }).then(requestedLevel, () => "assure"),
-    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, pr, committers: () => forge.pullRequestCommitters?.(pr.number).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
+    level: await loadPolicy({ cwd: context.cwd, ref: pr.base }).then(requestedLevel, () => "assure"), policyDigest,
+    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, policyDigest, pr, committers: () => forge.pullRequestCommitters?.(pr.number).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
     ...(captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
       committers: await forge.pullRequestCommitters?.(pr.number).catch(() => null) ?? null,
       bots: decisionBotAccounts(await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null)),

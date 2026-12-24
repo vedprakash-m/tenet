@@ -10,9 +10,11 @@ export type DelegationContext = {
   policy: Pick<Policy, "owners" | "bots">;
   pr: { number: number; head: string; base: string; author?: string };
   committers?: readonly string[] | (() => Promise<readonly string[]>);
+  /** `policyDigestAt` of the target commit, read by the recorder. Without it a grant counts nothing. */
+  policyDigest?: string | undefined;
 };
 
-type Grant = { kind: "delegation-grant"; id: string; issued_at: string; decision: Decision; giver_accounts: readonly string[]; receiver_accounts?: readonly string[] };
+type Grant = { kind: "delegation-grant"; id: string; issued_at: string; decision: Decision; giver_accounts: readonly string[]; receiver_accounts?: readonly string[]; policy_digest?: string };
 type Revoke = { kind: "delegation-revoke"; id: string; at: string; actor: string; decision: Decision };
 type Entry = (Grant | Revoke) & { schema_version: 1; repository: string; pr: number; source_id: string; content_digest: string };
 
@@ -114,7 +116,8 @@ export async function persistDelegationReply(
         scope: { to: receiver.id, work: reply.work === "*" ? "*" : [reply.work] }, expiry: reply.expiry });
       const entry: Entry = { schema_version: 1, kind: "delegation-grant", repository: event.repository, pr: context.pr.number,
         source_id: event.source_id, content_digest: event.content_digest, id, issued_at: event.created_at,
-        giver_accounts: giver.forge_accounts ?? [], receiver_accounts: receiver.forge_accounts ?? [], decision: granted };
+        giver_accounts: giver.forge_accounts ?? [], receiver_accounts: receiver.forge_accounts ?? [], decision: granted,
+        ...(context.policyDigest ? { policy_digest: context.policyDigest } : {}) };
       result = { decision: granted, observation: observation(event), findings: [] };
       if (await store.write(snapshot, { [path]: jcs(entry) + "\n" }, "tenet: delegation grant")) return { kept: true, filename: path, result };
     } else {
@@ -151,14 +154,17 @@ export function delegationActors(
   const all = entries(snapshot, request.repository);
   const name = request.decision_name ?? request.decision_kind;
   const records: DelegationRecord[] = all.flatMap(([, value]) => {
-    if (value.kind !== "delegation-grant") return [];
+    // A grant stands while the target's tenet.yaml keeps the content it had when the grant was made.
+    if (value.kind !== "delegation-grant" || !context.policyDigest || value.policy_digest !== context.policyDigest) return [];
     const scope = object(value.decision.scope);
     if (value.decision.target !== name || !scope || scope.work !== "*" &&
         (!Array.isArray(scope.work) || !scope.work.includes(request.work))) return [];
     const withdrawals = all.flatMap(([, item]) => item.kind === "delegation-revoke" && item.id === value.id &&
       item.actor === value.decision.actor && Number.isFinite(Date.parse(item.at)) ? [item.at] : [])
       .sort((left, right) => Date.parse(left) - Date.parse(right));
-    return [{ decision: value.decision, issued_at: value.issued_at, ...(withdrawals[0] ? { withdrawn_at: withdrawals[0] } : {}) }];
+    // The pure rule compares revisions; the content check above has taken its place for grants.
+    const current = { ...value.decision, proof: { ...value.decision.proof, policy_revision: request.policy_revision } };
+    return [{ decision: current, issued_at: value.issued_at, ...(withdrawals[0] ? { withdrawn_at: withdrawals[0] } : {}) }];
   });
   if (!records.length) return { actors: [], via: {} };
   const known = committers ?? (typeof context.committers === "function" ? undefined : context.committers);
@@ -171,7 +177,7 @@ export function delegationActors(
 
 export function storedDelegationAllows(
   files: Iterable<readonly [string, unknown]>, repository: string, name: string, work: string,
-  revision: string, holders: readonly string[],
+  policyDigest: string | undefined, holders: readonly string[],
   decision: Decision | Record<string, unknown>, at: number | null,
   required?: "forge-verified" | "person-present",
 ): boolean {
@@ -181,7 +187,7 @@ export function storedDelegationAllows(
       !Number.isFinite(at) || !canDelegate(name)) return false;
   const all = entriesFrom(files, repository).map(([, value]) => value);
   const copies = all.filter((item): item is Entry & Grant => item.kind === "delegation-grant" && item.id === id);
-  if (new Set(copies.map((item) => jcs([item.decision, item.issued_at, item.giver_accounts ?? [], item.receiver_accounts ?? []]))).size !== 1) return false;
+  if (new Set(copies.map((item) => jcs([item.decision, item.issued_at, item.giver_accounts ?? [], item.receiver_accounts ?? [], item.policy_digest ?? ""]))).size !== 1) return false;
   const grant = copies[0];
   if (!grant || grant.kind !== "delegation-grant" || !validate("decision", grant.decision).ok) return false;
   const answerStrength = object(fields.proof)?.strength;
@@ -190,7 +196,7 @@ export function storedDelegationAllows(
       !(grant.decision.proof.strength === "forge-verified" && strength === "forge-verified")) return false;
   const scope = object(grant.decision.scope);
   if (!scope || scope.to !== fields.actor || !holders.includes(grant.decision.actor) ||
-      grant.decision.target !== name || grant.decision.proof.policy_revision !== revision ||
+      grant.decision.target !== name || !policyDigest || grant.policy_digest !== policyDigest ||
       scope.work !== "*" && (!Array.isArray(scope.work) || !scope.work.includes(work))) return false;
   const issued = Date.parse(grant.issued_at), expiry = Date.parse(grant.decision.expiry ?? "");
   if (!Number.isFinite(issued) || !Number.isFinite(expiry) || at < issued || at >= expiry) return false;
@@ -200,6 +206,8 @@ export function storedDelegationAllows(
 
 export type DelegationHealthContext = {
   policyRevision: string;
+  /** `policyDigestAt` of the current target commit; grants are compared by it. */
+  policyDigest?: string | undefined;
   owners: readonly { id: string; forge_accounts?: readonly string[] }[];
   author?: string;
   committers?: readonly string[];
@@ -216,7 +224,7 @@ export function delegationGiverAccount(
   const grant = entriesFrom(values, repository).find(([, value]) => value.kind === "delegation-grant" &&
     value.id === Reflect.get(decision, "x-delegation"))?.[1];
   if (!grant || grant.kind !== "delegation-grant" || !storedDelegationAllows(values, repository, decision.name ?? decision.kind,
-      "pr-" + pr, decision.proof.policy_revision, [grant.decision.actor], decision, Date.parse(at))) return undefined;
+      "pr-" + pr, context.policyDigest, [grant.decision.actor], decision, Date.parse(at))) return undefined;
   const giver = context.owners.find((owner) => owner.id === grant.decision.actor);
   const receiver = context.owners.find((owner) => owner.id === object(grant.decision.scope)?.to);
   const giverAccounts = [...new Set([...(grant.giver_accounts ?? []), ...(giver?.forge_accounts ?? [])])];

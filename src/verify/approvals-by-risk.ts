@@ -9,6 +9,7 @@ import { sha256 } from "../core/hash.js";
 import { reviewSourceRevoked } from "../kernel/review-validity.js";
 import { requiredApprovals, type ApprovalLane, type Policy } from "../policy/index.js";
 import { decisionRecordFilter } from "./decisions.js";
+import { policyDigestAt } from "./policy-digest.js";
 import { authorshipFacts, definitionRecords, overallVerdict, type Authorship, type Stored } from "./definition-answers.js";
 import type { ForgeAdapter, PullRequestReview } from "./forge.js";
 import type { RecordsStore } from "./records.js";
@@ -105,11 +106,11 @@ function approvingAccounts(reviews: PullRequestReview[], head: string,
  * a request whose approval was filed, and name the policy revision it was asked under.
  */
 function definers(files: Array<[string, Stored]>, repository: string, level: Policy["level"],
-  packet: Packet, authorship: Authorship): Array<{ actor: string; giver?: string }> {
+  packet: Packet, authorship: Authorship, policyDigest: string | undefined): Array<{ actor: string; giver?: string }> {
   const { id: target, definition, criteria } = packet;
   if (target === undefined || definition === undefined || criteria === undefined) return [];
   const { requests, answers } = definitionRecords({ files, repository: repository.toLowerCase(), target, definition,
-    criteria, level, authorship });
+    criteria, level, authorship, policyDigest });
   // Answers that disagree approve nothing.
   if (overallVerdict(answers) !== "approve" || answers.some(({ verdict }) => verdict !== "approve")) return [];
   const filed = new Set(answers.filter(({ file }) => file !== null).map(({ value }) => value.request_id));
@@ -135,6 +136,8 @@ export async function approvalsOwed(input: {
   pr: { number: number; author?: string; mergedAt?: string };
   records: Pick<RecordsStore, "readDecisions" | "readObservations" | "readFiledDecisions">;
   forge: Pick<ForgeAdapter, "pullRequestReviews" | "pullRequestCommitters">;
+  /** Filled with who counted for each packet, when anything is asked: a run's record key depends on it. */
+  counted?: Array<[string, string[]]>;
 }): Promise<string | undefined> {
   const { policy, pr, repository } = input;
   if (!policy.approvals || (input.level !== "verify" && input.level !== "assure") || pr.mergedAt) return undefined;
@@ -171,8 +174,9 @@ export async function approvalsOwed(input: {
   const committers = input.forge.pullRequestCommitters?.bind(input.forge);
   const authorship = await authorshipFacts(files, { owners: policy.owners ?? [], bots: policy.bots ?? [],
     author: pr.author, ...(committers ? { committers: () => committers(pr.number) } : {}) });
+  const policyDigest = await policyDigestAt(input.cwd, input.base);
   const short = packets.flatMap((packet) => {
-    const answers = definers(files, repository, input.level, packet, authorship);
+    const answers = definers(files, repository, input.level, packet, authorship, policyDigest);
     // A delegate and whoever gave them the right are one person, whether either of them answered or reviewed.
     const same = new Map<string, string>();
     const one = (who: string): string => { const other = same.get(who); return other ? one(other) : who; };
@@ -183,6 +187,7 @@ export async function approvalsOwed(input: {
     const defined = answers.flatMap(({ actor }) => person.ofOwner(actor) ?? []);
     const given = new Set([...defined, ...reviewed].map(one).filter((who) => !author || who !== one(author)));
     const missing = needs(packet.lane) - given.size;
+    input.counted?.push([packet.id ?? "", [...given].sort()]);
     return missing > 0 ? [{ packet, given, missing }] : [];
   });
   // The packet furthest from what it needs is the one to name.

@@ -837,6 +837,8 @@ export async function persistDecisionAnswer(input: {
     committers?: readonly string[] | null; bots?: readonly string[] | null;
     /** The level the target branch asks for; a stored key claim is checked against it. */
     level?: string | undefined;
+    /** `policyDigestAt` of the target commit, kept with a filed campaign approval. */
+    policyDigest?: string | undefined;
 }): Promise<{ kept: boolean; result: DecisionAnswer; filename: string }> {
   const { pr, event, store, current } = input;
   const stem = "observations/pr-" + pr + "/";
@@ -948,6 +950,10 @@ export async function persistDecisionAnswer(input: {
         delegation_via: delegated.get(binding.request.request_id)?.via ?? {},
         ...(signed ? { signed } : {}),
       }) : { decision: null, observation, findings: [] };
+      // A campaign approval outlives the commit it was asked at; what it stands on is the policy's content.
+      if (result.decision && binding?.request.decision_name === "campaign-approval" && input.policyDigest) {
+        Object.assign(result.decision, { "x-policy-digest": input.policyDigest });
+      }
       if (binding && reply?.kind === "sign" && !signed) {
         result.findings.push({ code: "TN-DEC-ACTOR", severity: "error", rule: null, file: null, line: null,
           ...message("TN-DEC-ACTOR", { actor: event.actor_login }) });

@@ -4,7 +4,8 @@ import { catFileBatch, git } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
 import type { NextAction } from "../views/next.js";
 import { APPROVE_DEFINITION, definitionChoices } from "../verify/approval.js";
-import { ANSWER_FILE, definitionRecords, overallVerdict, type DefinitionRecord, type Stored, type Verdict } from "../verify/definition-answers.js";
+import { policyDigestAt } from "../verify/policy-digest.js";
+import { ANSWER_FILE, hasDelegatedAnswer as claimedDelegation, definitionRecords, overallVerdict, type DefinitionRecord, type Stored, type Verdict } from "../verify/definition-answers.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import type { Event } from "../types/generated.js";
@@ -58,6 +59,19 @@ function asEvent(identity: Work, value: Stored, key: string): Event {
   };
 }
 
+/**
+ * The `tenet.yaml` of the default branch as this clone last saw it. The packet does not choose it: its own change
+ * could then pick the policy its grant is compared with. With none, a delegated answer does not count here.
+ */
+async function targetPolicyDigest(identity: Work): Promise<string | undefined> {
+  for (const ref of ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"]) {
+    const commit = await git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], { cwd: identity.cwd })
+      .then((value) => value.trim(), () => "");
+    if (commit) return policyDigestAt(identity.cwd, commit);
+  }
+  return undefined;
+}
+
 /** This repository's requests about these definition and criteria bytes, and the valid answers to them. */
 async function recordedAnswers(identity: Work): Promise<Answers> {
   const none: Answers = { requests: new Map(), answers: [], records: [], files: [] };
@@ -77,6 +91,7 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
 
   const { requests, answers: records } = definitionRecords({ files, repository, target: identity.packet.id,
     definition, criteria, level,
+    policyDigest: claimedDelegation(files) ? await targetPolicyDigest(identity) : undefined,
     // No forge here: the recorder's kept authorship check stands (`x-delegation-authorship`).
     authorship: "kept-by-recorder" });
   const answers = records.map(({ verdict, time, value, file }): Answer => ({ verdict, time,

@@ -38,7 +38,7 @@ test("a campaign approval cannot be delegated, answered by a delegate or inherit
   }, async () => {}), true);
   const delegation = { policy: { owners, bots: [] }, pr: { number: 7, head, base: head, author: "author" }, committers: ["other"] };
   const answer = (id: string, actor: string, body: string, at: string) => persistDecisionAnswer({ pr: 7, store,
-    current: { evaluation_id: "eval", commit: head }, event: event(id, actor, body, at), delegation, wait: async () => {} });
+    current: { evaluation_id: "eval", commit: head }, event: event(id, actor, body, at), delegation, policyDigest: revision, wait: async () => {} });
   const grant = await answer("1", "alice", "/tenet delegate campaign-approval bob 2026-12-24T12:00:00Z pr-7",
     "2026-12-24T10:01:00Z");
   assert.equal(grant.result.decision, null);
@@ -50,7 +50,7 @@ test("a campaign approval cannot be delegated, answered by a delegate or inherit
   const forged = { kind: "approve", name: "campaign-approval", actor: "bob", target: campaign.id,
     subject: { kind: "campaign", digest: campaign.digest },
     proof: { strength: "forge-verified", via: "reply", policy_revision: revision },
-    request_id: request.request_id, evaluation_id: "eval", "x-delegation": "sha256:" + sha256("grant"),
+    request_id: request.request_id, evaluation_id: "eval", "x-policy-digest": revision, "x-delegation": "sha256:" + sha256("grant"),
     "x-delegation-authorship": true };
   const name = `observations/pr-7/${"f".repeat(64)}.json`;
   const snapshot = await store.read([name]);

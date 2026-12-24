@@ -12,6 +12,7 @@ import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
 import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
+import { policyDigestAt } from "./policy-digest.js";
 import { authorshipFacts, mayAnswer, type Authorship } from "./definition-answers.js";
 import { attributedStrength, storedDecisionValid } from "./person-present.js";
 import { promoteContinuingPromises } from "./promise-records.js";
@@ -253,7 +254,7 @@ type Approval = { request_id: string; decision_key: string; self_accepted: boole
 
 /** The approval in force at the merge: every applicable answer by then approves, and their order is known. */
 function approvalAt(input: CarefulInput, packet: string, definition: string, criteria: string,
-  authorship: Authorship): Approval | null {
+  authorship: Authorship, policyDigest: string | undefined): Approval | null {
   const parsed = Object.entries(input.shared).map(([name, text]): [string, Stored] => {
     try { return [name, object(JSON.parse(text))]; } catch { return [name, {}]; }
   });
@@ -279,7 +280,7 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     return !!request && shown.has(value.request_id) && value.name === APPROVE_DEFINITION && value.target === packet &&
       object(value.subject).digest === definition && value["x-criteria-digest"] === criteria &&
       value.evaluation_id === request.evaluation_id &&
-      mayAnswer(parsed, input.repository.toLowerCase(), request, value, time, authorship) &&
+      mayAnswer(parsed, input.repository.toLowerCase(), request, value, time, authorship, policyDigest) &&
       owners.has(String(value.actor)) && attributedStrength(strength, input.level) &&
       storedDecisionValid(parsed, value, { repository: input.repository, level: input.level });
   };
@@ -438,7 +439,8 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
     try { return [[name, object(JSON.parse(text))]]; } catch { return []; }
   }), { owners: input.owners, bots: input.bots ?? [], author: input.author, committers: input.committers });
   const approval = data.definition_digest && data.criteria_digest
-    ? approvalAt(input, work, data.definition_digest, data.criteria_digest, authorship) : null;
+    ? approvalAt(input, work, data.definition_digest, data.criteria_digest, authorship,
+      await policyDigestAt(input.cwd, input.base)) : null;
   let unchanged = !!approval?.shownAt.length;
   if (unchanged) {
     const wanted = {

@@ -122,21 +122,24 @@ async function world(t: TestContext, setup: Setup = {}) {
   const reviews = (setup.reviews ?? []).map((item, index) => ({ id: String(100 + index), state: item.state ?? "APPROVED",
     commit: item.old ? base : head, submittedAt: item.at ?? `2026-12-24T10:0${index}:00Z`, actor: item.actor,
     contentDigest: h(`review-${index}`) }));
-  const result = await record({ kind: "workflow_run", repository, run, base, pulls: [8] }, {
+  const signingKey = { private_key: generateKeyPairSync("ed25519").privateKey, key_id: "fixture" };
+  const deliver = () => record({ kind: "workflow_run", repository, run, base, pulls: [8] }, {
     check: async () => ({ findings: [] }), touched: async () => [], deltas: async () => [],
     policy: async (ref) => JSON.parse(repo.git(["show", `${ref}:tenet.yaml`])),
     verifyLock: async () => {}, specification: async () => ({ blessed: false, requirements: [], blessings_changed: [] }),
   }, { cwd: repo.path, now: () => new Date(now), version: "0.4.5", render: renderCheckSummary, records, evidence,
-    signingKey: { private_key: generateKeyPairSync("ed25519").privateKey, key_id: "fixture" },
+    signingKey,
     checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
     forge: { getPullRequest: async () => pull, findPullRequests: async () => [pull], latestRun: async () => run,
       downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle] }),
       ...(setup.noReviews ? {} : { pullRequestReviews: async () => { asked++; return reviews; } }),
       upsertCheckRun: async ({ summary }) => { published.push(summary); } },
   });
+  const result = await deliver();
   const why = result.card.why.map(({ text }) => text).join("\n");
   const stored = await records.read(["proof/", "rules/", "works/"]);
-  return { result, why, published: published.join("\n"), asked: () => asked, stored: Object.values(stored.files).join("\n") };
+  return { result, why, published: published.join("\n"), asked: () => asked, stored: Object.values(stored.files).join("\n"),
+    deliver, reviews, records, head, repo };
 }
 
 const owed = /approvals: /;
@@ -252,4 +255,20 @@ test("[CP-0034] a packet file that is not an object is an unknown lane, so deep"
     assert.equal(result.conclusion, "failure", packetText);
     assert.match(why, /deep lane, which needs 2/, packetText);
   }
+});
+
+test("[CP-0034] the same run delivered again after an approval keeps both records", async (t) => {
+  const { result, deliver, reviews, records, head, repo } = await world(t, { definedBy: "ann" });
+  assert.equal(result.conclusion, "failure");
+  reviews.push({ id: "200", state: "APPROVED", commit: head, submittedAt: "2026-12-24T11:00:00Z", actor: "Bob",
+    contentDigest: "sha256:" + "2".repeat(64) });
+  const again = await deliver();
+  assert.equal(again.conclusion, "success", JSON.stringify(again.card.why));
+  assert.equal(again.wrote, true);
+  const tip = (await records.read(["proof/pr-8/latest"])).tip!;
+  const proofs = repo.git(["ls-tree", "-r", "--name-only", tip, "proof/"]).split("\n")
+    .filter((name) => /77-1[^/]*[.]json$/.test(name));
+  assert.equal(proofs.length, 2, proofs.join(", "));
+  // A third delivery changes nothing and is accepted.
+  assert.equal((await deliver()).conclusion, "success");
 });

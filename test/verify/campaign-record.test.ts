@@ -7,6 +7,7 @@ import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { buildVerify, emptyDeps } from "./build.ts";
 
 buildVerify();
+const { policyDigestAt } = await import("../../dist/verify/policy-digest.js");
 const { jcs, sha256 } = await import("../../dist/core/hash.js");
 const { decodeBundle } = await import("../../dist/verify/bundle.js");
 const { campaignDigest } = await import("../../dist/verify/campaign-approval.js");
@@ -91,6 +92,7 @@ async function fixture(t: TestContext, changed: string, seed = true, level = "ve
   repo.git(["add", "."]);
   repo.git(["commit", "-qm", "campaign target"]);
   const base = repo.git(["rev-parse", "HEAD"]).trim();
+  policyOf.set(base, (await policyDigestAt(repo.path, base))!);
   repo.git(["branch", "-M", baseBranch]);
   repo.git(["checkout", "-qb", "fixture/child"]);
   await repo.write(`tenet/packets/${child}-child/packet.yaml`, packet(child, "Campaign child", !setup.noCampaign));
@@ -108,6 +110,7 @@ async function fixture(t: TestContext, changed: string, seed = true, level = "ve
     id: "campaign-approval", kind: "approve", name: "campaign-approval", target: parent,
     subject: { kind: "campaign", digest }, actor: "Ana",
     proof: { strength: "forge-verified", via: "reply", policy_revision: decisionRevision(base) },
+    "x-policy-digest": policyOf.get(base),
   };
   const key = sha256(jcs(decision));
   const filename = `decisions/${key}.json`;
@@ -135,8 +138,11 @@ async function fixture(t: TestContext, changed: string, seed = true, level = "ve
       pullRequestCommitters: async () => ["Bot"], upsertCheckRun: async () => {},
     },
   };
-  return { event, deps, options, records, pull };
+  return { event, deps, options, records, pull, repo };
 }
+
+/** The recorder's digest of `tenet.yaml` at each fixture's base commit. */
+const policyOf = new Map<string, string>();
 
 const paymentsOwner = "{id: payments, name: Payments, forge_accounts: [alice]}";
 
@@ -145,6 +151,7 @@ function campaignAnswer(base: string, extra: Record<string, unknown> = {}) {
     id: "campaign-approval", kind: "approve", name: "campaign-approval", target: parent,
     subject: { kind: "campaign", digest: campaignDigest(["svc-a"], ["services/**"]) }, actor: "Ana",
     proof: { strength: "forge-verified", via: "reply", policy_revision: decisionRevision(base) },
+    "x-policy-digest": policyOf.get(base),
     ...extra,
   };
 }
@@ -179,7 +186,7 @@ async function writeCampaignFiles(records: InstanceType<typeof GitRecords>, file
 function coverage(options: { cwd: string }, records: InstanceType<typeof GitRecords>, base: string, head: string,
   extra: { author?: string; committers?: string[]; protected?: string[] } = {}) {
   return campaignRecord({ cwd: options.cwd, base, head, records: "tenet", repository, store: records, pr: 1,
-    author: "Bot", committers: ["Bot"], protected: [], at, policyRevision: decisionRevision(base), ...extra });
+    author: "Bot", committers: ["Bot"], protected: [], at, ...extra });
 }
 
 test("recorder inherits a filed campaign approval for a child inside scope", async (t) => {
@@ -190,9 +197,9 @@ test("recorder inherits a filed campaign approval for a child inside scope", asy
   assert.equal(campaign?.id, parent);
   assert.ok(campaign);
   assert.equal((await loadPolicy({ ref: event.base, cwd: options.cwd })).level, "verify");
-  assert.equal((await campaignDecision(records, repository, campaign, decisionRevision(event.base), 1))?.actor, "Ana");
+  assert.equal((await campaignDecision(records, repository, campaign, policyOf.get(event.base), 1))?.actor, "Ana");
   const covered = await campaignRecord({ cwd: options.cwd, base: event.base, head: event.run.head, records: "tenet",
-    repository, store: records, pr: 1, author: "Bot", committers: ["Bot"], protected: [], at, policyRevision: decisionRevision(event.base) });
+    repository, store: records, pr: 1, author: "Bot", committers: ["Bot"], protected: [], at });
   assert.deepEqual(covered?.inheritance, { inherited: true, decision: "campaign-approval", approved_by: "Ana" });
   const results = await recordAll(event, deps, options);
   assert.equal(results.length, 1);
@@ -229,6 +236,7 @@ test("recorder requests a missing campaign approval from the target's owners", a
   assert.ok(Object.entries(stored).some(([name, raw]) => name.startsWith("decisions/requests/") &&
     JSON.parse(raw).decision_name === "campaign-approval"));
   const answer = await persistDecisionAnswer({ pr: 1, store: records, current: { evaluation_id: result.card.evaluation_id, commit: event.run.head },
+    policyDigest: await policyDigestAt(options.cwd, event.base),
     event: { kind: "issue_comment", repository, source_id: "2", content_digest: "sha256:" + "b".repeat(64),
       created_at: "2026-12-23T00:00:01Z", actor_login: "Ana", body: `/tenet approve @${result.card.evaluation_id}` } });
   assert.equal(answer.kept, true);
@@ -276,7 +284,7 @@ test("campaign owner payments cannot inherit when alice authored or committed th
       options.forge.pullRequestCommitters = async () => [...committers];
       const campaign = await campaignAt(options.cwd, event.base, "tenet", parent);
       assert.ok(campaign);
-      assert.equal((await campaignDecision(records, repository, campaign, decisionRevision(event.base), 1))?.actor, "payments");
+      assert.equal((await campaignDecision(records, repository, campaign, policyOf.get(event.base), 1))?.actor, "payments");
       const direct = await coverage(options, records, event.base, event.run.head, { author, committers: [...committers] });
       assert.deepEqual(direct?.inheritance, { inherited: false, reason: "self-approval" });
       const result = await record(event, deps, options);
@@ -316,7 +324,7 @@ test("filed campaign approvals require a matching repository-scoped request or o
       });
       const campaign = await campaignAt(options.cwd, event.base, "tenet", parent);
       assert.ok(campaign);
-      const found = await campaignDecision(records, repository, campaign, decisionRevision(event.base), 1);
+      const found = await campaignDecision(records, repository, campaign, policyOf.get(event.base), 1);
       const direct = await coverage(options, records, event.base, event.run.head);
       if (scenario === "local") {
         assert.equal(found?.actor, "Owner");
@@ -341,7 +349,7 @@ test("a foreign repository cannot supply a campaign approval through an unscoped
   });
   const campaign = await campaignAt(options.cwd, event.base, "tenet", parent);
   assert.ok(campaign);
-  assert.equal(await campaignDecision(records, repository, campaign, decisionRevision(event.base), 1), undefined);
+  assert.equal(await campaignDecision(records, repository, campaign, policyOf.get(event.base), 1), undefined);
   assert.equal((await coverage(options, records, event.base, event.run.head))?.inheritance.inherited, false);
 });
 
@@ -360,7 +368,7 @@ test("competing campaign stop and revise choices suppress an earlier approve", a
       });
       const campaign = await campaignAt(options.cwd, event.base, "tenet", parent);
       assert.ok(campaign);
-      assert.notEqual((await campaignDecision(records, repository, campaign, decisionRevision(event.base), 1))?.kind, "approve");
+      assert.notEqual((await campaignDecision(records, repository, campaign, policyOf.get(event.base), 1))?.kind, "approve");
       const direct = await coverage(options, records, event.base, event.run.head);
       assert.equal(direct?.inheritance.inherited, false);
       const result = await record(event, deps, options);
@@ -514,4 +522,81 @@ test("a campaign state change is kept when an approved policy change is also in 
   assert.equal(third.wrote, true, JSON.stringify(third));
   assert.notEqual((await records.read(["proof/pr-1/latest"])).files["proof/pr-1/latest"], undefined);
   assert.ok((await records.read(["proof/pr-1/latest"])).files["proof/pr-1/latest"]!.includes(third.card.evaluation_id));
+});
+
+/** Approve the campaign through the recorder's own request, merge child 1, then record child 2 on the new base. */
+async function secondChild(t: TestContext, between: (repo: Awaited<ReturnType<typeof tmpRepo>>) => Promise<void>,
+  digestAtAnswer = true) {
+  const { event, deps, options, records, repo } = await fixture(t, "services/a.ts", false);
+  const posted: string[] = [];
+  Object.assign(options.forge, { postDecisionRequest: async (_pr: number, text: string) => {
+    posted.push(text);
+    return { visible_source_id: String(posted.length), presented_at: at };
+  } });
+  const first = await record(event, deps, options);
+  const answer = await persistDecisionAnswer({ pr: 1, store: records,
+    current: { evaluation_id: first.card.evaluation_id, commit: event.run.head },
+    ...(digestAtAnswer ? { policyDigest: await policyDigestAt(options.cwd, event.base) } : {}),
+    event: { kind: "issue_comment", repository, source_id: "2", content_digest: "sha256:" + "b".repeat(64),
+      created_at: "2026-12-23T00:00:01Z", actor_login: "Ana", body: `/tenet approve @${first.card.evaluation_id}` } });
+  assert.equal(answer.result.decision?.name, "campaign-approval");
+
+  // Child 1 is merged; whatever else lands on the target comes after it.
+  repo.git(["checkout", "-qB", baseBranch, event.run.head]);
+  await between(repo);
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "after child 1", "--allow-empty"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["checkout", "-qb", "fixture/child-2"]);
+  await repo.write("tenet/packets/CP-1002-child/packet.yaml", packet("CP-1002", "Second child", true));
+  await repo.write("services/b.ts", "export const value = 2;\n");
+  repo.git(["add", "."]);
+  repo.git(["commit", "-qm", "second child"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["push", "--quiet", "origin", `${base}:refs/heads/${baseBranch}`, `${head}:refs/pull/2/head`,
+    `${head}:refs/pull/2/merge`]);
+  const run = { ...event.run, id: "43", head };
+  const pull = { number: 2, head, base, body, author: "Bot" };
+  Object.assign(options.forge, { findPullRequests: async () => [pull], getPullRequest: async () => pull,
+    latestRun: async () => run,
+    downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle(head, base)] }) });
+  const second = await record({ ...event, base, run }, deps, options);
+  return { why: second.card.why.map(({ text }) => text).filter((text) => text.includes("campaign approval:")) };
+}
+
+test("a campaign approval still covers child 2 after child 1 is merged", async (t) => {
+  const { why } = await secondChild(t, async () => {});
+  assert.ok(why.some((text) => text.includes("campaign approval: inherited")), JSON.stringify(why));
+});
+
+test("a campaign approval ends when tenet.yaml changes on the target", async (t) => {
+  const { why } = await secondChild(t, async (repo) => {
+    const current = await readFile(path.join(repo.path, "tenet.yaml"), "utf8");
+    await repo.write("tenet.yaml", current + "# changed\n");
+  });
+  assert.ok(!why.some((text) => text.includes("campaign approval: inherited")), JSON.stringify(why));
+});
+
+test("a campaign approval ends when the campaign's targets or scope change", async (t) => {
+  for (const lines of [["targets: [svc-a, svc-b]", "scope: [services/**]"], ["targets: [svc-a]", "scope: [services/**, more/**]"]]) {
+    const { why } = await secondChild(t, async (repo) => {
+      await repo.write(`tenet/packets/${parent}-parent/campaign.yaml`,
+        [lines[0], "excluded: []", lines[1], "stop: {failed: 1}", ""].join("\n"));
+    });
+    assert.ok(!why.some((text) => text.includes("campaign approval: inherited")), JSON.stringify(why));
+  }
+});
+
+test("a campaign approval filed without the recorder's policy digest covers nothing", async (t) => {
+  const { why } = await secondChild(t, async () => {}, false);
+  assert.ok(!why.some((text) => text.includes("campaign approval: inherited")), JSON.stringify(why));
+});
+
+test("two approvals of the same campaign still cover a child", async (t) => {
+  const { event, options, records } = await fixture(t, "services/a.ts");
+  const other = campaignAnswer(event.base, { id: "second-approval" });
+  const key = sha256(jcs(other));
+  await writeCampaignFiles(records, answerFiles(campaignRequest(event.base), other, key));
+  const covered = await coverage(options, records, event.base, event.run.head);
+  assert.equal(covered?.inheritance.inherited, true, JSON.stringify(covered?.inheritance));
 });

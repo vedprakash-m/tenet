@@ -30,6 +30,7 @@ import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } fro
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
 import { requestedLevel } from "../policy/load.js";
+import { policyDigestAt } from "./policy-digest.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
 import { decisionRecordFilter, decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
@@ -69,6 +70,8 @@ type Evaluation = CardResult & {
   healthRequests?: GateDecisionHandoff[];
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
+  /** Set only when the project asks for approvals: a signed receipt for other approvals is a new one. */
+  approvalsKey?: string;
   healthSupervision?: ReturnType<typeof healthSupervisionSubject>;
   /** CP-0062: the reviewed floor and observations a default-branch run may tighten the baseline with. */
   healthTightening?: {
@@ -689,7 +692,8 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
           };
           signed = signReceipt({
             schema_version: 1,
-            id: `${card.evaluation_id}-${run.id}-${run.attempt}`,
+            id: `${card.evaluation_id}-${run.id}-${run.attempt}` +
+              (result.approvalsKey ? `-approvals-${result.approvalsKey.slice(0, 16)}` : ""),
             subject_digest: `sha256:${sha256(jcs(subject))}`,
             repository: event.repository,
             work: result.work,
@@ -1180,7 +1184,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
             options.records.read([overlayPath]).catch(() => null),
             readHealthMergeWaivers({
               records: options.records, policy, repository: event.repository, candidate, target: tested.base, at: options.now(),
-              subject: waiverSubject,
+              subject: waiverSubject, policyDigest: await policyDigestAt(cwd, tested.base),
             }).catch(() => null),
           ]);
         }
@@ -1317,7 +1321,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       store: options.records, pr: pr.number, ...(pr.author ? { author: pr.author } : {}),
       ...(campaignCommitters ? { loadCommitters: () => campaignCommitters(pr.number) } : {}),
       owners: loaded.policy.owners ?? [], level: campaignLevel,
-      protected: subject.protected, at: now.toISOString(), policyRevision: decisionRevision(tested.base),
+      protected: subject.protected, at: now.toISOString(),
     }).catch(() => undefined) : undefined;
   if (campaign) {
     notes.push(campaign.inheritance.inherited ? "campaign approval: inherited" :
@@ -1358,7 +1362,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       const committers = await forge.pullRequestCommitters(pr.number).catch(() => undefined);
       if (committers) {
         const authorized = recordedHealthDecisions(decisions.files, event.repository, pr.number, {
-          policyRevision: decisionRevision(tested.base), owners: policy.owners ?? [], author: pr.author,
+          policyRevision: decisionRevision(tested.base), policyDigest: await policyDigestAt(cwd, tested.base),
+          owners: policy.owners ?? [], author: pr.author,
           committers, bots: policy.bots ?? [],
         }, loaded.requiredLevel ?? requestedLevel(policy));
         const healthNotes = applyHealthDecisions({ results: health.results, policy, areas: health.areas,
@@ -1512,8 +1517,12 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     } else ruleOutcomes.push({ rule: "health-ratchet", mode: "enforce", would_block: true, reason });
     notes.push(reason);
   }
+  const counted: Array<[string, string[]]> = [];
   const owed = loaded && pr ? await approvalsOwed({ policy: loaded.policy, level, cwd, repository: event.repository,
-    base: pr.base, head: card.tested.head, pr, records: options.records, forge }) : undefined;
+    base: pr.base, head: card.tested.head, pr, records: options.records, forge, counted }) : undefined;
+  // A later delivery of this run may find other approvals: it is kept beside the first record, never over it.
+  const approvalsKey = counted.length ? sha256(jcs(counted)) : undefined;
+  if (approvalsKey) healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, approvals: approvalsKey }));
   if (owed) {
     ruleOutcomes.push({ rule: "approvals-by-risk", mode: "enforce", would_block: true, reason: owed });
     notes.push(owed);
@@ -1569,9 +1578,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         ? null : sha256(jcs(data.map(({ bundle }) => ({ run: bundle.run, checks: bundle.checks })))),
       initialRecords: healthInitialRecords, initialWaivers: healthInitialWaivers,
       passed: !candidate.stale && conclusion === "success",
-      readWaivers: (at) => readHealthMergeWaivers({
+      readWaivers: async (at) => readHealthMergeWaivers({
         records: options.records, policy: loaded.policy, repository: event.repository,
         candidate: mergeCandidate, target: candidate.target, at, subject: waiverSubject,
+        policyDigest: await policyDigestAt(cwd, candidate.target),
       }),
       at: options.now, forge, readRevision: currentRevision,
       readRecords: () => options.records.read([overlayPath]),
@@ -1617,6 +1627,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       } }
       : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
+    ...(approvalsKey ? { approvalsKey } : {}),
     ...(health && loaded && healthSupervisionSubject(loaded.policy, health.results) ? { healthSupervision: healthSupervisionSubject(loaded.policy, health.results) } : {}),
     ...(healthRequests.length ? { healthRequests } : {}),
     ...(health ? { healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),
