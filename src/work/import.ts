@@ -135,7 +135,7 @@ async function undo(cwd: string, records: string, before: Before, marks: string[
 
 async function createItem(cwd: string, item: ImportItem, chosen: string, now?: () => Date): Promise<{ work: string; files: string[] }> {
   const created = await workNew(
-    { title: neutralTitle(item.source).title, type: "feature", workType: "import", lane: "careful", allowedDirty: [chosen] },
+    { title: neutralTitle(item.source).title, type: "feature", workType: "import", lane: "careful", allowedDirty: [chosen], rerun: "tenet import" },
     { cwd, ...(now ? { now } : {}) },
   );
   const alias = created.result.work?.alias;

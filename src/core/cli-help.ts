@@ -197,7 +197,7 @@ export const commandHelp = {
   },
   sign: {
     name: "sign",
-    description: "Print and sign a stored person-present decision payload",
+    description: "Print and sign a stored person-present decision payload; <request> is sha256:<64 hex digits>",
     usage: "tenet sign <request> [--actor <id>] [--choice <id>] [--key <path>]",
     options: ["--actor <id>", "--choice <id>", "--key <path>"],
   },

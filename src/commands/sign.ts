@@ -115,7 +115,7 @@ export function makeSignCommand(deps: { sign?: typeof signPayload; terminal?: bo
     const [raw, ...extra] = context.args;
     if (!raw || extra.length) return { findings: [usageFinding("sign", "expected <request>")] };
     const id = requestId(raw);
-    if (!id) return { findings: [refusal("The decision request ID is invalid.", "Use the request ID printed on the decision.")] };
+    if (!id) return { findings: [refusal("The decision request ID is invalid.", "A request ID is sha256: and 64 hex digits: the file name under decisions/requests/ in refs/tenet/records.")] };
     const tip = await localRecordsTip(context.cwd);
     if (!tip) return { findings: [refusal("The decision request is not in local records.", "Fetch refs/tenet/records, then retry.")] };
     const requestPath = `decisions/requests/${id}.json`;

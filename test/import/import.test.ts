@@ -330,3 +330,16 @@ test("[CP-0011] without an origin remote the refusal names steps that work", asy
   repo.git(["remote", "set-head", "origin", "--auto"]);
   assert.equal((await importSource(repo.path, "one.md")).imported.length, 1);
 });
+
+test("[CP-0011] an uncommitted file is refused with a hint that names tenet import", async (t) => {
+  const repo = await repository(t);
+  await repo.write("notes.md", "# Note\n\nBody.\n");
+  await repo.write("stray.txt", "not part of the import\n");
+  await assert.rejects(
+    importSource(repo.path, "notes.md"),
+    (error: unknown) => {
+      const found = JSON.stringify(error, Object.getOwnPropertyNames(error as object));
+      return /TN-WORK-STALE/u.test(found) && /run tenet import again/u.test(found) && !/tenet new/u.test(found);
+    },
+  );
+});

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { cp, readFile, readdir, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { makeUpgradeCommand } from "../../dist/commands/upgrade.js";
 import { init } from "../../dist/install/init.js";
 import { sha256Bytes } from "../../dist/install/manifest.js";
 import { upgrade } from "../../dist/install/upgrade.js";
@@ -102,4 +104,17 @@ test("[AB-3] same-version upgrade refuses an unreadable lock before changing fil
     return true;
   });
   assert.deepEqual(await snapshot(repo.path), before);
+});
+
+test("upgrade warns when it leaves an edited lock naming another version", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "tenet-upgrade-warn-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(path.join(directory, "tenet.lock"), JSON.stringify({ version: "0.4.4" }));
+  let errors = "";
+  const command = makeUpgradeCommand({ upgrade: async () => ({ from: "0.4.5", to: "0.4.5", changed: [] }) });
+  await command.run({
+    cwd: directory, args: [], options: {}, offline: true, json: true,
+    stdout: { write: () => true }, stderr: { write: (text: string) => { errors += text; return true; } },
+  } as never);
+  assert.match(errors, /tenet\.lock still names 0\.4\.4/u);
 });

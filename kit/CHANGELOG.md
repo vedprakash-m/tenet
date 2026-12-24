@@ -21,6 +21,7 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 - At `verify`, with `health-ratchet` enforced and an approved starting commit, a missing merge record older than 24 hours holds new express and quick pull requests in the affected areas.
 - `tenet upgrade` at the same version refuses package bytes that differ from the locally pinned ones.
 - A root `factory.yaml` is a protected file, also when it belongs to another tool.
+- `tenet upgrade` warns when it leaves an edited `tenet.lock` that names another version.
 
 ### Migrations
 

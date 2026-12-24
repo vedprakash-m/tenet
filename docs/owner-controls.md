@@ -47,7 +47,7 @@ excluded: []
 stop: {failed: 2}
 ```
 
-Create a child with `tenet new --parent <campaign-id> ...`. With more than one target, the child's `packet.yaml` names its own in `campaign_target`. From `verify`, the recorder asks an owner to approve the campaign; `/tenet approve @<evaluation>` or `/tenet pick 3 @<evaluation>` approves (`1` stops, `2` asks for revision). The approval covers a child whose target is included and whose changed paths stay inside `scope`, while `tenet.yaml`, the targets and the scope keep their content. The approver may not have written the child, and protected changes are never covered. Every child is still verified by itself.
+Create a child with `tenet new --title "..." --type feature --work-type feature --parent <campaign-id>`. With more than one target, the child's `packet.yaml` names its own in `campaign_target`. From `verify`, the recorder asks an owner to approve the campaign; `/tenet approve @<evaluation>` or `/tenet pick 3 @<evaluation>` approves (`1` stops, `2` asks for revision). The approval covers a child whose target is included and whose changed paths stay inside `scope`, while `tenet.yaml`, the targets and the scope keep their content. The approver may not have written the child, and protected changes are never covered. Every child is still verified by itself.
 
 A campaign halts when `stop.failed` targets have failed: a child was cancelled or blocked and none was checked or integrated. A halted campaign refuses new children and covers none. `tenet board` shows it.
 
@@ -72,11 +72,11 @@ git ls-tree -r --name-only refs/tenet/records -- decisions/requests/
 tenet sign <request> --actor alex --choice <id>
 ```
 
-Read the request with `git show refs/tenet/records:decisions/requests/<name>.json` to find the one you mean. Post `/tenet sign @<evaluation>` followed by the signature the command prints. **No real security key has been tried.** `assure`, the level that would require these signatures, is still not available.
+The file name without `.json` is the request ID (`sha256:` and 64 hex digits). Read one with `git show refs/tenet/records:decisions/requests/<request>.json` to find the one you mean. Post `/tenet sign @<evaluation>` followed by the signature the command prints. **No real security key has been tried.** `assure`, the level that would require these signatures, is still not available.
 
 ## Automatic health limits
 
-`health: {auto_tighten: true, ...}` lets a recorded run on the default branch, at `verify` or above, tighten a health limit when the evidence is complete. The recorder then judges a change against the stricter of your reviewed limit and the automatic one. `tenet verify --local` shows only the reviewed one and says so. To switch it off set `false`; **do not delete the key** after using it, because a limit left behind still counts in the merge-safety check. A reviewed baseline entry with a higher `reset_seq` replaces an automatic limit.
+With [health indicators](health.md) configured, adding `auto_tighten: true` under `health` lets a recorded run on the default branch, at `verify` or above, tighten a health limit when the evidence is complete. The recorder then judges a change against the stricter of your reviewed limit and the automatic one. `tenet verify --local` shows only the reviewed one and says so. To switch it off set `false`; **do not delete the key** after using it, because a limit left behind still counts in the merge-safety check. A reviewed baseline entry with a higher `reset_seq` replaces an automatic limit.
 
 ## Continuing promises
 

@@ -429,6 +429,8 @@ type NewWorkInput = {
   purpose?: string;
   improvement?: string;
   allowedDirty?: string[] | undefined;
+  /** The command a refusal tells the user to run again. */
+  rerun?: string;
 };
 
 export async function workNew(
@@ -539,7 +541,7 @@ async function createWork(
     throw issue(
       "TN-WORK-STALE",
       `Working tree has uncommitted changes: ${unexpectedDirty.join(", ")}.`,
-      "Commit or stash the changes, then run tenet new.",
+      `Commit or stash the changes, then run ${input.rerun ?? "tenet new"}${input.rerun ? " again" : ""}.`,
     );
   }
   const slug = recovery?.value.slug ?? slugFor(input.title);

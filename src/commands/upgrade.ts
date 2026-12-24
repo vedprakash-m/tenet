@@ -49,6 +49,9 @@ export function makeUpgradeCommand(dependencies: UpgradeDependencies = {}): Comm
             version?: unknown;
             "x-integrity-source"?: unknown;
           };
+          if (typeof lock.version === "string" && lock.version !== value.to) {
+            context.stderr.write(`Warning: tenet.lock still names ${lock.version}, not ${value.to}: it was edited, so upgrade left it alone. Restore the lock Tenet wrote (for example from Git), then run tenet upgrade again.\n`);
+          }
           if (
             lock["x-integrity-source"] === "local" &&
             typeof lock.package === "string" &&

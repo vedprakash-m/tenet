@@ -17,9 +17,9 @@ Additional health features have different status:
 | Feature | Status |
 |---|---|
 | Matrix and multi-run reduction | Implemented in the evaluator and tests; it needs a protected, complete CI setup before every result has enforce credit. |
-| Automatic baseline tightening | Reducer and signed snapshot modules exist, but automatic writes are not a running main-branch workflow. |
+| Automatic baseline tightening | Coming in 0.4.6, off unless `health.auto_tighten: true` ([owner controls](owner-controls.md#automatic-health-limits)). Not tried on a live project. |
 | Paired-hunk finding ratchet | Implemented and tested for opted-in finding indicators; it is not enabled for every finding. |
-| 30-day durability view | Not built. |
+| 30-day durability view | `tenet board --durability` shows cohorts and gaps for the paths of your health areas. |
 | Merge safety report | Built in 0.4.5 for merge-queue candidates of projects with health indicators. The proof card says whether what was checked still holds. At `verify` or `assure` with `health-ratchet` enforced, the check fails if that basis changed or cannot be read. Otherwise it only reports. |
 | Merge-time atomicity | Not built. Tenet does not itself stop or make a merge. |
 | Protected runner supervision | Built in 0.4.4 for checks that use Tenet's own checker: Tenet confirms that every expected file was analyzed. Each such check covers one scope and needs its checker pinned. Checks from other tools are not supervised. |
@@ -138,7 +138,7 @@ The ratchet does not allow a check change or suppression pattern to hide a regre
 
 The core health evaluator and changed-line diff mapping are built. Matrix reduction and paired-hunk reduction are also implemented and covered by tests, but protection and live CI completeness remain separate concerns.
 
-Automatic baseline overlay tightening, merge-time atomicity and durability are proposed follow-on contracts until their implementation and release proof are complete.
+Automatic baseline tightening and the 30-day durability view are coming in 0.4.6; neither has been tried on a live project. Merge-time atomicity is not built.
 
 ## Set a starting commit
 
