@@ -5,6 +5,8 @@ import { jcs } from "../core/hash.js";
 import type { SignedReceipt } from "../core/sign.js";
 import { reportRecorderStorageError, type RecordsSnapshot, type RecordsStore } from "./records.js";
 
+export { verifyVisualEvidence, type VisualArtifact } from "./visual-evidence.js";
+
 export const evidenceRef = "refs/tenet/evidence";
 export type Lines = Record<string, string>;
 

@@ -2,6 +2,8 @@ import { jcs, sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import type { Decision, Finding, Subject } from "../types/generated.js";
 
+export { decisionRecordFilter } from "../kernel/review-validity.js";
+
 export interface DecisionRequestInput {
   repository: string;
   work: string;
@@ -187,6 +189,7 @@ export type DecisionObservation = {
   evaluation_id?: string;
   recorded_at?: string;
   agent_session?: "detected" | "unavailable";
+  revoked?: true;
 };
 
 export type DecisionAnswer = {
@@ -210,14 +213,16 @@ function decisionFinding(code: DecisionFindingCode, vars: Record<string, string 
 
 export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEvent, snapshot: DecisionSnapshot): DecisionAnswer {
   const review = event.kind === "pull_request_review" ? event : null;
+  const revoked = review && (event.edited === true || review.state.toLowerCase() !== "approved");
   const observation: DecisionObservation = {
     forge_source_id: event.source_id, created_at: event.created_at, content_digest: event.content_digest,
     ...(event.observed_at ? { observed_at: event.observed_at } : {}),
     ...(review ? { reviewed_commit: review.reviewed_commit, state: review.state } : {}),
+    ...(revoked ? { revoked: true } : {}),
   };
   const result: DecisionAnswer = { decision: null, observation, findings: [] };
   const presentation = snapshot.presentation;
-  if (event.edited || (review && review.state !== "approved") || !presentation) return result;
+  if (event.edited || (review && review.state.toLowerCase() !== "approved") || !presentation) return result;
   const time = Date.parse(event.created_at);
   const presented = Date.parse(presentation.presented_at);
   const expires = request.expires_at === undefined ? Number.POSITIVE_INFINITY : Date.parse(request.expires_at);

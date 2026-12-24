@@ -6,7 +6,7 @@ import { jcs, sha256, ulid } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { reduce, type ReplayPack } from "../kernel/reduce.js";
-import { decisionRevision, answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
+import { decisionRecordFilter, decisionRevision, answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
 import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
@@ -54,6 +54,8 @@ export interface RecordsStore {
   readDecisions?(pr: number): Promise<RecordsSnapshot>;
   /** The filed answers, `decisions/<key>.json`, which `readDecisions` does not return. */
   readFiledDecisions?(): Promise<RecordsSnapshot>;
+  /** Every pull request's kept review deliveries, `observations/pr-<n>/<key>.json`, which `read` does not return. */
+  readObservations?(): Promise<RecordsSnapshot>;
   readHealthObservations?(months: string[]): Promise<HealthObservation[]>;
 }
 
@@ -267,14 +269,22 @@ export class GitRecords implements RecordsStore {
     })) };
   }
 
-  async readFiledDecisions(): Promise<RecordsSnapshot> {
+  readFiledDecisions(): Promise<RecordsSnapshot> {
+    return this.readNamed(/^decisions\/[a-f0-9]{64}\.json$/);
+  }
+
+  readObservations(): Promise<RecordsSnapshot> {
+    return this.readNamed(/^observations\/pr-[1-9][0-9]*\/[a-f0-9]{64}\.json$/);
+  }
+
+  private async readNamed(names: RegExp): Promise<RecordsSnapshot> {
     const tip = await this.tip();
     if (!tip) return { tip: null, files: {} };
     const options = { cwd: this.cwd };
-    const filed = (await readRawTree(tip, options)).filter(({ path: filename, mode }) =>
-      (mode === "100644" || mode === "100755") && /^decisions\/[a-f0-9]{64}\.json$/.test(filename.toString("latin1")));
-    const blobs = await readBlobsById(filed.map(({ oid }) => oid), options);
-    return { tip, files: Object.fromEntries(filed.map(({ oid, path: filename }) => {
+    const found = (await readRawTree(tip, options)).filter(({ path: filename, mode }) =>
+      (mode === "100644" || mode === "100755") && names.test(filename.toString("latin1")));
+    const blobs = await readBlobsById(found.map(({ oid }) => oid), options);
+    return { tip, files: Object.fromEntries(found.map(({ oid, path: filename }) => {
       const bytes = blobs.get(oid);
       if (!bytes) throw new Error("missing pinned decision record");
       return [filename.toString("ascii"), textDecoder.decode(bytes)];
@@ -740,13 +750,15 @@ export async function persistDecisionAnswer(input: {
       const stored = Object.entries(snapshot.files).filter(([key]) => key.startsWith(stem)).map(([key, bytes]) =>
         [key, JSON.parse(bytes)] as [string, StoredDecisionObservation]).filter(([, record]) =>
         record.kind === "decision-observation" && record.data.repository === event.repository);
+      const active = decisionRecordFilter(Object.entries(snapshot.files), event.repository);
       const original = stored.find(([, record]) => record.data.source_kind === event.kind &&
         record.data.observation.forge_source_id === event.source_id &&
         record.data.observation.content_digest === event.content_digest);
       if (original) {
         filename = original[0];
         const { decision, observation, findings, prompt_fresh_decision } = original[1].data;
-        result = { decision, observation, findings, ...(prompt_fresh_decision ? { prompt_fresh_decision } : {}) };
+        result = { decision: event.kind === "pull_request_review" && !active(original[0], original[1].data) ? null : decision,
+          observation, findings, ...(prompt_fresh_decision ? { prompt_fresh_decision } : {}) };
         return {};
       }
       const presentations = Object.entries(snapshot.files)
@@ -788,11 +800,14 @@ export async function persistDecisionAnswer(input: {
         forge_source_id: event.source_id, content_digest: event.content_digest, created_at: event.created_at,
         ...(event.observed_at ? { observed_at: event.observed_at } : {}),
         ...(event.kind === "pull_request_review" ? { reviewed_commit: event.reviewed_commit, state: event.state } : {}),
+        ...(event.kind === "pull_request_review" && (event.edited === true || event.state.toLowerCase() !== "approved") ? { revoked: true as const } : {}),
       };
       result = binding ? recordAnswer(binding.request, event, {
         current_evaluation_id: currentEvaluation, current_tested_commit: current.commit,
         presentation: binding.presentation, eligible_count: eligible.length,
       }) : { decision: null, observation, findings: [] };
+      const revoked = event.kind === "pull_request_review" && !active(fallback, { source_kind: event.kind, repository: event.repository, observation });
+      if (revoked) result = { ...result, decision: null };
       filename = binding ? stem + answerRecorderKey(binding.request, event) + ".json" : fallback;
       const entry: StoredDecisionObservation = { kind: "decision-observation", schema_version: 1, data: {
         ...result, repository: event.repository, pr, source_kind: event.kind,
@@ -801,9 +816,9 @@ export async function persistDecisionAnswer(input: {
       const files: Lines = { [filename]: jcs(entry) + "\n" };
       if (result.decision && binding) {
         if (!validate("decision", result.decision).ok) throw new Error("invalid request-bound decision");
-        const all = stored.flatMap(([, record]) => record.data.candidate ? [record.data.candidate] : []);
+        const all = stored.flatMap(([name, record]) => record.data.candidate && active(name, record.data) ? [record.data.candidate] : []);
         const resolves = binding.presentation.proof.resolve_source_ids?.includes(event.source_id) === true;
-        const resolutions = stored.flatMap(([, record]) => record.data.candidate && record.data.authorized_resolution ?
+        const resolutions = stored.flatMap(([name, record]) => record.data.candidate && record.data.authorized_resolution && active(name, record.data) ?
           [record.data.candidate] : []);
         const agreed = decisionConsensus(binding.request, [...all, result.decision],
           resolves ? [...resolutions, result.decision] : resolutions);

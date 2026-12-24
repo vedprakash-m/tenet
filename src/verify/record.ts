@@ -22,12 +22,13 @@ import { keepHealthBaseline, overlayPath, type KeepBaselineResult, type Observat
 import { observeHealthMerge, readHealthIntegrationInventory, readHealthMergeWaivers, remoteCandidateRevision } from "./health-merge-record.js";
 import { anchorRequest, anchorTarget, readIntegrationAnchor } from "./health-anchor.js";
 import { replayIntegrations, type Integration } from "./health-integration.js";
-import { evaluateAreaReadiness, healthHoldsLane } from "./health-readiness.js";
+import { evaluateAreaReadiness, healthAdmission, healthHoldsLane, type Lane } from "./health-readiness.js";
+import { readHealthAdmissionScope } from "./health-admission.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
-import { decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
+import { decisionRecordFilter, decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
 import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
@@ -74,6 +75,7 @@ type Evaluation = CardResult & {
   healthBaseline?: KeepBaselineResult;
   healthMergeObservation?: { text: string; requiredControlUnavailable: boolean };
   healthIntegration?: { areas: string[]; enforced: boolean; fact?: NonNullable<Integration["fact"]> };
+  healthAdmission?: { lane: Lane; areas: string[]; issues: string[] };
   outcome?: Omit<NonNullable<RecordEntry["outcome"]>, "signed">;
 };
 type Subjects = { cwd: string; stale: boolean; close(): Promise<void> };
@@ -541,6 +543,57 @@ function signedEvidenceLevel(level: Policy["level"]): boolean {
 
 function readOnlyStore(store: RecordsStore): RecordsStore {
   return { read: (paths) => store.read(paths), write: async () => false };
+}
+
+async function definitionApprovals(options: RecordOptions, pr: number, repository: string):
+  Promise<(work: string, definition: string, criteria: string) => boolean> {
+  const stored = await options.records.readDecisions?.(pr).catch(() => undefined);
+  const active = decisionRecordFilter(Object.entries(stored?.files ?? {}), repository);
+  const decisions = Object.entries(stored?.files ?? {}).flatMap(([name, value]) => {
+    if (!name.startsWith(`observations/pr-${pr}/`)) return [];
+    try {
+      const entry = JSON.parse(value) as { data?: { repository?: string; decision?: Record<string, unknown> | null;
+        candidate?: Record<string, unknown> } };
+      return entry.data?.repository === repository && active(name, entry.data) ?
+        [entry.data.candidate ?? entry.data.decision] : [];
+    } catch { return []; }
+  });
+  return (work, definition, criteria) => {
+    const matching = decisions.filter((decision) => decision?.name === "approve-definition" && decision.target === work &&
+      (decision.subject as { digest?: unknown } | undefined)?.digest === definition && decision["x-criteria-digest"] === criteria);
+    return matching.length > 0 && matching.every((decision) => decision?.kind === "approve");
+  };
+}
+
+async function pullHealthAdmission(pr: PullRequest, health: Awaited<ReturnType<typeof collectHealth>>, policy: Policy,
+  level: Policy["level"], event: VerifyEvent, options: RecordOptions, readPolicy: (ref: string) => Promise<Policy>):
+  Promise<{ hold?: Evaluation["healthAdmission"]; advice?: string } | undefined> {
+  const block = policy.health?.integration_anchor;
+  const verifyKey = options.healthIntegrationVerifyKey ?? options.signingKey;
+  if (pr.mergedAt || !pr.createdAt || !block || !signedEvidenceLevel(level) || ruleMode(policy, "health-ratchet") !== "enforce" ||
+      !options.evidence || !verifyKey) return undefined;
+  try {
+    const [reviewed, scope] = await Promise.all([
+      readIntegrationAnchor({ cwd: options.cwd, head: pr.base, repository: event.repository, default_branch: block.default_branch,
+        forge: options.forge, records: options.records, evidence: options.evidence, verifyKey, now: options.now(),
+        policy: readPolicy }),
+      definitionApprovals(options, pr.number, event.repository).then((approved) =>
+        readHealthAdmissionScope(options.cwd, pr.base, pr.head, policy.paths.records, health.areas, approved)),
+    ]);
+    if (!reviewed.anchor) return { advice: `integration readiness: unknown · ${reviewed.reason ?? "the reviewed anchor is unavailable"}` };
+    if (!scope.lane || !scope.areas.length) return undefined;
+    const at = options.now();
+    const inventory = await readHealthIntegrationInventory(options.cwd, reviewed.anchor.commit, pr.base, new Map());
+    const replay = await replayIntegrations({ repository: event.repository, default_branch: block.default_branch,
+      anchor: reviewed.anchor, inventory, records: readOnlyStore(options.records), evidence: readOnlyStore(options.evidence),
+      verifyKey, now: at });
+    const readiness = evaluateAreaReadiness(Object.fromEntries([...health.areas.keys()].map((area) => [area, "ready" as const])), replay.issues, at);
+    const held = healthAdmission({ readiness: readiness.areas, issues: replay.issues, areas: scope.areas,
+      opened: pr.createdAt, at, lane: scope.lane, enforced: true, integrations: replay.integrations });
+    return held ? { hold: { lane: scope.lane, ...held } } : undefined;
+  } catch {
+    return { advice: "integration readiness: unknown · the reviewed anchor or integration records could not be read" };
+  }
 }
 
 export class StaleRecorderDelivery extends Error {
@@ -1330,6 +1383,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       notes.push(finding.message);
     }
   }
+  const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
+  const admission = pr && health && loaded && !loaded.warning
+    ? await pullHealthAdmission(pr, health, loaded.policy, level, event, options,
+      (ref) => deps.policy ? deps.policy(ref, options.cwd) : loadPolicy({ ref, cwd: options.cwd })) : undefined;
+  if (admission?.advice) notes.push(admission.advice);
   const ruleOutcomes = checkReasons(card, reportFindings, problems, unavailable);
   const unresolvedHealthPolicy = healthPolicyProblems.filter((problem) => !approvedHealthPolicy || !problem.includes("TN-POLICY-RULE-DECISION"));
   if (health && loaded) {
@@ -1355,9 +1413,19 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (!health && unresolvedHealthPolicy.length) {
     ruleOutcomes.push({ rule: "health-ratchet", mode: "enforce", would_block: true, reason: unresolvedHealthPolicy.join(" · ") });
   }
+  if (admission?.hold) {
+    const { lane, areas, issues } = admission.hold;
+    const reason = `new ${lane} work in ${areas.join(", ")} is held: missing signed integration records for ` +
+      `${issues.join(", ")}; restore those records or re-run the recorder at verify, then re-run this check`;
+    const rule = ruleOutcomes.find(({ rule }) => rule === "health-ratchet");
+    if (rule) {
+      rule.would_block = true;
+      rule.reason = [rule.reason, reason].filter(Boolean).join(" · ");
+    } else ruleOutcomes.push({ rule: "health-ratchet", mode: "enforce", would_block: true, reason });
+    notes.push(reason);
+  }
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
-  const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";
   const tamperBlocks = health && ruleOutcomes.some((outcome) => health.tamper.rules.some((rule) => rule === outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
   const healthFails = unresolvedHealthPolicy.length || health?.results.some(({ blocks }) => blocks) || tamperBlocks;
   const blocked = card.rules.length || card.degraded.length || card.tests.failed || unavailable;
@@ -1422,6 +1490,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         waiver_decision_ids: appliedWaivers.filter((id): id is string => id !== undefined) } } : {}),
   } : undefined;
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
+    ...(admission?.hold ? { healthAdmission: admission.hold } : {}),
     ...(healthIntegration ? { healthIntegration } : {}),
     ...(healthMergeObservation ? { healthMergeObservation } : {}),
     ...(!unavailable && loaded && !loaded.warning && !evidence.missing && !evidence.malformed && !evidence.report.inconclusive &&
@@ -1477,11 +1546,13 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
     decision.target === definition.work && decision["x-criteria-digest"] === definition.criteria_digest &&
     (decision.subject as { digest?: unknown }).digest === definition.definition_digest;
   const answers = parsed(`observations/${work}/`).map((entry) => (entry as { data?: { repository?: unknown;
-    decision?: Record<string, unknown> | null; candidate?: Record<string, unknown> } }).data)
+    source_kind?: string; observation?: unknown; decision?: Record<string, unknown> | null; candidate?: Record<string, unknown> } }).data)
     .filter((answer) => answer?.repository === input.repository);
-  const answered = answers.find((answer) => about(answer!.decision))?.decision;
+  const isActive = decisionRecordFilter(Object.entries(stored.files), input.repository);
+  const active = answers.filter((answer) => isActive("", answer));
+  const answered = active.find((answer) => about(answer!.decision))?.decision;
   // An answer that disagrees with an earlier one is kept only as a candidate.
-  const given = new Set(answers.map((answer) => answer!.candidate ?? answer!.decision).filter(about)
+  const given = new Set(active.map((answer) => answer!.candidate ?? answer!.decision).filter(about)
     .map((decision) => `${String(decision!.kind)} ${String(decision!.choice_id ?? "")}`));
   if (malformed) return { note: message("TN-SCHEMA", { path: malformed, schema: "records", pointer: "" }).message };
   if (given.size > 1) {

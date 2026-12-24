@@ -19,6 +19,7 @@ import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, 
 import { withWorkLock } from "./operations.js";
 import { scanText } from "../reports/scan.js";
 import { holdsCheckFixHints } from "../verify/fix-hints-file.js";
+import { verifyVisualEvidence } from "../verify/visual-evidence.js";
 
 type JsonObject = Record<string, unknown>;
 type AssignmentOperation = { assignment: StepAssignment; digest: string; path: string };
@@ -567,6 +568,11 @@ async function finalEvent(
         "A proposed evidence.recorded event is not a valid evidence pointer or record.",
         "Reference an evidence record or bind a step-result to this station and result digest.",
       );
+    }
+    if (primitive && data.kind === "attestation" && (data.method === "visual-runtime" || isObject(data.payload) &&
+        Array.isArray(data.payload.artifacts) && data.payload.artifacts.some((artifact) => isObject(artifact) &&
+          ["screenshot", "recording", "trace"].includes(String(artifact.kind))))) {
+      await verifyVisualEvidence(data, identity.cwd);
     }
   }
   const event: Event = {

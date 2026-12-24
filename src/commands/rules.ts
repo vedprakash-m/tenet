@@ -12,6 +12,7 @@ import type {
 } from "../types/cp0050-local-types.js";
 import { loadPolicy } from "../policy/index.js";
 import { anchorTarget } from "../verify/health-anchor.js";
+import { decisionRecordFilter } from "../verify/decisions.js";
 import {
   changeRule,
   isApprovedPolicyChange,
@@ -135,28 +136,36 @@ export async function storedPolicyDecision(
   if (!tree.tip) return undefined;
   const paths = tree.paths.filter(isStoredPolicyRecord);
   const blobs = await catFileBatch(tree.tip, paths, { cwd });
+  const parsed = [...blobs].flatMap(([itemPath, bytes]) =>
+    records(bytes.toString("utf8"), itemPath).map((row) => [itemPath, row] as const));
+  const active = decisionRecordFilter(parsed);
   const candidates: Array<{ decision: PolicyDecision; at: string }> = [];
-  for (const [itemPath, bytes] of blobs) {
-    for (const row of records(bytes.toString("utf8"), itemPath)) {
-      const decision = nestedRecord(row, "decision") as PolicyDecision & {
+  for (const [itemPath, row] of parsed) {
+    const decision = nestedRecord(row, "decision") as PolicyDecision & {
       at?: string;
       created_at?: string;
       recorded_at?: string;
       expiry?: string;
       data?: { rule?: string };
       scope?: { rule?: string };
+      proof?: { strength?: string; via?: string };
     };
-      const target = decision.data?.rule ?? decision.scope?.rule ?? decision.target;
-      // The approval of a starting commit is about that commit only, never a rule or the level.
-      if (decision.target === anchorTarget) continue;
-      if (!isApprovedPolicyChange(decision) || rule && target && target !== rule) continue;
-      if (decision.expiry && Date.parse(decision.expiry) <= now.getTime()) continue;
-      const id = decision.id || itemPath;
-      candidates.push({
-        decision: { ...decision, id },
-        at: decision.recorded_at ?? decision.created_at ?? decision.at ?? id,
-      });
+    const target = decision.data?.rule ?? decision.scope?.rule ?? decision.target;
+    // The approval of a starting commit is about that commit only, never a rule or the level.
+    if (decision.target === anchorTarget) continue;
+    if (!isApprovedPolicyChange(decision) || rule && target && target !== rule) continue;
+    if (decision.expiry && Date.parse(decision.expiry) <= now.getTime()) continue;
+    if (decision.proof?.via === "review" && !active.known(itemPath, row)) {
+      const finding = fail("TN-POLICY-SCHEMA", `Stored policy approval ${itemPath} is review-backed, but its review observation or state is missing.`,
+        "Restore the matching review observation, or record a new approval before retrying.");
+      throw Object.assign(new Error(finding.message), { finding });
     }
+    if (!active(itemPath, row)) continue;
+    const id = decision.id || itemPath;
+    candidates.push({
+      decision: { ...decision, id },
+      at: decision.recorded_at ?? decision.created_at ?? decision.at ?? id,
+    });
   }
   return candidates.sort((left, right) =>
     left.at.localeCompare(right.at))[candidates.length - 1]?.decision;
