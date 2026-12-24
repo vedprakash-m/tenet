@@ -19,6 +19,7 @@ import { parseDoc } from "../specs/parse.js";
 import { sectionDigest } from "../specs/sections.js";
 import { touched } from "../specs/touched.js";
 import type { Finding, ProofCard } from "../types/generated.js";
+import { autoTighten } from "../verify/health-effective.js";
 import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle.js";
 import { renderCard, renderCheckSummary } from "../verify/card.js";
 import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
@@ -400,7 +401,9 @@ async function runLocalVerify(context: VerifyCommandContext) {
         records: memoryRecords(),
       });
       const card = { ...evaluated.card, "x-local-preview": true } as ProofCard;
-      const cardText = renderCard(card);
+      // CP-0062: the local preview has no records, so it cannot apply the automatic limits.
+      const cardText = renderCard(card) + (autoTighten(checksPolicy)
+        ? "\nautomatic health limits: judged only by the recorder; this preview uses the reviewed baseline\n" : "");
       const findings = checkFindings(bundleData.bundle, checksPolicy);
       if (dirty) {
         const words = message("TN-SUBJ-DIRTY", { command: "verify" });
