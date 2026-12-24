@@ -316,7 +316,7 @@ export type KeepBaselineResult =
   | { status: "applied"; overlay: Overlay; attempts: number }
   | { status: "refused"; refusal: TightenRefusal | { reason: "cas-stale" | "unsigned" | "evidence-not-kept" | "invalid-overlay"; code: null } };
 
-function readOverlay(raw: string | undefined): Overlay | null | "invalid" {
+export function readOverlay(raw: string | undefined): Overlay | null | "invalid" {
   if (raw === undefined) return null;
   try {
     const parsed: unknown = JSON.parse(raw);

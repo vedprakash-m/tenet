@@ -17,7 +17,8 @@ import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry
 import { renderCard, SummaryOverflow } from "./card.js";
 import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type DefinitionAwaitingApproval } from "./approval.js";
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
-import { keepHealthBaseline, type KeepBaselineResult, type Observation } from "./health-tighten.js";
+import { keepHealthBaseline, overlayPath, type KeepBaselineResult, type Observation } from "./health-tighten.js";
+import { observeHealthMerge, remoteCandidateRevision } from "./health-merge-record.js";
 import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } from "./health-governance.js";
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
@@ -25,7 +26,7 @@ import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, 
 import { decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
 import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
-import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsStore } from "./records.js";
+import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 
 export type VerifyEvent =
@@ -932,6 +933,10 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let declared: Awaited<ReturnType<typeof declaredTags>> = { acceptance: {}, requirement: {} };
   let weakened: Awaited<ReturnType<typeof weakening>> = { found: false, by: [], notes: [], not_checked: [] };
   let candidateStale = false;
+  let healthInitialRecords: RecordsSnapshot | null = null;
+  const currentRevision = options.currentCandidateRevision ?? remoteCandidateRevision;
+  const policyBlobAt = options.policyBlob ?? (async (ref: string, project: string) =>
+    (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd: project })).trim());
   let outcomeTouchesPacket: boolean | undefined;
   let careful: Careful | undefined;
   let health: Awaited<ReturnType<typeof collectHealth>> | undefined;
@@ -997,11 +1002,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       candidateStale = snapshot.stale;
       if (snapshot.stale) host.push("merge-candidate-stale");
       if (validCandidateBinding && typeof candidateRef === "string") {
-        const current = await (options.currentCandidateRevision ?? (async (ref, project) => {
-          if (!/^refs\/[A-Za-z0-9._/-]+$/.test(ref)) throw new Error("invalid candidate ref");
-          const line = (await git(["ls-remote", "origin", ref], { cwd: project })).trim();
-          return line.split(/\s+/)[0] || null;
-        }))(candidateRef, cwd).catch(() => null);
+        const current = await currentRevision(candidateRef, cwd).catch(() => null);
+        if (policy.health) healthInitialRecords = await options.records.read([overlayPath]).catch(() => null);
         candidateStale ||= current !== tested.commit;
         if (candidateStale) host.push("merge-candidate-stale");
       }
@@ -1091,8 +1093,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (evidence.checkFailedAfterPass) host.push("check failed after its tests passed");
   if (data.some(({ bundle }) => bundle.checks.some(proposedCheck))) host.push("proposed check · approve tenet.yaml to pin");
   const work = pr ? `pr-${pr.number}` : "main";
-  const policyBlob = loaded ? await (options.policyBlob ?? (async (ref, cwd) =>
-    (await git(["rev-parse", `${ref}:tenet.yaml`], { cwd })).trim()))(loaded.ref, cwd) : "";
+  const policyBlob = loaded ? await policyBlobAt(loaded.ref, cwd) : "";
   const implemented = subject.requirements.filter((item) =>
     (Reflect.get(acceptance, "implements") as string[]).includes(item.id))
     .map(({ id, blessed_digest }) => ({ id, blessed_digest })).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -1239,7 +1240,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const tamperBlocks = health && ruleOutcomes.some((outcome) => health.tamper.rules.some((rule) => rule === outcome.rule) && outcome.mode === "enforce" && outcome.would_block);
   const healthFails = unresolvedHealthPolicy.length || health?.results.some(({ blocks }) => blocks) || tamperBlocks;
   const blocked = card.rules.length || card.degraded.length || card.tests.failed || unavailable;
-  const conclusion: Conclusion = healthFails || (blocked && (level === "verify" || level === "assure"))
+  let conclusion: Conclusion = healthFails || (blocked && (level === "verify" || level === "assure"))
     ? "failure"
     : blocked ? "neutral" : "success";
   // CP-0062: a default-branch run carries what it may tighten; the reviewed floor is the one at the tested commit.
@@ -1263,6 +1264,29 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       stale: candidateStale,
     }
     : null;
+  if (candidate && run && loaded?.policy.health && typeof candidateRef === "string") {
+    const observation = await observeHealthMerge({
+      cwd, run, workflow, candidate: { id: candidate.id, tested_commit: candidate.revision, member_work: candidate.member_work },
+      candidateRef, target: candidate.target, policyDigest: policyBlob,
+      reportsDigest: loaded.warning || loaded.ref !== candidate.target || unavailable || evidence.missing || evidence.malformed
+        ? null : sha256(jcs(data.map(({ bundle }) => ({ run: bundle.run, checks: bundle.checks })))),
+      initialRecords: healthInitialRecords, passed: !candidate.stale && conclusion === "success",
+      at: options.now, forge, readRevision: currentRevision,
+      readRecords: () => options.records.read([overlayPath]),
+      readPolicyDigest: async () => {
+        const refreshed = await policyFor(candidate.target, deps, options);
+        return !refreshed.warning && refreshed.ref === candidate.target ? policyBlobAt(candidate.target, cwd) : null;
+      },
+    });
+    const detail = observation.findings.length ? ` (${observation.findings.join(", ")})` : "";
+    card.why.push({ text: `merge safety: ${observation.verdict}${detail} · refresh before merging`, class: "host" });
+    if (observation.verdict === "re-evaluate" || observation.verdict === "unavailable") {
+      candidate.stale = true;
+      if ((level === "verify" || level === "assure") && ruleMode(loaded.policy, "health-ratchet") === "enforce") {
+        conclusion = "failure";
+      }
+    }
+  }
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
     ...(!unavailable && loaded && !loaded.warning && !evidence.missing && !evidence.malformed && !evidence.report.inconclusive &&
       (outcomeTouchesPacket === false || careful) && run && pr?.title && pr.createdAt && pr.mergedAt && pr.mergeCommit
