@@ -13,6 +13,7 @@ import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
 
 import { deriveOutcome, projectOutcomes, type OutcomeInput } from "./outcomes.js";
+export { keepPromiseObservation } from "./promise-records.js";
 
 export const recordsRef = "refs/tenet/records";
 
@@ -326,7 +327,9 @@ export class GitRecords implements RecordsStore {
     if (prefixes.length) {
       for (const entry of await readRawTree(oid, options)) {
         const name = entry.path.toString("utf8");
-        if (prefixes.some((prefix) => name.startsWith(prefix)) && /^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name)) {
+        if (prefixes.some((prefix) => name.startsWith(prefix)) &&
+            (/^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name) ||
+             /^promises\/(?:pr-[1-9][0-9]*|CP-[0-9A-HJKMNP-TV-Z]{4,52})\/observations\/[a-f0-9]{64}\.json$/.test(name))) {
           if (entry.mode !== "100644" && entry.mode !== "100755") {
             unreadable[name] = "";
             continue;

@@ -17,6 +17,7 @@ import { withDefinitionRequest } from "./approvals.js";
 import { defineNext } from "./define-loop.js";
 import { factoryPurpose, recordFactoryRun } from "./factory.js";
 import { factorySelectors } from "../policy/factory.js";
+import { applyPromiseDecision, promotedPromise, promiseDecisionEvidence, promoteContinuingPromises } from "../verify/promise-records.js";
 import { projectNextActions, projectWorkNext, thresholdGate } from "../views/next.js";
 import {
   actorFor,
@@ -842,6 +843,13 @@ export async function workClose(
     station: "close",
     endpoint,
     ...(input.reason ? { reason: input.reason } : {}),
+    ...(() => {
+      const promises = promoteContinuingPromises(events, {
+        work: identity.packet.id,
+        time: utcSeconds(options.now?.() ?? new Date()), data: { endpoint },
+      }, endpoint === "checked" || endpoint === "integrated");
+      return promises.length ? { "x-continuing-promises": promises } : {};
+    })(),
   }, { ...options, actor });
   const updated = await updatePacket(identity, (document) => {
     document.setIn(["stage"], "close");
@@ -1116,6 +1124,24 @@ export async function workDecide(
       );
     }
   }
+  let promiseDecision: ReturnType<typeof applyPromiseDecision> | undefined;
+  if (name === "replace-promise" || name === "retire-promise") {
+    const id = request.data?.promise ?? request.data?.promise_id;
+    if (typeof id !== "string") throw issue("TN-WORK-STALE", "The promise decision has no promise ID.", "Bind the request to a promoted promise.");
+    const promise = promotedPromise(events, id);
+    if (!promise) throw issue("TN-WORK-STALE", `Promise ${id} is not promoted in this work.`, "Use a promoted promise ID.");
+    const prior = events.find((event) => event.type === "decision.made" &&
+      (event.data?.["x-continuing-promise"] as { promise?: string } | undefined)?.promise === id);
+    if (prior) throw issue("TN-WORK-STALE", `Promise ${id} was already replaced or retired.`, "Use the current promise.");
+    const replacement = isObject(request.data?.replacement) ? request.data.replacement : undefined;
+    const owner = policy.owners?.find((entry) => entry.id === promise.owner || entry.name === promise.owner);
+    const ownerActor = owner && (actor === owner.id || actor === owner.name) ? promise.owner ?? actor : actor;
+    promiseDecision = applyPromiseDecision(promise, {
+      name, kind, actor: ownerActor, at: utcSeconds(now), proof: { strength: "local" }, local: true,
+      ...(replacement ? { replacement: replacement as { id: string; proving_cases: string[] } } : {}),
+      evidence: promiseDecisionEvidence(events, id),
+    });
+  }
   const event = await appendWorkEvent(identity, "decision.made", {
     kind,
     name,
@@ -1134,6 +1160,7 @@ export async function workDecide(
     } : {}),
     ...(typeof evaluation === "string" ? { evaluation } : {}),
     ...(reason ? { reason } : {}),
+    ...(promiseDecision ? { "x-continuing-promise": promiseDecision } : {}),
     proof: {
       strength: "local",
       via: "cli",
@@ -1155,6 +1182,8 @@ const localApprovals = new Set([
   "retire-obligation",
   "campaign-approval",
   "campaign approval",
+  "replace-promise",
+  "retire-promise",
 ]);
 const localWaivers = new Set([
   "accept-findings",
