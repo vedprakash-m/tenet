@@ -7,7 +7,7 @@
   "patternProperties": { "^x-": {} },
   "properties": {
     "schema_version": { "const": 1 },
-    "workers": { "type": "object", "minProperties": 1, "additionalProperties": false, "propertyNames": { "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" }, "patternProperties": { "^[A-Za-z0-9][A-Za-z0-9_.-]*$": { "$ref": "#/$defs/worker" } } },
+    "workers": { "type": "object", "minProperties": 1, "additionalProperties": false, "propertyNames": { "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$" }, "patternProperties": { "^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$": { "$ref": "#/$defs/worker" } } },
     "routing": { "$ref": "#/$defs/routing" },
     "environments": { "$ref": "#/$defs/named" },
     "identities": { "$ref": "#/$defs/named" },
@@ -21,9 +21,9 @@
   "required": ["workers"],
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
-    "name": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$" },
     "reference": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$" },
-    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$" },
+    "id": { "type": "string", "maxLength": 256, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$" },
     "named": { "type": "object", "additionalProperties": { "anyOf": [{ "type": "object", "additionalProperties": {} }, { "type": "string" }] }, "propertyNames": { "$ref": "#/$defs/id" } },
     "strings": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
     "worker": {

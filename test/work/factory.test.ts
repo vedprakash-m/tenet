@@ -135,3 +135,58 @@ test("explicit route persists from the start and factory text is refused before 
     await repo.cleanup();
   }
 });
+
+test("factory field and run selector table accepts ordinary names and refuses every credential shape", async () => {
+  const repo = await repository();
+  try {
+    const reference = "builder@sha256:" + "a".repeat(64);
+    const accepted = ["task-runner", "risk-reviewer", "desk-agent", "tokenizer", "documentationwriter", "secrets-scanner",
+      "agents/secrets-scanner.md", "token-counter", reference, "npm_audit", "sk-reviewer"];
+    const refused = [
+      ["ghp_", "abcd"], ["github_pat_", "abcdefgh"], ["xoxb-", "abcdefgh"],
+      ["sk-proj-", "abcdefgh"], ["sk-ant-", "abcdefgh"], ["sk-svcacct-", "abcdefgh"], ["sk-admin-", "abcdefgh"],
+      ["sk-", "abcdefghijklmnop"], ["sk_live_", "abcdefgh"], ["rk_test_", "abcdefgh"],
+      ["npm_", "abcdefghijklmnop"], ["AIza", "abcdefghijklmnopqrst"], ["AKIA", "A".repeat(16)], ["eyJ", "abcdefghijklmnop."],
+    ];
+    const base = { schema_version: 1, work: "CP-1234", by: "runner", type: "run.started", seq: 0, data: {
+      actor_chain: ["runner", "command", "card-1"],
+      environment: { adapter: "command", host_version: "1.2.3", platform: "win32", tested: true, allow_untested: false, usd_cap: null },
+    } };
+    const worker = { role: "builder", agent_definition: "agents/builder.md", model: "example" };
+    await repo.write("factory.yaml", JSON.stringify({ workers: { builder: worker }, routing: { default: "builder" } }));
+    for (const value of accepted) {
+      for (const field of ["worker", "role", "agent_definition", "model", "harness"] as const) {
+        const key = field === "worker" ? value : "builder";
+        const entry = field === "worker" ? worker : { ...worker, [field]: value };
+        const checked = validate("factory", { workers: { [key]: entry } });
+        assert.equal(checked.ok, true, `${field}: ${value}: ${JSON.stringify(checked.errors)}`);
+      }
+      for (const field of ["role", "complexity"] as const) {
+        assert.equal(validate("factory", { workers: { builder: worker }, routing: { rules: [{ worker: "builder", [field]: value }] } }).ok, true, `${field}: ${value}`);
+      }
+      const run_id = `run-${accepted.indexOf(value) + 10}`;
+      await repo.write("request.json", JSON.stringify({ ...base, run_id, data: { ...base.data, role: value, complexity: value } }));
+      const result = await recordRun("CP-1234", "request.json", { cwd: repo.path, now });
+      const event = JSON.parse(await readFile(path.join(repo.path, "tenet", "packets", "CP-1234-test", "events", result.result.events[0] + ".json"), "utf8"));
+      assert.equal(event.data.role, value);
+      assert.equal(event.data.complexity, value);
+    }
+    for (const [index, [prefix, body]] of refused.entries()) {
+      const value = prefix + body;
+      for (const field of ["worker", "role", "agent_definition", "model", "harness"] as const) {
+        const key = field === "worker" ? value : "builder";
+        const entry = field === "worker" ? worker : { ...worker, [field]: value };
+        const checked = validate("factory", { workers: { [key]: entry } });
+        assert.equal(checked.ok, false, `${field}: ${value}`);
+      }
+      for (const field of ["role", "complexity"] as const) {
+        assert.equal(validate("factory", { workers: { builder: worker }, routing: { rules: [{ worker: "builder", [field]: value }] } }).ok, false, `${field}: ${value}`);
+      }
+      await repo.write("request.json", JSON.stringify({ ...base, run_id: `run-${index + 100}`, data: { ...base.data, role: value } }));
+      await assert.rejects(recordRun("CP-1234", "request.json", { cwd: repo.path, now }), (error: unknown) =>
+        (error as { code?: string }).code === "TN-WORK-AUTHORITY" || (error as { code?: string }).code === "TN-SCHEMA");
+    }
+  } finally {
+    await repo.cleanup();
+  }
+});

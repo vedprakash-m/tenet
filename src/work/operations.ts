@@ -7,7 +7,7 @@ import { git } from "../core/git.js";
 import { jcs, sha256, ulid } from "../core/hash.js";
 import { message } from "../core/messages.js";
 import { fail, type Finding } from "../core/output.js";
-import { validate } from "../core/schema.js";
+import { safeFactoryText, validate } from "../core/schema.js";
 import { activeLeases } from "../kernel/leases.js";
 import { replay } from "../kernel/replay.js";
 import { subject } from "../kernel/subjects.js";
@@ -1851,8 +1851,13 @@ export async function recordRun(
   const previous = events.findLast((event) => event.data?.run_id === runIdValue && event.type === "run.started");
   const factory = await recordFactoryRun(identity.cwd, identity.packet, data, previous?.data);
   if (factory) {
-    if (data.role !== undefined) sanitized.role = runMetadataText(runType, "role", data.role);
-    if (data.complexity !== undefined) sanitized.complexity = runMetadataText(runType, "complexity", data.complexity);
+    for (const field of ["role", "complexity"] as const) {
+      const value = data[field];
+      if (value === undefined) continue;
+      if (!safeFactoryText(value)) throw issue("TN-WORK-AUTHORITY", `Run event ${runType} field ${field} is not a factory name.`,
+        "Use a bounded factory identifier, not opaque text or a credential.");
+      sanitized[field] = value;
+    }
     if (data.route !== undefined) sanitized.route = factorySelectors(data.route);
     sanitized.factory = factory;
   }

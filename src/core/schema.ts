@@ -50,11 +50,11 @@ export type ValidationResult = {
   errors: SchemaError[];
 };
 
-const factorySecret = /(?:^|[-_.:/@])(?:gh[pousr]_[A-Za-z0-9]{4,}|github_pat_[A-Za-z0-9_]{8,}|xox[baprs]-[A-Za-z0-9-]{8,}|sk-[A-Za-z0-9]{8,}|npm_[A-Za-z0-9]{8,}|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]{16,}\.)/i;
+const factorySecret = /(?:^|[-_.:/@])(?:gh[pousr]_[A-Za-z0-9]{4,}|github_pat_[A-Za-z0-9_]{8,}|xox[baprs]-[A-Za-z0-9-]{8,}|sk-(?:proj|ant|svcacct|admin)-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|[sr]k_(?:live|test)_[A-Za-z0-9]{8,}|npm_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]{16,}\.)/i;
 
-export function safeFactoryText(value: unknown, reference = false): value is string {
+export function safeFactoryText(value: unknown, _reference = false): value is string {
   if (typeof value !== "string" || value.length === 0 || value.length > 256) return false;
-  const grammar = reference ? /^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$/ : /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+  const grammar = /^[A-Za-z0-9][A-Za-z0-9_.:/@-]*$/;
   return grammar.test(value) && !factorySecret.test(value);
 }
 
@@ -79,6 +79,9 @@ function factoryReferences(value: unknown): SchemaError[] {
       if (!rule || typeof rule !== "object" || Array.isArray(rule)) return;
       const route = rule as Record<string, unknown>;
       worker(route.worker, `/routing/rules/${index}/worker`);
+      for (const field of ["role", "complexity"] as const) {
+        if (route[field] !== undefined && !safeFactoryText(route[field])) error(`/routing/rules/${index}/${field}`, `invalid ${field}`);
+      }
       if (typeof route.worker !== "string") return;
       const key = JSON.stringify([route.lane, route.role, route.complexity]);
       const prior = selectors.get(key);
@@ -87,7 +90,7 @@ function factoryReferences(value: unknown): SchemaError[] {
     });
   }
   for (const [id, item] of Object.entries(workers)) {
-    if (typeof id !== "string" || id.length > 64 || !safeFactoryText(id)) error("/workers", "invalid worker name");
+    if (typeof id !== "string" || !safeFactoryText(id)) error("/workers", "invalid worker name");
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const entry = item as Record<string, unknown>;
     for (const field of ["role", "agent_definition", "model", "harness"] as const) {

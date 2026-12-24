@@ -19,7 +19,7 @@ function startedFactory(value: unknown): FactoryRunRecord {
   }
   if (value.route === null) return { path: value.path, digest: value.digest, route: null };
   const route = value.route;
-  if (!object(route) || !safeFactoryText(route.worker) || route.worker.length > 64 || !safeFactoryText(route.role) ||
+  if (!object(route) || !safeFactoryText(route.worker) || !safeFactoryText(route.role) ||
       !safeFactoryText(route.agent_definition, true) ||
       (route.model !== undefined && !safeFactoryText(route.model, true)) ||
       (route.harness !== undefined && !safeFactoryText(route.harness, true))) {

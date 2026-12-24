@@ -122,7 +122,7 @@ test("ordinary factory names remain valid while real key shapes are refused", ()
     assert.equal(validate("factory", { workers: { [name]: { ...definition.workers.normal, role: name, model: name, harness: name } }, routing: { default: name } }).ok, true, name);
   }
   assert.equal(validate("factory", { workers: { builder: { ...definition.workers.normal, agent_definition: "agents/secrets-scanner.md" } } }).ok, true);
-  for (const key of ["ghp_abcd1234", "github_pat_abcd1234", "sk-abcd1234", "npm_abcd1234", "AKIA" + "A".repeat(16)]) {
+  for (const key of ["ghp_abcd1234", "github_pat_abcd1234", "sk-abcdefghijklmnop", "npm_abcd1234efgh5678", "AKIA" + "A".repeat(16)]) {
     assert.equal(validate("factory", { workers: { builder: { ...definition.workers.normal, model: key } } }).ok, false, key);
   }
 });
