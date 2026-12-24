@@ -8,11 +8,12 @@
 import { parse } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
-import { verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
+import { signReceipt, verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
 import { actionsAppId, supportsAssure } from "../policy/modes.js";
 import type { Policy } from "../policy/types.js";
 import { decisionRevision, makeRequest, type DecisionProof, type DecisionRequest, type DecisionRequestInput } from "./decisions.js";
-import { evidenceFilePath } from "./evidence.js";
+import { evidenceFilePath, keepEvidence } from "./evidence.js";
+import type { ExternalHoldoutCheck } from "./forge.js";
 import {
   keyChallengePaths, securityKeyTypes, verifyStoredKeyDecision, visionRatified, type KeyOwner,
 } from "./person-present.js";
@@ -39,6 +40,8 @@ export type AssureReadinessInput = {
   /** Kept decision records: requests, presentations, challenges, filed decisions and observations. */
   files: Readonly<Record<string, string>>;
   evidence?: RecordsStore | undefined;
+  /** Null when the live recorder could not establish a current success. */
+  currentHoldoutCheck?: number | null;
   /** The protected key that the attest job signs with. */
   verifyKey?: ReceiptKey | undefined;
   /** Set when the change turns `assure` on: the head an activation decision must be about. */
@@ -56,7 +59,7 @@ export function holdoutReceipt(binding: HoldoutBinding,
   outcome: { complete: boolean; passed: boolean; isolation: "declared"; check_run_id: number; app_id: number }) {
   return {
     schema_version: 1,
-    id: "external-holdout",
+    id: `external-holdout-${outcome.check_run_id}`,
     kind: "observation",
     method: "holdout",
     subject_digest: `sha256:${sha256(jcs(binding))}`,
@@ -64,22 +67,41 @@ export function holdoutReceipt(binding: HoldoutBinding,
   };
 }
 
-/** Where the one observation for this repository, revision, target policy and check is kept. */
-export function holdoutStorePath(binding: HoldoutBinding): string {
-  return `refs/tenet/evidence/sha256:${sha256(jcs(binding))}/external-holdout.json`;
+/** Each completed check run has its own immutable observation. */
+export function holdoutStorePath(binding: HoldoutBinding, checkId: number): string {
+  return `refs/tenet/evidence/sha256:${sha256(jcs(binding))}/external-holdout-${checkId}.json`;
+}
+
+export async function keepHoldoutObservation(binding: HoldoutBinding, appId: number, result: ExternalHoldoutCheck,
+  store: RecordsStore, key: ReceiptKey, wait?: () => Promise<unknown>): Promise<boolean> {
+  const receipt = holdoutReceipt(binding, {
+    complete: true, passed: result.passed, isolation: "declared", check_run_id: result.id, app_id: appId,
+  });
+  return keepEvidence(store, signReceipt(receipt, key), wait);
 }
 
 async function holdoutProblem(input: AssureReadinessInput, check: string, app: number): Promise<string | null> {
   const binding: HoldoutBinding = { repository: input.repository, tested_commit: input.tested_commit,
     policy_digest: input.policy_digest, check };
   const absent = `a signed observation of the external holdout check "${check}" for this revision and target policy`;
-  if (!input.evidence || !input.verifyKey) return `${absent} (no evidence store or verification key)`;
+  if (input.currentHoldoutCheck === null) return absent;
+  if (!input.evidence?.readDirectory || !input.verifyKey) return `${absent} (no evidence store or verification key)`;
   try {
-    const file = evidenceFilePath(holdoutStorePath(binding));
-    const bytes = (await input.evidence.read([file])).files[file];
-    if (bytes === undefined) return absent;
-    const signed = JSON.parse(bytes) as SignedReceipt;
-    if (!verifyReceipt({ receipt: signed.receipt, envelope: signed.envelope, public_key: input.verifyKey }).valid) {
+    const directory = `sha256:${sha256(jcs(binding))}`;
+    const { files } = await input.evidence.readDirectory(directory);
+    const newest = Object.keys(files).flatMap((name) => {
+      const id = /^external-holdout-(\d+)\.json$/.exec(name.slice(directory.length + 1))?.[1];
+      return name.startsWith(directory + "/") && id ? [{ name, id: BigInt(id) }] : [];
+    }).sort((a, b) => a.id === b.id ? 0 : a.id > b.id ? -1 : 1);
+    const latest = newest[0];
+    if (!latest || latest.id === newest[1]?.id || latest.id <= 0 || latest.id > BigInt(Number.MAX_SAFE_INTEGER) ||
+        input.currentHoldoutCheck !== undefined && latest.id !== BigInt(input.currentHoldoutCheck)) return absent;
+    const id = Number(latest.id);
+    const expected = holdoutStorePath(binding, id);
+    if (latest.name !== evidenceFilePath(expected)) return absent;
+    const signed = JSON.parse(files[latest.name]!) as SignedReceipt;
+    if (signed.envelope?.store_path !== expected ||
+        !verifyReceipt({ receipt: signed.receipt, envelope: signed.envelope, public_key: input.verifyKey }).valid) {
       return `${absent} (the signature cannot be verified)`;
     }
     const observed = (signed.receipt as { observation?: Record<string, unknown> }).observation ?? {};
@@ -89,9 +111,7 @@ async function holdoutProblem(input: AssureReadinessInput, check: string, app: n
     if (observed.complete !== true || observed.passed !== true || observed.isolation !== "declared") {
       return `${absent} (it does not say the check completed and passed, with its isolation declared)`;
     }
-    if (!Number.isSafeInteger(observed.check_run_id) || Number(observed.check_run_id) < 1) {
-      return `${absent} (it names no check run)`;
-    }
+    if (observed.check_run_id !== id) return `${absent} (it names a different check run)`;
     if (observed.app_id !== app) return `${absent} (the check run was not made by the pinned App ${app})`;
     return null;
   } catch {
@@ -217,6 +237,7 @@ export type AssureGateInput = {
   evidence?: RecordsStore | undefined;
   verifyKey?: ReceiptKey | undefined;
   now: Date;
+  captureHoldout?: (binding: HoldoutBinding, appId: number) => Promise<number | null>;
 };
 
 export type AssureGate = {
@@ -261,9 +282,23 @@ export async function assureGate(input: AssureGateInput): Promise<AssureGate | n
     records.readObservations?.()]).catch(() => []);
   const owners = input.policy.owners ?? [];
   const bots = input.policy.bots ?? [];
+  const policyDigest = await policyDigestAt(input.cwd, input.base) ?? "";
+  const holdout = input.policy.holdout;
+  let currentHoldoutCheck: number | null | undefined;
+  if (input.captureHoldout) {
+    currentHoldoutCheck = null;
+    if ((active || input.policy.level === "verify") && policyDigest && holdout?.mode === "external" &&
+        holdout.check && holdout.check === proposed.holdout?.check &&
+        holdout.app !== undefined && holdout.app === proposed.holdout?.app) {
+      currentHoldoutCheck = await input.captureHoldout({
+        repository: input.repository, tested_commit: input.tested, policy_digest: policyDigest, check: holdout.check,
+      }, holdout.app);
+    }
+  }
   const facts: AssureReadinessInput = {
     policy: proposed, owners, bots, repository: input.repository, tested_commit: input.tested,
-    policy_digest: await policyDigestAt(input.cwd, input.base) ?? "",
+    policy_digest: policyDigest,
+    ...(currentHoldoutCheck === undefined ? {} : { currentHoldoutCheck }),
     vision_digest: await visionDigest(input),
     files: Object.assign({}, ...snapshots.map((snapshot) => snapshot?.files)) as Record<string, string>,
     evidence: input.evidence, verifyKey: input.verifyKey,

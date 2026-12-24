@@ -21,11 +21,12 @@ test("the holdout result counts only as declared, with its check run, from the p
   const binding = { repository: "fixture/project", tested_commit: "a".repeat(40), policy_digest: "sha256:policy", check: "hidden-cases" };
   const good = { complete: true, passed: true, isolation: "declared", check_run_id: 991, app_id: 4242 };
   const refused = async (outcome: object, app: number | null = 4242, signer = signing) => {
-    const signed = signReceipt(holdoutReceipt(binding, { ...good, ...outcome }), signer);
-    const file = evidenceFilePath(holdoutStorePath(binding));
+    const observed = { ...good, ...outcome };
+    const signed = signReceipt(holdoutReceipt(binding, observed), signer);
+    const file = evidenceFilePath(holdoutStorePath(binding, observed.check_run_id));
     const { missing } = await assureReadiness({ ...binding, verifyKey, owners: [], bots: [], files: {}, vision_digest: null,
       policy: { standard: "~0.1", holdout: { mode: "external", check: binding.check, app: app ?? undefined } },
-      evidence: { read: async () => ({ tip: null, files: { [file]: JSON.stringify(signed) } }) } as never });
+      evidence: { readDirectory: async () => ({ tip: null, files: { [file]: JSON.stringify(signed) } }) } as never });
     return missing.some((item) => item.includes("external holdout check") || item.includes("holdout.app"));
   };
   assert.equal(await refused({}), false, "the pinned App's complete result");

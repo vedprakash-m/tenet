@@ -38,7 +38,7 @@ import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 import { countsWithoutSignature } from "./person-present.js";
-import { assureGate } from "./assure-readiness.js";
+import { assureGate, keepHoldoutObservation } from "./assure-readiness.js";
 import { approvalsOwed } from "./approvals-by-risk.js";
 import { campaignRecord, campaignRequestEligible, campaignRequestPending, campaignTargetLevel } from "./campaign-record.js";
 import { mergedPromiseObservations, type PromiseRecord } from "./promise-records.js";
@@ -1519,11 +1519,23 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     notes.push(reason);
   }
   // Nothing here runs unless the target or the change asks for `assure`.
+  const externalHoldout = forge.externalHoldoutCheck?.bind(forge);
   const assure = loaded && !loaded.warning ? await assureGate({
-    cwd, repository: event.repository, policy: loaded.policy, base: tested.base, tested: tested.commit, pr, evaluation,
+    cwd, repository: event.repository, policy: loaded.policy, base: loaded.ref, tested: tested.commit, pr, evaluation,
     loadHead: () => deps.policy ? deps.policy(tested.commit, cwd) : loadPolicy({ ref: tested.commit, cwd }),
     records: options.records, evidence: options.evidence,
     verifyKey: options.healthIntegrationVerifyKey ?? options.signingKey, now,
+    ...(externalHoldout ? { captureHoldout: async (binding, appId) => {
+      const { evidence, signingKey, waitForRetry } = options;
+      if (!run || unavailable || !evidence || !signingKey) return null;
+      try {
+        const result = await externalHoldout(binding.tested_commit, binding.check, appId);
+        if (result === null) return null;
+        return await keepHoldoutObservation(binding, appId, result, evidence, signingKey, waitForRetry) ? result.id : null;
+      } catch {
+        return null;
+      }
+    } } : {}),
   }) : null;
   if (assure?.missing.length) {
     const reason = `assure: missing ${assure.missing.join("; ")}`;
