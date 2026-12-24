@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
-import { catFileBatch, git, gitEnvironment, readBlobsById, readRawTree } from "../core/git.js";
+import {
+  catFileBatch as readBatch, git as runGit, gitEnvironment, readBlobsById as readBlobs, readRawTree as readTree, type GitOptions,
+} from "../core/git.js";
 import { validate } from "../core/schema.js";
 import { replayWorkGraph } from "../kernel/reduce.js";
 import { jcs, sha256 } from "../core/hash.js";
@@ -7,6 +9,13 @@ import { match } from "../policy/selectors.js";
 import type { Selector } from "../policy/types.js";
 import type { Event } from "../types/generated.js";
 import { advanceDurability, emptyDurabilityState, inverseDurabilityPatch, type DurabilityHistory, type DurabilityState } from "./durability.js";
+
+/** This view never uses the network, so none of its Git readers may fetch. Other commands rely on fetching. */
+const offline = <T extends GitOptions>(options: T): T => ({ ...options, env: gitEnvironment(options.env) });
+const git = (args: string[], options: GitOptions) => runGit(args, offline(options));
+const readRawTree = (oid: string, options: GitOptions) => readTree(oid, offline(options));
+const readBlobsById: typeof readBlobs = (ids, options = {}) => readBlobs(ids, offline(options));
+const catFileBatch: typeof readBatch = (revision, names, options = {}) => readBatch(revision, names, offline(options));
 
 export type DurabilityHistoryOptions = {
   cwd?: string; head?: string; pageSize?: number;

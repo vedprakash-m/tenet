@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { git, catFileBatch, gitEnvironment } from "../core/git.js";
+import { git, catFileBatch } from "../core/git.js";
 import { message } from "../core/messages.js";
 import { fail, type Finding } from "../core/output.js";
 
@@ -45,7 +45,6 @@ function readBlob(cwd: string, oid: string, limit: number, inspectHeader: boolea
   return new Promise((resolve, reject) => {
     const child = spawn("git", ["cat-file", "blob", oid], {
       cwd,
-      env: gitEnvironment(),
       stdio: ["ignore", "pipe", "ignore"],
       windowsHide: true,
     });
