@@ -1433,6 +1433,11 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           number: pr.number, title: pr.title, createdAt: pr.createdAt, mergedAt: pr.mergedAt,
           mergeCommit: pr.mergeCommit, lastEditedAt: pr.lastEditedAt === undefined ? "unknown" : pr.lastEditedAt,
         },
+        people: {
+          merger: pr.mergedBy,
+          owners: (loaded.policy.owners ?? []).flatMap(({ forge_accounts }) => forge_accounts ?? []),
+          bots: (loaded.policy.bots ?? []).flatMap(({ forge_accounts }) => forge_accounts ?? []),
+        },
         run, acceptance, touchesPacket: !!careful, ...(careful ? { careful } : {}), unavailable: false, checkFailedAfterPass: evidence.checkFailedAfterPass, level, now,
         ruleModes: Object.fromEntries(ruleOutcomes.map(({ rule }) => [rule, ruleMode(loaded.policy, rule)])),
       } }

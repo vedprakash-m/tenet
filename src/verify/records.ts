@@ -12,6 +12,7 @@ import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
 
+import { attributeChange, attributionPath } from "./attribution.js";
 import { deriveOutcome, projectOutcomes, type OutcomeInput } from "./outcomes.js";
 
 export const recordsRef = "refs/tenet/records";
@@ -43,7 +44,11 @@ export type RecordEntry = {
   fullCard?: string;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
-  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean };
+  outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & {
+    signed: boolean;
+    /** Accounts stay in memory: attribution keeps only their kind. */
+    people?: { merger?: string | undefined; owners: string[]; bots: string[] };
+  };
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -137,6 +142,16 @@ function outcomeFiles(
   if (!change && !existingEvents.some(({ type }) => type === "work.closed")) return {};
   const events = change?.events ?? [];
   const files: Lines = Object.fromEntries(events.map((event) => [`${prefix}${event.id}.json`, jcs(event) + "\n"]));
+  const closed = events.find(({ type }) => type === "work.closed");
+  const attribution = attributionPath(card.tested.commit);
+  // Written once, with the outcome; a record already there is never replaced.
+  if (closed && snapshot.files[attribution] === undefined) {
+    files[attribution] = jcs(attributeChange({
+      commit: card.tested.commit, work: outcome.careful?.data.packet ?? work,
+      verified: closed.data?.endpoint === "integrated", careful: outcome.careful?.authors,
+      merger: outcome.people?.merger, owners: outcome.people?.owners ?? [], bots: outcome.people?.bots ?? [],
+    })) + "\n";
+  }
   const streams = new Map<string, Event[]>();
   const others = new Set(Object.keys(snapshot.files).flatMap((name) => {
     const match = /^works\/(pr-[1-9][0-9]*)\/events\/[^/]+\.json$/.exec(name);
@@ -184,7 +199,7 @@ export async function keepRecord(
     `${prefix}latest`,
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
-  if (entry.outcome) paths.push("works/", "board/board.json");
+  if (entry.outcome) paths.push("works/", "board/board.json", attributionPath(entry.card.tested.commit));
   const reported = new Set<string>();
   if (entry.healthObservations?.length) paths.push(`health/observations/${entry.at.slice(0, 7)}.jsonl`);
   for (let retry = 0; retry <= 8; retry += 1) {

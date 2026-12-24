@@ -1,3 +1,4 @@
+import { readAttribution } from "../verify/attribution.js";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { commandHelp } from "../core/cli-help.js";
@@ -153,6 +154,7 @@ async function readRecordsSnapshot(
 			(filename) =>
 				filename.startsWith("board/") ||
 				filename.startsWith("works/") ||
+				filename.startsWith("attribution/") ||
 				filename.startsWith("decisions/") ||
 				filename.startsWith("observations/") ||
 				filename.startsWith("proof/") ||
@@ -232,6 +234,12 @@ async function readRecordsSnapshot(
 			} else {
 				alpha0Records[filename] = jsonValue(contents, filename);
 			}
+			continue;
+		}
+		if (filename.startsWith("attribution/")) {
+			const commit = filename.slice("attribution/".length, -".json".length);
+			const attribution = readAttribution(Buffer.from(contents).toString("utf8"), commit);
+			if (attribution) snapshot.attributions = { ...snapshot.attributions, [commit]: attribution };
 			continue;
 		}
 		const value = jsonValue(contents, filename);

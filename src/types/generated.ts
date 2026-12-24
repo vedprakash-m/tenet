@@ -271,6 +271,12 @@ export type Board = {
   unit: string;
   sample_size: number;
 };
+  authorship?: {
+  agent: number;
+  person: number;
+  unknown: number;
+  total: number;
+};
 };
   escalations?: Array<string | {
   work: string;
