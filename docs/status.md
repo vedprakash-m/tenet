@@ -4,6 +4,8 @@ This page names shipped behavior, advisory behavior and work that is not built y
 
 Core and runner 0.4.5 are the current pair on npm; 0.4.4, 0.4.3, 0.4.1 and 0.4.0 remain available.
 
+The section "On `main`, not yet published" names what comes after 0.4.5. Installing from npm does not give you those parts yet.
+
 ## Shipped by release
 
 | Capability | Today | Release |
@@ -31,6 +33,28 @@ Core and runner 0.4.5 are the current pair on npm; 0.4.4, 0.4.3, 0.4.1 and 0.4.0
 | Health diagnostic wording | Built. Proof-card and health reasons lead with plain words and put error codes in parentheses. | Main |
 | Outside pilot protocol | E1-E12 are approved. A named project, dates, contact and publication boundary are still required. The pilot is not started. | Protocol approved; pilot not started |
 
+## On `main`, not yet published
+
+Works now:
+
+- `tenet doctor --readiness` reports what each area still misses, and `tenet status --reviews` lists work waiting for a person. No area can be reported ready yet, because some facts it needs are still unknown.
+- A verifier agent card and its stop-and-escalate skill. A person or tool assigns it by hand; no loop starts it.
+- `tenet build --target claude-code` writes the files Claude Code needs, with a guard for protected files. The guard covers file edits, not shell commands.
+- `tenet import` creates unapproved work from Markdown files and folders, and from saved GitHub issue or pull-request lists.
+- Findings from SARIF security-scan reports.
+- `tenet board --durability` shows what lasted for 30 days, and says what it cannot see.
+- An approval stops counting when its review is edited or dismissed. In 0.4.5 a dismissed review still counts.
+- At `verify` and `assure`, with health enforced and an approved starting commit, a gap in the merge records older than 24 hours holds back new express and quick pull requests in the affected area.
+
+In the code, but off or not connected to a command or loop:
+
+- delegation of a decision, campaigns and continuing promises;
+- automatic tightening of the health baseline;
+- signed decisions with a security key; `assure` itself is not available;
+- routing of factory work, and reading mutation-test reports;
+- fix hints for agents: `tenet verify --local --work` writes them, but no agent reads them yet;
+- an independent reader of the specification, which is not in the npm package and is unfinished: it agrees with 83 of the 91 stored cases.
+
 ## Records
 
 The publication workflow from PR [#224](https://github.com/vedprakash-m/tenet/pull/224) is merged. The remote records ref exists; it does not prove that every merged change has a verified outcome.
@@ -47,10 +71,8 @@ PR [#236](https://github.com/vedprakash-m/tenet/pull/236) merged the repository 
 
 Not built:
 
-- automatic baseline tightening;
-- merge-time health atomicity (0.4.5 reports merge safety on the proof card, but Tenet does not itself stop or make a merge);
+- merge-time health atomicity (Tenet reports merge safety on the proof card, but does not itself stop or make a merge);
 - protected supervision of checks from other tools (since 0.4.4 it covers only Tenet's own checker);
-- 30-day durability view;
 - enforced health policy for this repository.
 
 See [Health indicators](health.md).
