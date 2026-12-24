@@ -780,6 +780,9 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         ...(options.waitForRetry ? { wait: options.waitForRetry } : {}),
       }).catch(() => undefined);
       if (kept) result.healthBaseline = kept;
+      if (!kept || kept.status === "refused") {
+        card.why.push({ text: `automatic health limits not tightened: ${tightenRefusalText(kept)}`, class: "host" });
+      }
     }
     if (result.wrote) {
       for (const handoff of result.healthRequests ?? []) {
@@ -813,6 +816,18 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   void evidenceDegraded;
   if (options.publishCheck !== false) await publish(results, summaries(results, options).text, options);
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
+}
+
+/** Why the recorder left the automatic limits as they were, in words; `undefined` is a write that failed. */
+function tightenRefusalText(kept: KeepBaselineResult | undefined): string {
+  if (kept?.status !== "refused") return "the new limits could not be written";
+  const { reason } = kept.refusal;
+  return {
+    "cas-stale": "the records kept changing",
+    unsigned: "the new limits could not be signed",
+    "evidence-not-kept": "the signed copy could not be kept",
+    "invalid-overlay": "the saved limits could not be read",
+  }[reason] ?? reason;
 }
 
 async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[], deps: VerifyDeps,
