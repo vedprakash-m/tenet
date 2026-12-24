@@ -1368,7 +1368,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (loaded?.policy.express && !loaded.warning && run && pr && !pr.mergedAt) {
     Object.assign(card, { "x-express": await expressGrant({
       policy: loaded.policy, change: expressChange, card, checks: data.flatMap(({ bundle }) => bundle.checks),
-      run, signed: !!options.signingKey, pr: pr.number, store: options.records, wait: options.waitForRetry,
+      run, signed: !!options.signingKey, pr: pr.number, state: pr.state, store: options.records, wait: options.waitForRetry,
     }) });
   }
   const level = loaded?.requiredLevel ?? policyLevelHint ?? loaded?.policy.level ?? "observe";

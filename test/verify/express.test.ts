@@ -39,7 +39,7 @@ function ask(extra: Record<string, unknown> = {}) {
   return expressGrant({
     policy: policy(), change: { files: [file("web/page.ts")] }, card: card(),
     checks: [{ name: "unit", outcome: "success", exit_code: 0 }],
-    run: { startedAt: at, conclusion: "success" }, signed: false, pr: 1, store: store(),
+    run: { startedAt: at, conclusion: "success" }, signed: false, pr: 1, state: "open", store: store(),
     wait: async () => {}, ...extra,
   });
 }

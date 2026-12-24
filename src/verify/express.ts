@@ -25,6 +25,8 @@ export type ExpressInput = {
   run: { startedAt: string; conclusion?: string | null | undefined };
   signed: boolean;
   pr: number;
+  /** The forge's own word; only "open" can be granted. */
+  state: "open" | "closed" | undefined;
   store: RecordsStore;
   wait?: (() => Promise<unknown>) | undefined;
 };
@@ -59,8 +61,9 @@ export async function readExpressChange(base: string, tested: string, cwd: strin
   return { files };
 }
 
-function claimReasons({ policy, card, checks, run, signed }: ExpressInput): string[] {
+function claimReasons({ policy, card, checks, run, signed, state }: ExpressInput): string[] {
   const reasons: string[] = [];
+  if (state !== "open") reasons.push("the pull request is not known to be open");
   if ((policy.level === "verify" || policy.level === "assure") && !signed) reasons.push("no signing attest job");
   if (run.conclusion !== "success") reasons.push("the test run did not succeed");
   reasons.push(...card.degraded, ...card.rules.map((rule) => rule.reason));
