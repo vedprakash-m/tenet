@@ -207,6 +207,20 @@ export type Board = {
   title?: string;
   station?: string;
   read_only?: boolean;
+  counts?: {
+  total: number;
+  automated: number;
+  by_hand: number;
+  unresolved: number;
+  excluded: number;
+};
+  halted?: boolean;
+  cost_per_outcome?: {
+  value: number | null;
+  unit: string | null;
+  source: string | null;
+  status: "known" | "estimated" | "unavailable";
+};
 }>;
   conflicts?: Array<{
   work: string;

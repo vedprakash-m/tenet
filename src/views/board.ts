@@ -7,6 +7,7 @@ import type {
 	BoardSnapshot,
 	BoardWorkSnapshot,
 } from "./board-snapshot.js";
+import { campaignFields, campaignLine } from "./campaign.js";
 
 type BoardItem = NonNullable<Board["items"]>[number];
 type DecisionQueueItem = Exclude<
@@ -1243,6 +1244,7 @@ export function projectBoard(
 						...(typeof campaign.read_only === "boolean"
 							? { read_only: campaign.read_only }
 							: {}),
+						...campaignFields(campaign),
 					},
 		),
 		conflicts,
@@ -1570,7 +1572,7 @@ function renderMarkdown(board: Board): string {
 			lines.push(
 				typeof campaign === "string"
 					? `  ${markdownEscape(campaign)}`
-					: `  ${markdownEscape(campaign.id ?? campaign.title ?? "campaign")}`,
+					: `  ${markdownEscape(campaign.id ?? campaign.title ?? "campaign")}${markdownEscape(campaignLine(campaign))}`,
 			);
 		}
 	}
