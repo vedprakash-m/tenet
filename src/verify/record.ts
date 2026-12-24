@@ -7,7 +7,7 @@ import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
-import { readinessHealthReceipt, type ObservedAreaHealth } from "../core/readiness-health.js";
+import { readinessCommitDigest, readinessHealthReceipt, type ObservedAreaHealth } from "../core/readiness-health.js";
 import { signReceipt, type ReceiptKey } from "../core/sign.js";
 import { loadKit, loadPolicy, loopStep, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
@@ -89,6 +89,7 @@ type Evaluation = CardResult & {
   healthIntegration?: { areas: string[]; enforced: boolean; fact?: NonNullable<Integration["fact"]> };
   readinessHealth?: {
     policyDigest: string;
+    workflow: string;
     local: Record<string, ObservedAreaHealth>;
     replayRequired: boolean;
     replayed?: Record<string, { state: ObservedAreaHealth }>;
@@ -846,6 +847,29 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
   void lost;
   void evidenceDegraded;
   if (options.publishCheck !== false) await publish(results, summaries(results, options).text, options);
+  const listed = results.find(({ wrote, readinessHealth }) => wrote && readinessHealth?.signed);
+  const defaultBranch = event.kind === "workflow_run" ? event.run.default_branch : undefined;
+  if (listed?.readinessHealth && defaultBranch && evidence && signingKey && forge.defaultBranchTestRuns) {
+    try {
+      const tip = listed.card.tested.commit;
+      const expected = `ref: refs/heads/${defaultBranch}\tHEAD\n${tip}\tHEAD`;
+      const readTip = () => git(["ls-remote", "--symref", "origin", "HEAD"], { cwd: options.cwd });
+      if ((await readTip()).trim() === expected) {
+        const payload = await forge.defaultBranchTestRuns(defaultBranch, listed.readinessHealth.workflow, options.now());
+        if ((await readTip()).trim() === expected) {
+          const stamp = payload.window.to.replace(/[-:]/g, "");
+          const subject = { kind: "commit", digest: readinessCommitDigest(tip) };
+          const signed = signReceipt({
+            id: `test-runs-${stamp}`, subject, claims: ["readiness:test-runs"], method: "observe",
+            result: "pass", producer: { source: "ci" }, kind: "observation", payload,
+          }, signingKey);
+          await keepEvidence(evidence, signed, options.waitForRetry);
+        }
+      }
+    } catch (error) {
+      reportRecorderStorageError(evidenceRef, "keep readiness test runs failed", error);
+    }
+  }
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
 }
 
@@ -1659,7 +1683,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         return [name, holding ? "ready" : "unknown"];
       }));
       readinessHealth = {
-        policyDigest: digest, local, replayRequired: !!(options.healthIntegrationAnchor || loaded.policy.health?.integration_anchor),
+        policyDigest: digest, workflow, local, replayRequired: !!(options.healthIntegrationAnchor || loaded.policy.health?.integration_anchor),
       };
     }
   }

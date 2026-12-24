@@ -1,6 +1,8 @@
 import { jcs, sha256 } from "../core/hash.js";
+import type { TestRuns } from "../core/readiness-runs.js";
 import { parseDecisionReply, type DecisionAnswerEvent } from "./decisions.js";
 import { bundleLimit, readArtifact, type BundleData } from "./bundle.js";
+import { readReadinessRuns } from "./readiness-history.js";
 
 export type PullRequest = {
   number: number;
@@ -59,6 +61,7 @@ export interface ForgeAdapter {
   downloadBundles(run: WorkflowRun): Promise<Downloaded>;
   jobReran?(run: WorkflowRun, job: BundleJob, artifactCreatedAt?: string): Promise<boolean | null>;
   latestRun(head: string, workflow: string): Promise<WorkflowRun | null>;
+  defaultBranchTestRuns?(branch: string, workflow: string, at: Date): Promise<TestRuns>;
   pullRequestCommitters?(number: number): Promise<string[]>;
   pullRequestReviews?(number: number): Promise<PullRequestReview[]>;
   postDecisionRequest?(number: number, markdown: string): Promise<{ visible_source_id: string; presented_at: string }>;
@@ -318,6 +321,14 @@ export class GitHubForge implements ForgeAdapter {
     const body = { name: "Tenet", status: "completed", conclusion: check.conclusion, output: { title: "Tenet", summary: check.summary } };
     if (existing) await this.call("PATCH", `/check-runs/${String(existing.id)}`, body);
     else await this.call("POST", "/check-runs", { ...body, head_sha: check.head });
+  }
+
+  defaultBranchTestRuns(branch: string, workflow: string, at: Date): Promise<TestRuns> {
+    return readReadinessRuns({
+      repository: this.repository, branch, at,
+      read: (resource) => this.call("GET", resource),
+      matches: (row) => matchesWorkflow({ workflow: text(row.name), path: workflowFile(text(row.path)) }, workflow),
+    });
   }
 
   async latestRun(head: string, workflow: string): Promise<WorkflowRun | null> {

@@ -8,6 +8,7 @@ import { jcs, sha256 } from "../../dist/core/hash.js";
 import { loadPolicy } from "../../dist/policy/index.js";
 import { loadKit } from "../../dist/policy/kit.js";
 import { healthScopeDigest } from "../../dist/verify/health.js";
+import { GitHubForge } from "../../dist/verify/forge.js";
 import { fakeTty } from "../helpers/fakeTty.ts";
 import { packageVersion } from "../helpers/packageVersion.ts";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
@@ -99,11 +100,44 @@ test("the protected recorder supplies local doctor with area health for the exac
     { name: "unit", exit_code: 0, outcome: "success", duration_ms: 1, report: "unit.xml",
       inputs: [], report_sha256: sha256(junit) }],
   }))], ["health.json", bytes], ["unit.xml", junit]]);
+  const historical = (id: number, attempt: number, status: string, updated: string, conclusion: string | null) => ({
+    id, workflow_id: 17, name: "Tenet tests", path: ".github/workflows/tenet-tests.yml",
+    run_attempt: attempt, status, conclusion, head_sha: head, head_branch: "main",
+    repository: { full_name: repository }, head_repository: { full_name: repository },
+    created_at: "2026-11-18T21:00:00Z", updated_at: `2026-12-24T22:${updated}:00Z`,
+  });
+  const history = [
+    historical(44, 2, "in_progress", "45", null),
+    historical(42, 2, "completed", "40", "success"),
+    historical(40, 1, "completed", "30", "success"),
+    historical(39, 1, "completed", "25", "success"),
+  ];
+  const jobFacts: Record<string, [string, string]> = {
+    "39/1": ["20", "success"], "40/1": ["25", "success"],
+    "42/1": ["30", "failure"], "42/2": ["35", "success"], "44/1": ["40", "failure"],
+  };
+  let listings = 0;
   const calls: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: URL) => {
     const route = url.pathname.replace("/repos/" + repository, "");
     calls.push(route);
     if (route === "/commits/" + head + "/pulls") return Response.json([]);
+    if (route === "/actions/runs") {
+      assert.equal(url.searchParams.get("branch"), "main");
+      assert.equal(url.searchParams.get("status"), null);
+      assert.ok((url.searchParams.get("created") ?? "").split("..")[0]! < history[0]!.created_at);
+      listings += 1;
+      return Response.json({ total_count: history.length, workflow_runs: history });
+    }
+    const job = /^\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs$/.exec(route);
+    if (job) {
+      const facts = jobFacts[`${job[1]}/${job[2]}`];
+      assert.ok(facts, "only finished attempts request job metadata");
+      const [minute, conclusion] = facts;
+      return Response.json({ total_count: 1, jobs: [{ id: 1, run_id: Number(job[1]), head_sha: head,
+        status: "completed", conclusion, started_at: `2026-12-24T22:${minute}:00Z`,
+        completed_at: `2026-12-24T22:${minute}:10Z` }] });
+    }
     if (route === "/actions/runs/42/artifacts") return Response.json({ artifacts: [{ id: 2, name: "tenet-bundle-test-0", size_in_bytes: artifact.length }] });
     if (route === "/actions/artifacts/2/zip") return new Response(new Uint8Array(artifact));
     throw new Error("unexpected forge request " + route);
@@ -144,6 +178,11 @@ test("the protected recorder supplies local doctor with area health for the exac
     return result.output.result.areas.find(({ name }: { name: string }) => name === "payments");
   };
   const area = await readiness();
+  assert.equal(area.criteria["checks-speed-stability"], "missing", JSON.stringify(area));
+  assert.equal(area.evidence.runs, 5);
+  assert.equal(area.evidence.successful_runs, 3);
+  assert.equal(listings, 2, "the recorder verifies the same run inventory after reading its jobs");
+  assert.ok(!calls.includes("/actions/runs/44/attempts/2/jobs"), "the active attempt has no completed result");
   assert.equal(area.criteria.health, "met", JSON.stringify(area));
   assert.equal(area.criteria.environment, "not-claimed", "a health receipt cannot prove the run environment");
   process.env.TENET_SIGNING_KEY = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -156,4 +195,53 @@ test("the protected recorder supplies local doctor with area health for the exac
   repo.git(["update-ref", "refs/remotes/origin/main", newer]);
   assert.equal((await readiness()).criteria.health, "unknown");
   assert.equal(calls.length, count, "offline doctor must not call the forge");
+});
+
+test("the forge keeps a covered window with more than 50 runs and refuses a changing inventory", async () => {
+  const commit = "a".repeat(40);
+  const repo = { full_name: repository };
+  const time = (minute: number, seconds = "00") =>
+    `2026-12-24T22:${String(minute).padStart(2, "0")}:${seconds}Z`;
+  const listed = Array.from({ length: 52 }, (_, index) => {
+    const id = index + 1;
+    return {
+      id, workflow_id: 17, name: "Tenet tests", path: ".github/workflows/tenet-tests.yml",
+      run_attempt: 1, status: "completed", conclusion: "success", head_sha: commit, head_branch: "main",
+      repository: repo, head_repository: repo, created_at: "2026-12-24T21:00:00Z", updated_at: time(id),
+    };
+  });
+  const jobsRead: number[] = [];
+  let listings = 0;
+  let changes = false;
+  const forge = new GitHubForge(repository, async (method, resource) => {
+    assert.equal(method, "GET");
+    const url = new URL(resource, "https://forge.invalid");
+    if (url.pathname.endsWith("/actions/runs")) {
+      listings += 1;
+      const workflow_runs = changes && listings === 2
+        ? listed.map((row) => row.id === 52 ? { ...row, run_attempt: 2, status: "in_progress" } : row)
+        : listed;
+      return { status: 200, data: { total_count: workflow_runs.length, workflow_runs } };
+    }
+    const path = /\/actions\/runs\/(\d+)\/attempts\/1\/jobs$/.exec(url.pathname);
+    assert.ok(path);
+    const id = Number(path[1]);
+    jobsRead.push(id);
+    return { status: 200, data: { total_count: 1, jobs: [{
+      id, run_id: id, head_sha: commit, status: "completed", conclusion: "success",
+      started_at: time(id - 1), completed_at: time(id - 1, "10"),
+    }] } };
+  });
+
+  const covered = await forge.defaultBranchTestRuns("main", ".github/workflows/tenet-tests.yml", new Date(at));
+  assert.equal(covered.complete, true);
+  assert.equal(covered.window.from, time(2, "01"));
+  assert.equal(covered.runs.length, 50);
+  assert.deepEqual(jobsRead, Array.from({ length: 50 }, (_, i) => 52 - i));
+  assert.equal(listings, 2);
+
+  listings = 0;
+  changes = true;
+  const changed = await forge.defaultBranchTestRuns("main", ".github/workflows/tenet-tests.yml", new Date(at));
+  assert.equal(changed.complete, false);
 });

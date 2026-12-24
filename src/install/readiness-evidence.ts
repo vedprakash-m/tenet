@@ -10,6 +10,7 @@ import { jcs, sha256 } from "../core/hash.js";
 import { readinessCommitDigest, readinessHealthIdPrefix, readinessHealthMaxAge, readinessHealthReceipt,
   type ObservedAreaHealth, type ReadinessHealth } from "../core/readiness-health.js";
 import { validate } from "../core/schema.js";
+import type { TestRun, TestRuns } from "../core/readiness-runs.js";
 import { verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
 
 const evidenceRef = "refs/tenet/evidence";
@@ -19,21 +20,7 @@ const successesNeeded = 2;
 const local = { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
 
 export type Fact = "met" | "missing" | "unknown";
-export type TestRun = {
-  run_id: string;
-  attempt: number;
-  commit: string;
-  started_at: string;
-  completed_at: string;
-  result: string;
-};
-export type TestRuns = {
-  repository: string;
-  window: { from: string; to: string };
-  /** True only when the list has every completed run of the window. */
-  complete: boolean;
-  runs: TestRun[];
-};
+
 export type RunList = { list: TestRuns } | { unreadable: string };
 export type Target = { commit: string };
 export type RunEvidence = {
