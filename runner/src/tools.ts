@@ -94,7 +94,7 @@ export async function git(
 	args: string[],
 	allowFailure = false,
 ): Promise<ToolResult> {
-	return await runTool({ command: "git", args, cwd, allowFailure });
+	return await runTool({ command: "git", args, cwd, allowFailure, env: { GIT_NO_LAZY_FETCH: "1" } });
 }
 
 export async function gh(

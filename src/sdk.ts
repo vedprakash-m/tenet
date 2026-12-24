@@ -23,6 +23,7 @@ export { level } from "./commands/level.js";
 export { rules } from "./commands/rules.js";
 export { ruleMode } from "./policy/modes.js";
 export { gateConclusion, type GateOutcome } from "./verify/record.js";
+export { advanceDurability, durabilityView, emptyDurabilityState, reduceDurability, trimDurabilityLineage } from "./verify/durability.js";
 export {
   signReceipt,
   verifyReceipt,

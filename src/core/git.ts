@@ -7,11 +7,15 @@ export type GitOptions = {
   onStderr?: (message: string) => void;
 };
 
+export function gitEnvironment(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  return { ...process.env, ...extra, GIT_NO_LAZY_FETCH: "1" };
+}
+
 function runGit(args: string[], options: GitOptions = {}, binary = false): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn("git", ["-c", "core.quotepath=false", ...args], {
       cwd: options.cwd ?? process.cwd(),
-      env: { ...process.env, ...options.env },
+      env: gitEnvironment(options.env),
       shell: false,
       windowsHide: true,
     });

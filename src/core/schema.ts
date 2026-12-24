@@ -13,6 +13,7 @@ const schemaNames = [
   "claim",
   "criteria",
   "decision",
+  "durability-state",
   "event",
   "evidence",
   "factory",
