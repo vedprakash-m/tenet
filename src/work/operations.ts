@@ -1134,10 +1134,9 @@ export async function workDecide(
       (event.data?.["x-continuing-promise"] as { promise?: string } | undefined)?.promise === id);
     if (prior) throw issue("TN-WORK-STALE", `Promise ${id} was already replaced or retired.`, "Use the current promise.");
     const replacement = isObject(request.data?.replacement) ? request.data.replacement : undefined;
-    const owner = policy.owners?.find((entry) => entry.id === promise.owner || entry.name === promise.owner);
-    const ownerActor = owner && (actor === owner.id || actor === owner.name) ? promise.owner ?? actor : actor;
     promiseDecision = applyPromiseDecision(promise, {
-      name, kind, actor: ownerActor, at: utcSeconds(now), proof: { strength: "local" }, local: true,
+      name, kind, actor, at: utcSeconds(now), proof: { strength: "local" }, local: true,
+      owners: policy.owners ?? [],
       ...(replacement ? { replacement: replacement as { id: string; proving_cases: string[] } } : {}),
       evidence: promiseDecisionEvidence(events, id),
     });

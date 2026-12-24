@@ -3,6 +3,7 @@ import { fail } from "../core/output.js";
 import type { Event } from "../types/generated.js";
 import type { RecordsStore } from "./records.js";
 import { projectContinuingPromise, type PromiseObservation as ProjectedObservation } from "./continuing-promises.js";
+import { sameLogin } from "./decisions.js";
 
 export type PromotedPromise = {
   id: string;
@@ -21,11 +22,12 @@ type PromiseDecision = {
   at: string;
   proof?: { strength?: string };
   local?: boolean;
+  owners?: readonly { id: string; name?: string; forge_accounts?: readonly string[] }[];
   replacement?: { id: string; proving_cases: string[] };
   evidence?: Array<{ case: string; passed: boolean; at: string }>;
 };
 
-type PromiseObservation = {
+export type PromiseObservation = {
   id: string;
   promiseId: string;
   kind: "failure" | "escape" | "incident" | "failed-audit" | "restore";
@@ -59,6 +61,22 @@ function cases(value: unknown): string[] {
     invalid("A continuing promise needs distinct proving cases.");
   }
   return value as string[];
+}
+
+export function isPromiseObservation(data: Record<string, unknown>): boolean {
+  return data.kind === "x-promise-observation" || data.kind === "promise-observation";
+}
+
+export function promiseObservation(data: Record<string, unknown>, fallbackId?: string): PromiseObservation {
+  const id = data.id ?? data["x-id"] ?? fallbackId;
+  const promiseId = data.promiseId ?? data.promise_id ?? data.promise ?? data["x-promise"] ?? data["x-promise-id"];
+  const kind = isPromiseObservation(data) ? data["x-kind"] ?? data.observation : data.kind;
+  const source = data.source ?? data["x-source"];
+  const observedAt = data.observedAt ?? data.observed_at ?? data["x-observed-at"];
+  if (!nonempty(id) || !nonempty(promiseId) || !nonempty(source) || !nonempty(observedAt) ||
+      !["failure", "escape", "incident", "failed-audit", "restore"].includes(String(kind))) invalid("Invalid promise observation.");
+  utc(observedAt);
+  return { id, promiseId, kind: kind as PromiseObservation["kind"], source, observedAt };
 }
 
 export function promoteContinuingPromises(events: readonly Event[], close: Pick<Event, "work" | "time" | "data">, verified: boolean): PromotedPromise[] {
@@ -113,13 +131,11 @@ export function promiseDecisionEvidence(events: readonly Event[], id: string): A
 export async function keepPromiseObservation(
   store: Pick<RecordsStore, "read" | "write">, work: string, observation: PromiseObservation, actor: string,
 ): Promise<{ path: string; kept: boolean }> {
-  if (actor !== "verifier" && actor !== "tenet-recorder") {
+  if (actor !== "verifier") {
     throw fail("TN-WORK-AUTHORITY", "Only the verifier may admit a continuing-promise observation.", "Have the verifier record the source and time.");
   }
-  if (!/^(?:pr-[1-9][0-9]*|CP-[0-9A-HJKMNP-TV-Z]{4,52})$/.test(work) || !nonempty(observation.id) ||
-      !nonempty(observation.promiseId) || !nonempty(observation.source) ||
-      !["failure", "escape", "incident", "failed-audit", "restore"].includes(observation.kind)) invalid("Invalid promise observation.");
-  utc(observation.observedAt);
+  if (!/^(?:pr-[1-9][0-9]*|CP-[0-9A-HJKMNP-TV-Z]{4,52})$/.test(work)) invalid("Invalid promise work ID.");
+  observation = promiseObservation(observation);
   const path = `promises/${work}/observations/${sha256(jcs([work, observation.id]))}.json`;
   const body = `${jcs({ ...observation, actor })}\n`;
   for (let retry = 0; retry < 9; retry += 1) {
@@ -144,7 +160,7 @@ export async function projectStoredPromise(
     let parsed: unknown;
     try { parsed = JSON.parse(raw); } catch { invalid(`Invalid stored promise observation ${name}.`); }
     const value = object(parsed);
-    if (!value || (value.actor !== "verifier" && value.actor !== "tenet-recorder") || !nonempty(value.id) ||
+    if (!value || value.actor !== "verifier" || !nonempty(value.id) ||
         !nonempty(value.promiseId) || !nonempty(value.source) || !nonempty(value.observedAt) ||
         !["failure", "escape", "incident", "failed-audit", "restore"].includes(String(value.kind))) invalid(`Invalid stored promise observation ${name}.`);
     utc(value.observedAt);
@@ -157,7 +173,12 @@ export function applyPromiseDecision(
   promise: { id: string; owner?: string; proving_cases: string[]; promoted_at: string },
   decision: PromiseDecision,
 ): { state: "retired" | "replaced"; promise: string; replacement?: { id: string; proving_cases: string[] } } {
-  if (!promise.owner || decision.actor !== promise.owner || decision.kind !== "approve" ||
+  const owner = decision.owners?.find((entry) => entry.id === promise.owner || entry.name === promise.owner ||
+    entry.forge_accounts?.some((account) => sameLogin(account, promise.owner ?? "")));
+  const owns = promise.owner && (decision.actor === promise.owner || owner &&
+    (decision.actor === owner.id || decision.actor === owner.name ||
+      owner.forge_accounts?.some((account) => sameLogin(account, decision.actor))));
+  if (!owns || decision.kind !== "approve" ||
       (decision.proof?.strength !== "forge-verified" && decision.proof?.strength !== "person-present" &&
        !(decision.proof?.strength === "local" && decision.local === true))) {
     throw fail("TN-WORK-AUTHORITY", "Only the promise owner may approve replacement or retirement.", "Ask the owner to approve this promise.");

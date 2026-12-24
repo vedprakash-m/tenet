@@ -110,7 +110,7 @@ export function continuingPromiseImpact(scope: PromiseScope, change: PromiseImpa
 
   const usesPaths = [...ownPaths, ...dependencies].some((selector) => !selector.startsWith("!"));
   const hasPaths = change.paths !== undefined || Boolean(change.path || change.before || change.after);
-  if ((usesPaths && !hasPaths) || (wholeArea !== undefined && change.areas === undefined) ||
+  if ((usesPaths && !hasPaths) || (wholeArea !== undefined && change.areas == null) ||
       (!usesPaths && wholeArea === undefined)) return "unknown";
 
   return "unaffected";

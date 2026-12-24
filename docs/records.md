@@ -26,7 +26,9 @@ Pull-request reviews are tracked by source ID. An edit or withdrawal is kept as 
 
 Visual evidence can be recorded as an `attestation` with `method: visual-runtime` and `payload.artifacts` entries containing `kind` (`screenshot`, `recording` or `trace`), `path` and `digest`. Tenet checks the exact file bytes against that digest when a work result proposes the evidence. Paths stay inside the repository; Tenet does not fetch the artifact. The limit is 200 artifacts and 50 MiB per file.
 
-Projects can opt into continuing promises by declaring a `claim.stated` claim with `lifetime: continuing` and `x-proving-cases`. A verified close keeps its promotion in `x-continuing-promises`. Only `verifier` or `tenet-recorder` may admit later promise observations; their source and UTC time are retained under `promises/<work>/observations/`. Owner decisions `replace-promise` and `retire-promise` apply to the promoted ID; replacement needs fresh passing evidence for every proving case.
+Projects can opt into continuing promises by declaring a `claim.stated` claim with `lifetime: continuing` and `x-proving-cases`. A verified close keeps its promotion in `x-continuing-promises`. Only `verifier` may admit later promise observations; their source and UTC time are retained under `promises/<work>/observations/`. Owner decisions `replace-promise` and `retire-promise` apply to the promoted ID; replacement needs fresh passing evidence for every proving case.
+
+A verifier assignment can propose `evidence.recorded` with `kind: x-promise-observation`, `x-promise`, `x-kind`, `x-source` and `x-observed-at`; `x-id` is optional. The work command keeps that event in the packet. A host that supplies a records store also keeps the observation in the records ref; the CLI does not make a new network call.
 
 ## Fetch and read the ref
 
