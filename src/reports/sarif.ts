@@ -8,6 +8,7 @@ const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const text = (value: unknown): string | undefined => typeof value === "string" && value ? value : undefined;
 const ascii = (left: string, right: string): number => Buffer.compare(Buffer.from(left), Buffer.from(right));
 const descriptors = new WeakMap<ObjectValue, Map<string, ObjectValue>>();
+const messageLimit = 1_048_576;
 
 export function sarifRule(result: ObjectValue, run: ObjectValue): { id: string; descriptor: ObjectValue } | undefined {
   const driver = object(object(run.tool).driver);
@@ -38,10 +39,21 @@ export function sarifMessage(result: ObjectValue, descriptor: ObjectValue): stri
   const value = text(template.text) ?? text(template.markdown);
   if (!value) return undefined;
   const args = array(message.arguments);
-  return value.replace(/\{(\d+)\}/g, (match, index: string) => {
+  let output = "";
+  let start = 0;
+  const append = (part: string): void => {
+    if (output.length + part.length > messageLimit) throw new Error("SARIF message expansion exceeds 1 MiB");
+    output += part;
+  };
+  for (const match of value.matchAll(/\{(\d+)\}/g)) {
+    const index = match[1] ?? "";
     const position = Number(index);
-    return Number.isSafeInteger(position) && typeof args[position] === "string" ? args[position] as string : match;
-  });
+    append(value.slice(start, match.index));
+    append(Number.isSafeInteger(position) && typeof args[position] === "string" ? args[position] as string : match[0]);
+    start = match.index + match[0].length;
+  }
+  append(value.slice(start));
+  return output;
 }
 
 function uri(value: unknown): string {
@@ -85,16 +97,17 @@ export function sarifArtifact(artifact: unknown, run: ObjectValue, portable: (va
 
 /** Exact ALG-16 locations, canonical order, shared with the matrix reducer. */
 export function canonicalFindings(findings: readonly HealthFinding[]): HealthFinding[] {
-  const seen = new Map<string, HealthFinding>();
+  const seen = new Map<string, { item: HealthFinding; references?: Set<string> }>();
   for (const item of findings) {
     const key = jcs({ rule_id: item.rule_id, file: item.file, line: item.line, end_line: item.end_line,
       symbol: item.symbol ?? "", snippet_hash: item.snippet_hash });
     const prior = seen.get(key);
-    if (!prior) seen.set(key, item);
-    else if (prior.referenced_paths?.length || item.referenced_paths?.length) {
-      const referenced_paths = [...new Set([...(prior.referenced_paths ?? []), ...(item.referenced_paths ?? [])])].sort(ascii);
-      seen.set(key, { ...prior, referenced_paths });
+    if (!prior) seen.set(key, { item });
+    else if (prior.item.referenced_paths?.length || item.referenced_paths?.length) {
+      prior.references ??= new Set(prior.item.referenced_paths);
+      for (const reference of item.referenced_paths ?? []) prior.references.add(reference);
     }
   }
-  return [...seen].sort(([left], [right]) => ascii(left, right)).map(([, item]) => item);
+  return [...seen].sort(([left], [right]) => ascii(left, right)).map(([, { item, references }]) =>
+    references ? { ...item, referenced_paths: [...references].sort(ascii) } : item);
 }

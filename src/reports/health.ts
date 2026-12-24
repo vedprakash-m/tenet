@@ -115,12 +115,12 @@ function sarifLocation(result: Record<string, unknown>, location: unknown, run: 
   let file: string;
   try { file = sarifArtifact(artifact, run, portablePath); }
   catch { return malformed("invalid SARIF artifact URI"); }
-  const message = sarifMessage(result, rule.descriptor);
   const snippet = stringObject(region.snippet).text;
   const snippetHash = properties.snippet_hash;
   const legacy = typeof result.ruleId === "string" && !!result.ruleId &&
     typeof artifact.uri === "string" && !!artifact.uri;
   const legacyMessage = stringObject(result.message).text;
+  const message = legacy ? undefined : sarifMessage(result, rule.descriptor);
   const identityMessage = legacy ? (typeof legacyMessage === "string" ? legacyMessage : "") : message;
   const hint = legacy ? legacyMessage : message;
   return {
