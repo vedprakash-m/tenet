@@ -209,7 +209,7 @@ function decisionFinding(code: DecisionFindingCode, vars: Record<string, string 
   };
 }
 
-export function reviewSourceRevoked(
+function reviewSourceRevoked(
   observations: readonly Pick<DecisionObservation, "forge_source_id" | "created_at" | "observed_at" | "revoked" | "state">[],
   source: string,
 ): boolean {
@@ -226,7 +226,7 @@ export function reviewSourceRevoked(
   return latest?.revoked ?? false;
 }
 
-export function reviewObservation(value: unknown): DecisionObservation | undefined {
+function reviewObservation(value: unknown): DecisionObservation | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
   if (typeof record.forge_source_id !== "string" || typeof record.created_at !== "string" ||
@@ -235,6 +235,46 @@ export function reviewObservation(value: unknown): DecisionObservation | undefin
     ...(typeof record.observed_at === "string" ? { observed_at: record.observed_at } : {}),
     ...(typeof record.state === "string" ? { state: record.state } : {}),
     ...(record.revoked === true ? { revoked: true } : {}) };
+}
+
+/** The same review source can have several immutable deliveries. A filed decision inherits that source's latest state. */
+export function decisionRecordFilter(entries: Iterable<readonly [string, unknown]>, repository?: string) {
+  const sources = new Map<string, DecisionObservation[]>();
+  const keys = new Map<string, string>();
+  const keyOf = (name: string) => /(?:^|\/)([a-f0-9]{64})(?:\.json)?$/.exec(name)?.[1];
+  const dataOf = (value: unknown): Record<string, unknown> | undefined => {
+    if (typeof value === "string") {
+      try { value = JSON.parse(value); } catch { return undefined; }
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const record = value as Record<string, unknown>;
+    if (record.kind !== "decision-observation") return record.source_kind === "pull_request_review" ? record : undefined;
+    const data = record.data;
+    return data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : undefined;
+  };
+  const add = (name: string, value: unknown) => {
+    const data = dataOf(value);
+    if (data?.source_kind !== "pull_request_review" || repository && typeof data.repository === "string" &&
+        data.repository.toLowerCase() !== repository.toLowerCase()) return undefined;
+    const observation = reviewObservation(data.observation);
+    if (!observation) return undefined;
+    const repo = typeof data.repository === "string" ? data.repository.toLowerCase() : repository?.toLowerCase() ?? "";
+    const source = `${repo}\0${observation.forge_source_id}`;
+    const list = sources.get(source) ?? [];
+    if (!list.some((item) => item.content_digest === observation.content_digest && item.created_at === observation.created_at &&
+        item.observed_at === observation.observed_at && item.state === observation.state && item.revoked === observation.revoked)) list.push(observation);
+    sources.set(source, list);
+    const key = keyOf(name);
+    if (key) keys.set(key, source);
+    return source;
+  };
+  for (const [name, value] of entries) add(name, value);
+  return (name: string, value?: unknown): boolean => {
+    const current = value === undefined ? undefined : add(name, value);
+    const key = keyOf(name);
+    const source = current ?? (key ? keys.get(key) : undefined);
+    return !source || !reviewSourceRevoked(sources.get(source) ?? [], source.slice(source.indexOf("\0") + 1));
+  };
 }
 
 export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEvent, snapshot: DecisionSnapshot): DecisionAnswer {

@@ -26,7 +26,7 @@ import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } fro
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
-import { decisionRevision, makeRequest, renderRequest, reviewObservation, reviewSourceRevoked, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
+import { decisionRecordFilter, decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
 import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
@@ -1481,14 +1481,8 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
   const answers = parsed(`observations/${work}/`).map((entry) => (entry as { data?: { repository?: unknown;
     source_kind?: string; observation?: unknown; decision?: Record<string, unknown> | null; candidate?: Record<string, unknown> } }).data)
     .filter((answer) => answer?.repository === input.repository);
-  const reviews = answers.flatMap((answer) => {
-    const observation = reviewObservation(answer?.observation);
-    return answer?.source_kind === "pull_request_review" && observation ? [observation] : [];
-  });
-  const active = answers.filter((answer) => {
-    const observation = reviewObservation(answer?.observation);
-    return answer?.source_kind !== "pull_request_review" || !observation || !reviewSourceRevoked(reviews, observation.forge_source_id);
-  });
+  const isActive = decisionRecordFilter(Object.entries(stored.files), input.repository);
+  const active = answers.filter((answer) => isActive("", answer));
   const answered = active.find((answer) => about(answer!.decision))?.decision;
   // An answer that disagrees with an earlier one is kept only as a candidate.
   const given = new Set(active.map((answer) => answer!.candidate ?? answer!.decision).filter(about)

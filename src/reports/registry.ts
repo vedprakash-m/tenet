@@ -1,4 +1,5 @@
-import { readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createReadStream, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { XMLParser } from "fast-xml-parser";
 import { extractTags, extractTokenTags } from "./tags.js";
@@ -365,8 +366,27 @@ function relativePath(from: string, to: string): string {
   return path.relative(path.resolve(from), path.resolve(to));
 }
 
+export const reportLimit = 50 * 1024 * 1024;
+
+export class BoundedReadError extends Error {
+  constructor() { super(`file exceeds ${String(reportLimit)} bytes`); }
+}
+
 export function readBounded(filename: string): string {
-  const limit = 50 * 1024 * 1024;
-  if (statSync(filename).size > limit) throw new Error(`file exceeds ${String(limit)} bytes`);
+  if (statSync(filename).size > reportLimit) throw new BoundedReadError();
   return readFileSync(filename, "utf8");
+}
+
+export async function hashBounded(filename: string, algorithm: string): Promise<string> {
+  const stat = statSync(filename);
+  if (!stat.isFile()) throw Object.assign(new Error("not a regular file"), { code: "EISDIR" });
+  if (stat.size > reportLimit) throw new BoundedReadError();
+  const hash = createHash(algorithm);
+  let size = 0;
+  for await (const chunk of createReadStream(filename)) {
+    size += chunk.length;
+    if (size > reportLimit) throw new BoundedReadError();
+    hash.update(chunk);
+  }
+  return hash.digest("hex");
 }

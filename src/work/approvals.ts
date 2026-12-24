@@ -4,7 +4,7 @@ import { catFileBatch, git } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
 import type { NextAction } from "../views/next.js";
 import { APPROVE_DEFINITION, definitionChoices } from "../verify/approval.js";
-import { makeRequest, type DecisionRequestInput } from "../verify/decisions.js";
+import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "../verify/decisions.js";
 import { message } from "../core/messages.js";
 import { fail } from "../core/output.js";
 import type { Event } from "../types/generated.js";
@@ -79,6 +79,7 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
   const files = await decisionFiles(identity.cwd);
   if (!files.length) return none;
   const repository = await repositoryName(identity.cwd);
+  const active = decisionRecordFilter(files, repository ?? undefined);
   const definition = await fileDigest(identity, "definition.md");
   const criteria = await fileDigest(identity, "criteria.json");
   if (!repository || !definition || !criteria) return none;
@@ -117,14 +118,14 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
   const answers: Answer[] = [];
   for (const [name, value] of files) {
     const key = DECISION_FILE.exec(name)?.[1];
-    const given = key ? verdict(value) : null;
+    const given = key && active(key) ? verdict(value) : null;
     if (!given) continue;
     answers.push({ verdict: given, time: observed.find((item) => item.key === key)?.time ?? null,
       ...(given === "approve" && key ? { approval: asEvent(identity, value, key) } : {}) });
   }
   // An answer that disagrees with an earlier one gets no decision file, but it still happened.
   for (const { key, candidate, time } of observed) {
-    if (files.some(([name]) => name === `decisions/${key}.json`) || !candidate) continue;
+    if (files.some(([name]) => name === `decisions/${key}.json`) || !candidate || !active(key)) continue;
     const given = verdict(candidate);
     if (given) answers.push({ verdict: given, time });
   }

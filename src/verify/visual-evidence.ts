@@ -1,11 +1,11 @@
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { confine } from "../core/fs.js";
 import { fail } from "../core/output.js";
+import { BoundedReadError, hashBounded } from "../reports/registry.js";
 
 export type VisualArtifact = { kind: "screenshot" | "recording" | "trace"; path: string; digest: string };
 
 type VisualEvidence = { kind: "attestation"; method?: string; payload: { artifacts: VisualArtifact[] } };
+const artifactLimit = 200;
 
 function invalid(message: string, fix: string): never {
   throw fail("TN-EVIDENCE-HASH", message, fix);
@@ -32,6 +32,7 @@ export async function verifyVisualEvidence(value: unknown, cwd = process.cwd()):
     invalid("Visual evidence must be an attestation with artifacts.", "Record kind attestation, method visual-runtime and payload.artifacts.");
   }
   const artifacts = evidence.payload!.artifacts;
+  if (artifacts.length > artifactLimit) invalid(`Visual evidence exceeds the ${artifactLimit} artifact limit.`, "Split the evidence into at most 200 artifacts.");
   if (evidence.method === "visual-runtime" && !artifacts.length) invalid("Visual evidence has no artifacts.", "Add at least one screenshot, recording or trace.");
   const visual = artifacts.filter((artifact) => artifact && ["screenshot", "recording", "trace"].includes(artifact.kind));
   if (evidence.method !== "visual-runtime" && visual.length === 0) return [];
@@ -43,15 +44,16 @@ export async function verifyVisualEvidence(value: unknown, cwd = process.cwd()):
     }
     const digest = digestBytes(artifact.digest)!;
     const filename = await confine(artifact.path, cwd);
-    let bytes: Buffer;
-    try { bytes = await readFile(filename); }
+    let actual: string;
+    try { actual = await hashBounded(filename, digest.algorithm); }
     catch (error) {
+      if (error instanceof BoundedReadError) invalid(`Visual artifact ${artifact.path} exceeds the 50 MiB size limit.`, "Use an artifact no larger than 50 MiB.");
       if ((error as NodeJS.ErrnoException).code === "ENOENT" || (error as NodeJS.ErrnoException).code === "EISDIR") {
         invalid(`Visual artifact ${artifact.path} is missing or is not a file.`, "Supply the attested file and retry.");
       }
       throw error;
     }
-    if (createHash(digest.algorithm).update(bytes).digest("hex") !== digest.expected) {
+    if (actual !== digest.expected) {
       invalid(`Visual artifact ${artifact.path} does not match its ${digest.algorithm} digest.`, "Restore the attested bytes or record the new digest.");
     }
   }

@@ -5,7 +5,7 @@ import { match, type Policy } from "../policy/index.js";
 import { healthAreaDefinitions } from "../policy/load.js";
 import { jcs, sha256 } from "../core/hash.js";
 import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
-import { decisionRevision } from "./decisions.js";
+import { decisionRecordFilter, decisionRevision } from "./decisions.js";
 import { evaluateHealth, healthCheckScope, protectedHealthCheck, reportSlots, type HealthResult, type Indicator } from "./health.js";
 import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
 import type { Observation } from "./health-tighten.js";
@@ -169,13 +169,14 @@ export function healthObservations(results: HealthResult[], work: string, at: st
 
 export function recordedHealthDecisions(files: Record<string, string>, repository: string, pr: number) {
   const records: { decision: Decision; account?: string; record_key?: string }[] = [];
+  const active = decisionRecordFilter(Object.entries(files), repository);
   for (const [file, raw] of Object.entries(files)) {
     if (!file.startsWith("observations/pr-" + pr + "/")) continue;
     try {
       const entry = JSON.parse(raw);
       const decision: unknown = entry.data?.decision;
       if (entry.kind !== "decision-observation" || entry.data?.repository !== repository ||
-          entry.data?.pr !== pr || !validate("decision", decision).ok) continue;
+          entry.data?.pr !== pr || !active(file, entry.data) || !validate("decision", decision).ok) continue;
       const account = entry.data.observation?.forge_actor;
       const key = /^observations\/pr-[1-9][0-9]*\/([0-9a-f]{64})\.json$/.exec(file)?.[1];
       records.push({ decision: decision as Decision, ...(typeof account === "string" ? { account } : {}),

@@ -6,7 +6,7 @@ import { jcs, sha256, ulid } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { reduce, type ReplayPack } from "../kernel/reduce.js";
-import { decisionRevision, answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, reviewSourceRevoked, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
+import { decisionRecordFilter, decisionRevision, answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
 import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
@@ -740,15 +740,14 @@ export async function persistDecisionAnswer(input: {
       const stored = Object.entries(snapshot.files).filter(([key]) => key.startsWith(stem)).map(([key, bytes]) =>
         [key, JSON.parse(bytes)] as [string, StoredDecisionObservation]).filter(([, record]) =>
         record.kind === "decision-observation" && record.data.repository === event.repository);
-      const reviews = stored.filter(([, record]) => record.data.source_kind === "pull_request_review")
-        .map(([, record]) => record.data.observation);
+      const active = decisionRecordFilter(Object.entries(snapshot.files), event.repository);
       const original = stored.find(([, record]) => record.data.source_kind === event.kind &&
         record.data.observation.forge_source_id === event.source_id &&
         record.data.observation.content_digest === event.content_digest);
       if (original) {
         filename = original[0];
         const { decision, observation, findings, prompt_fresh_decision } = original[1].data;
-        result = { decision: event.kind === "pull_request_review" && reviewSourceRevoked(reviews, event.source_id) ? null : decision,
+        result = { decision: event.kind === "pull_request_review" && !active(original[0], original[1].data) ? null : decision,
           observation, findings, ...(prompt_fresh_decision ? { prompt_fresh_decision } : {}) };
         return {};
       }
@@ -797,7 +796,7 @@ export async function persistDecisionAnswer(input: {
         current_evaluation_id: currentEvaluation, current_tested_commit: current.commit,
         presentation: binding.presentation, eligible_count: eligible.length,
       }) : { decision: null, observation, findings: [] };
-      const revoked = event.kind === "pull_request_review" && reviewSourceRevoked([...reviews, observation], event.source_id);
+      const revoked = event.kind === "pull_request_review" && !active(fallback, { source_kind: event.kind, repository: event.repository, observation });
       if (revoked) result = { ...result, decision: null };
       filename = binding ? stem + answerRecorderKey(binding.request, event) + ".json" : fallback;
       const entry: StoredDecisionObservation = { kind: "decision-observation", schema_version: 1, data: {
@@ -807,13 +806,9 @@ export async function persistDecisionAnswer(input: {
       const files: Lines = { [filename]: jcs(entry) + "\n" };
       if (result.decision && binding) {
         if (!validate("decision", result.decision).ok) throw new Error("invalid request-bound decision");
-        const all = stored.flatMap(([, record]) => record.data.candidate &&
-          (record.data.source_kind !== "pull_request_review" ||
-            !reviewSourceRevoked([...reviews, observation], record.data.observation.forge_source_id)) ? [record.data.candidate] : []);
+        const all = stored.flatMap(([name, record]) => record.data.candidate && active(name, record.data) ? [record.data.candidate] : []);
         const resolves = binding.presentation.proof.resolve_source_ids?.includes(event.source_id) === true;
-        const resolutions = stored.flatMap(([, record]) => record.data.candidate && record.data.authorized_resolution &&
-          (record.data.source_kind !== "pull_request_review" ||
-            !reviewSourceRevoked([...reviews, observation], record.data.observation.forge_source_id)) ?
+        const resolutions = stored.flatMap(([name, record]) => record.data.candidate && record.data.authorized_resolution && active(name, record.data) ?
           [record.data.candidate] : []);
         const agreed = decisionConsensus(binding.request, [...all, result.decision],
           resolves ? [...resolutions, result.decision] : resolutions);

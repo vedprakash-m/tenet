@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { makeRequest, recordAnswer } from "../../../dist/verify/decisions.js";
@@ -93,5 +93,23 @@ test("[CP-0032] visual attestations verify exact bytes and distinguish missing o
     }
     await assert.rejects(verifyVisualEvidence({ ...evidence, payload: { artifacts: [{ ...artifact, path: "../escape" }] } }, directory),
       (error: unknown) => (error as { code?: string }).code === "TN-PATH-ESCAPE");
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("[CP-0032] visual evidence caps file bytes and artifact count", async () => {
+  await mkdir(path.join(process.cwd(), ".test-tmp"), { recursive: true });
+  const directory = await mkdtemp(path.join(process.cwd(), ".test-tmp", "visual-limit-"));
+  try {
+    const filename = path.join(directory, "large.bin");
+    await writeFile(filename, "");
+    await truncate(filename, 50 * 1024 * 1024 + 1);
+    const artifact = { kind: "screenshot", path: "large.bin", digest: "sha256:" + "0".repeat(64) };
+    const evidence = { kind: "attestation", method: "visual-runtime", payload: { artifacts: [artifact] } };
+    await assert.rejects(verifyVisualEvidence(evidence, directory), (error: unknown) =>
+      (error as { code?: string; message?: string }).code === "TN-EVIDENCE-HASH" &&
+      /limit|exceeds/i.test((error as { message: string }).message));
+    await assert.rejects(verifyVisualEvidence({ ...evidence, payload: { artifacts: Array.from({ length: 201 }, () => artifact) } }, directory),
+      (error: unknown) => (error as { code?: string; message?: string }).code === "TN-EVIDENCE-HASH" &&
+        /limit|200/i.test((error as { message: string }).message));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
