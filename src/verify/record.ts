@@ -34,6 +34,7 @@ import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 import { countsWithoutSignature } from "./person-present.js";
+import { approvalsOwed } from "./approvals-by-risk.js";
 
 export type VerifyEvent =
   | {
@@ -1423,6 +1424,12 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       rule.reason = [rule.reason, reason].filter(Boolean).join(" · ");
     } else ruleOutcomes.push({ rule: "health-ratchet", mode: "enforce", would_block: true, reason });
     notes.push(reason);
+  }
+  const owed = loaded && pr ? await approvalsOwed({ policy: loaded.policy, level, cwd, repository: event.repository,
+    base: pr.base, head: card.tested.head, pr, records: options.records, forge }) : undefined;
+  if (owed) {
+    ruleOutcomes.push({ rule: "approvals-by-risk", mode: "enforce", would_block: true, reason: owed });
+    notes.push(owed);
   }
   card.rules = ruleOutcomes.filter((item) => item.would_block);
   card.why = whyFor(card, host, notes);
