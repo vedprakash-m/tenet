@@ -19,6 +19,7 @@ import { renderCard, SummaryOverflow } from "./card.js";
 import { APPROVE_DEFINITION, definitionAwaitingApproval, definitionChoices, type DefinitionAwaitingApproval } from "./approval.js";
 import { expressGrant, readExpressChange, type ExpressChange } from "./express.js";
 import { applyHealthDecisions, collectHealth, healthCard, healthObservations, healthSupervisionSubject, healthTighteningObservations, laneHealthChecks, readHealthFloor, recordedHealthDecisions } from "./health-record.js";
+import { autoTighten, evidenceComplete, readAutomaticLimits } from "./health-effective.js";
 import { keepHealthBaseline, overlayPath, type KeepBaselineResult, type Observation } from "./health-tighten.js";
 import { observeHealthMerge, readHealthIntegrationInventory, readHealthMergeWaivers, remoteCandidateRevision } from "./health-merge-record.js";
 import { anchorRequest, anchorTarget, readIntegrationAnchor } from "./health-anchor.js";
@@ -74,6 +75,8 @@ type Evaluation = CardResult & {
     observations: Record<string, Observation>;
     protected_tip: boolean;
     policy_resolved: boolean;
+    complete: boolean;
+    waived: boolean;
   };
   healthBaseline?: KeepBaselineResult;
   healthMergeObservation?: { text: string; requiredControlUnavailable: boolean };
@@ -761,11 +764,11 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     // CP-0062: once the signed record is kept, tighten the default-branch baseline through its own signed snapshot
     // and records-ref compare-and-swap. A refusal keeps the overlay and does not change this run's conclusion.
     if (result.wrote && result.healthTightening && options.evidence && options.signingKey) {
-      const { floor, main_commit, observations, protected_tip, policy_resolved } = result.healthTightening;
+      const { floor, main_commit, observations, protected_tip, policy_resolved, complete, waived } = result.healthTightening;
       const kept = await keepHealthBaseline({
         records: options.records, evidence: options.evidence, key: options.signingKey, repository: event.repository, floor,
         admitted: { main_commit, observations, gates: { protected_tip, policy_resolved,
-          evidence_proved: signedKept, run_complete: result.conclusion === "success" && !card.degraded.length, waived: false } },
+          evidence_proved: signedKept, run_complete: complete && !card.degraded.length, waived } },
         ...(options.waitForRetry ? { wait: options.waitForRetry } : {}),
       }).catch(() => undefined);
       if (kept) result.healthBaseline = kept;
@@ -1253,7 +1256,13 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         ...surfaces,
       };
       if (policy.health) {
-        health = await collectHealth(tested, policy, data, snapshot.cwd, weakened.by.map(({ file }) => file), laneHealthChecks(policy));
+        const limits = await readAutomaticLimits(options.records, policy);
+        if (limits === "invalid") host.push("automatic health limits could not be read");
+        health = await collectHealth(tested, policy, data, snapshot.cwd, weakened.by.map(({ file }) => file), laneHealthChecks(policy),
+          limits === "invalid" ? undefined : limits);
+        if (health.incomparable.length) {
+          host.push(`automatic health limits do not match the reviewed baseline: ${health.incomparable.join(", ")}`);
+        }
         subject.protected = [...new Set([...subject.protected, ...health.tamper.protectedPaths])].sort();
       }
     } finally { await snapshot?.close(); }
@@ -1504,12 +1513,17 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     ? "failure"
     : blocked ? "neutral" : "success";
   // CP-0062: a default-branch run carries what it may tighten; the reviewed floor is the one at the tested commit.
-  const floor = work === "main" && health && loaded ? await readHealthFloor(tested.commit, cwd).catch(() => undefined) : undefined;
+  const floor = work === "main" && health && loaded && autoTighten(loaded.policy)
+    ? await readHealthFloor(tested.commit, cwd).catch(() => undefined) : undefined;
   const healthTightening = floor && health && loaded
     ? {
       floor, main_commit: tested.commit, observations: healthTighteningObservations(loaded.policy, health.results),
       protected_tip: protectedDefaultBranchTip(run, policyBase, tested.commit),
       policy_resolved: loaded.ref === policyBase && !loaded.warning,
+      complete: evidenceComplete({ available: !unavailable, reports: !evidence.missing && !evidence.malformed,
+        failedTests: failed.length, checks: data.flatMap(({ bundle }) => bundle.checks), results: health.results,
+        rules: ruleOutcomes }),
+      waived: health.results.some(({ status }) => status === "waived"),
     } : undefined;
   const candidate = validCandidateBinding && typeof candidateId === "string" &&
     typeof candidateRef === "string" && Array.isArray(candidateMembers) && candidateMembers.length > 0
@@ -1528,7 +1542,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (candidate && run && loaded?.policy.health && typeof candidateRef === "string") {
     const mergeCandidate = { id: candidate.id, tested_commit: candidate.revision, member_work: candidate.member_work };
     const observation = await observeHealthMerge({
-      cwd, run, workflow, candidate: mergeCandidate,
+      cwd, run, workflow, candidate: mergeCandidate, policy: loaded.policy,
       candidateRef, target: candidate.target, policyDigest: policyBlob,
       reportsDigest: loaded.warning || loaded.ref !== candidate.target || unavailable || evidence.missing || evidence.malformed
         ? null : sha256(jcs(data.map(({ bundle }) => ({ run: bundle.run, checks: bundle.checks })))),

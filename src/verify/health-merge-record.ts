@@ -2,6 +2,7 @@ import { git } from "../core/git.js";
 import { healthBasisDigest, overlayPath, readOverlay } from "./health-tighten.js";
 import { jcs, sha256 } from "../core/hash.js";
 import { healthAreaDefinitions } from "../policy/load.js";
+import { autoTighten, stricterBaseline } from "./health-effective.js";
 import type { Policy } from "../policy/index.js";
 import { decisionRevision } from "./decisions.js";
 import { resolveHealthOwners } from "./health.js";
@@ -27,6 +28,7 @@ type MergeHealthInput = {
   candidate: MergeCandidate;
   candidateRef: string;
   target: string;
+  policy: Policy;
   policyDigest: string;
   reportsDigest: string | null;
   passed: boolean;
@@ -69,14 +71,19 @@ export async function observeHealthMerge(input: MergeHealthInput): Promise<Obser
     if (!floor || !policyDigest || !currentRun || currentRun.repository !== run.repository ||
         currentRun.head !== run.head || currentRun.id !== run.id || currentRun.attempt !== run.attempt) return unavailable();
 
-    const initialOverlay = readOverlay(initialRecords.files[overlayPath]);
-    const overlay = readOverlay(records.files[overlayPath]);
+    // Decide the switch first: turned off explicitly, a left-over overlay is never parsed. With automatic limits on,
+    // the candidate was judged by the stricter of floor and overlay, epoch by epoch. Without the key nothing changes.
+    const automatic = autoTighten(input.policy);
+    const off = input.policy.health?.auto_tighten === false;
+    const initialOverlay = off ? null : readOverlay(initialRecords.files[overlayPath]);
+    const overlay = off ? null : readOverlay(records.files[overlayPath]);
     if (initialOverlay === "invalid" || overlay === "invalid") return unavailable();
-    if ((initialOverlay && initialOverlay.floor_sha256 !== floor.sha256) ||
-        (overlay && overlay.floor_sha256 !== floor.sha256)) return unavailable();
+    if (!automatic && ((initialOverlay && initialOverlay.floor_sha256 !== floor.sha256) ||
+        (overlay && overlay.floor_sha256 !== floor.sha256))) return unavailable();
 
     // Candidate verification evaluates the reviewed Git floor. A tighter active overlay requires a fresh evaluation.
-    const reviewedBasis = healthBasisDigest(floor.baseline.entries);
+    const judged = (item: typeof overlay) => healthBasisDigest(stricterBaseline(floor.baseline, item, input.policy).baseline.entries);
+    const reviewedBasis = automatic ? judged(initialOverlay) : healthBasisDigest(floor.baseline.entries);
     const at = input.at();
     const waivers = await input.readWaivers(at);
     const prior: MergeBasis = {
@@ -86,12 +93,13 @@ export async function observeHealthMerge(input: MergeHealthInput): Promise<Obser
     };
     const current: MergeBasis = {
       ...prior, policy_digest: policyDigest, records_tip: records.tip,
-      health_basis_digest: overlay?.health_basis_digest ?? reviewedBasis, waiver_expiries: waivers,
+      health_basis_digest: automatic ? judged(overlay) : overlay?.health_basis_digest ?? reviewedBasis,
+      waiver_expiries: waivers,
     };
     // The stored digest binds both the limits and waiver expiries. Candidate verification uses the reviewed Git
     // floor and applies no candidate waiver, so an already active different basis also needs a fresh evaluation.
-    if (initialOverlay?.health_basis_digest !== undefined && initialOverlay.health_basis_digest !== reviewedBasis ||
-        [initialOverlay, overlay].some((item) => item && healthBasisDigest(item.entries) !== reviewedBasis)) {
+    if (!automatic && (initialOverlay?.health_basis_digest !== undefined && initialOverlay.health_basis_digest !== reviewedBasis ||
+        [initialOverlay, overlay].some((item) => item && healthBasisDigest(item.entries) !== reviewedBasis))) {
       return changed("basis_changed");
     }
     return evaluateMergeTransition({ basis: prior, passed: input.passed }, current, at);
