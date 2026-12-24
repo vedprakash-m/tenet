@@ -4,10 +4,7 @@ import path from "node:path";
 import { commandErrorDetail, configError, RunnerError } from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
 import { canonicalPath, pathExists, safeSegment } from "./io.js";
-import {
-	activeReservationLogPaths,
-	withReservationStateLock,
-} from "./state.js";
+import { activeReservationLogPaths } from "./state.js";
 import { git, githubCliEnvironmentError } from "./tools.js";
 import type { WorkStartResult } from "./types.js";
 
@@ -17,31 +14,8 @@ export type WorktreeEntry = {
 	branch: string | null;
 };
 
-/**
- * `git worktree` reads every registration of a repository and fails on one that another call is still writing, so
- * these calls run one at a time per repository, across runner processes. A claim left by a dead process is removed.
- */
-async function gitWorktree(
-	checkout: string,
-	args: string[],
-	allowFailure = false,
-) {
-	const common = (
-		await git(checkout, ["rev-parse", "--git-common-dir"])
-	).stdout.trim();
-	return await withReservationStateLock(
-		checkout,
-		"git-worktree",
-		async () => await git(checkout, ["worktree", ...args], allowFailure),
-		{
-			claims: path.resolve(checkout, common, "tenet-runner-claims"),
-			waitMs: 10 * 60_000,
-		},
-	);
-}
-
 export async function listWorktrees(cwd: string): Promise<WorktreeEntry[]> {
-	const result = await gitWorktree(cwd, ["list", "--porcelain"]);
+	const result = await git(cwd, ["worktree", "list", "--porcelain"]);
 	const entries: WorktreeEntry[] = [];
 	let current: WorktreeEntry | null = null;
 	for (const line of result.stdout.split(/\r?\n/)) {
@@ -160,7 +134,7 @@ export async function ensureWorktree(
 		};
 	}
 	if (!ownedEntry) {
-		await gitWorktree(checkout, ["add", owned, branch]);
+		await git(checkout, ["worktree", "add", owned, branch]);
 	}
 	const packet = await git(
 		owned,
@@ -210,13 +184,13 @@ export async function newWorktree(
 		);
 	}
 	if (await registeredWorktree(directory)) return directory;
-	await gitWorktree(checkout, ["remove", "--force", directory], true);
+	await git(checkout, ["worktree", "remove", "--force", directory], true);
 	await rm(directory, { recursive: true, force: true });
 	await mkdir(path.dirname(directory), { recursive: true });
 	try {
-		await gitWorktree(checkout, ["add", "--detach", directory, base]);
+		await git(checkout, ["worktree", "add", "--detach", directory, base]);
 	} catch (error) {
-		await gitWorktree(checkout, ["remove", "--force", directory], true);
+		await git(checkout, ["worktree", "remove", "--force", directory], true);
 		await rm(directory, { recursive: true, force: true });
 		throw error;
 	}
@@ -257,7 +231,7 @@ export async function moveWorktree(
 		"worktree",
 	);
 	await mkdir(path.dirname(target), { recursive: true });
-	await gitWorktree(checkout, ["move", oldPath, target]);
+	await git(checkout, ["worktree", "move", oldPath, target]);
 	return target;
 }
 
