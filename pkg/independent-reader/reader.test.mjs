@@ -123,13 +123,13 @@ test('a set step may not lower a counter; a shared account is named', () => {
   assert.deepEqual(shared.reasons, ['shared-decision-account']);
 });
 
-// Kernel §1: an event that is a head of an open conflict is held: it is listed in held, not in applied.
-test('the heads of an open conflict are held, not applied', () => {
+// Kernel §1: an event that is a head of an open conflict is listed in conflicts, and in neither applied nor held.
+test('the heads of an open conflict are neither applied nor held', () => {
   const move = (id, station) => ({ id, prev: ['E1'], type: 'work.moved', work: 'CP-9000', time: '2026-01-01T01:00:00Z', by: 'b', data: { station } });
   const r = evaluate({ op: 'reduce', as_of: '2026-01-02T00:00:00Z', events: [created(), move('M1', 'verify'), move('M2', 'define')] });
   assert.deepEqual(r.conflicts, [['M1', 'M2']]);
   assert.deepEqual(r.applied, ['E1']);
-  assert.deepEqual(r.held, ['M1', 'M2']);
+  assert.deepEqual(r.held, []);
 });
 
 // CI §10: required claim evidence missing or expired is advisory at observe and protect, failure at verify and assure.

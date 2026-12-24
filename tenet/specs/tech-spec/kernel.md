@@ -18,7 +18,7 @@ Read the selected store revision in one batch. Reduce one work item at a time. O
 
 - `state` is the effective work record or null without an unambiguous creation. `justified_station` is the last justified non-tentative station in the recorded history or null. Use the recorded move and gate checks for its justification.
 - `tentative_moves` are `{event_id, station, time, deadline, status: "tentative"|"unjustified"}` in event ID order. At `asOf >= deadline` a tentative move becomes unjustified. Its deadline is `time + replay.pending_hours` (24 hours by default).
-- `conflicts` groups active heads by conflict and sorts ID lists in ASCII order, `applied` lists IDs in replay order and `held` lists IDs in ASCII order. `findings` uses the strict finding shape, sorted by code then event ID. An event that is a head of an open conflict is held: it is listed in held, not in applied.
+- `conflicts` groups active heads by conflict and sorts ID lists in ASCII order, `applied` lists IDs in replay order and `held` lists IDs in ASCII order. `findings` uses the strict finding shape, sorted by code then event ID. An event that is a head of an open conflict is listed in conflicts, and in neither applied nor held.
 
 Use the following outcomes with ALG-05.
 
