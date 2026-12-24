@@ -1,0 +1,153 @@
+/**
+ * Integration facts and their replay (CP-0063 step 3). It records and reports; it merges nothing and reads no
+ * network beyond the two stores it is given.
+ *
+ * The signed receipt in the evidence store is the authority. The index on the records ref only remembers when a
+ * commit was first observed, where its receipt is and whether a competing one was delivered.
+ */
+import { jcs, sha256 } from "../core/hash.js";
+import { signReceipt, verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
+import { evidenceFilePath, evidenceRef, keepEvidence } from "./evidence.js";
+import type { ReadinessIssue } from "./health-readiness.js";
+import type { RecordsStore } from "./records.js";
+
+export type Integration = {
+  commit: string;
+  first_parent: string;
+  /** Present only when the forge or host gave a trusted integration time. */
+  fact?: { integrated_at: string; work_ids: string[]; evaluation_id: string; waiver_decision_ids: string[] };
+};
+
+type Head = { commit: string; seq: number };
+type State = "verified" | "unknown" | "declined";
+type Row = { commit: string; state: State; first_observed_at: string | null; reason?: string };
+type Index = {
+  schema_version: 1; integration_commit: string; first_observed_at: string;
+  evidence_store_path: string | null; receipt_digest: string | null; conflicts: string[];
+};
+type Input = {
+  repository: string; default_branch: string;
+  anchor: Head;
+  inventory: readonly Integration[];
+  records: RecordsStore; evidence: RecordsStore;
+  signingKey?: ReceiptKey; verifyKey: ReceiptKey;
+  now: Date;
+};
+
+const gracePeriodMs = 24 * 60 * 60 * 1000;
+const attempts = 5;
+const indexPath = (commit: string) => `health/integrations/${commit}.json`;
+const storePath = (commit: string) => `${evidenceRef}/${commit}/work-integrated.json`;
+const sorted = (values: readonly string[]) => [...new Set(values)].sort();
+
+function parse<T>(text: string | undefined): T | null {
+  if (text === undefined) return null;
+  try { return JSON.parse(text) as T; }
+  catch { return null; }
+}
+
+/** What a receipt says, apart from when this recorder first saw the commit. */
+function tuple(data: Record<string, unknown>): string {
+  const { first_observed_at: _, ...immutable } = data;
+  return jcs(immutable);
+}
+
+export async function replayIntegrations(input: Input): Promise<{ integrations: Row[]; head: Head; issues: ReadinessIssue[] }> {
+  const integrations: Row[] = [];
+  const issues: ReadinessIssue[] = [];
+  let head = input.anchor;
+  let unbroken = true;
+  let previous = input.anchor.commit;
+  for (const [position, integration] of input.inventory.entries()) {
+    const seq = input.anchor.seq + position + 1;
+    const found = await replayOne(input, integration, previous, seq);
+    previous = integration.commit;
+    const age = input.now.getTime() - Date.parse(found.first_observed_at ?? "");
+    const state: State = found.verified ? "verified" : age >= gracePeriodMs ? "declined" : "unknown";
+    integrations.push({ commit: integration.commit, state, first_observed_at: found.first_observed_at,
+      ...found.reason ? { reason: found.reason } : {} });
+    unbroken &&= found.verified;
+    if (unbroken) head = { commit: integration.commit, seq };
+    if (found.provenance) issues.push({ id: integration.commit, kind: "provenance", areas: null });
+    else if (!found.verified) {
+      issues.push({ id: integration.commit, kind: "gap", areas: null, first_observed_at: found.first_observed_at });
+    }
+  }
+  return { integrations, head, issues };
+}
+
+type Found = { verified: boolean; provenance: boolean; first_observed_at: string | null; reason?: string };
+
+async function replayOne(input: Input, integration: Integration, previous: string, seq: number): Promise<Found> {
+  const { commit } = integration;
+  const name = indexPath(commit);
+  const path = storePath(commit);
+  // Only a time that is durably recorded is reported, so only it can start the deadline.
+  let durable: string | null = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    // Every attempt starts from the current tips, so a lost race is decided again from what won it.
+    const records = await input.records.read([name]);
+    const index = parse<Index>(records.files[name]);
+    if (records.files[name] !== undefined && index?.integration_commit !== commit) {
+      return { verified: false, provenance: true, first_observed_at: null, reason: "the index entry is unreadable" };
+    }
+    const file = evidenceFilePath(path);
+    const text = (await input.evidence.read([file])).files[file];
+    let signed = parse<SignedReceipt>(text);
+    const trusted = (value: SignedReceipt | null) => !!value?.receipt && !!value.envelope &&
+      value.envelope.store_path === path && verifyReceipt({ ...value, key: input.verifyKey }).valid;
+    if (text !== undefined && !trusted(signed)) {
+      return { verified: false, provenance: true, first_observed_at: index?.first_observed_at ?? null,
+        reason: "the receipt does not verify" };
+    }
+    if (text === undefined && index?.receipt_digest) {
+      return { verified: false, provenance: true, first_observed_at: index.first_observed_at,
+        reason: "the indexed receipt is missing" };
+    }
+    const kept = signed?.receipt.data as Record<string, unknown> | undefined;
+    // The first trusted observation is never replaced: the index holds it, or the receipt made before the index was.
+    durable = index?.first_observed_at ?? (kept?.first_observed_at as string | undefined) ?? null;
+    const observed = durable ?? input.now.toISOString();
+
+    const fact = integration.fact;
+    const delivered = fact && Number.isFinite(Date.parse(fact.integrated_at)) ? {
+      schema_version: 1, repository: input.repository, default_branch: input.default_branch,
+      integration_commit: commit, first_parent_commit: integration.first_parent, prev_integration_commit: previous, seq,
+      integrated_at: fact.integrated_at, first_observed_at: observed, work_ids: sorted(fact.work_ids),
+      evaluation_id: fact.evaluation_id, waiver_decision_ids: sorted(fact.waiver_decision_ids), evidence_store_path: path,
+    } : null;
+
+    let reason: string | undefined;
+    if (!signed && delivered && input.signingKey && integration.first_parent === previous) {
+      signed = signReceipt({ type: "work.integrated", id: "work-integrated", subject: commit, data: delivered },
+        input.signingKey);
+      // The signed bytes are kept before the index names them.
+      if (!trusted(signed) || !await keepEvidence(input.evidence, signed, async () => {})) {
+        signed = null;
+        reason = "the receipt was not kept";
+      }
+    }
+    const data = signed?.receipt.data as Record<string, unknown> | undefined;
+    const competing = !!data && !!delivered && tuple(data) !== tuple(delivered)
+      ? sha256(tuple(delivered)) : null;
+    // A receipt, or with none the inventory itself, must follow what precedes it.
+    const linked = integration.first_parent === previous;
+    const chained = linked && (!data || data.repository === input.repository && data.default_branch === input.default_branch &&
+      data.integration_commit === commit && data.first_parent_commit === integration.first_parent &&
+      data.prev_integration_commit === previous && data.seq === seq);
+    const conflicts = sorted([...index?.conflicts ?? [], ...competing ? [competing] : []]);
+    const next: Index = {
+      schema_version: 1, integration_commit: commit, first_observed_at: observed,
+      evidence_store_path: signed ? path : null, receipt_digest: signed ? sha256(jcs(signed.receipt)) : null, conflicts,
+    };
+    const content = `${jcs(next)}\n`;
+    if (content !== records.files[name] &&
+        !await input.records.write(records, { [name]: content }, `tenet: integration ${commit}`)) continue;
+    if (!chained) {
+      return { verified: false, provenance: true, first_observed_at: observed, reason: "it does not follow the commit before it" };
+    }
+    return { verified: !!signed, provenance: conflicts.length > 0, first_observed_at: observed,
+      ...signed ? {} : { reason: reason ?? "no trusted receipt" } };
+  }
+  return { verified: false, provenance: false, first_observed_at: durable, reason: "the index was not written" };
+}
