@@ -180,27 +180,20 @@ function outcomeFiles(
   return files;
 }
 
-/** After the proof and the outcome are kept, so that a fault here loses neither. Written once, never replaced. */
-async function keepAttribution(store: RecordsStore, entry: RecordEntry, wait: () => Promise<unknown>): Promise<void> {
+/** The attribution record of a merged change whose close is kept, or nothing. Written once, never replaced. */
+function attributionFiles(entry: RecordEntry, snapshot: RecordsSnapshot, files: Lines): Lines {
   const outcome = entry.outcome;
-  if (!outcome) return;
   const commit = entry.card.tested.commit;
   const name = attributionPath(commit);
-  for (let retry = 0; retry <= 8; retry += 1) {
-    const snapshot = await store.read([name, "works/"]);
-    if (snapshot.files[name] !== undefined) return;
-    const closed = streamEvents(snapshot, `works/pr-${outcome.pull.number}/events/`)
-      .find((event) => event.type === "work.closed" && event.data?.tested_commit === commit);
-    if (!closed) return;
-    const record = attributeChange({
-      commit, work: outcome.careful?.data.packet ?? `pr-${outcome.pull.number}`,
-      verified: closed.data?.endpoint === "integrated", careful: outcome.careful?.authors,
-      merger: outcome.people?.merger, owners: outcome.people?.owners ?? [], bots: outcome.people?.bots ?? [],
-    });
-    if (await store.write(snapshot, { [name]: jcs(record) + "\n" }, `tenet: attribution ${commit}`)) return;
-    if (retry < 8) await wait();
-  }
-  throw new Error("attribution was not written after retries");
+  if (!outcome || snapshot.files[name] !== undefined) return {};
+  const closed = streamEvents({ ...snapshot, files: { ...snapshot.files, ...files } }, `works/pr-${outcome.pull.number}/events/`)
+    .find((event) => event.type === "work.closed" && event.data?.tested_commit === commit);
+  if (!closed) return {};
+  return { [name]: jcs(attributeChange({
+    commit, work: outcome.careful?.data.packet ?? `pr-${outcome.pull.number}`,
+    verified: closed.data?.endpoint === "integrated", careful: outcome.careful?.authors,
+    merger: outcome.people?.merger, owners: outcome.people?.owners ?? [], bots: outcome.people?.bots ?? [],
+  })) + "\n" };
 }
 
 export async function keepRecord(
@@ -208,23 +201,16 @@ export async function keepRecord(
   entry: RecordEntry,
   wait: () => Promise<unknown> = () => delay(500 + Math.floor(Math.random() * 2501)),
 ): Promise<boolean> {
-  const kept = await keepProof(store, entry, wait);
-  if (kept) {
-    await keepAttribution(store, entry, wait)
-      .catch((error) => reportRecorderStorageError(recordsRef, "attribution not kept", error));
-  }
-  return kept;
-}
-
-async function keepProof(store: RecordsStore, entry: RecordEntry, wait: () => Promise<unknown>): Promise<boolean> {
   const prefix = `proof/${safeKey(entry.work)}/`;
   const paths = [
     proofEntryKey(entry),
     `${prefix}latest`,
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
-  if (entry.outcome) paths.push("works/", "board/board.json");
+  if (entry.outcome) paths.push("works/", "board/board.json", attributionPath(entry.card.tested.commit));
   const reported = new Set<string>();
+  const unattributed = (error: unknown) => reportRecorderStorageError(recordsRef, "attribution not kept", error);
+  let attributed = true;
   if (entry.healthObservations?.length) paths.push(`health/observations/${entry.at.slice(0, 7)}.jsonl`);
   for (let retry = 0; retry <= 8; retry += 1) {
     const snapshot = await store.read(paths);
@@ -234,6 +220,15 @@ async function keepProof(store: RecordsStore, entry: RecordEntry, wait: () => Pr
       reported.add(detail);
       reportRecorderStorageError(recordsRef, "outcome diagnostic", error);
     });
+    // Attribution shares the write, and is left out of the last one: it must never cost the proof or the outcome.
+    if (attributed && retry === 8 && entry.outcome) {
+      attributed = false;
+      unattributed(new Error("the records were not written with it"));
+    }
+    if (attributed) {
+      try { Object.assign(files, attributionFiles(entry, snapshot, files)); }
+      catch (error) { attributed = false; unattributed(error); }
+    }
     if (!Object.keys(files).length) return true;
     if (await store.write(snapshot, files, `tenet: proof ${entry.card.evaluation_id}`)) return true;
     if (retry < 8) await wait();
