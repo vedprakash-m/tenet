@@ -24,6 +24,35 @@ const parse = (runs: unknown[]) => {
   return report;
 };
 
+test("CP0030: previously admitted SARIF shapes keep their exact finding identity", () => {
+  const hash = (value: string) => "sha256:" + sha256(value);
+  const shapes = [
+    { message: { text: "plain" }, snippet: undefined, expected: hash("plain"), hint: "plain" },
+    { message: { text: "plain" }, snippet: "source", expected: hash("source"), hint: "plain" },
+    { message: { markdown: "markdown" }, snippet: undefined, expected: hash(""), hint: undefined },
+    { message: { markdown: "markdown" }, snippet: "source", expected: hash("source"), hint: undefined },
+    { message: { id: "known" }, snippet: undefined, expected: hash(""), hint: undefined },
+    { message: { id: "known" }, snippet: "source", expected: hash("source"), hint: undefined },
+    { message: { id: "missing" }, snippet: undefined, expected: hash(""), hint: undefined },
+    { message: { id: "missing" }, snippet: "source", expected: hash("source"), hint: undefined },
+  ];
+  for (const { message, snippet, expected, hint } of shapes) {
+    const result = finding("rule", "src/a.ts");
+    const legacyMessage = "text" in message ? message.text : undefined;
+    const legacy = { rule_id: "rule", file: "src/a.ts", line: 1, end_line: 1,
+      snippet_hash: hash((snippet ?? legacyMessage ?? "").replaceAll("\r\n", "\n").replace(/[ \t]+/g, " ")),
+      ...(legacyMessage ? { hint: legacyMessage } : {}) };
+    const report = parse([run([{ ...result, message,
+      locations: [{ physicalLocation: { artifactLocation: { uri: "src/a.ts" },
+        region: { startLine: 1, ...(snippet === undefined ? {} : { snippet: { text: snippet } }) } } }],
+    }], { tool: { driver: { name: "tool", rules: [{ id: "rule", messageStrings: { known: { text: "descriptor" } } }] } } })]);
+    const identity = { rule_id: "rule", file: "src/a.ts", line: 1, end_line: 1, snippet_hash: expected };
+    assert.deepEqual(report.findings, [{ ...identity, ...(hint ? { hint } : {}) }]);
+    assert.deepEqual(report.findings, [legacy]);
+  }
+  assert.equal(parse([run([{ ...finding("rule", "src/a.ts"), properties: { snippet_hash: hash("explicit") } }])]).findings[0]?.snippet_hash, hash("explicit"));
+});
+
 test("CP0030: real SARIF rule indexes, message IDs and artifact bases normalize", () => {
   const report = parse([run([{
     ruleIndex: 0, message: { id: "warning", arguments: ["value"] },
