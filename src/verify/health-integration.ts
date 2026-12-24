@@ -122,7 +122,17 @@ async function replayOne(input: Input, integration: Integration, previous: strin
       signed = signReceipt({ type: "work.integrated", id: "work-integrated", subject: commit, data: delivered },
         input.signingKey);
       // The signed bytes are kept before the index names them.
-      if (!trusted(signed) || !await keepEvidence(input.evidence, signed, async () => {})) {
+      let kept = false;
+      if (trusted(signed)) {
+        try {
+          kept = await keepEvidence(input.evidence, signed, async () => {});
+        } catch (error) {
+          // Another recorder stored its receipt first. Start again, so this one is compared with it and recorded.
+          if ((await input.evidence.read([file])).files[file] === undefined) throw error;
+          continue;
+        }
+      }
+      if (!kept) {
         signed = null;
         reason = "the receipt was not kept";
       }
