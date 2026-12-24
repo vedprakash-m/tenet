@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { rmSync, writeFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { configError, RunnerError } from "./errors.js";
@@ -391,7 +392,8 @@ type StateClaim = {
 export async function withReservationStateLock<T>(
 	checkout: string,
 	work: string,
-	operation: (identity: ProcessIdentity) => Promise<T>,
+	/** `track` keeps the claim standing for as long as that child lives, even after this process has died. */
+	operation: (identity: ProcessIdentity, track: (pid: number) => () => void) => Promise<T>,
 	/** `claims` puts the claim files elsewhere; `waitMs` waits that long for a live holder instead of refusing. */
 	options: { claims?: string; waitMs?: number } = {},
 ): Promise<T> {
@@ -456,12 +458,54 @@ export async function withReservationStateLock<T>(
 				await new Promise((resolve) => setTimeout(resolve, 100));
 				continue;
 			}
-			return await operation(identity);
+			return await operation(identity, (pid) =>
+				trackChild(path.join(claims, `${claimId}.${pid}.child`), pid, checkout),
+			);
 		}
 	} finally {
 		await rm(choosing, { force: true });
 		await rm(claimPath, { force: true });
 	}
+}
+
+/** Records a child of the claimant: its number at once, its full identity as soon as it has been read. */
+function trackChild(filename: string, pid: number, checkout: string): () => void {
+	writeFileSync(filename, JSON.stringify({ pid }));
+	let gone = false;
+	void captureProcessIdentity(pid, "git", checkout, true, true)
+		.then((identity) => {
+			if (!gone && !identity.started_at.startsWith("absent:"))
+				writeFileSync(filename, JSON.stringify({ pid, identity }));
+		})
+		.catch(() => undefined); // The number alone still holds the claim.
+	return () => {
+		gone = true;
+		rmSync(filename, { force: true });
+	};
+}
+
+async function childAlive(filename: string, checkout: string): Promise<boolean> {
+	let child: { pid: number; identity?: ProcessIdentity };
+	try {
+		child = await readTransient(() => readJson<typeof child>(filename));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+		if (error instanceof SyntaxError) return true; // Still being written.
+		throw error;
+	}
+	if (child.identity) {
+		const state = await probeProcessIdentity(child.identity, checkout);
+		return state !== "absent" && state !== "reused";
+	}
+	// On Linux and macOS a tracked child leads a group, which outlives it while anything it started runs.
+	return [child.pid, ...(process.platform === "win32" ? [] : [-child.pid])].some((target) => {
+		try {
+			process.kill(target, 0);
+			return true;
+		} catch (error) {
+			return (error as NodeJS.ErrnoException).code !== "ESRCH";
+		}
+	});
 }
 
 function conflictingClaim(left: string, right: string): boolean {
@@ -494,8 +538,14 @@ export async function cleanStateClaims(
 		if (!claim) continue;
 		const holder = await probeProcessIdentity(claim.identity, checkout);
 		if (holder === "absent" || holder === "reused") {
-			await rm(filename, { force: true });
-			continue;
+			const children = entries
+				.filter((name) => name.startsWith(`${claim.claim_id}.`) && name.endsWith(".child"))
+				.map((name) => path.join(claims, name));
+			const alive = await Promise.all(children.map((child) => childAlive(child, checkout)));
+			if (!alive.includes(true)) {
+				for (const stale of [...children, filename]) await rm(stale, { force: true });
+				continue;
+			}
 		}
 		active.push(claim);
 	}
