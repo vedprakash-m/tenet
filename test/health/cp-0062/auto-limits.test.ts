@@ -58,20 +58,21 @@ function project(autoTighten: boolean | undefined) {
 }
 
 /** One recorded run: a default-branch push when `pull` is undefined, else that pull request. */
-async function run(site: ReturnType<typeof project>, id: string, count: number, pull?: number, checkFails = false) {
+async function run(site: ReturnType<typeof project>, id: string, count: number, pull?: number, checkFails = false, queued = false) {
   const base = site.git("rev-parse", "main");
   if (pull) site.git("checkout", "-q", "-B", `change-${id}`, "main");
   const tested = site.commit(`change ${id}`, { "src/payments/a.ts": `after ${id}\n` });
   const report = { ...template, scope_digest: scope,
     entries: [{ ...template.entries[0], findings: Array.from({ length: count }, (_, i) => ({ ...finding, line: i + 1, end_line: i + 1 })) }] };
   const workflowRun = { id, attempt: 1, workflow: "Tenet tests", head: tested, repository: name, startedAt: at,
-    ...(pull ? {} : { branch: "main", default_branch: "main" }) };
+    ...(pull ? {} : { branch: "main" }), ...(queued || !pull ? { default_branch: "main" } : {}), ...(queued ? { event: "merge_group" } : {}) };
   const bytes = Buffer.from(JSON.stringify(report));
   const junit = Buffer.from('<testsuite><testcase name="pays once"></testcase></testsuite>');
   const bundle = {
     schema_version: 1, "x-repository": name,
     run: { id, attempt: 1, workflow: workflowRun.workflow, job: "test", index: 0 },
-    tested: { commit: tested, kind: "head", head: tested, base }, ...(pull ? { pr: pull } : {}),
+    tested: { commit: tested, kind: queued ? "merge-candidate" : "head", head: tested, base }, ...(pull && !queued ? { pr: pull } : {}),
+    ...(queued ? { "x-candidate-id": `candidate-${id}`, "x-candidate-ref": `refs/heads/queue/${id}`, "x-member-work": [`pr-${pull}`] } : {}),
     checks: [{ name: "check-payments", exit_code: 0, outcome: "success", duration_ms: 3, report: "reports/payment.json",
       inputs: site.policy.checks["check-payments"].inputs, report_sha256: sha256(bytes) },
     { name: "unit", exit_code: checkFails ? 1 : 0, outcome: checkFails ? "failure" : "success", duration_ms: 2,
@@ -79,7 +80,7 @@ async function run(site: ReturnType<typeof project>, id: string, count: number, 
   };
   const files = new Map([["bundle.json", Buffer.from(JSON.stringify(bundle))], ["reports/payment.json", bytes], ["report.xml", junit]]);
   const result = await record({ kind: "workflow_run", repository: name, run: workflowRun,
-    ...(pull ? { base, pulls: [pull] } : { pulls: [] }) }, {
+    ...(queued ? { base } : pull ? { base, pulls: [pull] } : { pulls: [] }) }, {
     check: async () => ({ findings: [] }), touched: async () => [], deltas: async () => [],
     verifyLock: async () => {}, specification: async () => ({
       blessed: false, requirements: [], protected: [], workflow_changed: false, blessings_changed: [],
@@ -87,6 +88,7 @@ async function run(site: ReturnType<typeof project>, id: string, count: number, 
   }, {
     cwd: site.cwd, now: () => new Date(at), version: "0.2.0", render: renderCheckSummary, waitForRetry: async () => {},
     checkout: async () => ({ cwd: site.cwd, stale: false, close: async () => {} }),
+    currentCandidateRevision: async (ref: string) => ref === "refs/heads/main" ? base : tested,
     records: site.records, evidence: site.evidence, signingKey,
     forge: {
       getPullRequest: async (number: number) => ({ number, head: tested, base, body: "", author: "author" }),
@@ -132,6 +134,8 @@ test("[R-175] without the key nothing is written and the reviewed limit judges",
   assert.equal(change.card.health?.totals.regressed, 0);
 });
 
+const why = (card: { why: { text: string }[] }) => card.why.map(({ text }) => text).join("\n");
+
 test("[R-175] turned off again, a left-over overlay no longer judges or holds a change", async (t) => {
   const site = project(true);
   t.after(site.close);
@@ -139,10 +143,22 @@ test("[R-175] turned off again, a left-over overlay no longer judges or holds a 
   const off = structuredClone(site.policy);
   off.health.auto_tighten = false;
   site.commit("turn automatic limits off", { "tenet.yaml": JSON.stringify(off) });
-  const change = await run(site, "2", 2, 7);
+  const change = await run(site, "2", 2, 7, false, true);
   assert.equal(change.card.health?.totals.regressed, 0);
-  assert.doesNotMatch(change.card.why.map(({ text }) => text).join("\n"), /basis_changed|automatic health/);
+  assert.match(why(change.card), /merge safety: (detected|refused)/);
+  assert.doesNotMatch(why(change.card), /basis_changed|automatic health/);
 });
+
+for (const [setting, verdict] of [[false, /merge safety: (detected|refused)/], [undefined, /merge safety: unavailable/]] as const) {
+  test(`[R-175] a damaged left-over overlay with auto_tighten ${setting ?? "absent"}`, async (t) => {
+    const site = project(setting);
+    t.after(site.close);
+    const empty = await site.records.read([overlayPath]);
+    assert.equal(await site.records.write(empty, { [overlayPath]: "not json\n" }, "damage"), true);
+    const change = await run(site, "2", 1, 7, false, true);
+    assert.match(why(change.card), verdict);
+  });
+}
 
 test("[R-175] an overlay that cannot be read gives no permission", async (t) => {
   const site = project(true);

@@ -71,14 +71,14 @@ export async function observeHealthMerge(input: MergeHealthInput): Promise<Obser
     if (!floor || !policyDigest || !currentRun || currentRun.repository !== run.repository ||
         currentRun.head !== run.head || currentRun.id !== run.id || currentRun.attempt !== run.attempt) return unavailable();
 
-    const initialOverlay = readOverlay(initialRecords.files[overlayPath]);
-    const overlay = readOverlay(records.files[overlayPath]);
-    if (initialOverlay === "invalid" || overlay === "invalid") return unavailable();
-    // With automatic limits on, the candidate was judged by the stricter of floor and overlay, epoch by epoch. Turned
-    // off explicitly, a left-over overlay is not part of the basis. Without the key nothing changes.
+    // Decide the switch first: turned off explicitly, a left-over overlay is never parsed. With automatic limits on,
+    // the candidate was judged by the stricter of floor and overlay, epoch by epoch. Without the key nothing changes.
     const automatic = autoTighten(input.policy);
     const off = input.policy.health?.auto_tighten === false;
-    if (!automatic && !off && ((initialOverlay && initialOverlay.floor_sha256 !== floor.sha256) ||
+    const initialOverlay = off ? null : readOverlay(initialRecords.files[overlayPath]);
+    const overlay = off ? null : readOverlay(records.files[overlayPath]);
+    if (initialOverlay === "invalid" || overlay === "invalid") return unavailable();
+    if (!automatic && ((initialOverlay && initialOverlay.floor_sha256 !== floor.sha256) ||
         (overlay && overlay.floor_sha256 !== floor.sha256))) return unavailable();
 
     // Candidate verification evaluates the reviewed Git floor. A tighter active overlay requires a fresh evaluation.
@@ -93,12 +93,12 @@ export async function observeHealthMerge(input: MergeHealthInput): Promise<Obser
     };
     const current: MergeBasis = {
       ...prior, policy_digest: policyDigest, records_tip: records.tip,
-      health_basis_digest: automatic ? judged(overlay) : off ? reviewedBasis : overlay?.health_basis_digest ?? reviewedBasis,
+      health_basis_digest: automatic ? judged(overlay) : overlay?.health_basis_digest ?? reviewedBasis,
       waiver_expiries: waivers,
     };
     // The stored digest binds both the limits and waiver expiries. Candidate verification uses the reviewed Git
     // floor and applies no candidate waiver, so an already active different basis also needs a fresh evaluation.
-    if (!automatic && !off && (initialOverlay?.health_basis_digest !== undefined && initialOverlay.health_basis_digest !== reviewedBasis ||
+    if (!automatic && (initialOverlay?.health_basis_digest !== undefined && initialOverlay.health_basis_digest !== reviewedBasis ||
         [initialOverlay, overlay].some((item) => item && healthBasisDigest(item.entries) !== reviewedBasis))) {
       return changed("basis_changed");
     }
