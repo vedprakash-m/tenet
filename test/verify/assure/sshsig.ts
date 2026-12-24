@@ -29,7 +29,7 @@ export function securityKey(kind: "ed25519" | "ecdsa" = "ed25519", application =
 }
 
 export function sshsig(key: TestKey, message: Buffer | string, options: {
-  flags?: number; counter?: number; namespace?: string; application?: string; publicKey?: Buffer;
+  flags?: number; counter?: number; namespace?: string; application?: string; publicKey?: Buffer; padR?: number;
 } = {}): string {
   const namespace = options.namespace ?? "tenet-decision";
   const flags = options.flags ?? 0x01;
@@ -41,7 +41,14 @@ export function sshsig(key: TestKey, message: Buffer | string, options: {
   if (key.privateKey.asymmetricKeyType === "ed25519") inner = str(sign(null, data, key.privateKey));
   else {
     const raw = sign("sha256", data, { key: key.privateKey, dsaEncoding: "ieee-p1363" });
-    inner = str(Buffer.concat([mpint(raw.subarray(0, 32)), mpint(raw.subarray(32))]));
+    let r = mpint(raw.subarray(0, 32));
+    // Extra leading zeros, which a minimal encoding never has.
+    if (options.padR) {
+      const body = r.subarray(4);
+      const zeros = (body[0] === 0 ? 1 : 0) + options.padR;
+      r = str(Buffer.concat([Buffer.alloc(zeros), body.subarray(body[0] === 0 ? 1 : 0)]));
+    }
+    inner = str(Buffer.concat([r, mpint(raw.subarray(32))]));
   }
   const signature = Buffer.concat([str(key.type), inner, Buffer.from([flags]), u32(counter)]);
   const body = Buffer.concat([Buffer.from("SSHSIG"), u32(1), str(options.publicKey ?? key.blob), str(namespace),

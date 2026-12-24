@@ -157,3 +157,44 @@ test("at assure a bare strength string does not count; below assure nothing chan
   }
   for (const level of ["observe", "assure"]) assert.equal(person.countsWithoutSignature("key", level), false);
 });
+
+test("dates are strict UTC: an impossible or zoneless date is refused, never rolled over", () => {
+  for (const bad of ["2029-02-30T00:00:00Z", "2029-01-01T00:00:00", "2029-01-01T00:00:00+01:00", "2029-01-01", "1 Jan 2029"]) {
+    refused({ received_at: bad }, "unreadable");
+  }
+  const later = makeRequest({ ...request, expires_at: "2029-02-30T00:00:00Z" });
+  refused({ request: later, signature: sshsig(key, payloadFor("1", "challenge-1", "owner", later)) }, "unreadable");
+  const entry = { public_key: key.line, added: "2028-01-01" };
+  refused({ policy: owner([{ ...entry, added: "2028-02-30" }]) }, "key");
+  refused({ policy: owner([{ ...entry, added: "1 Jan 2028" }]) }, "key");
+  refused({ policy: owner([{ ...entry, revoked: "2029-02-30" }]) }, "revoked");
+  refused({ policy: owner([{ ...entry, revoked: "June 1, 2029" }]) }, "revoked");
+});
+
+test("the registered line must name the key's own type, and a mislabelled revocation still counts", () => {
+  const mislabelled = key.line.replace("sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com");
+  refused({ policy: owner([{ public_key: mislabelled, added: "2028-01-01" }]) }, "key");
+  refused({ policy: owner([{ public_key: key.line, added: "2028-01-01" },
+    { public_key: mislabelled, added: "2028-01-01", revoked: "2028-06-01" }]) }, "revoked");
+});
+
+test("an ECDSA integer with redundant leading zeros is refused", () => {
+  const ec = securityKey("ecdsa");
+  const policy = owner([{ public_key: ec.line, added: "2028-01-01" }]);
+  for (const padR of [1, 2]) {
+    let checked = 0;
+    // A value with its top bit set needs exactly one zero, so only a redundant one is under test.
+    while (checked < 4) {
+      const signature = sshsig(ec, payloadFor(), { padR });
+      const result = person.verifyKeyDecision(input({ policy, signature }));
+      if (result.accepted) assert.fail("a padded integer was accepted");
+      checked += 1;
+    }
+  }
+});
+
+test("an oversized signature is refused before it is read", () => {
+  const large = securityKey("ed25519", `ssh:${"a".repeat(20_000)}`);
+  refused({ signature: sshsig(large, payloadFor()), policy: owner([{ public_key: large.line, added: "2028-01-01" }]) },
+    "unreadable");
+});
