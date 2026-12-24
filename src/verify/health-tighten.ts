@@ -177,9 +177,13 @@ export function tightenHealthBaseline(committedFloor: { sha256: string; baseline
   // A changed floor does not discard the overlay: each key's epoch decides whether the floor replaces it (§2).
   const active = currentOverlay;
   if (admitted.predecessor_sha256 !== (active?.snapshot_sha256 ?? null)) return refuse(admitted, "stale-predecessor");
-  if (!canTighten(admitted.gates)) return { status: "unchanged", reason: "ineligible", overlay: currentOverlay };
+  // Advice alone starts and changes nothing.
+  if (!canTighten(admitted.gates) || !Object.values(admitted.observations).some(({ mode }) => mode === "enforce")) {
+    return { status: "unchanged", reason: "ineligible", overlay: currentOverlay };
+  }
   const floor = committedFloor.baseline.entries as Record<string, FloorEntry>;
-  const entries: Record<string, OverlayEntry> = {};
+  // A key this floor does not mention stays as it is: only an approved reset could remove it, and that is not built.
+  const entries: Record<string, OverlayEntry> = { ...active?.entries };
   const resets: string[] = [];
   for (const [key, entry] of sorted(floor)) {
     const floorSeq = entry.reset_seq ?? 0;
