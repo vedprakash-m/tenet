@@ -190,3 +190,43 @@ test("the recorder grants only on an open pull request of a project that configu
     }
   } finally { await repo.cleanup(); }
 });
+
+test("one damaged line in the daily count refuses express and writes nothing", async () => {
+  const day = "express/2026-11-23.jsonl";
+  const good = { pr: 2, head: "c".repeat(40), areas: { web: 1 } };
+  const bad: unknown[] = [
+    null, [], "line", 3,
+    { ...good, pr: 0 }, { ...good, pr: -1 }, { ...good, pr: 1.5 }, { ...good, pr: "2" },
+    { ...good, head: "" }, { ...good, head: "abc" }, { ...good, head: 7 },
+    { ...good, areas: null }, { ...good, areas: [] }, { ...good, areas: ["web"] }, { ...good, areas: {} },
+    { ...good, areas: { "": 1 } }, { ...good, areas: { web: -10 } }, { ...good, areas: { web: 0 } },
+    { ...good, areas: { web: "1" } }, { ...good, areas: { web: null } }, { ...good, areas: { web: 1.5 } },
+    { ...good, more: true }, { pr: 2, head: good.head },
+  ];
+  const own = { pr: 1, head: "a".repeat(40), areas: { web: 1 } };
+  const texts = [
+    ...bad.map((line) => `${JSON.stringify(line)}\n`),
+    // A good line for this very push does not excuse a bad one after it.
+    `${JSON.stringify(own)}\n${JSON.stringify({ ...good, areas: { web: -10 } })}\n`,
+    // Two lines for one push that disagree.
+    `${JSON.stringify(own)}\n${JSON.stringify({ ...own, areas: { web: 2 } })}\n`,
+    // Cut short: appending to it would damage the next line too.
+    JSON.stringify(good),
+  ];
+  for (const text of texts) {
+    const records = store({ [day]: text });
+    const grant = await ask({ store: records });
+    assert.equal(grant.granted, false, text);
+    assert.match(grant.reasons.join(), /daily count/, text);
+    assert.deepEqual(grant.areas, [], text);
+    assert.equal(records.files[day], text, text);
+  }
+});
+
+test("repeated identical lines and a later push of one pull request stay readable", async () => {
+  const line = JSON.stringify({ pr: 2, head: "c".repeat(40), areas: { web: 1 } });
+  const later = JSON.stringify({ pr: 2, head: "d".repeat(64), areas: { web: 2 } });
+  const grant = await ask({ store: store({ "express/2026-11-23.jsonl": `${line}\n${line}\n${later}\n` }) });
+  assert.equal(grant.granted, true, grant.reasons.join());
+  assert.deepEqual(grant.areas, [{ area: "web", count: 2, limit: 2 }]);
+});
