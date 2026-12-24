@@ -6,17 +6,21 @@ import { validate } from './schema.mjs';
 import { migrate } from './migrate.mjs';
 import { requestIdentity, renderRequest, answer, answerBatch, revokedAt, observed } from './decisions.mjs';
 import { observeTrust, requiredOutcome, override, endpoint, sharedAccount } from './outcomes.mjs';
-import { readRecord, forge, deliveries } from './records.mjs';
+import { readRecord } from './records.mjs';
+import { recordForge } from './forge.mjs';
+import { activeLeases, overlaps } from './leases.mjs';
 
 const unsupported = (why) => ({ supported: false, why });
 const PRIMITIVES = ['subject', 'actor', 'claim', 'evidence', 'decision', 'event', 'work', 'criteria', 'step-assignment', 'step-result', 'loop'];
 const checked = (schema, doc) => { const errors = validate(schema, doc); const limit = schema === 'loop' && errors.length === 0 ? { effective_steps_limit: doc.limits.steps ?? 20 } : {};
   const review = schema === 'evidence' && doc.payload?.invalid ? { status: doc.payload.status, invalid_ids: doc.payload.invalid.map((f) => f.id) } : {};
-  return { schema, valid: errors.length === 0, errors, ...limit, ...review, ...(doc.id ? { id: doc.id } : {}), ...(doc.kind ? { kind: doc.kind } : {}) }; };
+  // Agents §5: counters only rise. No other static check of `check --pack` is made here.
+  const lowers = schema === 'loop' && errors.length === 0 && doc.steps.some((s) => s.kind === 'set' && Object.values(s.set ?? {}).some((v) => !/^\+[1-9]\d*$/.test(String(v))));
+  return { schema, valid: errors.length === 0, errors, ...limit, ...(lowers ? { pack_valid: false } : {}), ...review, ...(doc.id ? { id: doc.id } : {}), ...(doc.kind ? { kind: doc.kind } : {}) }; };
 
-function schemas(j) {
+function schemas(j, context = {}) {
   if (j.old) {
-    const runs = Array.from({ length: j.repeat ?? 1 }, () => migrate(j.old, { workTypes: j.workTypes ?? j.work_types }));
+    const runs = Array.from({ length: j.repeat ?? 1 }, () => migrate(j.old, { workTypes: j.workTypes ?? j.work_types, ...context }));
     return { ...runs[0], ...(j.repeat ? { identical_across_repeats: new Set(runs.map(canon)).size === 1 } : {}) };
   }
   if (j.loop && j.steps) return checked('loop', j);
@@ -54,9 +58,11 @@ function one(s) {
     case 'readProofRecord':
       return s.records ? { records: s.records.map((r) => readRecord(r.path, r.content)) } : readRecord(s.path, s.content);
     case 'recordForgeEvent':
-      if (s.deliveries && !s.pack) return deliveries(s.deliveries, s.initial_events);
-      if (s.observation && !s.observation.current_head_time) return forge(s.observation, undefined);
-      return unsupported('no text says which station each forge action moves to, or when a same-head delivery is stale');
+      return recordForge({ ...s, deliveries: s.deliveries ?? s.observations ?? [s.observation] });
+    case 'activeLeasesAndOverlaps': {
+      const leases = activeLeases(s.events, s.as_of);
+      return { active_leases: leases, overlaps: overlaps(leases, s.candidate_paths), blocks_gate: false };
+    }
     case 'observeTrust': return observeTrust(s.observation, s.as_of);
     case 'observeTrustAndDecision': return sharedAccount(s);
     case 'requiredOutcome': {
@@ -71,7 +77,7 @@ function one(s) {
       return s.pinned_request && s.pinned_proof ? unsupported('request issue') : { request_issued: false, requests_written: 0 };
     case 'deriveAlias': return { checks: s.checks.map((c) => ({ name: c.name, alias: alias(s.ulid, c.existing_aliases) })) };
     case 'reduce':
-      if (s.evaluations) return { evaluations: s.evaluations.map((at) => reduce({ events: s.events, asOf: at, pendingHours: s.pending_hours })) };
+      if (s.evaluations) return { evaluations: s.evaluations.map((at) => ({ ...reduce({ events: s.events, asOf: at, pendingHours: s.pending_hours }), active_leases: activeLeases(s.events, at) })) };
       return reduceWith(s.events, s.context);
     case 'readEvents':
       return { revision: s.revision, worktree_ignored: true, findings: [], events: s.committed_files.map((f) => f.event).filter((e) => e.work === s.work) };
@@ -123,7 +129,7 @@ function one(s) {
     default: return unsupported(`the reading set does not define ${s.op}`);
   }
   if (s.merged !== undefined) return endpoint(s);
-  if (s.stale_forge) return { stale_forge: forge(s.stale_forge, undefined), incomplete_resolve: reduce({ events: s.incomplete_resolve_events, asOf: s.stale_forge.at, context: s.incomplete_resolve_context }) };
+  if (s.stale_forge) return { stale_forge: recordForge({ deliveries: [s.stale_forge] }).steps[0], incomplete_resolve: reduce({ events: s.incomplete_resolve_events, asOf: s.stale_forge.at, context: s.incomplete_resolve_context }) };
   if (s.signed_at && s.public_key) {
     const key = s.snapshot.owners.find((o) => o.id === s.actor)?.keys.find((k) => k.public_key === s.public_key);
     return key && revokedAt(key, s.signed_at) ? { status: 'rejected', code: 'TN-DEC-KEY-REVOKED' } : { status: key ? 'accepted' : 'rejected', code: null };
@@ -134,5 +140,5 @@ function one(s) {
 }
 
 /** Kernel-schema inputs carry no `op`. */
-export const evaluateSchemas = (j) => (j.scenarios
-  ? { scenarios: j.scenarios.map((s) => ({ name: s.name, ...schemas(s) })) } : schemas(j));
+export const evaluateSchemas = (j, context) => (j.scenarios
+  ? { scenarios: j.scenarios.map((s) => ({ name: s.name, ...schemas(s, context) })) } : schemas(j, context));
