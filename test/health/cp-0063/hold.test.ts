@@ -20,3 +20,10 @@ test("CP0063: the recorder hold applies only to a new express/quick PR in a decl
   assert.equal(healthAdmission({ ...input, at: new Date("2026-12-24T09:59:59Z") }), undefined);
   assert.equal(healthAdmission({ ...input, issues: [{ ...gap, first_observed_at: null }] }), undefined);
 });
+
+test("CP0063: a durable provenance failure cannot bypass the hold", () => {
+  const issue = { id: "missing-commit", kind: "provenance" as const, areas: null };
+  const integrations = [{ commit: "missing-commit", state: "declined" as const, first_observed_at: "2026-12-23T10:00:00Z" }];
+  assert.deepEqual(healthAdmission({ ...input, issues: [issue], integrations }), { areas: ["payments"], issues: ["missing-commit"] });
+  assert.equal(healthAdmission({ ...input, issues: [issue], integrations: [{ commit: "missing-commit", state: "declined", first_observed_at: null }] }), undefined);
+});

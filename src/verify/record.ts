@@ -548,6 +548,24 @@ function readOnlyStore(store: RecordsStore): RecordsStore {
   return { read: (paths) => store.read(paths), write: async () => false };
 }
 
+async function definitionApprovals(options: RecordOptions, pr: number, repository: string):
+  Promise<(work: string, definition: string, criteria: string) => boolean> {
+  const stored = await options.records.readDecisions?.(pr).catch(() => undefined);
+  const decisions = Object.entries(stored?.files ?? {}).flatMap(([name, value]) => {
+    if (!name.startsWith(`observations/pr-${pr}/`)) return [];
+    try {
+      const entry = JSON.parse(value) as { data?: { repository?: string; decision?: Record<string, unknown> | null;
+        candidate?: Record<string, unknown> } };
+      return entry.data?.repository === repository ? [entry.data.candidate ?? entry.data.decision] : [];
+    } catch { return []; }
+  });
+  return (work, definition, criteria) => {
+    const matching = decisions.filter((decision) => decision?.name === "approve-definition" && decision.target === work &&
+      (decision.subject as { digest?: unknown } | undefined)?.digest === definition && decision["x-criteria-digest"] === criteria);
+    return matching.length > 0 && matching.every((decision) => decision?.kind === "approve");
+  };
+}
+
 async function pullHealthAdmission(pr: PullRequest, health: Awaited<ReturnType<typeof collectHealth>>, policy: Policy,
   level: Policy["level"], event: VerifyEvent, options: RecordOptions, readPolicy: (ref: string) => Promise<Policy>):
   Promise<{ hold?: Evaluation["healthAdmission"]; advice?: string } | undefined> {
@@ -560,7 +578,8 @@ async function pullHealthAdmission(pr: PullRequest, health: Awaited<ReturnType<t
       readIntegrationAnchor({ cwd: options.cwd, head: pr.base, repository: event.repository, default_branch: block.default_branch,
         forge: options.forge, records: options.records, evidence: options.evidence, verifyKey, now: options.now(),
         policy: readPolicy }),
-      readHealthAdmissionScope(options.cwd, pr.base, pr.head, policy.paths.records, health.areas),
+      definitionApprovals(options, pr.number, event.repository).then((approved) =>
+        readHealthAdmissionScope(options.cwd, pr.base, pr.head, policy.paths.records, health.areas, approved)),
     ]);
     if (!reviewed.anchor) return { advice: `integration readiness: unknown · ${reviewed.reason ?? "the reviewed anchor is unavailable"}` };
     if (!scope.lane || !scope.areas.length) return undefined;
@@ -571,7 +590,7 @@ async function pullHealthAdmission(pr: PullRequest, health: Awaited<ReturnType<t
       verifyKey, now: at });
     const readiness = evaluateAreaReadiness(Object.fromEntries([...health.areas.keys()].map((area) => [area, "ready" as const])), replay.issues, at);
     const held = healthAdmission({ readiness: readiness.areas, issues: replay.issues, areas: scope.areas,
-      opened: pr.createdAt, at, lane: scope.lane, enforced: true });
+      opened: pr.createdAt, at, lane: scope.lane, enforced: true, integrations: replay.integrations });
     return held ? { hold: { lane: scope.lane, ...held } } : undefined;
   } catch {
     return { advice: "integration readiness: unknown · the reviewed anchor or integration records could not be read" };

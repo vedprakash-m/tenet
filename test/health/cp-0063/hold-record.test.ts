@@ -7,6 +7,7 @@ import { renderCheckSummary } from "../../../dist/verify/card.js";
 import { decodeBundle } from "../../../dist/verify/bundle.js";
 import { decisionRevision } from "../../../dist/verify/decisions.js";
 import { healthScopeDigest } from "../../../dist/verify/health.js";
+import { readHealthAdmissionScope } from "../../../dist/verify/health-admission.js";
 import { record } from "../../../dist/verify/record.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
@@ -17,7 +18,7 @@ const fixture = JSON.parse(readFileSync("pkg/conformance/health/p08-native-enfor
 const finding = JSON.parse(readFileSync("pkg/conformance/health/n26-one-line-regression/report.json", "utf8"));
 const h = (value: string | Buffer) => `sha256:${sha256(value)}`;
 
-async function world(t: TestContext, setup: { approved?: boolean; level?: "verify" | "protect"; health?: boolean; rule?: "advise"; lane?: string; area?: "payments" | "docs" | "other"; opened?: string; gap?: boolean; unreadable?: boolean } = {}) {
+async function world(t: TestContext, setup: { approved?: boolean; level?: "verify" | "protect"; health?: boolean; rule?: "advise"; lane?: string; area?: "payments" | "docs" | "other"; opened?: string; gap?: boolean; indexed?: boolean; unreadable?: boolean } = {}) {
   const repo = await tmpRepo("cp0063-hold-record");
   t.after(repo.cleanup);
   const policy = structuredClone(fixture.policy);
@@ -50,10 +51,25 @@ async function world(t: TestContext, setup: { approved?: boolean; level?: "verif
   await repo.write(changed, "after\n");
   await repo.write("test/feature.test.ts", '// [AB-1]\ntest("[AB-1] passes", () => {});\n');
   if (setup.lane) {
-    await repo.write("tenet/packets/CP-0001/packet.yaml", `id: CP-0001\nlane: ${setup.lane}\n`);
+    await repo.write("tenet/packets/CP-0001/packet.yaml", `id: CP-0001\ntitle: A change\nlane: ${setup.lane}\n`);
+    if (setup.lane === "careful" || setup.lane === "deep") {
+      await repo.write("tenet/packets/CP-0001/definition.md", "A real definition.\n");
+      await repo.write("tenet/packets/CP-0001/criteria.json", JSON.stringify({ schema_version: 1, work: "CP-0001", implements: [],
+        acceptance: [{ id: "AB-1", text: "Works", class: "outcome", methods: ["test"], pass_rule: "binary", test_ids: [] }] }));
+    }
   }
   const head = await commit("pull request");
   const files: Record<string, string> = {};
+  if (setup.lane === "careful" || setup.lane === "deep") {
+    const definition = h(Buffer.from("A real definition.\n"));
+    const criteria = h(Buffer.from(JSON.stringify({ schema_version: 1, work: "CP-0001", implements: [],
+      acceptance: [{ id: "AB-1", text: "Works", class: "outcome", methods: ["test"], pass_rule: "binary", test_ids: [] }] })));
+    files[`observations/pr-8/${"2".repeat(64)}.json`] = JSON.stringify({ kind: "decision-observation",
+      data: { repository, pr: 8, decision: { kind: "approve", name: "approve-definition", target: "CP-0001",
+        actor: "payments", subject: { kind: "definition", digest: definition, base: decisionRevision(missing) },
+        proof: { strength: "forge-verified", via: "review", policy_revision: decisionRevision(missing) },
+        "x-criteria-digest": criteria } } });
+  }
   if (setup.approved !== false) {
     const decision = { kind: "approve", name: "change-policy", target: "health.integration_anchor", actor: "payments",
       subject: { kind: "commit", digest: decisionRevision(approvedHead), base: decisionRevision(anchor) },
@@ -64,7 +80,8 @@ async function world(t: TestContext, setup: { approved?: boolean; level?: "verif
   if (setup.gap !== false) {
     for (const commit of [approvedHead, missing]) {
       files[`health/integrations/${commit}.json`] = JSON.stringify({ schema_version: 1, integration_commit: commit,
-        first_observed_at: observed, evidence_store_path: null, receipt_digest: null, conflicts: [] });
+        first_observed_at: observed, evidence_store_path: null,
+        receipt_digest: setup.indexed && commit === missing ? h("lost") : null, conflicts: [] });
     }
   }
   const records = {
@@ -151,4 +168,53 @@ test("CP0063: explicit express packets hold; lower levels and advisory health do
 test("CP0063: an unreadable approved start is advisory, never a hold", async (t) => {
   const { result } = await world(t, { unreadable: true });
   assert.doesNotMatch(result.card.why.map(({ text }) => text).join("\n"), /is held/);
+});
+
+test("CP0063: a lost indexed receipt is a durable provenance failure and holds a new PR", async (t) => {
+  const { result, missing } = await world(t, { indexed: true });
+  assert.equal(result.conclusion, "failure");
+  const why = result.card.why.map(({ text }) => text).join("\n");
+  assert.match(why, /is held/);
+  assert.ok(why.includes(missing));
+});
+
+test("CP0063: packet lane claims cannot bypass a hold, and deleted packets are ignored", async (t) => {
+  const repo = await tmpRepo("cp0063-hold-scope");
+  t.after(repo.cleanup);
+  await repo.write("src/pay/a.ts", "base\n");
+  await repo.write("tenet/packets/old/packet.yaml", "id: CP-0001\nlane: careful\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  const areas = new Map([["pay", { paths: ["src/pay/**"] }]]);
+  await repo.write("src/pay/a.ts", "changed\n");
+  await repo.write("tenet/packets/dodge/packet.yaml", "id: CP-0002\nlane: careful\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "dodge"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  assert.equal((await readHealthAdmissionScope(repo.path, base, head, "tenet", areas)).lane, "quick");
+  await repo.write("tenet/packets/dodge/packet.yaml", "lane: bogus\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "invalid"]);
+  const invalid = repo.git(["rev-parse", "HEAD"]).trim();
+  assert.equal((await readHealthAdmissionScope(repo.path, base, invalid, "tenet", areas)).lane, "quick");
+  repo.git(["rm", "tenet/packets/old/packet.yaml"]); repo.git(["commit", "-qm", "delete"]);
+  const deleted = repo.git(["rev-parse", "HEAD"]).trim();
+  assert.equal((await readHealthAdmissionScope(repo.path, base, deleted, "tenet", areas)).lane, "quick");
+  repo.git(["rm", "tenet/packets/dodge/packet.yaml"]);
+  await repo.write("tenet/packets/old/packet.yaml", "id: CP-0001\ntitle: Existing\nlane: careful\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "existing"]);
+  const existing = repo.git(["rev-parse", "HEAD"]).trim();
+  assert.equal((await readHealthAdmissionScope(repo.path, base, existing, "tenet", areas)).lane, "careful");
+});
+
+test("CP0063: target-only changes do not make an unrelated PR affect a declined area", async (t) => {
+  const repo = await tmpRepo("cp0063-hold-merge-base");
+  t.after(repo.cleanup);
+  await repo.write("README.md", "base\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  const fork = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write("src/pay/target.ts", "target\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "target"]);
+  const target = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["checkout", "-qb", "feature", fork]);
+  await repo.write("README.md", "feature\n"); repo.git(["add", "."]); repo.git(["commit", "-qm", "feature"]);
+  const head = repo.git(["rev-parse", "HEAD"]).trim();
+  const areas = new Map([["pay", { paths: ["src/pay/**"] }]]);
+  assert.deepEqual((await readHealthAdmissionScope(repo.path, target, head, "tenet", areas)).areas, []);
 });
