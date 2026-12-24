@@ -9,7 +9,7 @@ import { parseDoc } from "../specs/parse.js";
 import { itemResults, type DeclaredTags, type parseAcceptance, type TestReport } from "../reports/index.js";
 import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
-import { makeRequest, type DecisionRequestInput } from "./decisions.js";
+import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
 import { attributedStrength } from "./person-present.js";
 
@@ -276,6 +276,7 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
   const merged = Date.parse(input.mergedAt);
   const answers: Array<{ key: string; decision: Stored; time: number; filed: boolean }> = [];
   const observed = new Set<string>();
+  const active = decisionRecordFilter(parsed, input.repository);
   for (const [name, value] of parsed) {
     const key = /^observations\/pr-\d+\/([a-f0-9]{64})\.json$/.exec(name)?.[1];
     if (!key || !name.startsWith(`observations/${work}/`)) continue;
@@ -284,6 +285,7 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     const repository = data.repository ?? observation.repository;
     if (typeof repository !== "string" || repository.toLowerCase() !== input.repository.toLowerCase()) continue;
     observed.add(key);
+    if (!active(key, data)) continue;
     const filed = files.get(`decisions/${key}.json`);
     const decision = filed ?? object(data.candidate);
     if (!applies(decision)) continue;

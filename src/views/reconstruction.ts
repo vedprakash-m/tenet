@@ -1,4 +1,5 @@
 import { catFileBatch, git } from "../core/git.js";
+import { decisionRecordFilter } from "../verify/decisions.js";
 
 type JsonRecord = Record<string, unknown>;
 type Stored = { path: string; value: JsonRecord };
@@ -138,12 +139,14 @@ function matchingDecision(
   if (!evaluation || !head) return null;
   const requests = requestFiles(files);
   const presentations = presentationFiles(files);
+  const active = decisionRecordFilter([...files].map(([name, item]) => [name, item.value]));
   const candidates = observations(files, work).flatMap((entry) => {
     const data = record(entry.value.data);
     const decision = data && record(data.decision);
     const observation = data && record(data.observation);
     const actor = decision && text(decision.actor);
     if (!data || !decision || !observation || data.pr !== undefined && String(data.pr) !== work.slice(3) ||
+      !active(entry.path, data) ||
       data.repository !== undefined && !text(data.repository) ||
       data.request_id !== undefined && data.request_id !== decision.request_id ||
       observation.stale === true || observation.expired === true || observation.rejected === true ||

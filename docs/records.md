@@ -22,6 +22,10 @@ The ref also stores:
 
 These are immutable files once a record key is written. The recorder retries a changed records tip before appending. It uses a force-with-lease push, not a blind force push.
 
+Pull-request reviews are tracked by source ID. An edit or withdrawal is kept as an observation; it stops an earlier approval from that same review from counting. Another review remains independent.
+
+Visual evidence can be recorded as an `attestation` with `method: visual-runtime` and `payload.artifacts` entries containing `kind` (`screenshot`, `recording` or `trace`), `path` and `digest`. Tenet checks the exact file bytes against that digest when a work result proposes the evidence. Paths stay inside the repository; Tenet does not fetch the artifact. The limit is 200 artifacts and 50 MiB per file.
+
 ## Fetch and read the ref
 
 Fetch only when you want network data:

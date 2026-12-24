@@ -64,3 +64,4 @@ export {
 export { recordPinTests, workAssign, workResult } from "./work/assignments.js";
 export { definitionAnswer, type DefinitionAnswer } from "./work/approvals.js";
 export { buildAgentsMd, skillList } from "./bindings/agents-md.js";
+export { verifyVisualEvidence, type VisualArtifact } from "./verify/visual-evidence.js";
