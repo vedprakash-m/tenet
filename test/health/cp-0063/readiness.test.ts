@@ -16,12 +16,12 @@ test("a gap holds new work on discovery and becomes a decline at exactly 24 hour
       api: { state, issues: ["missing-integration"] }, data: { state: "ready", issues: [] },
     });
     for (const lane of ["express", "quick"] as const) {
-      assert.equal(healthHoldsLane(state, lane, "intake"), true);
-      assert.equal(healthHoldsLane(state, lane, "in-flight"), false);
-      assert.equal(healthHoldsLane(state, lane, "next-gate"), true);
+      assert.equal(healthHoldsLane(state, lane, "intake", true), true);
+      assert.equal(healthHoldsLane(state, lane, "in-flight", true), false);
+      assert.equal(healthHoldsLane(state, lane, "next-gate", true), true);
     }
     for (const lane of ["careful", "deep"] as const) {
-      assert.equal(healthHoldsLane(state, lane, "intake"), false);
+      assert.equal(healthHoldsLane(state, lane, "intake", true), false);
     }
   }
 });
@@ -59,4 +59,13 @@ test("unresolved issues name areas absent from the readiness input", () => {
     { id: "removed", areas: ["legacy"] },
   ]);
   assert.deepEqual(readiness.areas.api, { state: "unknown", issues: ["missing-integration"] });
+});
+
+test("advisory health reports decline without holding any lane", () => {
+  const readiness = evaluateAreaReadiness(areas, [integrationGap], atDeadline);
+  assert.equal(readiness.areas.api.state, "declined");
+  for (const lane of ["express", "quick"] as const) {
+    assert.equal(healthHoldsLane("declined", lane, "intake", false), false);
+    assert.equal(healthHoldsLane("unknown", lane, "next-gate", false), false);
+  }
 });

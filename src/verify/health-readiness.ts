@@ -47,6 +47,6 @@ export function evaluateAreaReadiness(
 }
 
 /** Report only the readiness hold. Other rules still determine admission. */
-export function healthHoldsLane(readiness: AreaReadiness, lane: Lane, gate: Gate): boolean {
-  return readiness !== "ready" && (lane === "express" || lane === "quick") && gate !== "in-flight";
+export function healthHoldsLane(readiness: AreaReadiness, lane: Lane, gate: Gate, enforced: boolean): boolean {
+  return enforced && readiness !== "ready" && (lane === "express" || lane === "quick") && gate !== "in-flight";
 }
