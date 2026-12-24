@@ -1,6 +1,6 @@
-# Owner controls coming in 0.4.6
+# Owner controls
 
-> Not yet on npm: the published release is 0.4.5. Everything here was tested with stand-in forges and test keys. None of it has been tried on a live GitHub project.
+> Added in 0.4.6. Everything here was tested with stand-in forges and test keys. None of it has been tried on a live GitHub project.
 
 Most of these stay off until your `tenet.yaml` asks for them. An older version rejects a `tenet.yaml` with a new key, so upgrade and merge the upgrade first.
 

@@ -45,7 +45,7 @@ You see at a glance what the change promised, what was proven on the exact commi
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.5
+npm install --global @vedprakash-m/tenet@0.4.6
 tenet --version
 ~~~
 
@@ -106,7 +106,7 @@ flowchart LR
 - **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.4.5
+## What you get in 0.4.6
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
@@ -115,9 +115,13 @@ flowchart LR
 - **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
-Coming in 0.4.6, not yet on npm: approvals by risk, an express lane, delegated decisions, campaigns, security-key signing, continuing promises, imports and a Claude Code binding. See [owner controls](docs/owner-controls.md) and [what works today](docs/status.md).
+New in 0.4.6:
 
-New in 0.4.5:
+- **Owner controls:** approvals by risk, an express lane, delegated decisions, campaigns, security-key signing and continuing promises. None has been tried on a live GitHub project. See [owner controls](docs/owner-controls.md).
+- **Imports and a Claude Code binding.** `tenet import` and `tenet build --target claude-code`.
+- **Saving a record no longer slows down as history grows.** See [what works today](docs/status.md).
+
+Added in 0.4.5:
 
 - **Merge safety reports more,** and you can set a starting commit for merge records. It reports; Tenet does not itself stop or make a merge, and does not hold express or quick work. At `observe` and `protect` it only reports, and at `assure` a starting commit cannot be approved yet. See [set a starting commit](docs/health.md#set-a-starting-commit). Not yet tried on a live GitHub project.
 - **A shorter wait after each runner step.** The runner notices within a quarter of a second that a step has finished, where it could wait up to ten seconds.

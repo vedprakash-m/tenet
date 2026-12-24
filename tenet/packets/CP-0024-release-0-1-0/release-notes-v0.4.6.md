@@ -1,7 +1,5 @@
 # Tenet 0.4.6
 
-Draft. Not published: the current release on npm is 0.4.5.
-
 ## What you gain
 
 - **You decide how much review risk needs.** List `approvals` in `tenet.yaml` and, from `verify`, a change waits for the human decisions its lane calls for.
@@ -15,6 +13,9 @@ Draft. Not published: the current release on npm is 0.4.5.
 - **Also:** `tenet import`, an optional Claude Code binding, readiness and review reports, better SARIF handling, fix hints for agents, and stricter handling of withdrawn reviews and visual evidence.
 
 Details and examples: [owner controls](../../../docs/owner-controls.md).
+
+- **Saving a record no longer slows down as history grows.**
+- **Fixed:** in older versions, a save started from a subfolder of your repository could drop earlier records.
 
 ## What you must do
 

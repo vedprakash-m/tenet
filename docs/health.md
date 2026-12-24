@@ -17,7 +17,7 @@ Additional health features have different status:
 | Feature | Status |
 |---|---|
 | Matrix and multi-run reduction | Implemented in the evaluator and tests; it needs a protected, complete CI setup before every result has enforce credit. |
-| Automatic baseline tightening | Coming in 0.4.6, off unless `health.auto_tighten: true` ([owner controls](owner-controls.md#automatic-health-limits)). Not tried on a live project. |
+| Automatic baseline tightening | Added in 0.4.6, off unless `health.auto_tighten: true` ([owner controls](owner-controls.md#automatic-health-limits)). Not tried on a live project. |
 | Paired-hunk finding ratchet | Implemented and tested for opted-in finding indicators; it is not enabled for every finding. |
 | 30-day durability view | `tenet board --durability` shows cohorts and gaps for the paths of your health areas. |
 | Merge safety report | Built in 0.4.5 for merge-queue candidates of projects with health indicators. The proof card says whether what was checked still holds. At `verify` or `assure` with `health-ratchet` enforced, the check fails if that basis changed or cannot be read. Otherwise it only reports. |
@@ -138,7 +138,7 @@ The ratchet does not allow a check change or suppression pattern to hide a regre
 
 The core health evaluator and changed-line diff mapping are built. Matrix reduction and paired-hunk reduction are also implemented and covered by tests, but protection and live CI completeness remain separate concerns.
 
-Automatic baseline tightening and the 30-day durability view are coming in 0.4.6; neither has been tried on a live project. Merge-time atomicity is not built.
+Automatic baseline tightening and the 30-day durability view were added in 0.4.6; neither has been tried on a live project. Merge-time atomicity is not built.
 
 ## Set a starting commit
 
@@ -146,7 +146,7 @@ Merge records are tracked from a commit you choose and approve. Before that, rea
 
 It reports only. Tenet does not itself stop or make a merge, and does not hold express or quick work. Receipts are written only at `verify`, with a [signing key](getting-started.md#configure-signing); at `observe` and `protect` readiness after the start stays `unknown`. At `assure` the start cannot be approved yet.
 
-1. Upgrade to 0.4.5 and merge the upgrade first. Older versions reject a `tenet.yaml` with this block.
+1. Upgrade to 0.4.5 or later and merge the upgrade first. Older versions reject a `tenet.yaml` with this block.
 2. Make sure your entry under `owners` in `tenet.yaml` has `forge_accounts`, already on the default branch. At `verify` the approver must not be the person who opens the pull request.
 3. Pick a commit on the default branch that has `.tenet/health-baseline.json`. Setup does not create this file, and Git ignores it by default. If you do not have one yet, configure health and write the [baseline](#baseline-and-ratchet) first, add it with `git add -f .tenet/health-baseline.json`, and merge it. Then get the digest of that file there (on Windows, use Git Bash):
 

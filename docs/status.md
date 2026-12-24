@@ -2,9 +2,9 @@
 
 This page names shipped behavior, advisory behavior and work that is not built yet. It does not count an open pull request or a draft packet as released behavior.
 
-Core and runner 0.4.5 are the current pair on npm; 0.4.4, 0.4.3, 0.4.1 and 0.4.0 remain available.
+Core and runner 0.4.6 are the current pair on npm; 0.4.5, 0.4.4, 0.4.3, 0.4.1 and 0.4.0 remain available.
 
-The section "On `main`, not yet published" names what comes after 0.4.5. Installing from npm does not give you those parts yet.
+The section "New in 0.4.6" names what that release added.
 
 ## Shipped by release
 
@@ -23,8 +23,8 @@ The section "On `main`, not yet published" names what comes after 0.4.5. Install
 | Two-job sealed verification | Built. The test job and attest job keep test execution and signing separate. | 0.3.0 |
 | Work commands | Built on the 0.4.0 tag. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. | 0.4.0 |
 | Quick-pull-request work refusal | Built. Commands for `pr-<n>` refuse local work mutations except the allowed read and replay operations. | 0.4.0 |
-| Reference runner | In 0.4.5, the runner takes a careful change through shaping, the Owner's approval, tests, build and verify, and marks its pull request ready. Until the Owner approves, it leaves its pull request in draft. In 0.4.1 the runner could not finish shaping. This was tried on packed packages with a stand-in forge, agent host and CI; the live real-sandbox proof is still pending. | 0.4.5 |
-| Core and runner release pair | Core and runner 0.4.5 are published on npm. The tag and matching-pair metadata are present. | 0.4.5 |
+| Reference runner | In 0.4.6, the runner takes a careful change through shaping, the Owner's approval, tests, build and verify, and marks its pull request ready. Until the Owner approves, it leaves its pull request in draft. In 0.4.1 the runner could not finish shaping. This was tried on packed packages with a stand-in forge, agent host and CI; the live real-sandbox proof is still pending. | 0.4.5 |
+| Core and runner release pair | Core and runner 0.4.6 are published on npm. The tag and matching-pair metadata are present. | 0.4.6 |
 | Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository. | 0.4.0 |
 | Post-0.4.0 base recovery fixes | PR [#266](https://github.com/vedprakash-m/tenet/pull/266) named `--base` and origin-head recovery in the `tenet new` error; PR [#267](https://github.com/vedprakash-m/tenet/pull/267) named the same options in runner creation output; PR [#268](https://github.com/vedprakash-m/tenet/pull/268) told first-run init users to commit before onboarding. These fixes are not in 0.4.0. | Post-release fixes |
 | Verified quick changes | Built. After merge and a passing default-branch test workflow, the recorder reports whether each acceptance item passed. The board counts verified changes and identifies unsigned results. | 0.4.1 |
@@ -33,7 +33,7 @@ The section "On `main`, not yet published" names what comes after 0.4.5. Install
 | Health diagnostic wording | Built. Proof-card and health reasons lead with plain words and put error codes in parentheses. | Main |
 | Outside pilot protocol | E1-E12 are approved. A named project, dates, contact and publication boundary are still required. The pilot is not started. | Protocol approved; pilot not started |
 
-## On `main`, not yet published
+## New in 0.4.6
 
 Works now:
 
@@ -42,12 +42,13 @@ Works now:
 - `tenet build --target claude-code` writes the files Claude Code needs, with a guard for protected files. The guard covers file edits, not shell commands.
 - `tenet import` creates unapproved work from Markdown files and folders, and from saved GitHub issue or pull-request lists.
 - Findings from SARIF security-scan reports.
+- Saving a record no longer slows down as history grows. In older versions, a save started from a subfolder could drop earlier records; that is fixed.
 - `tenet board --durability` shows what lasted for 30 days, and says what it cannot see.
 - An approval stops counting when its review is edited or dismissed; another review remains independent, and dismissal itself does not restart the check. In 0.4.5 a dismissed review still counts.
 - Visual attestations refuse missing files, files over 50 MiB, digest mismatches and more than 200 artifacts.
 - At `verify`, an enforced `health-ratchet` and an approved starting commit are required for merge admission. A missing merge-record gap over 24 hours holds new express and quick pull requests in affected areas opened after that boundary; careful and deep work cannot bypass it by relabelling.
 
-Also works on `main`, for projects that ask for it ([owner controls](owner-controls.md)); none of it has been tried on a live GitHub project:
+Also works, for projects that ask for it ([owner controls](owner-controls.md)); none of it has been tried on a live GitHub project:
 
 - approvals by risk, the express lane, delegating a decision, and campaigns;
 - signed decisions with a security key. No real security key has been tried, and `assure` itself is not available;
@@ -93,4 +94,4 @@ See [Health indicators](health.md).
 
 Advisory means Tenet reports or records the result without making it the reason a pull request stops. Enforced means the pinned rule can block when all required inputs apply.
 
-In 0.4.5, the careful lane runs from shaping to a ready pull request with a stand-in forge, agent host and CI. The live sandbox proof remains pending; Tenet must not describe it as observed or passed until it exists.
+In 0.4.6, the careful lane runs from shaping to a ready pull request with a stand-in forge, agent host and CI. The live sandbox proof remains pending; Tenet must not describe it as observed or passed until it exists.

@@ -28,7 +28,7 @@ repository files; your coding agent provides drafting and host interaction.
 ## Install the published release
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.5
+npm install --global @vedprakash-m/tenet@0.4.6
 tenet --version
 ~~~
 
