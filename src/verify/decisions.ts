@@ -316,8 +316,13 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
       ...(reply.kind === "approve" ? { kind: "approve" as const } : { kind: "choose" as const, choice_id: reply.choice_id }) };
     Object.assign(observation, { forge_actor: event.actor_login });
   } else if (request.decision_name === "campaign-approval") {
-    if (reply.kind !== "approve") return result;
-    result.decision = { ...base, kind: "approve", name: request.decision_name };
+    if (reply.kind === "approve") result.decision = { ...base, kind: "approve", name: request.decision_name };
+    else if (reply.kind === "pick" && request.choices.some(({ id }) => id === reply.choice_id)) {
+      const choice = request.choices.find(({ id }) => id === reply.choice_id);
+      result.decision = choice?.label === "approve"
+        ? { ...base, kind: "approve", name: request.decision_name }
+        : { ...base, kind: "choose", name: request.decision_name, choice_id: reply.choice_id };
+    } else return result;
   } else if (reply.kind === "pick") {
     if ((request.decision_kind !== "choose" && request.decision_kind !== "approve") ||
         !request.choices.some(({ id }) => id === reply.choice_id)) return result;

@@ -34,7 +34,7 @@ import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 import { countsWithoutSignature } from "./person-present.js";
-import { campaignRecord, campaignRequestEligible, campaignRequestPending } from "./campaign-record.js";
+import { campaignRecord, campaignRequestEligible, campaignRequestPending, campaignTargetLevel } from "./campaign-record.js";
 
 export type VerifyEvent =
   | {
@@ -1269,11 +1269,16 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   const healthRequests: GateDecisionHandoff[] = [];
   const appliedWaivers: Array<string | undefined> = [];
   const now = options.now();
-  const campaign = pr && loaded && !loaded.warning && (loaded.policy.level === "verify" || loaded.policy.level === "assure")
+  const campaignCommitters = forge.pullRequestCommitters?.bind(forge);
+  const campaignLevel = loaded?.policy.level === "verify" || loaded?.policy.level === "assure" ? loaded.policy.level :
+    loaded?.policy.findings.some(({ code }) => code === "TN-POLICY-LEVEL-UNAVAILABLE")
+      ? await campaignTargetLevel(cwd, tested.base) : undefined;
+  const campaign = pr && loaded && !loaded.warning && (campaignLevel === "verify" || campaignLevel === "assure")
     ? await campaignRecord({
       cwd, base: tested.base, head: tested.commit, records: loaded.policy.paths.records, repository: event.repository,
       store: options.records, pr: pr.number, ...(pr.author ? { author: pr.author } : {}),
-      ...(forge.pullRequestCommitters ? { committers: await forge.pullRequestCommitters(pr.number).catch(() => undefined) } : {}),
+      ...(campaignCommitters ? { loadCommitters: () => campaignCommitters(pr.number) } : {}),
+      owners: loaded.policy.owners ?? [], level: campaignLevel,
       protected: subject.protected, at: now.toISOString(), policyRevision: decisionRevision(tested.base),
     }).catch(() => undefined) : undefined;
   if (campaign) {
@@ -1294,7 +1299,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       request: { repository: event.repository, work, target: campaign.campaign.id,
         subject: { kind: "campaign", digest: campaign.campaign.digest, base: decisionRevision(tested.base) },
         decision_kind: "approve", decision_name: "campaign-approval",
-        question: `Approve campaign ${campaign.campaign.id} for its targets and scope?`, choices: [],
+        question: `Approve campaign ${campaign.campaign.id} for its targets and scope?`,
+        choices: [{ id: "1", label: "stop" }, { id: "2", label: "revise" }, { id: "3", label: "approve" }],
         evaluation_id: evaluation, policy_revision: decisionRevision(tested.base), allowed_actors: owners.map(({ id }) => id) },
       proof: { owners: owners.map(({ id, forge_accounts }) => ({ id, forge_accounts: forge_accounts ?? [] })),
         level: loaded.policy.level, pr_author: pr.author, minimum_strength: "forge-verified" },
