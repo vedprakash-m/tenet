@@ -541,25 +541,6 @@ export function reduceDurability(
       if (commit?.integrated_at) line.integrated_at = commit.integrated_at;
     }
   }
-  const eligible = new Set<string>();
-  const lines = new Map<string, { commit: string; path: string | null; line: number | null; time: number; outcome?: DurabilityOutcome }>();
-  for (const [path, entries] of Object.entries(next.open_lines)) {
-    for (const line of entries) {
-      const commit = next.commits[line.origin_commit];
-      const time = Date.parse(commit?.integrated_at ?? line.integrated_at ?? "");
-      if (!Number.isFinite(time)) continue;
-      lines.set(lineKey(line), { commit: line.origin_commit, path: line.origin_path ?? path, line: line.origin_line ?? line.line, time });
-    }
-  }
-  for (const outcome of next.outcomes) {
-    const commit = next.commits[outcome.origin_commit];
-    const time = Date.parse(commit?.integrated_at ?? "");
-    if (!Number.isFinite(time)) continue;
-    const key = lineKey(outcome);
-    if (!lines.has(key) || !lines.get(key)?.outcome) {
-      lines.set(key, { commit: outcome.origin_commit, path: outcome.origin_path, line: outcome.origin_line, time, outcome });
-    }
-  }
   const cohorts = new Map<string, DurabilityCohort>();
   const get = (agent: string | null, work: string | null): DurabilityCohort => {
     const key = JSON.stringify([agent, work]);
@@ -570,46 +551,35 @@ export function reduceDurability(
     }
     return value;
   };
-  for (const value of lines.values()) {
-    if (value.time < cutoff - 60 * day || value.time > cutoff - 30 * day) continue;
-    const commit = next.commits[value.commit];
-    const known = commit?.agent_definition !== null && commit?.agent_definition !== undefined &&
-      commit.work_type !== null && commit.work_type !== undefined;
-    if (!known) {
-      const target = get(null, null);
-      target.eligible_lines = (target.eligible_lines ?? 0) + 1;
-      target.uncertain_lines = (target.uncertain_lines ?? 0) + 1;
-      continue;
-    }
-    if (next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === value.commit)) {
-      const target = get(null, null);
-      target.eligible_lines = (target.eligible_lines ?? 0) + 1;
-      target.uncertain_lines = (target.uncertain_lines ?? 0) + 1;
-      eligible.add(value.commit);
-      continue;
-    }
-    const target = get(commit.agent_definition, commit.work_type);
-    target.eligible_lines = (target.eligible_lines ?? 0) + 1;
-    eligible.add(value.commit);
-    const outcome = value.outcome;
-    if (outcome) {
-      const changed = next.commits[outcome.changed_in]?.integrated_at;
-      const age = changed ? Date.parse(changed) - value.time : Number.NaN;
-      if (Number.isFinite(age) && age >= 0 && age <= 30 * day) {
-        if (outcome.kind === "reverted") target.reverted_lines = (target.reverted_lines ?? 0) + 1;
-        else target.rewritten_lines = (target.rewritten_lines ?? 0) + 1;
-      }
-    }
-  }
+  const inWindow = (time: string | null): boolean => {
+    const value = Date.parse(time ?? "");
+    return Number.isFinite(value) && value >= cutoff - 60 * day && value <= cutoff - 30 * day;
+  };
+  const eligible = new Map<string, DurabilityCohort>();
   for (const [sha, commit] of Object.entries(next.commits)) {
-    if (commit.agent_definition !== null && commit.work_type !== null && commit.added_lines !== null &&
-      commit.integrated_at && Date.parse(commit.integrated_at) >= cutoff - 60 * day &&
-      Date.parse(commit.integrated_at) <= cutoff - 30 * day) {
-      if (!eligible.has(sha)) {
-        const target = get(commit.agent_definition, commit.work_type);
-        target.eligible_lines = (target.eligible_lines ?? 0) + commit.added_lines;
-      }
-    }
+    if (!inWindow(commit.integrated_at)) continue;
+    const known = commit.agent_definition !== null && commit.work_type !== null;
+    const conflict = next.gaps.some((gap) => gap.reason === "attribution-conflict" && gap.from_commit === sha);
+    if (commit.added_lines === 0 && (!known || conflict)) continue;
+    const target = get(known && !conflict ? commit.agent_definition : null, known && !conflict ? commit.work_type : null);
+    const count = commit.added_lines;
+    target.eligible_lines = target.eligible_lines === null || count === null ? null : (target.eligible_lines ?? 0) + count;
+    if (!known || conflict) target.uncertain_lines = target.uncertain_lines === null || count === null ? null : (target.uncertain_lines ?? 0) + count;
+    eligible.set(sha, target);
+  }
+  const seen = new Set<string>();
+  for (const outcome of next.outcomes) {
+    const key = lineKey(outcome);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const target = eligible.get(outcome.origin_commit);
+    const origin = next.commits[outcome.origin_commit]?.integrated_at;
+    const changed = next.commits[outcome.changed_in]?.integrated_at;
+    if (!target || !origin || !changed) continue;
+    const age = Date.parse(changed) - Date.parse(origin);
+    if (!Number.isFinite(age) || age < 0 || age > 30 * day) continue;
+    if (outcome.kind === "reverted") target.reverted_lines = (target.reverted_lines ?? 0) + 1;
+    else target.rewritten_lines = (target.rewritten_lines ?? 0) + 1;
   }
   const uniqueGaps = new Map<string, DurabilityGap>();
   for (const gap of next.gaps) uniqueGaps.set(JSON.stringify([gap.from_commit, gap.to_commit, gap.path, gap.reason]), gap);
@@ -617,8 +587,7 @@ export function reduceDurability(
   for (const gap of next.gaps) {
     if (gap.reason === "attribution-conflict" || gap.reason === "lineage-unavailable") {
       const target = get(null, null);
-      if (gap.reason === "lineage-unavailable" || !next.open_lines || !Object.values(next.open_lines).some((entries) =>
-        entries.some((entry) => entry.origin_commit === gap.from_commit))) {
+      if (gap.reason === "lineage-unavailable" || !gap.from_commit || !eligible.has(gap.from_commit)) {
         target.uncertain_lines = gap.uncertain_lines === null ? null : (target.uncertain_lines ?? 0) + gap.uncertain_lines;
       }
     } else if (gap.uncertain_lines !== null && gap.from_commit) {

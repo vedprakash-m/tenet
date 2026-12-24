@@ -4,8 +4,8 @@ import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { boardCommand } from "../../../dist/commands/board.js";
-import { canonicalDurability } from "../../../dist/verify/durability.js";
-import type { DurabilityCohort, DurabilityGap } from "../../../dist/verify/durability.js";
+import { advanceDurability, canonicalDurability, durabilityView, reduceDurability, retainDurability, trimDurabilityLineage } from "../../../dist/verify/durability.js";
+import type { DurabilityAttribution, DurabilityCohort, DurabilityGap, DurabilityHistory, DurabilityIntegration } from "../../../dist/verify/durability.js";
 import { tmpRepo, type TemporaryRepository } from "../../helpers/tmpRepo.ts";
 
 const at = "2026-12-08T12:00:00Z";
@@ -95,5 +95,98 @@ test("CP0060-6: an older board cache is rebuilt, never half-read", async (t) => 
 		assert.equal(cache.commits[sha]?.integrated_at, new Date(gitTime).toISOString());
 		assert.equal(cache.commits[sha]?.time_source, "git");
 		assert.equal(value.cohorts[0]?.eligible_lines, 1);
+	}
+});
+
+test("CP0060-8: the warm board retains a 54-day unattributed Git origin", async (t) => {
+	const repo = await tmpRepo("durability-unknown-trimmed");
+	t.after(repo.cleanup);
+	await repo.write("tenet.yaml", "standard: 0.1.0-alpha.0\nlevel: observe\n");
+	await repo.write(file, "one\n"); repo.git(["add", "."]);
+	const old = "2026-10-15T12:00:00Z";
+	assert.equal(spawnSync("git", ["commit", "-qm", "base"], { cwd: repo.path, env: { ...process.env,
+		GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old } }).status, 0);
+	const sha = repo.git(["rev-parse", "HEAD"]).trim();
+	const initial = await board(repo);
+	const warm = await board(repo);
+	const cachePath = path.join(repo.path, ".tenet", "durability-state.json");
+	const cache = JSON.parse(await readFile(cachePath, "utf8"));
+	assert.equal(cache.commits[sha]?.added_lines, 1);
+	assert.equal(cache.open_lines[file], undefined);
+	await unlink(cachePath);
+	const cold = await board(repo);
+	assert.deepEqual(initial, cold);
+	assert.deepEqual(warm, cold);
+	assert.deepEqual(cold.cohorts, [{ agent_definition: null, work_type: null, eligible_lines: 1, rewritten_lines: 0, reverted_lines: 0, uncertain_lines: 1 }]);
+	assert.equal(cold.status, "incomplete");
+});
+
+test("CP0060-8: ten added lines and one rewrite stay counted when attribution is known or absent", () => {
+	const sha = "a".repeat(40), changed = "b".repeat(40);
+	const text = Array.from({ length: 10 }, (_, index) => `line-${index + 1}`).join("\n") + "\n";
+	const deleted = text.split("\n").slice(1).join("\n");
+	for (const known of [false, true]) {
+		const state = advanceDurability(null, [
+			{ commit: sha, parent: null, integrated_at: "2026-10-15T12:00:00Z", ...(known ? { agent_definition: "builder", work_type: "fix" } : {}),
+				paths: { [file]: { current: text } } },
+			{ commit: changed, parent: sha, integrated_at: "2026-10-20T12:00:00Z",
+				paths: { [file]: { old: text, current: deleted, hunks: [{ oldStart: 1, oldCount: 1, newStart: 0, newCount: 0 }] } } },
+		]);
+		assert.equal(state.commits[sha]?.added_lines, 10);
+		assert.equal(state.outcomes.length, 1);
+		const warm = trimDurabilityLineage(state, at);
+		assert.equal(warm.open_lines[file], undefined);
+		const value = reduceDurability(warm, [], [], at);
+		assert.deepEqual(value.cohorts, [{ agent_definition: known ? "builder" : null, work_type: known ? "fix" : null,
+			eligible_lines: 10, rewritten_lines: 1, reverted_lines: 0, uncertain_lines: known ? 0 : 10 }]);
+		assert.deepEqual(durabilityView(value, at), durabilityView(reduceDurability(state, [], [], at), at));
+	}
+});
+
+test("CP0060-8: random history and evidence replay identically at every clock step from 0 to 70 days", () => {
+	const seed = 0x5eed;
+	let random = seed;
+	const next = () => (random = (random * 1664525 + 1013904223) >>> 0);
+	const time = (days: number) => new Date(Date.UTC(2026, 9, 1, 12) + days * 86_400_000).toISOString();
+	const history: DurabilityHistory[] = [];
+	const integrations: DurabilityIntegration[] = [];
+	const attribution: DurabilityAttribution[] = [];
+	let parent: string | null = null;
+	for (let index = 0; index < 6; index++) {
+		const sha = index.toString(16).padStart(40, "0");
+		const path = `src/${index}.ts`;
+		const day = index * 4;
+		const count = 1 + next() % 5;
+		history.push({ commit: sha, parent, integrated_at: time(day), paths: { [path]: { current: Array.from({ length: count }, (_, line) => `line-${line}`).join("\n") + "\n" } } });
+		parent = sha;
+		if (index === 5 || index > 0 && next() % 3 !== 0) {
+			const work = `CP-${index}`;
+			integrations.push({ commit: sha, work_id: work, integrated_at: time(day + next() % 12), revision: `r-${index}`, accepted: true });
+			if (next() % 2 === 0) {
+				attribution.push({ commit: sha, work_id: work, agent_definition: "builder", work_type: "fix", revision: `a-${index}`, accepted: true });
+				if (next() % 3 === 0) attribution.push({ commit: sha, work_id: work, agent_definition: "human", work_type: "fix", revision: `b-${index}`, accepted: true });
+			}
+		}
+	}
+	const selected = 1 + next() % 5;
+	const selectedPath = `src/${selected}.ts`;
+	const old = history[selected]?.paths?.[selectedPath]?.current;
+	assert.ok(old);
+	const lines = old.split("\n").filter(Boolean);
+	const current = lines.slice(1).join("\n") + (lines.length > 1 ? "\n" : "");
+	history.push({ commit: "f".repeat(40), parent, integrated_at: time(26),
+		paths: { [selectedPath]: { old, current, hunks: [{ oldStart: 1, oldCount: 1, newStart: 0, newCount: 0 }] } } });
+	const full = advanceDurability(null, history);
+	let warm = structuredClone(full);
+	const affected = new Set([...integrations, ...attribution].map((item) => item.commit));
+	for (let day = 0; day <= 70; day++) {
+		const asOf = time(day);
+		const open = new Set(Object.values(warm.open_lines).flatMap((lines) => lines.map((line) => line.origin_commit)));
+		if (warm.as_of && [...affected].some((sha) => !warm.commits[sha] || !open.has(sha))) warm = structuredClone(full);
+		const actual = durabilityView(reduceDurability(warm, integrations, attribution, asOf), asOf);
+		const cold = durabilityView(reduceDurability(full, integrations, attribution, asOf), asOf);
+		assert.deepEqual(actual, cold, `seed=${seed} day=${day}`);
+		warm = retainDurability(trimDurabilityLineage({ ...warm, as_of: asOf }, asOf), asOf);
+		warm = JSON.parse(JSON.stringify(warm));
 	}
 });
