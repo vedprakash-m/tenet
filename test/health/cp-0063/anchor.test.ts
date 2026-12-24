@@ -4,6 +4,7 @@ import { sha256 } from "../../../dist/core/hash.js";
 import { validate } from "../../../dist/core/schema.js";
 import { decisionRevision } from "../../../dist/verify/decisions.js";
 import { anchorRequest, openAtAdoption, readIntegrationAnchor } from "../../../dist/verify/health-anchor.js";
+import { GitRecords } from "../../../dist/verify/records.js";
 import { tmpRepo } from "../../helpers/tmpRepo.ts";
 
 const repository = "fixture/project";
@@ -194,10 +195,13 @@ test("a waiver whose review was dismissed is not listed at adoption; a standing 
   const files = { [`decisions/${gone}.json`]: waiver("withdrawn"), [`decisions/${standing}.json`]: waiver("standing"),
     [`observations/pr-1/${gone}.json`]: seen("41", "approved"), [`observations/pr-1/${standing}.json`]: seen("42", "approved"),
     [`observations/pr-1/${later}.json`]: seen("41", "dismissed") };
-  const listed = await openAtAdoption({ read: async (paths) => ({ tip: "1",
-    files: Object.fromEntries(Object.entries(files).filter(([name]) => paths.some((prefix) => name.startsWith(prefix)))) }),
-    readFiledDecisions: async () => ({ tip: "1",
-      files: Object.fromEntries(Object.entries(files).filter(([name]) => name.startsWith("decisions/"))) }) },
+  // The real reader: a stand-in that returned any path once hid that `read` never returns observations.
+  const origin = await tmpRepo("cp0063-records-origin");
+  t.after(origin.cleanup);
+  repo.git(["remote", "add", "origin", origin.path]);
+  const records = new GitRecords(repo.path);
+  assert.equal(await records.write({ tip: null, files: {} }, files, "records"), true);
+  const listed = await openAtAdoption(records,
   repo.path, base, new Date("2026-12-23T00:00:00Z"), {
     evidence: { read: async () => ({ tip: "1", files: {} }) }, verifyKey: undefined,
     repository, default_branch: "main" });
