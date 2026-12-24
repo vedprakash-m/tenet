@@ -82,3 +82,37 @@ test("uses the entire area when it declares no dependencies", () => {
   assert.equal(continuingPromiseImpact(scope, { paths: [], areas: [] }), "unaffected");
   assert.equal(continuingPromiseImpact({}, { paths: ["src/elsewhere.ts"] }), "unknown");
 });
+
+test("keeps the start and all contradictions of an unrestored defeat", () => {
+  const second = { ...failure, id: "check-2", observedAt: latest };
+  assert.deepEqual(projectContinuingPromise(promise, [second, failure], latest), {
+    state: "defeated",
+    since: later,
+    observations: [failure.id, second.id],
+  });
+});
+
+test("a repeated restoration leaves the held transition at its original instant", () => {
+  const restore = { ...failure, id: "restore-1", observedAt: latest, kind: "restore" } as const;
+  const repeated = { ...restore, id: "restore-2", observedAt: subsequent };
+  assert.deepEqual(projectContinuingPromise(promise, [repeated, restore, failure], subsequent), {
+    state: "held",
+    since: latest,
+    observations: [restore.id],
+  });
+});
+
+test("rejects UTC rollover, missing zone, and loose date formats", () => {
+  for (const observedAt of ["2026-02-30T00:00:00Z", "2026-12-01T10:00:00", "March 1 2026", "2026"]) {
+    assert.throws(() => projectContinuingPromise(promise, [{ ...failure, observedAt }], latest), RangeError);
+  }
+});
+
+test("refuses conflicting copies across the as-of boundary", () => {
+  const future = { ...failure, observedAt: subsequent };
+  assert.throws(() => projectContinuingPromise(promise, [future, failure], latest), /conflicting observation/);
+});
+
+test("requires a positive path selector or area to compute absence of impact", () => {
+  assert.equal(continuingPromiseImpact({ paths: ["!src/**"] }, { paths: ["src/a.ts"] }), "unknown");
+});

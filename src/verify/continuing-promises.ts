@@ -27,9 +27,13 @@ export type PromiseImpact = "affected" | "unaffected" | "unknown";
 type TimedObservation = { time: number; observation: PromiseObservation };
 
 function instant(value: string, label: string): number {
-  const time = Date.parse(value);
-  if (!Number.isFinite(time)) throw new RangeError(`Invalid ${label} time: ${value}`);
-  return time;
+  const utc = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?Z$/.exec(value);
+  if (utc) {
+    const normalized = `${utc[1]}.${(utc[2] ?? "").padEnd(3, "0")}Z`;
+    const time = Date.parse(normalized);
+    if (Number.isFinite(time) && new Date(time).toISOString() === normalized) return time;
+  }
+  throw new RangeError(`Invalid ${label} time: ${value}`);
 }
 
 /** Project an already promoted promise from observations already admitted for its scope. */
@@ -43,28 +47,48 @@ export function projectContinuingPromise(
   if (start > end) throw new RangeError("The promise had not been promoted at the evaluation time.");
 
   const admitted = new Map<string, TimedObservation>();
-  let latest = start;
   for (const observation of observations) {
     if (observation.promiseId !== promise.id) continue;
     const time = instant(observation.observedAt, "observation");
-    if (time <= start || time > end) continue;
     const prior = admitted.get(observation.id);
-    if (prior && (prior.time !== time || prior.observation.kind !== observation.kind)) {
+    if (prior && (prior.observation.observedAt !== observation.observedAt ||
+        prior.observation.kind !== observation.kind)) {
       throw new Error(`Promise ${promise.id} has a conflicting observation: ${observation.id}.`);
     }
     admitted.set(observation.id, { time, observation });
-    latest = Math.max(latest, time);
   }
 
-  if (latest === start) return { state: "held", since: promise.promotedAt, observations: [] };
-  const current = [...admitted.values()].filter((entry) => entry.time === latest);
-  const contradictions = current.filter(({ observation }) => observation.kind !== "restore");
+  const byTime = new Map<number, { contradictions: string[]; restorations: string[] }>();
+  for (const { time, observation } of admitted.values()) {
+    if (time <= start || time > end) continue;
+    const facts = byTime.get(time) ?? { contradictions: [], restorations: [] };
+    (observation.kind === "restore" ? facts.restorations : facts.contradictions).push(observation.id);
+    byTime.set(time, facts);
+  }
+
+  let state: PromiseState["state"] = "held";
+  let since = start;
+  let sources: string[] = [];
+  const timeline = [...byTime.entries()].sort(([left], [right]) => left - right);
+  for (const [time, { contradictions, restorations }] of timeline) {
+    if (contradictions.length) {
+      if (state === "held") {
+        state = "defeated";
+        since = time;
+        sources = [];
+      }
+      for (const id of contradictions) sources.push(id);
+    } else if (state === "defeated") {
+      state = "held";
+      since = time;
+      sources = restorations;
+    }
+  }
+
   return {
-    state: contradictions.length ? "defeated" : "held",
-    since: new Date(latest).toISOString().replace(/\.000Z$/, "Z"),
-    observations: (contradictions.length ? contradictions : current)
-      .map(({ observation }) => observation.id)
-      .sort(),
+    state,
+    since: since === start ? promise.promotedAt : new Date(since).toISOString().replace(/\.000Z$/, "Z"),
+    observations: sources.sort(),
   };
 }
 
@@ -77,7 +101,7 @@ export function continuingPromiseImpact(scope: PromiseScope, change: PromiseImpa
   if (match(ownPaths, change) || match(dependencies, change) ||
       (wholeArea !== undefined && change.areas?.includes(wholeArea))) return "affected";
 
-  const usesPaths = ownPaths.length > 0 || dependencies.length > 0;
+  const usesPaths = [...ownPaths, ...dependencies].some((selector) => !selector.startsWith("!"));
   const hasPaths = change.paths !== undefined || Boolean(change.path || change.before || change.after);
   if ((usesPaths && !hasPaths) || (wholeArea !== undefined && change.areas === undefined) ||
       (!usesPaths && wholeArea === undefined)) return "unknown";
