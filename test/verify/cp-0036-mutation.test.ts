@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
-import { cp, readFile } from "node:fs/promises";
+import { cp, readFile, truncate } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { run } from "../../dist/cli.js";
 import { sha256 } from "../../dist/core/hash.js";
 import { validate } from "../../dist/core/schema.js";
 import { GitRecords } from "../../dist/verify/records.js";
+import { decodeBundle } from "../../dist/verify/bundle.js";
 import { record } from "../../dist/verify/record.js";
 import { runChecks } from "../../dist/verify/run-checks.js";
+import { mutationReport } from "../../dist/verify/mutation-evidence.js";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 
 const at = "2026-12-24T01:00:00Z";
@@ -33,6 +35,7 @@ async function fixture(t: test.TestContext) {
   repo.git(["commit", "-qm", "base"]);
   const base = repo.git(["rev-parse", "HEAD"]).trim();
   await repo.write("src/a.ts", "export const a = 1;\n");
+  await repo.write("test/feature.test.ts", 'test("[AB-1] passes", () => {});\n');
   repo.git(["add", "."]);
   repo.git(["commit", "-qm", "change"]);
   const head = repo.git(["rev-parse", "HEAD"]).trim();
@@ -57,11 +60,46 @@ async function recorded(input: Awaited<ReturnType<typeof fixture>>, check: Recor
     manifest.checks[0]["x-mutation"] = { mutation_counts: { generated: 99 }, catching_tests: { value: 99, unit: "test case" } };
     data.files.set("bundle.json", bytes(manifest));
   }
+
   const run = { id: "42", attempt: 1, workflow: "Tenet tests", head: input.head, repository: "fixture/checkout", startedAt: at };
   const pr = { number: 1, head: input.head, base: input.base, body: "", title: "Plain" };
   return record({ kind: "workflow_run", repository: "fixture/checkout", run, pulls: [1], base: input.base }, {
     check: async () => ({ findings: [], summary: { errors: 0, warnings: 0, advises: 0 } }),
     touched: async () => [], deltas: async () => [], policy: async () => policy(check), verifyLock: async () => {},
+    specification: async () => ({ blessed: true, requirements: [], blessings_changed: [] }),
+  } as never, {
+    cwd: input.repo.path, now: () => new Date(at), version: "0.4.5", render: () => "card",
+    policyBlob: async () => input.base, checkout: async () => ({ cwd: input.repo.path, stale: false, close: async () => {} }),
+    forge: { getPullRequest: async () => pr, downloadBundles: async () => ({ total: 1, missing: 0, bundles: [data] }),
+      upsertCheckRun: async () => {} }, records: input.store,
+  } as never);
+}
+
+async function mixed(input: Awaited<ReturnType<typeof fixture>>, base: Record<string, Record<string, unknown>>,
+  head = base, mutationOutcome = "success") {
+  const xml = Buffer.from('<testsuite><testcase name="[AB-1] passes"/></testsuite>');
+  const raw = bytes(mutation());
+  const checks = [
+    ...(base.unit || head.unit ? [{ name: "unit", exit_code: 0, outcome: "success", duration_ms: 1,
+      report: base.unit?.report === "none" ? "none" : "reports/unit.xml",
+      report_sha256: sha256(base.unit?.report === "none" ? Buffer.alloc(0) : xml), inputs: [],
+      "x-report-kind": head.unit?.report ?? base.unit?.report,
+      ...(!base.unit ? { "x-proposed": true } : {}) }] : []),
+    { name: "mutate", exit_code: mutationOutcome === "timeout" ? null : 0, outcome: mutationOutcome, duration_ms: 1,
+      report: "reports/mutate.json", report_sha256: sha256(raw), inputs: [], "x-report-kind": "mutation" },
+  ];
+  const data = decodeBundle(new Map([
+    ["bundle.json", bytes({ schema_version: 1, "x-repository": "fixture/checkout",
+      run: { id: "42", attempt: 1, workflow: "Tenet tests", job: "test", index: 0 },
+      tested: { commit: input.head, head: input.head, base: input.base, kind: "head" }, checks })],
+    ["reports/unit.xml", xml], ["reports/mutate.json", raw],
+  ]));
+  const run = { id: "42", attempt: 1, workflow: "Tenet tests", head: input.head, repository: "fixture/checkout", startedAt: at };
+  const pr = { number: 1, head: input.head, base: input.base, body: "## Acceptance\n- [AB-1] passes", title: "Plain" };
+  const configured = (checks: Record<string, Record<string, unknown>>) => ({ ...policy(mutationCheck), checks });
+  return record({ kind: "workflow_run", repository: "fixture/checkout", run, pulls: [1], base: input.base }, {
+    check: async () => ({ findings: [], summary: { errors: 0, warnings: 0, advises: 0 } }), touched: async () => [], deltas: async () => [],
+    policy: async (ref: string) => configured(ref === input.base ? base : head), verifyLock: async () => {},
     specification: async () => ({ blessed: true, requirements: [], blessings_changed: [] }),
   } as never, {
     cwd: input.repo.path, now: () => new Date(at), version: "0.4.5", render: () => "card",
@@ -189,4 +227,54 @@ test("[AB-8] a forged bundle summary never replaces the raw mutation report", as
   const entry = (result.card as never as { "x-mutation": Array<{ evidence: { payload: { mutation_counts: { generated: number }; catching_tests: { value: number } } } }> })["x-mutation"]?.[0];
   assert.equal(entry?.evidence.payload.mutation_counts.generated, 1);
   assert.equal(entry?.evidence.payload.catching_tests.value, 2);
+});
+
+test("[AB-9] a timed-out mutation check cannot empty passing test reports", async (t) => {
+  const input = await fixture(t);
+  const checks = { unit: { run: "test", report: "junit" }, mutate: mutationCheck };
+  const result = await mixed(input, checks, checks, "timeout");
+  assert.equal(result.card.tests.total, 1);
+  assert.equal(result.card.tests.passed, 1);
+  assert.equal(result.card.items[0]?.result, "passed");
+  assert.ok(result.card.why.some(({ text }) => /mutation.*timed out/i.test(text)));
+});
+
+test("[AB-10] mutation does not label report none or a proposed passing test as missing", async (t) => {
+  const input = await fixture(t);
+  const none = await mixed(input, { unit: { run: "test", report: "none" }, mutate: mutationCheck });
+  assert.equal(none.card.tests.report, "ok");
+  assert.equal(none.wrote, true);
+  const other = await fixture(t);
+  const proposed = await mixed(other, { mutate: mutationCheck },
+    { mutate: mutationCheck, unit: { run: "test", report: "junit" } });
+  assert.equal(proposed.card.tests.report, "ok");
+  assert.equal(proposed.card.tests.total, 1);
+  assert.equal(proposed.card.tests.passed, 1);
+  assert.equal(proposed.wrote, true);
+});
+
+test("[AB-11] oversized mutation files are advisory and never stop the process", async (t) => {
+  const input = await fixture(t);
+  const report = path.join(input.repo.path, ".tenet/reports/mutate.json");
+  await input.repo.write(".tenet/reports/mutate.json", "");
+  await truncate(report, 52_428_801);
+  const data = await produced(input, mutationCheck);
+  assert.equal(data.bundle.checks[0]?.outcome, "success");
+  assert.equal((data.bundle.checks[0] as Record<string, unknown>)["x-mutation-diagnostic"], "TN-REPORT-MALFORMED");
+  assert.equal(data.files.get("reports/mutate.json"), undefined);
+  const stdout = await produced(input, { ...mutationCheck, report_from: "stdout" }, undefined, Buffer.alloc(52_428_801));
+  assert.equal(stdout.bundle.checks[0]?.outcome, "success");
+  assert.equal((stdout.bundle.checks[0] as Record<string, unknown>)["x-mutation-diagnostic"], "TN-REPORT-MALFORMED");
+  assert.equal(stdout.files.get("reports/mutate.json"), undefined);
+});
+
+test("[AB-12] catching tests may exceed mutant count without rejecting a valid report", () => {
+  const base = { subject: { kind: "change", digest: "sha256:" + "a".repeat(64) }, claims: [], kind: "x-mutation", method: "mutation",
+    result: "unknown", producer: { source: "ci" }, payload: { report_digest: "sha256:" + "b".repeat(64),
+      mutation_counts: { generated: 1 }, catching_tests: { value: 20_001, unit: "test case" } } };
+  assert.equal(validate("evidence", base).ok, true);
+  const raw = bytes(mutation("Killed", Array.from({ length: 20_001 }, (_, i) => `t${i}`)));
+  const parsed = mutationReport(raw, "mutation");
+  assert.ok("summary" in parsed);
+  assert.equal(parsed.summary.catching_tests?.value, 20_001);
 });
