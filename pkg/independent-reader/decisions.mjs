@@ -1,5 +1,5 @@
 // Decision requests and replies: kernel §3, R-101 and R-203.
-import { canon, sha256, ascii } from './canon.mjs';
+import { canon, sha256, ascii, finding } from './canon.mjs';
 
 export function requestIdentity(r) {
   return sha256(canon({
@@ -34,7 +34,13 @@ function parse(body = '') {
 const owner = (snapshot, login) => snapshot.owners.find((o) => o.forge_accounts?.includes(login));
 export const revokedAt = (key, signedAt) => Boolean(key.revoked) && Date.parse(signedAt) >= Date.parse(key.revoked);
 
-const refused = (status, code) => ({ status, code, decision: null });
+/** Kernel §3: ambiguity or a late reply prompts a fresh decision. messages.md gives the ambiguity text; contracts §13 makes it a warning. */
+function refused(status, code, count = 1) {
+  const result = { status, code, decision: null };
+  if (code === 'TN-DEC-AMBIGUOUS') result.findings = [finding(code, 'warning', `Unqualified reply matches ${count} open decision requests.`)];
+  if (code === 'TN-DEC-AMBIGUOUS' || code === 'TN-DEC-EXPIRED') result.prompt_fresh_decision = true;
+  return result;
+}
 
 /** Kernel §3 and ci.md §4: every reply or review is kept as a decision observation on its pull request. */
 export function observed({ result, event, work }) {
@@ -76,13 +82,11 @@ export function answer({ requests, event, snapshot, section_context, findings, w
   if (review && event.reviewed_commit !== snapshot.tested_commit) return refused('rejected', 'TN-DEC-STALE');
   if (reply?.verb === 'bless') pool = pool.filter((r) => r.target === `${reply.doc}#${reply.section}`);
   if (!pool.length) return refused('observation', null);
-  if (pool.length > 1) return refused('rejected', 'TN-DEC-AMBIGUOUS');
+  if (pool.length > 1) return refused('rejected', 'TN-DEC-AMBIGUOUS', pool.length);
   const request = pool[0];
 
   if (!actor || !request.allowed_actors.includes(actor.id)) return refused('rejected', 'TN-DEC-ACTOR');
   if (Date.parse(event.created_at) >= Date.parse(request.expires_at)) return refused('rejected', 'TN-DEC-EXPIRED');
-  // ci.md §6: at assure an unsuffixed reply is kept as an observation and prompts a fresh decision.
-  if (!review && snapshot.level === 'assure' && !reply.evaluation) return refused('observation', 'TN-DEC-AMBIGUOUS');
 
   const self = login === snapshot.pr_author || actor.id === snapshot.pr_author;
   if (self && ['verify', 'assure'].includes(snapshot.level)) return refused('rejected', 'TN-DEC-SELF-VERIFY');
@@ -112,6 +116,8 @@ export function answer({ requests, event, snapshot, section_context, findings, w
     if (pinned?.target !== request.target || !pinned?.scope || !pinned?.expiry || !event.reason) return refused('observation', null);
     Object.assign(decision, { scope: pinned.scope, expiry: pinned.expiry, reason: event.reason });
   }
+  // ci.md §6: at assure an otherwise eligible approve, pick or bless needs the suffix.
+  if (!review && snapshot.level === 'assure' && !reply.evaluation) return refused('observation', 'TN-DEC-AMBIGUOUS');
   // ci.md §6: flagged on the actor's own agent session; unattested credential separation counts as detected.
   const flagged = Boolean(snapshot.pr_agent_session_owner) && [login, actor.id].includes(snapshot.pr_agent_session_owner);
   const unattested = snapshot.host_credential_separation_attested === false;

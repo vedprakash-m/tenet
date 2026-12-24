@@ -230,14 +230,12 @@ More: [express records](ci/express-records.md), [decision replies](ci/decision-r
 
 **`forge-verified`** means **attributable to the decision-maker's forge account**:
 - either a native approving review whose commit is the current subject
-- or a reply (`/tenet approve`, `/tenet pick <n>`, `/tenet bless <section>`, `/tenet not-useful <finding>`) from an account in `owners[].forge_accounts`, which binds the **evaluation** the latest card showed and is refused if that has changed; an `@<evaluation>` suffix is optional, and required at `assure`
-
-At `assure`, a reply without the suffix is kept as an observation, reports `TN-DEC-AMBIGUOUS` and prompts a fresh decision.
+- or a reply (`/tenet approve`, `/tenet pick <n>`, `/tenet bless <doc>#<slug>`, `/tenet not-useful <finding> <reason>`) from an account in `owners[].forge_accounts`, which binds the **evaluation** the latest card showed and is refused if that has changed. At `assure`, `/tenet approve`, `/tenet pick <n>`, and `/tenet bless <doc>#<slug>` require an `@<evaluation>` suffix; an otherwise eligible reply of one of these kinds without it is kept as an observation, reports `TN-DEC-AMBIGUOUS`, and prompts a fresh decision. `/tenet not-useful <finding> <reason>` takes no evaluation suffix; when it matches an eligible finding on the current presentation, it records feedback, not a decision.
 
 **Recording and limits.**
 - The recorder records two-factor status as `enforced`, `not-enforced` or `unobservable`.
 - A pull-request author can't approve their own pull request on most forges, so from `verify` agents open pull requests as a `bots[]` identity, or the decision-maker uses the comment form.
-- Below `verify` the Owner may accept their own work (`proof.self_accepted: true`), shown as `self-accepted` on the board after merge. `/tenet bless <doc>#<slug>` stores an attributed `approve` (`name: "bless-section"`, `recorded: "forge"`); `/tenet not-useful <finding>` writes an immutable `not-useful` observation (`decision: null`; rolling-30d deduped by `(work_id, indicator, fp_key)` with `minimum_sample`, `R-177`). `accept-health-regression` follows `R-203`: `verify`/`assure` self-waive refuses `TN-GATE-SELF-WAIVE`; below `verify` an owner self-waive is labelled `self-waived` (`Decision.expiry`, `0` verified credit).
+- Below `verify` the Owner may accept their own work (`proof.self_accepted: true`), shown as `self-accepted` on the board after merge. `/tenet bless <doc>#<slug>` stores an attributed `approve` (`name: "bless-section"`, `recorded: "forge"`); `/tenet not-useful <finding> <reason>` writes an immutable `not-useful` observation (`decision: null`; rolling-30d deduped by `(work_id, indicator, fp_key)` with `minimum_sample`, `R-177`). `accept-health-regression` follows `R-203`: `verify`/`assure` self-waive refuses `TN-GATE-SELF-WAIVE`; below `verify` an owner self-waive is labelled `self-waived` (`Decision.expiry`, `0` verified credit).
 - A decision by an account on a pull request its own agent session opened is flagged. Unless a host binding attests credential separation (assumption 4), `forge-verified` counts as detected.
 
 `person-present` is an `ssh-keygen -Y` signature by a security key whose presence can be read from the signature (CP-0017). `key` and `channel` answers are advisory. An option that changes scope carries the replacement digest or returns to Define. Revoking a key is a policy change; earlier signatures stay valid.
@@ -271,7 +269,6 @@ One table decides what every situation concludes. "Advisory" means the item, rul
 | Coverage not confirmed | advisory | `failure` for that item | 0 | "coverage not confirmed" |
 | Non-zero exit with a passing report | the check fails; items keep their case results (`degraded`: `"check failed after its tests passed"`) | `failure` | 0 | "check failed after its tests passed" |
 | CI unavailable, a check timed out, or the bundle was refused | `neutral`, "not checked" (`degraded`: `"not checked: bundle refused (TN-RECORD-BUNDLE)"` or `"not checked: check timed out"`) | `failure` | — | "not checked" |
-| Required claim evidence is missing or expired | advisory | `failure` | 0 | "required claim evidence unavailable" |
 | Signature or key unavailable | not applicable | `failure` (evidence `unsigned`) | — | "unsigned" |
 | Records not kept | `neutral`, "results not kept" (`degraded` includes `"results not kept"`) | `failure` | — | "results not kept" |
 | Policy or kit fails to load | `neutral`; the previous policy is used and named (`degraded`: `"policy failed to load at head; using previous policy from base (tenet.yaml)"`) | `failure` | 3 | the reason |
@@ -281,5 +278,7 @@ One table decides what every situation concludes. "Advisory" means the item, rul
 | Otherwise | `success`, or `neutral` when something would have blocked | `success` | 0 | the result |
 
 At `verify` and `assure` a required control that can't run is always `failure`, never `neutral`: GitHub treats `neutral` as passing a required check (DEC-53). An override is a waiver recorded as `accepted-without-verification`.
+
+Expired claim evidence makes the claim unsatisfied; absent an active override, the outcome is `neutral` at `observe`/`protect` and `failure` at `verify`/`assure`.
 
 **Proposed, needs Owner approval.** A stale delivery under §3 emits `TN-RECORD-STALE-DELIVERY` once as a warning and returns exit 0 with the [contracts §8](contracts.md#8-commands) neutral command result. It publishes no forge check or proof card and writes no records or receipts. Existing checks and records stay in place.

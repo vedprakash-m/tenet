@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { evaluate, evaluateSchemas } from './read.mjs';
 import { canon } from './canon.mjs';
 import { base32 } from './subject.mjs';
+import { KNOWN, unexpected } from './known.mjs';
 
 const sha = 'a'.repeat(40);
 const entry = (path, oid = '1') => ({ mode: '100644', type: 'blob', oid: oid.repeat(40), path });
@@ -123,24 +124,29 @@ test('a set step may not lower a counter; a shared account is named', () => {
   assert.deepEqual(shared.reasons, ['shared-decision-account']);
 });
 
-// Kernel §1: an event that is a head of an open conflict is listed in conflicts, and in neither applied nor held.
-test('the heads of an open conflict are neither applied nor held', () => {
-  const move = (id, station) => ({ id, prev: ['E1'], type: 'work.moved', work: 'CP-9000', time: '2026-01-01T01:00:00Z', by: 'b', data: { station } });
-  const r = evaluate({ op: 'reduce', as_of: '2026-01-02T00:00:00Z', events: [created(), move('M1', 'verify'), move('M2', 'define')] });
-  assert.deepEqual(r.conflicts, [['M1', 'M2']]);
-  assert.deepEqual(r.applied, ['E1']);
-  assert.deepEqual(r.held, []);
+// Kernel §1: open conflict heads are listed in conflicts and excluded from applied; a head is also held when it and
+// another head of the same conflict carry forge data and have the same event time.
+test('the heads of an open conflict are excluded from applied; only tied forge heads are held', () => {
+  const move = (id, station, forge, time = '2026-01-01T01:00:00Z') => ({ id, prev: ['E1'], type: 'work.moved', work: 'CP-9000', time, by: 'b', data: { station, ...(forge ? { forge: {} } : {}) } });
+  const run = (...moves) => evaluate({ op: 'reduce', as_of: '2026-01-02T00:00:00Z', events: [created(), ...moves] });
+  const plain = run(move('M1', 'verify'), move('M2', 'define'));
+  assert.deepEqual(plain.conflicts, [['M1', 'M2']]);
+  assert.deepEqual(plain.applied, ['E1']);
+  assert.deepEqual(plain.held, []);
+  const tied = run(move('M1', 'verify', true), move('M2', 'define', true));
+  assert.deepEqual(tied.applied, ['E1']);
+  assert.deepEqual(tied.held, ['M1', 'M2']);
+  assert.deepEqual(run(move('M1', 'verify', true), move('M2', 'define', true, '2026-01-01T02:00:00Z')).held, []);
+  assert.deepEqual(run(move('M1', 'verify', true), move('M2', 'define', false)).held, []);
 });
 
-// CI §10: required claim evidence missing or expired is advisory at observe and protect, failure at verify and assure.
-test('expired required claim evidence concludes by level', () => {
+// CI §10: expired claim evidence makes the claim unsatisfied; the outcome is neutral at observe and protect, failure at verify and assure.
+test('expired claim evidence concludes by level', () => {
   const run = (level, at) => evaluate({ op: 'requiredOutcome', level, evaluated_at: at, evidence_valid_until: '2026-01-01T00:00:00Z' });
-  const strict = run('assure', '2026-01-01T00:00:00Z');
-  assert.equal(strict.conclusion, 'failure');
-  assert.equal(strict.line, 'required claim evidence unavailable');
-  assert.equal(run('observe', '2026-01-02T00:00:00Z').advisory, true);
-  assert.equal(run('observe', '2026-01-02T00:00:00Z').conclusion, undefined);
-  assert.equal(run('verify', '2025-12-31T23:59:59Z').conclusion, undefined);
+  for (const [level, conclusion] of [['observe', 'neutral'], ['protect', 'neutral'], ['verify', 'failure'], ['assure', 'failure']]) {
+    assert.deepEqual(run(level, '2026-01-01T00:00:00Z'), { claim_state: 'unsatisfied', conclusion });
+  }
+  assert.deepEqual(run('verify', '2025-12-31T23:59:59Z'), { claim_state: 'satisfied' });
 });
 
 const request = {
@@ -160,19 +166,68 @@ test('a review observation names the reviewed commit', () => {
   assert.equal(review(old).reviewed_revision, old);
 });
 
-// CI §6: at assure, a reply without the suffix is kept as an observation, reports TN-DEC-AMBIGUOUS and prompts a fresh decision.
+// CI §6: at assure an otherwise eligible approve, pick or bless without the suffix is kept as an observation, reports
+// TN-DEC-AMBIGUOUS and prompts a fresh decision; not-useful takes no suffix and records feedback, not a decision.
 test('an unsuffixed reply at assure is reported as ambiguous', () => {
-  const r = record('assure', { kind: 'issue_comment', author_login: 'o', body: '/tenet approve' });
-  assert.equal(r.status, 'observation');
-  assert.equal(r.code, 'TN-DEC-AMBIGUOUS');
-  assert.equal(r.decision, null);
-  assert.equal(r.record_kind, 'decision-observation');
-  assert.equal(record('assure', { kind: 'issue_comment', author_login: 'o', body: '/tenet approve @ev1' }).status, 'accepted');
+  const reply = (body, extra = {}) => record('assure', { kind: 'issue_comment', author_login: 'o', body, ...extra });
+  for (const body of ['/tenet approve', '/tenet pick approve']) {
+    const r = reply(body);
+    assert.equal(r.status, 'observation');
+    assert.equal(r.code, 'TN-DEC-AMBIGUOUS');
+    assert.deepEqual(r.findings.map((f) => [f.code, f.severity]), [['TN-DEC-AMBIGUOUS', 'warning']]);
+    assert.equal(r.prompt_fresh_decision, true);
+    assert.equal(r.decision, null);
+    assert.equal(r.record_kind, 'decision-observation');
+  }
+  assert.equal(reply('/tenet approve @ev1').status, 'accepted');
+  assert.equal(Object.hasOwn(reply('/tenet approve @ev1'), 'prompt_fresh_decision'), false);
+  // Not otherwise eligible: the reason it is refused is reported, not ambiguity.
+  assert.equal(reply('/tenet approve', { author_login: 'x' }).code, 'TN-DEC-ACTOR');
+  assert.equal(reply('/tenet pick 9').code, null);
+  const bless = (body) => evaluate({ op: 'recordAnswer', request: { ...request, target: 'd#s' }, snapshot: snapshot('assure'),
+    section_context: { doc: 'd', section: 's', blessed_digest: 'x', commit_author: 'c' },
+    event: { source_id: 's', created_at: '2026-01-01T00:00:00Z', content_digest: 'd', kind: 'issue_comment', author_login: 'o', body } });
+  assert.equal(bless('/tenet bless d#s').code, 'TN-DEC-AMBIGUOUS');
+  assert.equal(bless('/tenet bless d#s @ev1').status, 'accepted');
+  const note = evaluate({ op: 'recordAnswer', request, snapshot: snapshot('assure'), findings: ['F1'], evaluation_id: 'ev1',
+    event: { source_id: 's', created_at: '2026-01-01T00:00:00Z', content_digest: 'd', kind: 'issue_comment', author_login: 'o', body: '/tenet not-useful F1 noise' } });
+  assert.equal(note.status, 'accepted');
+  assert.equal(note.code, null);
+  assert.equal(note.decision, null);
 });
 
-// Kernel §3: import problems name the schema legacy-packet.
+// Kernel §3: a late reply prompts a fresh decision.
+test('a late reply prompts a fresh decision', () => {
+  const r = record('protect', { kind: 'issue_comment', author_login: 'o', body: '/tenet approve', created_at: '2026-01-02T00:00:00Z' });
+  assert.equal(r.code, 'TN-DEC-EXPIRED');
+  assert.equal(r.prompt_fresh_decision, true);
+});
+
+// Kernel §3: TN-SCHEMA diagnostics for invalid legacy packet imports use legacy-packet as the diagnostic label.
 test('import problems name the legacy-packet schema', () => {
   const [problem] = evaluateSchemas(legacy([{ at: '2026-11-23T09:00Z', to: 'parked', by: 'o' }])).problems;
   assert.match(problem.message, / failed legacy-packet schema validation at /);
   assert.match(problem.fix, / match the legacy-packet schema\.$/);
+});
+
+// Evidence §4: enforced* counts as enforced while the latest observation holds and is no more than 7 days old.
+test('a trust observation of exactly 7 days still holds', () => {
+  const observation = { t1: true, t2: true, t3: true, merge_requires_status: true, observed_at: '2026-01-01T00:00:00Z' };
+  const level = (asOf) => evaluate({ op: 'observeTrust', observation, as_of: asOf }).guarantee;
+  assert.equal(level('2026-01-08T00:00:00Z'), 'enforced*');
+  assert.equal(level('2026-01-08T00:00:01Z'), 'detected');
+});
+
+// compare.mjs fails on any difference from the recorded expectations except the listed one.
+test('only the listed difference passes the comparison', () => {
+  const known = Object.entries(KNOWN);
+  assert.equal(known.length, 1);
+  const [[name, counters]] = known;
+  assert.equal(counters.length, 2);
+  assert.equal(unexpected(name, { wrong: [], missing: [...counters] }), false);
+  assert.equal(unexpected(name, { wrong: [], missing: [] }), false);
+  assert.equal(unexpected(name, { wrong: [], missing: [...counters, 'applied'] }), true);
+  assert.equal(unexpected(name, { wrong: [{ at: 'x' }], missing: [] }), true);
+  assert.equal(unexpected('other/case', { wrong: [], missing: [...counters] }), true);
+  assert.equal(unexpected('other/case', { wrong: [], missing: [] }), false);
 });
