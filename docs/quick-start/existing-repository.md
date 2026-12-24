@@ -4,7 +4,14 @@ Use this journey for a repository that already has at least one commit.
 
 ## 1. Install the candidate
 
-From a directory containing the packed candidate:
+For the published release, run this and skip the tarball command:
+
+~~~sh
+npm install --global @vedprakash-m/tenet@0.4.5
+tenet --version
+~~~
+
+To test a release candidate, run this from the directory that contains it:
 
 ```sh
 npm install --global ./vedprakash-m-tenet-<version>.tgz
@@ -29,12 +36,16 @@ any workflow or host changes. Choose local host settings only when you have
 authorization to change them. With `--yes`, Tenet applies repository-local
 setup and does not request local settings changes.
 
-If registry verification is unavailable, use `tenet init --offline`. In an
+Setup can take a few minutes. If Tenet cannot reach the public npm registry it
+asks `Record local package integrity instead (same as `--offline`)? [y/N]`.
+Answer `y`: pressing Enter cancels and changes no files.
+
+If you already know the registry is unreachable, use `tenet init --offline`. In an
 unattended terminal, add `--yes`; neither flag is required for the normal
 interactive path.
 
-Commit the setup files on a branch, open a pull request, and merge that first
-change through the normal repository policy. CI should run on the merge
+Commit the setup files on a branch (`git switch -c tenet-setup`), open a pull
+request, and merge that first change through the normal repository policy. CI should run on the merge
 candidate, not on an untested source checkout.
 
 ```sh
@@ -57,6 +68,20 @@ open conflict, and inferred statement. Commit the drafts, inspect
 `tenet onboard --card` exits 2 with `TN-USAGE-ONBOARD` when no draft exists.
 It exits 1 with `TN-SUBJ-DIRTY` when a draft exists but is uncommitted.
 
+After the agent has drafted, run:
+
+~~~sh
+tenet fix
+tenet check
+git add -A
+git commit -m "Draft specifications"
+tenet onboard --card
+~~~
+
+Commit any file the card says it updated, then run `tenet bless` in your own
+terminal. It asks who is blessing, then `bless / edit / reject / defer?` for
+each section; type the word. Commit with the command it prints.
+
 This stage is journey content, but the automated groundwork stops before agent
 drafting and human blessing. It is reported as pending because a qualifying
 host and the governed approval step are not part of the local prover.
@@ -70,12 +95,28 @@ candidate and merge with the forge's normal approval controls.
 
 ## 5. Exercise a careful change
 
-The work commands and the reference runner are available:
+The work commands are part of Tenet. The reference runner is a second package;
+install it at the same version:
+
+~~~sh
+npm install --global @vedprakash-m/tenet-runner@0.4.5
+~~~
 
 ```text
-tenet new --title "<title>" --type <type> --work-type <type>
-tenet-runner start <work>
+tenet new --title "<title>" --type <type> --work-type <type> --base <branch>
+tenet-runner start <work> --base <branch> --adapter <claude-code|copilot-cli> --allow-untested
 ```
+
+The runner drives your own coding agent through an adapter. No named adapter
+is listed as tested in 0.4.5, so without `--allow-untested` it stops with
+`TN-ENV-ADAPTER-MISSING`; see [adapters](../reference-runner.md#adapters).
+
+`--type` and `--work-type` take names such as `feature` or `defect`. `--base`
+is your main branch; without it, both commands stop in a repository where
+`origin/HEAD` is not set. `tenet new` creates and switches to a
+`tenet/<work>-<title>` branch and prints the work's alias, such as `CP-0001`.
+Before a careful change, your entry under `owners` in `tenet.yaml` needs
+`forge_accounts: [<your account>]`, merged.
 
 See [work commands](../work-commands.md) and the
 [reference runner](../reference-runner.md). [Careful changes are an early preview: they have not run on a live project yet.](../status.md#shipped-by-release)

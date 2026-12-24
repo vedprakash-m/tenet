@@ -91,7 +91,7 @@ test("Windows sees a real child started after the snapshot when its parent exits
 	const childFile = path.join(temporary, "child");
 	await writeFile(script, `
 import { spawn } from "node:child_process";
-import { writeFile, access } from "node:fs/promises";
+import { writeFile, access, rename } from "node:fs/promises";
 await writeFile(process.argv[2], "ready");
 while (true) {
   try { await access(process.argv[3]); break; } catch {}
@@ -99,7 +99,9 @@ while (true) {
 }
 const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
 child.unref();
-await writeFile(process.argv[4], String(child.pid));
+// Appears complete or not at all, so the test cannot read it half written.
+await writeFile(process.argv[4] + ".tmp", String(child.pid));
+await rename(process.argv[4] + ".tmp", process.argv[4]);
 process.exit(0);
 `);
 	const parent = spawn(process.execPath, [script, ready, launch, childFile], { stdio: "ignore" });

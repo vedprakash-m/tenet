@@ -8,10 +8,10 @@ export async function parseFile(file) {
   return (await import('yaml')).parse(text);
 }
 export const isSchemaCase = (j) => !j.op && !(j.scenarios ?? []).some((s) => s.op) && Boolean(j.schema || j.old || j.loop || j.records || j.evidence || j.subject || j.step_assignment || (j.scenarios ?? []).some((s) => s.schema));
-export const run = (j) => (isSchemaCase(j) ? evaluateSchemas(j) : evaluate(j));
+export const run = (j, context) => (isSchemaCase(j) ? evaluateSchemas(j, context) : evaluate(j));
 
 if (process.argv[1]?.endsWith('cli.mjs')) {
   const file = process.argv[2];
   if (!file) { console.error('usage: node cli.mjs <input.json|input.yaml>'); process.exit(2); }
-  console.log(canon(await run(await parseFile(file))));
+  console.log(canon(await run(await parseFile(file), { sourcePath: file.replace(/\\/g, '/') })));
 }

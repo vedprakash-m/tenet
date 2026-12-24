@@ -2,7 +2,9 @@
 import { createHash } from 'node:crypto';
 import { sha256, finding } from './canon.mjs';
 
-export function subjectDigest(tree, { records_dir, generated = [] } = {}) {
+// Tech spec §8 names the generated views; their repository paths are taken to be these names at the root.
+const VIEWS = ['now.md', 'now.html'];
+export function subjectDigest(tree, { records_dir, generated = VIEWS } = {}) {
   const excluded = [records_dir, '.tenet', ...generated].filter(Boolean).map((p) => p.replace(/\/$/, ''));
   const kept = tree
     .filter((e) => !excluded.some((x) => e.path === x || e.path.startsWith(`${x}/`)))

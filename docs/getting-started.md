@@ -100,11 +100,14 @@ The level command checks whether a stricter rule mode needs an approved `change-
 Open a terminal at the root of a Git repository with at least one commit. If you finished the README quick start, continue at [Use Tenet on the next change](#use-tenet-on-the-next-change).
 
 ~~~sh
+git switch -c tenet-setup
 tenet init
+git add -A
+git commit -m "Set up Tenet"
 tenet onboard --inventory-only
 ~~~
 
-Read the setup plan and answer the prompts before confirming. If no test runner is detected, Tenet asks `What command runs your tests? (blank to skip)` (with `--yes`, no test check is written). Tenet may ask about adding a report to existing CI or changing local agent settings. Use the local settings option only if you want to authorize those writes. The inventory and assignment are written to `.tenet/onboard/`. Read the inventory before giving source material to your agent.
+Read the setup plan and answer the prompts before confirming. If Tenet asks to record local package integrity because it cannot reach the public npm registry, answer `y`; Enter cancels. If no test runner is detected, Tenet asks `What command runs your tests? (blank to skip)` (with `--yes`, no test check is written). Tenet may ask about adding a report to existing CI or changing local agent settings. Use the local settings option only if you want to authorize those writes. The inventory and assignment are written to `.tenet/onboard/`. Read the inventory before giving source material to your agent.
 
 Onboarding skips `.archive/`, `archive/` and `old/` folders at any depth and lists them as `archive` in the inventory. Its output tells you how to add a negated pattern to `onboard.exclude` when you want those folders included.
 

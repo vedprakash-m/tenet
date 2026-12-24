@@ -43,4 +43,6 @@ export const sharedAccount = ({ pr_opened_by_agent_session_for, decision_actor_a
   flagged: pr_opened_by_agent_session_for === decision_actor_account,
   t4_attested: host_t4_attested === true,
   guarantee: host_t4_attested === true ? 'enforced*' : 'detected',
+  // CP-0042 (plan/alpha.2.md) names the CI §10 situation `shared-decision-account`.
+  reasons: pr_opened_by_agent_session_for === decision_actor_account && host_t4_attested !== true ? ['shared-decision-account'] : [],
 });
