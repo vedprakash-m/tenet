@@ -9,7 +9,7 @@ import { parseDoc } from "../specs/parse.js";
 import { itemResults, type DeclaredTags, type parseAcceptance, type TestReport } from "../reports/index.js";
 import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
-import { makeRequest, type DecisionRequestInput } from "./decisions.js";
+import { makeRequest, reviewObservation, reviewSourceRevoked, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
 
 export type OutcomeCard = Pick<ProofCard,
@@ -273,6 +273,12 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
   const merged = Date.parse(input.mergedAt);
   const answers: Array<{ key: string; decision: Stored; time: number; filed: boolean }> = [];
   const observed = new Set<string>();
+  const reviews = parsed.flatMap(([name, value]) => {
+    if (!name.startsWith(`observations/${work}/`)) return [];
+    const data = object(value.data);
+    const observation = reviewObservation(data.observation);
+    return data.source_kind === "pull_request_review" && observation ? [observation] : [];
+  });
   for (const [name, value] of parsed) {
     const key = /^observations\/pr-\d+\/([a-f0-9]{64})\.json$/.exec(name)?.[1];
     if (!key || !name.startsWith(`observations/${work}/`)) continue;
@@ -281,6 +287,8 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
     const repository = data.repository ?? observation.repository;
     if (typeof repository !== "string" || repository.toLowerCase() !== input.repository.toLowerCase()) continue;
     observed.add(key);
+    if (data.source_kind === "pull_request_review" && typeof observation.forge_source_id === "string" &&
+        reviewSourceRevoked(reviews, observation.forge_source_id)) continue;
     const filed = files.get(`decisions/${key}.json`);
     const decision = filed ?? object(data.candidate);
     if (!applies(decision)) continue;

@@ -187,6 +187,7 @@ export type DecisionObservation = {
   evaluation_id?: string;
   recorded_at?: string;
   agent_session?: "detected" | "unavailable";
+  revoked?: true;
 };
 
 export type DecisionAnswer = {
@@ -208,16 +209,46 @@ function decisionFinding(code: DecisionFindingCode, vars: Record<string, string 
   };
 }
 
+export function reviewSourceRevoked(
+  observations: readonly Pick<DecisionObservation, "forge_source_id" | "created_at" | "observed_at" | "revoked" | "state">[],
+  source: string,
+): boolean {
+  let latest: { time: number; revoked: boolean } | undefined;
+  for (const observation of observations) {
+    if (observation.forge_source_id !== source) continue;
+    const time = Date.parse(observation.observed_at ?? observation.created_at);
+    if (!Number.isFinite(time)) continue;
+    const state = observation.state?.toLowerCase();
+    const revoked = observation.revoked === true || state !== undefined &&
+      (state !== "approved" || observation.observed_at !== undefined);
+    if (!latest || time > latest.time || time === latest.time && revoked) latest = { time, revoked };
+  }
+  return latest?.revoked ?? false;
+}
+
+export function reviewObservation(value: unknown): DecisionObservation | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (typeof record.forge_source_id !== "string" || typeof record.created_at !== "string" ||
+      typeof record.content_digest !== "string") return undefined;
+  return { forge_source_id: record.forge_source_id, created_at: record.created_at, content_digest: record.content_digest,
+    ...(typeof record.observed_at === "string" ? { observed_at: record.observed_at } : {}),
+    ...(typeof record.state === "string" ? { state: record.state } : {}),
+    ...(record.revoked === true ? { revoked: true } : {}) };
+}
+
 export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEvent, snapshot: DecisionSnapshot): DecisionAnswer {
   const review = event.kind === "pull_request_review" ? event : null;
+  const revoked = review && (event.edited === true || review.state.toLowerCase() !== "approved");
   const observation: DecisionObservation = {
     forge_source_id: event.source_id, created_at: event.created_at, content_digest: event.content_digest,
     ...(event.observed_at ? { observed_at: event.observed_at } : {}),
     ...(review ? { reviewed_commit: review.reviewed_commit, state: review.state } : {}),
+    ...(revoked ? { revoked: true } : {}),
   };
   const result: DecisionAnswer = { decision: null, observation, findings: [] };
   const presentation = snapshot.presentation;
-  if (event.edited || (review && review.state !== "approved") || !presentation) return result;
+  if (event.edited || (review && review.state.toLowerCase() !== "approved") || !presentation) return result;
   const time = Date.parse(event.created_at);
   const presented = Date.parse(presentation.presented_at);
   const expires = request.expires_at === undefined ? Number.POSITIVE_INFINITY : Date.parse(request.expires_at);

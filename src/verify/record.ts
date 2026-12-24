@@ -26,7 +26,7 @@ import { defaultHealthWaiverExpiry, healthCounters, type HealthObservation } fro
 import { enforceHealthScope, resolveHealthOwners } from "./health.js";
 import { ruleMode } from "../policy/modes.js";
 import { matchesWorkflow, type Conclusion, type ForgeAdapter, type PullRequest, type WorkflowRun } from "./forge.js";
-import { decisionRevision, makeRequest, renderRequest, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
+import { decisionRevision, makeRequest, renderRequest, reviewObservation, reviewSourceRevoked, sameLogin, type DecisionPresentation, type DecisionProof, type DecisionRequestInput } from "./decisions.js";
 import { evidenceRef, keepEvidence } from "./evidence.js";
 import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
@@ -1479,11 +1479,19 @@ async function definitionRequest(definition: DefinitionAwaitingApproval, input: 
     decision.target === definition.work && decision["x-criteria-digest"] === definition.criteria_digest &&
     (decision.subject as { digest?: unknown }).digest === definition.definition_digest;
   const answers = parsed(`observations/${work}/`).map((entry) => (entry as { data?: { repository?: unknown;
-    decision?: Record<string, unknown> | null; candidate?: Record<string, unknown> } }).data)
+    source_kind?: string; observation?: unknown; decision?: Record<string, unknown> | null; candidate?: Record<string, unknown> } }).data)
     .filter((answer) => answer?.repository === input.repository);
-  const answered = answers.find((answer) => about(answer!.decision))?.decision;
+  const reviews = answers.flatMap((answer) => {
+    const observation = reviewObservation(answer?.observation);
+    return answer?.source_kind === "pull_request_review" && observation ? [observation] : [];
+  });
+  const active = answers.filter((answer) => {
+    const observation = reviewObservation(answer?.observation);
+    return answer?.source_kind !== "pull_request_review" || !observation || !reviewSourceRevoked(reviews, observation.forge_source_id);
+  });
+  const answered = active.find((answer) => about(answer!.decision))?.decision;
   // An answer that disagrees with an earlier one is kept only as a candidate.
-  const given = new Set(answers.map((answer) => answer!.candidate ?? answer!.decision).filter(about)
+  const given = new Set(active.map((answer) => answer!.candidate ?? answer!.decision).filter(about)
     .map((decision) => `${String(decision!.kind)} ${String(decision!.choice_id ?? "")}`));
   if (malformed) return { note: message("TN-SCHEMA", { path: malformed, schema: "records", pointer: "" }).message };
   if (given.size > 1) {
