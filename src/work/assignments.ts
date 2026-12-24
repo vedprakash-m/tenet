@@ -20,7 +20,7 @@ import { withWorkLock } from "./operations.js";
 import { scanText } from "../reports/scan.js";
 import { holdsCheckFixHints } from "../verify/fix-hints-file.js";
 import { verifyVisualEvidence } from "../verify/visual-evidence.js";
-import { isPromiseObservation, keepPromiseObservation, promiseObservation } from "../verify/promise-records.js";
+import { isPromiseEvidence, isPromiseObservation, keepPromiseObservation, promiseObservation, validPromiseEvidence } from "../verify/promise-records.js";
 
 type JsonObject = Record<string, unknown>;
 type AssignmentOperation = { assignment: StepAssignment; digest: string; path: string };
@@ -556,11 +556,19 @@ async function finalEvent(
       );
     }
   } else if (type === "evidence.recorded") {
+    if (isPromiseEvidence(data)) {
+      if (!validPromiseEvidence(data)) throw problem("TN-SCHEMA", "Promise evidence needs a promise, case, result and recorder proof.", "Name a passing or failing case and its recorded proof.");
+      const id = ulid(now);
+      const event: Event = { id, prev: previous, type, work: identity.packet.id,
+        time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: "verifier", data: { ...data, "x-verifier": true, "x-actor": actor } };
+      if (!validate("event", event).ok) throw problem("TN-SCHEMA", "A proposed event is invalid.", "Correct the event data.");
+      return event;
+    }
     if (isPromiseObservation(data)) {
       const id = ulid(now);
       promiseObservation(data, id);
       const event: Event = { id, prev: previous, type, work: identity.packet.id,
-        time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: actor, data: { ...data, "x-verifier": true } };
+        time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: "verifier", data: { ...data, "x-verifier": true, "x-actor": actor } };
       if (!validate("event", event).ok) throw problem("TN-SCHEMA", "A proposed event is invalid.", "Correct the event data.");
       return event;
     }
@@ -816,7 +824,7 @@ export async function workResult(
       throw problem("TN-WORK-AUTHORITY", `Agents may not propose ${String(kind)} evidence.`, "Let result acceptance record this event.");
     }
     if (result.proposed_events.some((proposed) => proposed.type === "evidence.recorded" &&
-        isObject(proposed.data) && isPromiseObservation(proposed.data)) && role !== "verifier") {
+        isObject(proposed.data) && (isPromiseObservation(proposed.data) || isPromiseEvidence(proposed.data))) && role !== "verifier") {
       throw problem("TN-WORK-AUTHORITY", "Only a verifier assignment may admit a continuing-promise observation.",
         "Have the verifier record the source and time.");
     }
@@ -850,7 +858,8 @@ export async function workResult(
     }
     if (options.promiseStore) {
       for (const observation of observations) {
-        const kept = await keepPromiseObservation(options.promiseStore, identity.packet.id, observation, "verifier");
+        const kept = await keepPromiseObservation(options.promiseStore, identity.packet.id, observation, "verifier",
+          { ...options.promiseContext, filedBy: actor });
         if (!kept.kept) throw problem("TN-WORK-STALE", "The promise observation could not be kept.", "Retry with the records store available.");
       }
     }

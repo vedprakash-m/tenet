@@ -162,6 +162,8 @@ test("[AB-5] real recorder imports admitted observations only from the merged co
   const event = { kind: "workflow_run" as const, repository: "fixture/checkout", run, pulls: [1], base: priorMerge };
   const result = await record(event, deps as never, options as never);
   assert.equal(result.wrote, true);
+  assert.ok(result.card.why.some(({ text }) => text.includes("unadmitted promise observation") && text.includes(second)));
+  assert.ok(result.card.why.some(({ text }) => text.includes("unadmitted promise observation") && text.includes(third)));
   const snapshot = await store.read(["promises/"]);
   assert.equal(Object.keys(snapshot.files).length, 1, "only the new verifier event is admitted");
   const value = JSON.parse(Object.values(snapshot.files)[0] ?? "");

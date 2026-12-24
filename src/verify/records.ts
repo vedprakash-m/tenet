@@ -11,6 +11,7 @@ import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
 import { forgeFacts, lifecycleDestination, observationPath, observationRecord, staleLifecycleDelivery, type ForgeFacts, type ForgeObservation, type LifecycleDelivery, type ObservationReason } from "./forge.js";
+import { promiseRecordFiles, type PromiseRecord } from "./promise-records.js";
 
 import { deriveOutcome, projectOutcomes, type OutcomeInput } from "./outcomes.js";
 export { keepPromiseObservation } from "./promise-records.js";
@@ -45,6 +46,7 @@ export type RecordEntry = {
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
   outcome?: Omit<OutcomeInput, "card" | "existingEvents"> & { signed: boolean };
+  promiseObservations?: PromiseRecord[];
 };
 export type RunLocator = Run & { startedAt: string; evaluation_id: string };
 type Lines = Record<string, string>;
@@ -82,6 +84,7 @@ export function recordsFiles(
   const existing = snapshot.files[key];
   if (existing !== undefined && existing !== content) throw new Error("record key already holds different content");
   const files: Lines = {};
+  if (entry.promiseObservations?.length) Object.assign(files, promiseRecordFiles(snapshot, entry.promiseObservations));
   if (entry.outcome) {
     try { Object.assign(files, outcomeFiles(entry.card, entry.outcome, snapshot, report)); }
     catch (error) {
@@ -188,6 +191,9 @@ export async function keepRecord(
     `rules/${entry.at.slice(0, 7)}.jsonl`,
   ];
   if (entry.outcome) paths.push("works/", "board/board.json");
+  for (const { work, observation } of entry.promiseObservations ?? []) {
+    paths.push(`promises/${safeKey(work)}/observations/${sha256(jcs([work, observation.id]))}.json`);
+  }
   const reported = new Set<string>();
   if (entry.healthObservations?.length) paths.push(`health/observations/${entry.at.slice(0, 7)}.jsonl`);
   for (let retry = 0; retry <= 8; retry += 1) {
@@ -331,6 +337,7 @@ export class GitRecords implements RecordsStore {
             (/^works\/pr-[1-9][0-9]*\/events\/[^/]+\.json$/.test(name) ||
              /^promises\/(?:pr-[1-9][0-9]*|CP-[0-9A-HJKMNP-TV-Z]{4,52})\/observations\/[a-f0-9]{64}\.json$/.test(name))) {
           if (entry.mode !== "100644" && entry.mode !== "100755") {
+            if (name.startsWith("promises/")) continue;
             unreadable[name] = "";
             continue;
           }
