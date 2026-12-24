@@ -51,3 +51,19 @@ test("writes the fix loop findings file without overwriting one Tenet did not wr
     await repository.cleanup();
   }
 });
+
+test("reads hints from the reports in a verification bundle", async () => {
+  const { recordFixHints } = await import("../../dist/verify/fix-hints-file.js");
+  const repository = await tmpRepo("fix-hints-bundle");
+  try {
+    const data = {
+      bundle: { checks: [{ name: "lint", report: "reports/lint.sarif" }, { name: "none", report: "none" }] },
+      files: new Map([["reports/lint.sarif", sarif([result("r", "fix")])]]),
+    };
+    const policy = { checks: { lint: { report: "sarif" }, none: { report: "none" } } };
+    const written = await recordFixHints(repository.path, "CP-2", policy as never, data as never);
+    assert.equal(written, ".tenet/runs/CP-2/findings.json");
+  } finally {
+    await repository.cleanup();
+  }
+});
