@@ -240,7 +240,8 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     return result;
   }
   const actor = authorized.id;
-  if (request.evaluation_id !== snapshot.current_evaluation_id ||
+  // A change-policy request is bound to the head it was asked on; a later evaluation of the same head leaves it.
+  if (request.decision_name !== "change-policy" && request.evaluation_id !== snapshot.current_evaluation_id ||
       (requestedEval !== undefined && requestedEval !== request.evaluation_id) ||
       presentation.commit !== snapshot.current_tested_commit ||
       (review && review.reviewed_commit !== presentation.commit)) {
