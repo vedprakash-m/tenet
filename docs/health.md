@@ -20,7 +20,7 @@ Additional health features have different status:
 | Automatic baseline tightening | Added in 0.4.6, off unless `health.auto_tighten: true` ([owner controls](owner-controls.md#automatic-health-limits)). Not tried on a live project. |
 | Paired-hunk finding ratchet | Implemented and tested for opted-in finding indicators; it is not enabled for every finding. |
 | 30-day durability view | `tenet board --durability` shows cohorts and gaps for the paths of your health areas. |
-| Merge safety report | Built in 0.4.5 for merge-queue candidates of projects with health indicators. The proof card says whether what was checked still holds. At `verify` or `assure` with `health-ratchet` enforced, the check fails if that basis changed or cannot be read. Otherwise it only reports. |
+| Merge safety report | Built in 0.4.5 and connected to live merge-queue runs in 0.4.6. The proof card says whether what was checked still holds, including when the default branch has moved. At `verify` or `assure` with `health-ratchet` enforced, the check fails if that basis changed or cannot be read. Otherwise it only reports. Live GitHub proof remains pending. |
 | Merge-time atomicity | Not built. Tenet does not itself stop or make a merge. |
 | Protected runner supervision | Built in 0.4.4 for checks that use Tenet's own checker: Tenet confirms that every expected file was analyzed. Each such check covers one scope and needs its checker pinned. Checks from other tools are not supervised. |
 

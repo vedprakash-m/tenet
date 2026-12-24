@@ -38,6 +38,7 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 - No real security key has been tried. `assure` is still not available.
 - A continuing promise alone starts no check; the opt-in workflow can start a verifier when qualifying evidence exists. A report alone does not change a promise.
 - A reply that is lost or deleted does not restart the check, an edited reply never counts as an approval, and two answers at the same moment can still need a re-run.
+- The merge safety recorder accepts live merge-queue runs; a live GitHub proof remains pending.
 - Factory dispatch, triggers and scoring are not connected. Mutation reports do not start automatic fixes or set a gate verdict. No area can be reported ready yet.
 - Trusting other tools' health reports (CP-0064) is left out of 0.4.x.
 - The live real-sandbox careful-lane proof remains pending.

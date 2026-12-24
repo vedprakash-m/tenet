@@ -45,6 +45,7 @@ import { basisDigest, stillCurrent, type Basis } from "./settle.js";
 import { campaignRecord, campaignRequestEligible, campaignRequestPending, campaignTargetLevel } from "./campaign-record.js";
 import { mergedPromiseObservations, type PromiseRecord } from "./promise-records.js";
 import { mutationCardEntry, mutationReport, type MutationRaw } from "./mutation-evidence.js";
+import { mergeGroupBase, mergeGroupWork, MergeGroupRefusal } from "./merge-group.js";
 
 export type VerifyEvent =
   | {
@@ -680,17 +681,18 @@ export async function record(event: VerifyEvent, deps: VerifyDeps, options: Reco
 export async function recordAll(event: VerifyEvent | UnmergedClose, deps: VerifyDeps, options: RecordOptions,
   attempt = 0): Promise<CardResult[]> {
   if (event.kind === "pull_request") return [];
-  if (event.kind === "workflow_run" && !event.base && !event.policyBase && !event.pulls?.length) {
+  const mergeGroup = event.kind === "workflow_run" && event.run.event === "merge_group";
+  if (event.kind === "workflow_run" && !mergeGroup && !event.base && !event.policyBase && !event.pulls?.length) {
     event = {
       ...event,
       policyBase: commit((await git(["rev-parse", "HEAD^{commit}"], { cwd: options.cwd })).trim()),
     };
   }
   const { forge } = options;
-  const prs = event.kind === "edited" ? [await forge.getPullRequest(event.number)] : event.pulls?.length
+  const prs = mergeGroup ? [] : event.kind === "edited" ? [await forge.getPullRequest(event.number)] : event.pulls?.length
     ? await Promise.all([...new Set(event.pulls)].map((number) => forge.getPullRequest(number)))
     : await forge.findPullRequests(event.run.head);
-  const candidates: Array<PullRequest | undefined> = event.kind === "edited" ? prs : prs.filter((pr) =>
+  const candidates: Array<PullRequest | undefined> = mergeGroup ? [undefined] : event.kind === "edited" ? prs : prs.filter((pr) =>
     pr.head === event.run.head || pr.mergeCommit === event.run.head);
   candidates.sort((a, b) => (a?.number ?? 0) - (b?.number ?? 0));
   if (candidates.length === 0 && event.kind === "workflow_run" && !prs.length) candidates.push(undefined);
@@ -1057,6 +1059,7 @@ async function publish(results: Evaluation[], summary: string, options: RecordOp
 
 async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: VerifyDeps, options: RecordOptions): Promise<Evaluation> {
   const { forge, cwd } = options;
+  const mergeGroup = event.kind === "workflow_run" && event.run.event === "merge_group";
   const waiverSubject = async (number: number) => {
     const pull = pr?.number === number ? pr : await forge.getPullRequest(number);
     return { author: pull.author ?? "", committers: await forge.pullRequestCommitters?.(number) ?? [] };
@@ -1066,8 +1069,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     : pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
   let run = event.kind === "workflow_run" ? event.run : null;
   const mergedPush = event.kind === "workflow_run" && event.run.event === "push" && pr?.mergeCommit === event.run.head;
-  let base = event.kind === "workflow_run" && mergedPush ? event.base : pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
-  const policyBase = event.kind === "workflow_run" && mergedPush
+  let base = mergeGroup ? undefined : event.kind === "workflow_run" && mergedPush ? event.base : pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
+  let policyBase = mergeGroup ? undefined : event.kind === "workflow_run" && mergedPush
     ? event.policyBase ?? event.base ?? pr?.base
     : base ?? (event.kind === "workflow_run" ? event.policyBase : undefined);
   let policyLevelHint: Policy["level"] | undefined;
@@ -1078,7 +1081,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
     return undefined;
   }) : undefined;
-  const workflow = options.workflow ?? loaded?.policy.ci?.test_workflow ?? "Tenet tests";
+  let workflow = options.workflow ?? loaded?.policy.ci?.test_workflow ?? (mergeGroup ? run?.workflow ?? "Tenet tests" : "Tenet tests");
   if (!run) run = await forge.latestRun(head, workflow);
   // Read before the answers are, so that a change made while they are read is seen.
   const basis = pr && !pr.mergedAt && loaded?.policy.approvals && signedEvidenceLevel(loaded.policy.level)
@@ -1094,10 +1097,23 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       if (run.repository !== event.repository || run.head !== head || (loaded && !matchesWorkflow(run, workflow))) throw new Error("workflow does not match target policy");
       const downloaded = await forge.downloadBundles(run);
       if (downloaded.missing || !downloaded.total) {
+        if (mergeGroup) throw new MergeGroupRefusal("merge-queue candidate bundle unavailable; re-run the test workflow");
         unavailable = true;
         host.push(downloaded.expiredAt && event.kind === "edited" ? `tests from ${downloaded.expiredAt} expired · push or re-run` :
           downloaded.total ? `not checked: ${downloaded.missing} of ${downloaded.total} bundles unavailable` : "waiting for tests");
       } else {
+        if (mergeGroup) {
+          base = mergeGroupBase(downloaded.bundles, run);
+          policyBase = base;
+          loaded = await policyFor(base, deps, options).catch(() => undefined);
+          if (!loaded || loaded.warning || loaded.ref !== base) {
+            throw new MergeGroupRefusal("merge-queue target policy or kit unavailable; re-run the test workflow at the target");
+          }
+          workflow = options.workflow ?? loaded.policy.ci?.test_workflow ?? "Tenet tests";
+          if (!matchesWorkflow(run, workflow)) {
+            throw new MergeGroupRefusal("merge-queue run does not match the target test workflow; re-run the configured test workflow");
+          }
+        }
         base ??= downloaded.bundles[0]?.bundle.tested.base;
         if (!base) throw new Error("bundle has no target revision");
         if (mergedPush) {
@@ -1151,6 +1167,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         if (new Set(candidateMetadata).size !== 1) throw new Error("matrix candidate binding differs");
       }
     } catch (error) {
+      if (error instanceof MergeGroupRefusal) throw error;
+      if (mergeGroup) throw new MergeGroupRefusal(`merge-queue candidate bundle refused: ${error instanceof Error ? error.message : "bundle unavailable"}; re-run the test workflow`);
       unavailable = true;
       data = [];
       const refused = refusedBundle(run.id, error instanceof Error ? error.message : "bundle unavailable");
@@ -1405,7 +1423,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (!unavailable && !evidence.missing && !evidence.malformed && evidence.report.inconclusive) host.push("not checked: 0 test cases discovered");
   if (evidence.checkFailedAfterPass) host.push("check failed after its tests passed");
   if (data.some(({ bundle }) => bundle.checks.some(proposedCheck))) host.push("proposed check · approve tenet.yaml to pin");
-  const work = pr ? `pr-${pr.number}` : "main";
+  const work = mergeGroup && typeof candidateId === "string" && validCandidateId(candidateId) ? mergeGroupWork(candidateId) :
+    pr ? `pr-${pr.number}` : "main";
   const policyBlob = loaded ? await policyBlobAt(loaded.ref, cwd) : "";
   const implemented = subject.requirements.filter((item) =>
     (Reflect.get(acceptance, "implements") as string[]).includes(item.id))
