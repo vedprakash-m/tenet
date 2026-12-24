@@ -269,12 +269,21 @@ export function decisionRecordFilter(entries: Iterable<readonly [string, unknown
     return source;
   };
   for (const [name, value] of entries) add(name, value);
-  return (name: string, value?: unknown): boolean => {
+  const sourceFor = (name: string, value?: unknown) => {
     const current = value === undefined ? undefined : add(name, value);
     const key = keyOf(name);
-    const source = current ?? (key ? keys.get(key) : undefined);
+    return current ?? (key ? keys.get(key) : undefined);
+  };
+  const active = (name: string, value?: unknown): boolean => {
+    const source = sourceFor(name, value);
     return !source || !reviewSourceRevoked(sources.get(source) ?? [], source.slice(source.indexOf("\0") + 1));
   };
+  return Object.assign(active, {
+    known: (name: string, value?: unknown): boolean => {
+      const source = sourceFor(name, value);
+      return !!source && (sources.get(source) ?? []).some((item) => !!item.state || item.revoked === true);
+    },
+  });
 }
 
 export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEvent, snapshot: DecisionSnapshot): DecisionAnswer {

@@ -3,6 +3,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { writeRefFiles } from "../../../dist/core/git.js";
 import { sha256 } from "../../../dist/core/hash.js";
+import { rules, storedPolicyDecision } from "../../../dist/commands/rules.js";
+import { level } from "../../../dist/commands/level.js";
 import { makeRequest } from "../../../dist/verify/decisions.js";
 import { recordedHealthDecisions } from "../../../dist/verify/health-record.js";
 import { reconstructWork } from "../../../dist/views/reconstruction.js";
@@ -81,5 +83,50 @@ test("[CP-0032] local definition approval and reconstruction drop a filed review
     assert.equal((await definitionAnswer(identity as never, [])).verdict, null);
     assert.equal(await sharedApprovalRef(identity as never), null);
     assert.equal((await reconstructWork(repo.path, "pr-1")).authorization.state, "unknown");
+  } finally { await repo.cleanup(); }
+});
+
+test("[CP-0032] stored policy decisions follow review withdrawal and require provenance when unknown", async () => {
+  const repo = await tmpRepo("policy-review");
+  try {
+    await repo.write("tenet.yaml", "standard: 0.1.1\nlevel: observe\n");
+    repo.git(["add", "."]);
+    repo.git(["commit", "-qm", "fixture"]);
+    const decision = { id: key, kind: "approve", name: "change-policy", target: "acceptance-passed",
+      proof: { strength: "forge-verified", via: "review" }, recorded_at: time };
+    const files = { [`decisions/${key}.json`]: JSON.stringify(decision),
+      [`observations/pr-1/${key}.json`]: JSON.stringify(observation(source, "approved", "1", decision)) };
+    await writeRefFiles("refs/tenet/records", files, "approved", { cwd: repo.path });
+    assert.equal((await storedPolicyDecision(repo.path, "acceptance-passed"))?.id, key);
+    await writeRefFiles("refs/tenet/records", { [`observations/pr-1/${revokedKey}.json`]:
+      JSON.stringify(observation(source, "dismissed", "2")) }, "withdrawn", { cwd: repo.path });
+    assert.equal(await storedPolicyDecision(repo.path, "acceptance-passed"), undefined);
+    await assert.rejects(rules("acceptance-passed", "enforce", { cwd: repo.path }), { code: "TN-POLICY-RULE-DECISION" });
+    await assert.rejects(level("protect", { cwd: repo.path }), { code: "TN-POLICY-RULE-DECISION" });
+    const fresh = "e".repeat(64);
+    await writeRefFiles("refs/tenet/records", { [`decisions/${fresh}.json`]: JSON.stringify({ ...decision, id: fresh }),
+      [`observations/pr-1/${fresh}.json`]: JSON.stringify(observation("43", "approved", "3", { ...decision, id: fresh })) },
+      "new review", { cwd: repo.path });
+    assert.equal((await storedPolicyDecision(repo.path, "acceptance-passed"))?.id, fresh);
+    const unknown = "f".repeat(64);
+    await writeRefFiles("refs/tenet/records", { [`decisions/${unknown}.json`]: JSON.stringify({ ...decision, id: unknown, target: "budget" }) },
+      "no observation", { cwd: repo.path });
+    await assert.rejects(storedPolicyDecision(repo.path, "budget"), (error: unknown) => {
+      const finding = (error as { finding?: { code?: string; message?: string } }).finding;
+      return finding?.code === "TN-POLICY-SCHEMA" && /observation|state|review/i.test(finding.message ?? "");
+    });
+    const noState = "4".repeat(64);
+    const stateLess = observation("44", "approved", "4");
+    await writeRefFiles("refs/tenet/records", {
+      [`decisions/${noState}.json`]: JSON.stringify({ ...decision, id: noState, target: "health-ratchet" }),
+      [`observations/pr-1/${noState}.json`]: JSON.stringify({ ...stateLess, data: { ...stateLess.data,
+        observation: { ...stateLess.data.observation, state: undefined } } }),
+    }, "missing state", { cwd: repo.path });
+    await assert.rejects(storedPolicyDecision(repo.path, "health-ratchet"), (error: unknown) =>
+      (error as { finding?: { code?: string } }).finding?.code === "TN-POLICY-SCHEMA");
+    await writeRefFiles("refs/tenet/records", { "decisions/legacy.json": JSON.stringify({
+      id: "legacy", kind: "approve", name: "change-policy", target: "legacy", proof: { strength: "forge-verified" },
+    }) }, "legacy", { cwd: repo.path });
+    assert.equal((await storedPolicyDecision(repo.path, "legacy"))?.id, "legacy");
   } finally { await repo.cleanup(); }
 });
