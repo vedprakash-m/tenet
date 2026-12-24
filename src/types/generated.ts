@@ -1340,6 +1340,12 @@ export type TenetYaml = {
   deep?: number;
   protected?: "forge-verified" | "person-present";
 };
+  express?: {
+  max_files: number;
+  max_lines: number;
+  per_area_daily: number;
+  denied?: Array<string>;
+};
   lane_checks?: {
   express?: Array<string>;
   quick?: Array<string>;
