@@ -1,5 +1,5 @@
 import { catFileBatch, git } from "../core/git.js";
-import { decisionRecordFilter } from "../verify/decisions.js";
+import { decisionRecordFilter } from "../kernel/review-validity.js";
 
 type JsonRecord = Record<string, unknown>;
 type Stored = { path: string; value: JsonRecord };

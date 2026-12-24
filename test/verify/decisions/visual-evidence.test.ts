@@ -82,10 +82,10 @@ test("[CP-0032] visual attestations verify exact bytes and distinguish missing o
     assert.deepEqual(await verifyVisualEvidence(evidence, directory), [artifact]);
     await writeFile(path.join(directory, "capture.png"), Buffer.from([0, 255, 10, 128, 1]));
     await assert.rejects(verifyVisualEvidence(evidence, directory), (error: unknown) =>
-      (error as { code?: string }).code === "TN-EVIDENCE-HASH");
+      (error as { code?: string }).code === "TN-WORK-STALE");
     await rm(path.join(directory, "capture.png"));
     await assert.rejects(verifyVisualEvidence(evidence, directory), (error: unknown) =>
-      (error as { code?: string }).code === "TN-EVIDENCE-HASH");
+      (error as { code?: string }).code === "TN-WORK-STALE");
     for (const kind of ["recording", "trace"]) {
       await writeFile(path.join(directory, "capture.png"), bytes);
       assert.deepEqual(await verifyVisualEvidence({ ...evidence, payload: { artifacts: [{ ...artifact, kind }] } }, directory),
@@ -106,10 +106,10 @@ test("[CP-0032] visual evidence caps file bytes and artifact count", async () =>
     const artifact = { kind: "screenshot", path: "large.bin", digest: "sha256:" + "0".repeat(64) };
     const evidence = { kind: "attestation", method: "visual-runtime", payload: { artifacts: [artifact] } };
     await assert.rejects(verifyVisualEvidence(evidence, directory), (error: unknown) =>
-      (error as { code?: string; message?: string }).code === "TN-EVIDENCE-HASH" &&
+      (error as { code?: string; message?: string }).code === "TN-WORK-STALE" &&
       /limit|exceeds/i.test((error as { message: string }).message));
     await assert.rejects(verifyVisualEvidence({ ...evidence, payload: { artifacts: Array.from({ length: 201 }, () => artifact) } }, directory),
-      (error: unknown) => (error as { code?: string; message?: string }).code === "TN-EVIDENCE-HASH" &&
+      (error: unknown) => (error as { code?: string; message?: string }).code === "TN-WORK-STALE" &&
         /limit|200/i.test((error as { message: string }).message));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

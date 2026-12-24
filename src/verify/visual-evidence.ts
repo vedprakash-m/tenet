@@ -8,7 +8,7 @@ type VisualEvidence = { kind: "attestation"; method?: string; payload: { artifac
 const artifactLimit = 200;
 
 function invalid(message: string, fix: string): never {
-  throw fail("TN-EVIDENCE-HASH", message, fix);
+  throw fail("TN-WORK-STALE", message, fix);
 }
 
 function digestBytes(value: string): { algorithm: string; expected: string } | undefined {
