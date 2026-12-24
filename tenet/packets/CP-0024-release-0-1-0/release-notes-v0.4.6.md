@@ -33,7 +33,7 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 - None of the above has been tried on a live GitHub project; tests used stand-in forges and test keys.
 - No real security key has been tried. `assure` is still not available.
 - Nothing starts the check of a continuing promise by itself.
-- A reply that is lost, deleted or edited does not restart the check, and two answers at the same moment can still need a re-run.
+- A reply that is lost or deleted does not restart the check, an edited reply never counts as an approval, and two answers at the same moment can still need a re-run.
 - Factory dispatch, triggers and scoring are not connected. No check uses the mutation reader. No area can be reported ready yet.
 - The independent specification reader is not in the package and is unfinished.
 - Trusting other tools' health reports (CP-0064) is left out of 0.4.x.

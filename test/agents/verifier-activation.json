@@ -3,11 +3,12 @@
     "file": "agents/verifier.md",
     "activate": [
       { "case": "The change is integrated and an outcome item's observation window has closed", "trigger": "integrated work has an outcome claim to check" },
-      { "case": "A release is out and its production observation was recorded", "trigger": "integrated work has a recorded observation to check" }
+      { "case": "A release is out and its production observation was recorded", "trigger": "integrated work has a recorded observation to check" },
+      { "case": "A bug that breaks a promise made by earlier merged work was reported after the merge", "trigger": "integrated work has an active continuing promise to check after a later in-scope failure, escape, incident, failed audit or restoration" }
     ],
     "do_not_activate": [
       { "case": "A pull request is still open with an outcome item", "trigger": "the work is not yet integrated" },
-      { "case": "Merged work whose items are all functional tests", "trigger": "the work has no outcome or observation claim" },
+      { "case": "Merged work whose items are all functional tests", "trigger": "the work has no outcome, observation or active continuing-promise claim" },
       { "case": "The same agent run built the change and is asked to confirm it worked", "trigger": "the verifier produced or changed the work" },
       { "case": "Someone asks the verifier to approve or close the work", "trigger": "the request is to approve, edit or move work" }
     ]
