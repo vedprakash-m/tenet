@@ -807,6 +807,18 @@
         ]
       }
     },
+    "approvals": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {"^x-": {}},
+      "properties": {
+        "express": {"type": "integer", "minimum": 0},
+        "quick": {"type": "integer", "minimum": 0},
+        "careful": {"type": "integer", "minimum": 0},
+        "deep": {"type": "integer", "minimum": 0},
+        "protected": {"enum": ["forge-verified", "person-present"]}
+      }
+    },
     "lane_checks": {
       "type": "object",
       "additionalProperties": false,

@@ -3,6 +3,7 @@ import type { CommandSpec } from "../core/commands.js";
 import { message } from "../core/messages.js";
 import { errorFinding, fail } from "../core/output.js";
 import { doctorEvaluation } from "../install/doctor.js";
+import { readinessReport, readinessText } from "../install/readiness.js";
 
 type DoctorDependencies = { doctor?: typeof doctorEvaluation };
 
@@ -19,6 +20,12 @@ export function makeDoctorCommand(dependencies: DoctorDependencies = {}): Comman
         return { findings: [fail("TN-USAGE-DOCTOR", words.message, words.fix)] };
       }
       try {
+        if (context.options["--readiness"] === true) {
+          const report = await readinessReport(context.cwd);
+          if (context.json) return { result: report, findings: [] };
+          context.stdout.write(readinessText(report));
+          return { result: null, findings: [] };
+        }
         const evaluation = await evaluate({
           cwd: context.cwd,
           asOf: context.now().toISOString(),

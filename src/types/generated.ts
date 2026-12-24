@@ -1241,6 +1241,13 @@ export type TenetYaml = {
 }>;
   forge_accounts?: Array<string>;
 }>;
+  approvals?: {
+  express?: number;
+  quick?: number;
+  careful?: number;
+  deep?: number;
+  protected?: "forge-verified" | "person-present";
+};
   lane_checks?: {
   express?: Array<string>;
   quick?: Array<string>;

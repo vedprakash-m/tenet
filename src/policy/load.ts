@@ -10,6 +10,7 @@ import { validate } from "../core/schema.js";
 import type { Finding, TenetYaml } from "../types/generated.js";
 import { finding, policyError } from "./errors.js";
 import { match } from "./selectors.js";
+import { checkApprovals } from "./approvals-table.js";
 import type { Policy, PolicyOptions, RuleMode } from "./types.js";
 import {
   alpha0Cap,
@@ -349,6 +350,7 @@ export async function loadPolicy(options: PolicyOptions = {}): Promise<Policy> {
   }
 
   const policy = normalizePolicy(data as TenetYaml);
+  checkApprovals(policy);
   if (options.ref) {
     const changed = await git(["diff", "--name-only", options.ref, "HEAD", "--", "tenet.yaml"], { cwd });
     if (changed.split(/\r?\n/).includes("tenet.yaml")) {
@@ -399,7 +401,7 @@ function activeContext(cwd = process.cwd()): PolicyContext {
   return context;
 }
 
-function codeownerEntries(text: string | undefined): Array<{ pattern: string; owners: string[]; line: number }> {
+export function codeownerEntries(text: string | undefined): Array<{ pattern: string; owners: string[]; line: number }> {
   if (!text) return [];
   const entries: Array<{ pattern: string; owners: string[]; line: number }> = [];
   let line = 0;
@@ -415,7 +417,7 @@ function codeownerEntries(text: string | undefined): Array<{ pattern: string; ow
   return entries;
 }
 
-function codeownerPattern(pattern: string): string {
+export function codeownerPattern(pattern: string): string {
   const normalized = pattern.replace(/^\//, "");
   if (normalized.includes("/")) return normalized.endsWith("/") ? `${normalized}**` : normalized;
   return `**/${normalized}`;
