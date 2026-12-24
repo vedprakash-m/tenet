@@ -69,3 +69,11 @@ test("the board shows a stored campaign's counts", async () => {
   const { markdown } = renderBoard(board);
   assert.match(markdown, /CP-0100 · 4 targets: 1 automated, 1 by hand, 1 unresolved, 1 excluded · cost per outcome 4\.5 usd/);
 });
+
+test("a threshold that is not a positive whole number halts", async () => {
+  const { campaignHalted } = await api;
+  const value = await campaign();
+  for (const failed of [0, -1, 1.5, Number.NaN]) {
+    assert.equal(campaignHalted({ ...value, children: [], stop: { failed } }), true, String(failed));
+  }
+});
