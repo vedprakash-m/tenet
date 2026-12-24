@@ -38,7 +38,7 @@ async function project(t: { after: (hook: () => Promise<void>) => void }, policy
   const repo = await tmpRepo("evidence");
   t.after(repo.cleanup);
   await repo.write("tenet.yaml", policy);
-  await repo.write(".github/workflows/ci.yml", "name: ci\n");
+  await repo.write(".github/workflows/ci.yml", "name: CI\n");
   repo.git(["add", "tenet.yaml", ".github"]);
   repo.git(["commit", "-qm", "policy"]);
   repo.git(["remote", "add", "origin", "https://github.com/acme/app.git"]);
@@ -49,16 +49,17 @@ async function project(t: { after: (hook: () => Promise<void>) => void }, policy
 }
 
 type Run = { id: string; attempt?: number; hoursAgo?: number; minutes?: number; result?: string; commit?: string };
-type List = { complete?: boolean; repository?: string; key?: string; from?: Date; to?: Date };
+type List = { complete?: boolean; repository?: string; key?: string; from?: Date; to?: Date; tip?: string };
 
 const utc = (time: number) => new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** Write one signed list of test runs, as the recorder will. */
 async function observe(repo: Project, runs: Run[], list: List = {}) {
   const to = utc((list.to ?? asOf).getTime());
+  const tip = list.tip ?? repo.head;
   const record = {
     id: `test-runs-${to.replace(/[-:]/g, "")}`,
-    subject: { kind: "commit", digest: "sha1:" + repo.head },
+    subject: { kind: "commit", digest: "sha1:" + tip },
     claims: ["readiness:test-runs"], method: "observe", result: "pass", producer: { source: "ci" }, kind: "observation",
     payload: {
       repository: list.repository ?? "acme/app",
@@ -77,7 +78,7 @@ async function observe(repo: Project, runs: Run[], list: List = {}) {
   const checked = validate("evidence", record);
   assert.ok(checked.ok, JSON.stringify(checked.errors));
   const signed = signReceipt(record, { private_key: list.key ?? signer.privateKey });
-  assert.equal(signed.envelope.store_path, `refs/tenet/evidence/sha1:${repo.head}/${record.id}.json`);
+  assert.equal(signed.envelope.store_path, `refs/tenet/evidence/sha1:${tip}/${record.id}.json`);
   await writeRefFiles("refs/tenet/evidence", { [signed.envelope.store_path.slice("refs/tenet/evidence/".length)]:
     JSON.stringify(signed) + "\n" }, "test runs", { cwd: repo.path });
 }
@@ -183,15 +184,61 @@ test("a newer list that cannot be verified is not replaced by an older one", asy
 
 test("target-config-change: the protected target decides, not the workspace", async (t) => {
   const repo = await project(t);
-  await observe(repo, five());
+  await observe(repo, five(), { to: new Date(asOf.getTime() - 60_000) });
   // A workspace edit neither loosens the limit nor discards the runs.
   await repo.write("tenet.yaml", policyText("", 999999));
   assert.equal((await core(repo)).area.state, "ready");
   repo.git(["commit", "-qam", "raise the limit"]);
   repo.git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  await observe(repo, five(), { tip: repo.git(["rev-parse", "HEAD"]).trim() });
   const changed = await core(repo);
   assert.equal(changed.area.state, "unknown");
   assert.match(changed.area.evidence!.missing.join("\n"), /not comparable/);
+});
+
+/** Commit one file on the default branch and return the new tip. */
+async function advance(repo: Project, file: string, content: string): Promise<string> {
+  await repo.write(file, content);
+  repo.git(["add", file]);
+  repo.git(["commit", "-qm", "advance"]);
+  const tip = repo.git(["rev-parse", "HEAD"]).trim();
+  repo.git(["update-ref", "refs/remotes/origin/main", tip]);
+  return tip;
+}
+
+test("a list signed for an older tip says nothing about the current one", async (t) => {
+  const repo = await project(t);
+  await observe(repo, five(), { to: new Date(asOf.getTime() - 60_000) });
+  assert.equal((await core(repo)).area.state, "ready");
+  const tip = await advance(repo, "src/a.ts", "export {};\n");
+  const { area } = await core(repo);
+  assert.equal(area.state, "unknown");
+  assert.match(area.evidence!.missing.join("\n"), /no list for the current commit yet/);
+  await observe(repo, five(), { tip });
+  assert.equal((await core(repo)).area.state, "ready", "a list for the new tip speaks for it");
+});
+
+for (const [form, configured] of [["name", "CI"], ["bare file", "ci.yml"], ["path", ".github/workflows/ci.yml"]]) {
+  test(`the test workflow given by ${form} is resolved and its bytes compared`, async (t) => {
+    const repo = await project(t, policyText().replace("test_workflow: .github/workflows/ci.yml", `test_workflow: ${configured}`));
+    await observe(repo, five(), { to: new Date(asOf.getTime() - 60_000) });
+    assert.equal((await core(repo)).area.state, "ready");
+    const tip = await advance(repo, ".github/workflows/ci.yml", "name: CI\non: push\n");
+    await observe(repo, five(), { tip });
+    const { area } = await core(repo);
+    assert.equal(area.state, "unknown");
+    assert.match(area.evidence!.missing.join("\n"), /not comparable/);
+  });
+}
+
+test("a test workflow that cannot be resolved is unknown, never equal", async (t) => {
+  for (const configured of ["Nope", "nope.yml", ".github/workflows/nope.yml"]) {
+    const repo = await project(t, policyText().replace("test_workflow: .github/workflows/ci.yml", `test_workflow: ${configured}`));
+    await observe(repo, five());
+    const { area } = await core(repo);
+    assert.equal(area.state, "unknown", configured);
+    assert.match(area.evidence!.missing.join("\n"), /test workflow .* not found/, configured);
+  }
 });
 
 test("no pinned check, no default branch and a missing area are named", async (t) => {

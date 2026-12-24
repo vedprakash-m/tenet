@@ -88,7 +88,7 @@ async function evidencedReport(
   const repository = await forgeRepository(cwd) ?? policy.health?.integration_anchor?.repository?.toLowerCase();
   const asOf = options.asOf ?? new Date();
   const found: RunList | undefined = options.key && governed && repository
-    ? await signedRunList(cwd, options.key, repository, asOf) : undefined;
+    ? target && await signedRunList(cwd, options.key, repository, asOf, target.commit) : undefined;
   const listed = listAreas(policy);
   const areas: AreaReport[] = [];
   for (const area of listed) {
@@ -115,7 +115,7 @@ async function evidencedReport(
       else if (!found) missing.push("no key to verify the signed list of test runs is available here");
       else {
         const sample = await runEvidence({
-          cwd, target, workflow: governed.ci?.test_workflow, maxRunMinutes: limit, found, asOf,
+          cwd, target, workflow: governed.ci?.test_workflow ?? "Tenet tests", maxRunMinutes: limit, found, asOf,
         });
         criteria["checks-speed-stability"] = sample.state;
         shown.window = { from: sample.from, to: sample.to };
