@@ -108,7 +108,7 @@ sections:
 |R-061|`tenet conform` runs the tests for each declared claim|V-V4|M4|—|asked||
 |R-062|Implementations are tested on their outputs, not their source|V-P4|M4|—|asked||
 |R-063|Fixtures cover positive, refusal, overlapping, concurrent, late-arriving and interrupted cases|V-H3|0.1.0; M4|—|asked||
-|R-064|An independent reader written from the kernel text alone reaches the same decisions|V-H3, V-V4|0.1.x|—|asked||
+|R-064|An independent reader written from the kernel text and the specifications it refers to, alone, reaches the same decisions|V-H3, V-V4|0.1.x|—|asked||
 |R-070|`tenet agent qualify` scores an adapter-run suite deterministically|V-H4|M5|—|asked||
 |R-071|`tenet agent promote` stages versions only when thresholds hold|V-H4|M5|—|asked||
 |R-081|Every command runs on Windows, macOS and Linux with Node 22+; a CI action needs no local install, and standalone binaries ship from 0.1.x|V-V3|0.1.0; 0.1.x|—|asked||

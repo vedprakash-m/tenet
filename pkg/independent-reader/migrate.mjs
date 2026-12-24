@@ -43,7 +43,7 @@ export function migrate(old, { workTypes = minimalPack().work_types, sourcePath 
   if (rows[0] && HOLDING.includes(rows[0].entry?.to)) rows[0].bad.push('to');
   rows.forEach((r, i) => { for (const f of r.bad) invalid.add(`/history/${i}/${f}`); });
 
-  // Kernel Â§3: import problems name the schema legacy-packet.
+  // Kernel §3: import problems name the schema legacy-packet.
   const schemaProblem = (pointer) => ({
     ...finding('TN-SCHEMA', 'error', `File ${sourcePath} failed legacy-packet schema validation at ${pointer}.`),
     file: sourcePath, fix: `Update ${sourcePath} at ${pointer} to match the legacy-packet schema.`,
