@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -73,20 +73,41 @@ function keyRefusal(actor: string, reason: string) {
     "Use an active registered security key for this owner.");
 }
 
-export async function signPayload(payload: Buffer, key: string): Promise<string> {
+type SignOptions = { terminal?: boolean; timeoutMs?: number; command?: string; commandArgs?: string[]; signal?: AbortSignal };
+
+export async function signPayload(payload: Buffer, key: string, options: SignOptions = {}): Promise<string> {
   const directory = await mkdtemp(path.join(tmpdir(), "tenet-decision-sign-"));
   try {
     const filename = path.join(directory, "payload");
     await writeFile(filename, payload);
-    const child = spawnSync("ssh-keygen", ["-Y", "sign", "-f", key, "-n", "tenet-decision", filename],
-      { encoding: "utf8", windowsHide: true, timeout: 5_000, stdio: ["ignore", "pipe", "pipe"],
-        env: { ...process.env, SSH_ASKPASS_REQUIRE: "never" } });
-    if (child.status !== 0) throw refusal("OpenSSH could not sign the decision payload.", "Pass --key <path> for a registered security key available to OpenSSH.");
+    const terminal = options.terminal === true;
+    const child = spawn(options.command ?? "ssh-keygen", [...(options.commandArgs ?? []), "-Y", "sign", "-f", key, "-n", "tenet-decision", filename],
+      { windowsHide: true, stdio: [terminal ? "inherit" : "ignore", "pipe", terminal ? "inherit" : "pipe"],
+        env: terminal ? process.env : { ...process.env, SSH_ASKPASS_REQUIRE: "never" } });
+    child.stdout?.resume();
+    child.stderr?.resume();
+    let timedOut = false, cancelled = false;
+    const timeout = setTimeout(() => { timedOut = true; child.kill(); }, options.timeoutMs ?? 120_000);
+    const abort = () => { cancelled = true; child.kill(); };
+    options.signal?.addEventListener("abort", abort, { once: true });
+    if (options.signal?.aborted) abort();
+    try {
+      const result = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+        child.once("error", reject);
+        child.once("close", (code, signal) => resolve({ code, signal }));
+      });
+      if (timedOut) throw refusal("OpenSSH signing timed out.", "Run tenet sign again in a terminal and touch your security key when it blinks.");
+      if (cancelled || result.signal) throw refusal("OpenSSH signing was cancelled.", "Run tenet sign again when ready.");
+      if (result.code !== 0) throw refusal("OpenSSH could not sign the decision payload.", "Pass --key <path> for a registered security key available to OpenSSH.");
+    } finally {
+      clearTimeout(timeout);
+      options.signal?.removeEventListener("abort", abort);
+    }
     return await readFile(`${filename}.sig`, "utf8");
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
 
-export function makeSignCommand(deps: { sign?: typeof signPayload } = {}): CommandSpec {
+export function makeSignCommand(deps: { sign?: typeof signPayload; terminal?: boolean } = {}): CommandSpec {
   const sign = deps.sign ?? signPayload;
   return {
   ...commandHelp.sign,
@@ -147,7 +168,11 @@ export function makeSignCommand(deps: { sign?: typeof signPayload } = {}): Comma
       const state = keyRegistration(policy, actor, parsed.type, parsed.blob, context.now().getTime());
       if (state !== "valid") return { findings: [keyRefusal(actor, state === "revoked" ? "is revoked" :
         state === "future" ? "is not yet valid" : "is not registered")] };
-      const signature = await sign(payload, key);
+      const terminal = deps.terminal ?? Boolean((context.stdin as { isTTY?: boolean }).isTTY && (context.stderr as { isTTY?: boolean }).isTTY);
+      if (!terminal) return { findings: [refusal("No terminal is available for security-key signing.",
+        "Run tenet sign in a terminal with the security key attached.")] };
+      context.stderr.write("Touch your security key when it blinks.\n");
+      const signature = await sign(payload, key, { terminal });
       const value = { payload: payload.toString("utf8"), signature, reply: `/tenet sign @${request.evaluation_id}` };
       return { value: context.json ? value : `${value.payload}\n${signature.trimEnd()}\n${value.reply}` };
     } finally {

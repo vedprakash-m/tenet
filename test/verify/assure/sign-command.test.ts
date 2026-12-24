@@ -68,7 +68,7 @@ test("[AB-B3-13] command validation refuses unregistered, revoked and future sec
   const key = securityKey();
   await repo.write("key.pub", key.line);
   const module = await import("../../../dist/commands/sign.js");
-  const command = module.makeSignCommand({ sign: async () => "signed" });
+  const command = module.makeSignCommand({ terminal: true, sign: async () => "signed" });
   const context = { args: [value.request_id], options: { "--actor": "owner", "--choice": "1", "--key": "key.pub" },
     cwd: repo.path, json: true, quiet: false, verbose: false, offline: false, stdin: process.stdin, stdout: quiet, stderr: quiet,
     now: () => new Date(at) };
@@ -112,7 +112,7 @@ test("[AB-B3-14] a passphrase key uses its companion public key without promptin
   await writeRefFiles("refs/tenet/records", { [`decisions/requests/${updated.request_id}.json`]: jcs(updated) + "\n",
     [`decisions/challenges/${updated.request_id.slice(7)}/${sha256("owner")}.json`]: jcs({ challenge }) + "\n" }, "encrypted fixture", { cwd: repo.path });
   const module = await import("../../../dist/commands/sign.js");
-  const command = module.makeSignCommand({ sign: async () => "signed" });
+  const command = module.makeSignCommand({ terminal: true, sign: async () => "signed" });
   const context = { args: [updated.request_id], options: { "--actor": "owner", "--choice": "1", "--key": "encrypted-key" },
     cwd: repo.path, json: true, quiet: false, verbose: false, offline: false, stdin: process.stdin, stdout: quiet, stderr: quiet,
     now: () => new Date(at) };
@@ -122,6 +122,57 @@ test("[AB-B3-14] a passphrase key uses its companion public key without promptin
   const unknown = await command.run(context);
   assert.equal(unknown.findings[0].code, "TN-USAGE-WORK");
   assert.match(unknown.findings[0].message, /key type could not be learned/i);
+});
+
+test("[AB-B3-15] signing waits beyond five seconds for a stand-in OpenSSH process", async (t) => {
+  const { repo, key } = await fixture(t);
+  await repo.write("standin.cjs", `const fs=require("node:fs"); const file=process.argv.at(-1); setTimeout(()=>{fs.writeFileSync(file+".sig","signed");},8000);`);
+  const module = await import("../../../dist/commands/sign.js");
+  const start = Date.now();
+  const value = await module.signPayload(Buffer.from("payload"), key,
+    { command: process.execPath, commandArgs: [path.join(repo.path, "standin.cjs")] });
+  assert.equal(value, "signed");
+  assert.ok(Date.now() - start >= 7_500);
+});
+
+test("[AB-B3-16] signing reports timeout and cancellation distinctly", async (t) => {
+  const { repo, key } = await fixture(t);
+  await repo.write("timeout.cjs", `setTimeout(()=>{},10000);`);
+  const module = await import("../../../dist/commands/sign.js");
+  await assert.rejects(module.signPayload(Buffer.from("payload"), key,
+    { command: process.execPath, commandArgs: [path.join(repo.path, "timeout.cjs")], timeoutMs: 100 }),
+    (error: { message?: string }) => /timed out/i.test(error.message ?? ""));
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 100);
+  await assert.rejects(module.signPayload(Buffer.from("payload"), key,
+    { command: process.execPath, commandArgs: [path.join(repo.path, "timeout.cjs")], signal: controller.signal }),
+    (error: { message?: string }) => /cancelled/i.test(error.message ?? ""));
+});
+
+test("[AB-B3-17] the command announces touch and refuses without a terminal", async (t) => {
+  const { repo } = await fixture(t);
+  const key = securityKey();
+  await repo.write("key.pub", key.line);
+  await repo.write("tenet.yaml", `standard: ~0.1\nlevel: observe\nowners:\n  - {id: owner, name: Owner, forge_accounts: [owner-login], keys: [{public_key: "${key.line}", added: "2028-01-01"}]}\n`);
+  repo.git(["add", "tenet.yaml"]); repo.git(["commit", "-qm", "registered"]);
+  const base = repo.git(["rev-parse", "HEAD"]).trim();
+  const updated = request(base);
+  await writeRefFiles("refs/tenet/records", { [`decisions/requests/${updated.request_id}.json`]: jcs(updated) + "\n",
+    [`decisions/challenges/${updated.request_id.slice(7)}/${sha256("owner")}.json`]: jcs({ challenge }) + "\n" }, "terminal fixture", { cwd: repo.path });
+  const module = await import("../../../dist/commands/sign.js");
+  const stderr: string[] = [];
+  const command = module.makeSignCommand({ terminal: true, sign: async () => {
+    assert.match(stderr.join(""), /Touch your security key when it blinks\./);
+    return "signed";
+  } });
+  const context = { args: [updated.request_id], options: { "--actor": "owner", "--choice": "1", "--key": "key.pub" },
+    cwd: repo.path, json: true, quiet: false, verbose: false, offline: false, stdin: process.stdin, stdout: quiet,
+    stderr: { write: (text: string) => { stderr.push(String(text)); return true; } }, now: () => new Date(at) };
+  assert.equal((await command.run(context)).value.signature, "signed");
+  const noTerminal = module.makeSignCommand({ terminal: false, sign: async () => assert.fail("must not sign without a terminal") });
+  const refused = await noTerminal.run(context);
+  assert.match(refused.findings[0].message, /no terminal/i);
+  assert.match(refused.findings[0].fix, /terminal/i);
 });
 
 test("[AB-B3-2] a multiline sign reply carries exactly one SSH signature", () => {
