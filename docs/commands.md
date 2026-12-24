@@ -31,6 +31,7 @@ These commands manage a work item and append structured effects to its history. 
 | Command | What it does |
 |---|---|
 | `tenet new` | Creates a work packet and branch. |
+| `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `pull-requests` from `gh issue list --json` or `gh pr list --json` output. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. `--dry-run` writes nothing. |
 | `tenet status` | Shows current work state, requests, leases and conflicts. |
 | `tenet next` | Shows a work item's next actions. |
 | `tenet inspect` | Inspects work events, decisions, leases, runs and pins. |

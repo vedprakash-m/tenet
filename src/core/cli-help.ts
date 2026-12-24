@@ -98,7 +98,7 @@ export const commandHelp = {
   },
   import: {
     name: "import",
-    description: "Import local issue, pull-request or spec-tool folder exports as work packets",
+    description: "Import local issue or pull-request exports, or Markdown files and folders, as work packets",
     usage: "tenet import <path> [--format folder|issues|pull-requests] [--dry-run] [--json]",
     options: [
       { flags: "--format <folder|issues|pull-requests>" },

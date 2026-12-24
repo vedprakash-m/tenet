@@ -1,367 +1,187 @@
-import { lstat, mkdir, readFile, readdir, cp, stat } from "node:fs/promises";
-import type { Dirent } from "node:fs";
+import { lstat, readFile, readdir, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "yaml";
-import { sha256 } from "../core/hash.js";
-import { fail, type Finding } from "../core/output.js";
 import { writeAtomic } from "../core/fs.js";
+import { git } from "../core/git.js";
+import { sha256 } from "../core/hash.js";
 import { loadPolicy } from "../policy/index.js";
-import type { Packet } from "../types/generated.js";
+import {
+  type ImportFormat, type ImportItem, type ImportSkip, type ImportSource, importFinding, readImport,
+} from "./import-read.js";
 import { workNew } from "./operations.js";
 import { selectedWork, updatePacket } from "./records.js";
 
-export type ImportFormat = "folder" | "issues" | "pull-requests";
-
-export type ImportSource = {
-  kind: "folder" | "markdown" | "issue" | "pull-request";
-  id: string;
-  url?: string;
-  path?: string;
-  sha256: string;
-};
-
-export type ImportItem = {
-  title: string;
-  format: "folder" | "markdown" | "issue" | "pull-request";
-  source: ImportSource;
-  originalBytes: Uint8Array;
-  originalPath?: string;
-  originalFiles?: Array<{ path: string; sha256: string }>;
-  index?: number;
-};
+export type { ImportFormat, ImportSkip, ImportSource } from "./import-read.js";
 
 export type ImportResult = {
+  source: string;
   imported: Array<{ title: string; work: string; source: ImportSource }>;
-  skipped: Array<{ title: string; source: ImportSource; reason: "unchanged" }>;
+  skipped: ImportSkip[];
+  /** For each created item, the files that hold its source bytes. */
+  round_trip: Array<{ work: string; files: string[] }>;
   dry_run: boolean;
 };
 
-const MB = 1024 * 1024;
-const MAX_FILE_BYTES = 50 * MB;
-const MAX_ITEMS = 20_000;
-const MAX_DEPTH = 64;
+type Known = Map<string, Set<string>>;
+const key = (source: ImportSource) => `${source.kind}\0${source.id}`;
 
-function finding(code: string, message: string, fix: string): Finding {
-  return fail(code, message, fix);
+async function optional(cwd: string, args: string[]): Promise<string> {
+  return git(args, { cwd }).then((value) => value.trim(), () => "");
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function within(root: string, target: string): boolean {
-  const relative = path.relative(root, target);
-  return relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative));
-}
-
-async function assertSafePath(cwd: string, input: string): Promise<{ absolute: string; relative: string }> {
-  const absolute = path.resolve(cwd, input);
-  if (!within(path.resolve(cwd), absolute)) {
-    throw finding("TN-PATH-ESCAPE", `Import path is outside the project: ${input}`, "Choose a folder or file inside the project.");
-  }
-  let info: Awaited<ReturnType<typeof lstat>>;
+function remember(known: Known, text: string): void {
+  let source: Partial<ImportSource> | undefined;
   try {
-    info = await lstat(absolute);
+    source = (parse(text) as { "x-source"?: ImportSource } | null)?.["x-source"];
   } catch {
-    throw finding("TN-USAGE-WORK", `Import source does not exist: ${input}`, "Choose an existing local folder or JSON file.");
+    return;
   }
-  if (info.isSymbolicLink()) {
-    throw finding("TN-PATH-ESCAPE", `Import source is a symbolic link: ${input}`, "Copy the source into the project and import the copy.");
-  }
-  return { absolute, relative: path.relative(path.resolve(cwd), absolute).replaceAll("\\", "/") };
+  if (!source?.kind || !source.id || !source.sha256) return;
+  const id = key(source as ImportSource);
+  known.set(id, (known.get(id) ?? new Set()).add(source.sha256));
 }
 
-function firstHeading(bytes: Uint8Array, fallback: string): string {
-  const text = Buffer.from(bytes).toString("utf8");
-  const match = /^#\s+(.+)$/m.exec(text);
-  const title = match?.[1]?.trim() || fallback;
-  return title.slice(0, 120).trim() || fallback.slice(0, 120);
-}
-
-function folderTitle(folderName: string, files: Array<{ relative: string; bytes: Uint8Array }>): string {
-  for (const file of files) {
-    if (/^README\.md$/i.test(file.relative) || /\.md$/i.test(file.relative)) {
-      const heading = /^#\s+(.+)$/m.exec(Buffer.from(file.bytes).toString("utf8"));
-      if (heading?.[1]?.trim()) return heading[1].trim().slice(0, 120);
+/** Sources already imported: in this checkout and committed on any branch. */
+async function knownSources(cwd: string, records: string): Promise<Known> {
+  const known: Known = new Map();
+  const packets = path.join(cwd, ...records.split("/"), "packets");
+  for (const name of await readdir(packets).catch(() => [] as string[])) {
+    remember(known, await readFile(path.join(packets, name, "packet.yaml"), "utf8").catch(() => ""));
+  }
+  const commits = new Set((await optional(cwd, ["for-each-ref", "--format=%(objectname)", "refs/heads/", "refs/remotes/"])).split(/\s+/).filter(Boolean));
+  const blobs = new Set<string>();
+  for (const commit of commits) {
+    const listed = await optional(cwd, ["ls-tree", "-r", "-z", commit, "--", `${records}/packets`]);
+    for (const entry of listed.split("\0")) {
+      const match = /^\d+ blob ([0-9a-f]+)\t.*\/packet\.yaml$/s.exec(entry);
+      if (match?.[1]) blobs.add(match[1]);
     }
   }
-  return folderName.slice(0, 120);
+  for (const blob of blobs) remember(known, await optional(cwd, ["cat-file", "blob", blob]));
+  return known;
 }
 
-async function readBoundedEntry(
-  root: string,
-  relative: string,
-  name: string,
-  entry: Dirent,
-  depth: number,
-): Promise<Array<{ relative: string; bytes: Uint8Array }>> {
-  if (entry.name.startsWith(".")) return [];
-  const childRelative = relative ? `${relative}/${name}` : name;
-  const child = path.join(root, relative, name);
-  if (entry.isSymbolicLink()) {
-    throw finding("TN-PATH-ESCAPE", `Import folder contains a symbolic link: ${childRelative}`, "Copy the source without symbolic links.");
+/** Decides every item before anything is written. */
+function plan(items: ImportItem[], known: Known, skipped: ImportSkip[]): ImportItem[] {
+  const create: ImportItem[] = [];
+  const planned = new Map<string, string>();
+  for (const item of items) {
+    const { source, title } = item;
+    const earlier = planned.get(key(source));
+    const stored = known.get(key(source));
+    const old = earlier ?? (stored && !stored.has(source.sha256) ? [...stored][0] : undefined);
+    if (old && old !== source.sha256) {
+      throw importFinding(
+        "TN-WORK-STALE",
+        `Imported source changed: ${source.id} was ${old} and is now ${source.sha256}. Nothing was written.`,
+        "Keep the existing item, or decide by hand how to take the change.",
+      );
+    }
+    if (stored) skipped.push({ reason: "unchanged", title, source });
+    else if (earlier) skipped.push({ reason: "duplicate", title, source });
+    else create.push(item);
+    planned.set(key(source), source.sha256);
   }
-  if (entry.isDirectory()) return readBoundedFolder(root, childRelative, depth + 1);
-  if (!entry.isFile()) return [];
-  if (/\.(zip|tar|tgz|gz|7z|rar)$/i.test(name)) {
-    throw finding("TN-USAGE-WORK", `Import source is an archive: ${childRelative}`, "Provide an unpacked folder or JSON file.");
-  }
-  const info = await stat(child);
-  if (info.size > MAX_FILE_BYTES) {
-    throw finding("TN-USAGE-WORK", `Import file exceeds 50 MiB: ${childRelative}`, "Split or reduce the source file.");
-  }
-  return [{ relative: childRelative, bytes: await readFile(child) }];
+  return create;
 }
 
-async function readBoundedFolder(root: string, relative = "", depth = 0): Promise<Array<{ relative: string; bytes: Uint8Array }>> {
-  if (depth > MAX_DEPTH) throw finding("TN-USAGE-WORK", "Import folder is deeper than 64 levels.", "Flatten or split the source folder.");
-  const absolute = path.join(root, relative);
-  const entries = await readdir(absolute, { withFileTypes: true });
-  entries.sort((a, b) => a.name.localeCompare(b.name));
-  const files: Array<{ relative: string; bytes: Uint8Array }> = [];
-  for (const entry of entries) {
-    files.push(...await readBoundedEntry(root, relative, entry.name, entry, depth));
-  }
-  if (files.length > MAX_ITEMS) {
-    throw finding("TN-USAGE-WORK", "Import folder contains more than 20,000 files.", "Split the source folder.");
-  }
-  return files;
+/** The name given to `tenet new`: imported text must not reach the files it writes. */
+function neutralTitle(source: ImportSource): { title: string; mark: string } {
+  const mark = sha256(key(source)).slice(0, 12);
+  return { title: `Imported ${source.kind} ${mark}`, mark };
 }
 
-async function folderDigest(files: Array<{ relative: string; bytes: Uint8Array }>): Promise<string> {
-  const manifest = files.map((file) => ({ path: file.relative, sha256: sha256(Buffer.from(file.bytes).toString("base64")) }));
-  return `sha256:${sha256(JSON.stringify(manifest))}`;
+async function exists(filename: string): Promise<boolean> {
+  return lstat(filename).then(() => true, () => false);
 }
 
-async function jsonItems(
-  bytes: Uint8Array,
-  format: "issues" | "pull-requests",
-  originalPath: string,
-): Promise<ImportItem[]> {
-  const value = parseJsonArray(bytes, originalPath);
-  const items: ImportItem[] = [];
-  for (let index = 0; index < value.length; index++) {
-    items.push(normalizeJsonItem(value[index], index, format, bytes, originalPath));
-  }
-  return items;
-}
+type Before = { head: string; branch: boolean; branches: Set<string>; packets: Set<string>; folders: string[] };
 
-function parseJsonArray(bytes: Uint8Array, originalPath: string): unknown[] {
-  let value: unknown;
-  try {
-    value = JSON.parse(Buffer.from(bytes).toString("utf8"));
-  } catch {
-    throw finding("TN-SCHEMA", `Import JSON is malformed: ${originalPath}`, "Export a valid JSON array from the local tool.");
-  }
-  if (!Array.isArray(value)) throw finding("TN-SCHEMA", `Import JSON must be an array: ${originalPath}`, "Use the JSON list export shape.");
-  if (value.length > MAX_ITEMS) throw finding("TN-USAGE-WORK", "Import JSON contains more than 20,000 items.", "Split the export.");
-  return value;
-}
-
-function normalizeJsonItem(
-  item: unknown,
-  index: number,
-  format: "issues" | "pull-requests",
-  bytes: Uint8Array,
-  originalPath: string,
-): ImportItem {
-  if (!isObject(item)) throw finding("TN-SCHEMA", `Import item ${index + 1} is not an object`, "Use the local tool's JSON list export.");
-  const number = typeof item.number === "number" ? item.number : undefined;
-  const title = typeof item.title === "string" ? item.title.trim() : "";
-  const url = typeof item.url === "string" ? item.url : "";
-  const state = typeof item.state === "string" ? item.state : "";
-  const required = format === "issues"
-    ? number !== undefined && title && url && state && typeof item.body === "string"
-    : number !== undefined && title && url && state && typeof item.body === "string" &&
-      typeof item.headRefName === "string" && typeof item.baseRefName === "string";
-  if (!required) {
-    throw finding(
-      "TN-SCHEMA",
-      `Import item ${index + 1} is not in the supported ${format === "issues" ? "gh issue list" : "gh pr list"} JSON shape`,
-      "Use gh issue list --json or gh pr list --json with number,title,body,url,state and pull-request branch fields.",
-    );
-  }
-  const itemBytes = Buffer.from(`${JSON.stringify(item, null, 2)}\n`, "utf8");
-  const kind = format === "issues" ? "issue" : "pull-request";
+async function snapshot(cwd: string, records: string): Promise<Before> {
+  const current = await optional(cwd, ["symbolic-ref", "--short", "-q", "HEAD"]);
+  const wanted = [`${records}/packets`, records, ".tenet/runs/new", ".tenet/runs", ".tenet"];
+  const folders: string[] = [];
+  for (const folder of wanted) if (!await exists(path.join(cwd, folder))) folders.push(folder);
   return {
-    title,
-    format: kind,
-    source: { kind, id: url, url, path: originalPath, sha256: `sha256:${sha256(itemBytes)}` },
-    originalBytes: Buffer.from(bytes),
-    originalPath,
-    index,
+    head: current || await optional(cwd, ["rev-parse", "HEAD"]),
+    branch: Boolean(current),
+    branches: new Set((await optional(cwd, ["for-each-ref", "--format=%(refname:short)", "refs/heads/"])).split(/\r?\n/)),
+    packets: new Set(await readdir(path.join(cwd, records, "packets")).catch(() => [])),
+    folders,
   };
 }
 
-async function existingSource(
-  cwd: string,
-  source: ImportSource,
-): Promise<"unchanged" | "changed" | undefined> {
-  const policy = await loadPolicy({ cwd });
-  const records = policy.paths.records.replaceAll("\\", "/").replace(/\/+$/, "");
-  const packets = path.join(cwd, ...records.split("/"), "packets");
-  let entries: Dirent[] = [];
-  try {
-    entries = await readdir(packets, { withFileTypes: true });
-  } catch {
-    return undefined;
+/** Removes only what carries the mark of an item of this run and was not there before. */
+async function undo(cwd: string, records: string, before: Before, marks: string[]): Promise<void> {
+  const ours = (name: string) => marks.some((mark) => name.includes(mark));
+  const packets = path.join(cwd, records, "packets");
+  for (const name of await readdir(packets).catch(() => [] as string[])) {
+    if (!before.packets.has(name) && ours(name)) await rm(path.join(packets, name), { recursive: true, force: true });
   }
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const packetPath = path.join(packets, entry.name, "packet.yaml");
-    try {
-      const packet = parse(await readFile(packetPath, "utf8")) as Packet & { "x-source"?: ImportSource };
-      const stored = packet["x-source"];
-      if (stored && stored.kind === source.kind && stored.id === source.id) {
-        if (stored.sha256 === source.sha256) return "unchanged";
-        return "changed";
-      }
-    } catch {}
+  const intents = path.join(cwd, ".tenet", "runs", "new");
+  for (const name of await readdir(intents).catch(() => [] as string[])) {
+    const text = await readFile(path.join(intents, name), "utf8").catch(() => "");
+    if (name.endsWith(".json") && marks.some((mark) => text.includes(mark))) await rm(path.join(intents, name), { force: true });
   }
-  return undefined;
+  await git(["switch", ...(before.branch ? [] : ["--detach"]), before.head], { cwd });
+  const branches = (await optional(cwd, ["for-each-ref", "--format=%(refname:short)", "refs/heads/tenet/"])).split(/\r?\n/);
+  for (const name of branches) {
+    if (name && !before.branches.has(name) && ours(name)) await git(["branch", "-D", name], { cwd });
+  }
+  for (const folder of before.folders) await rmdir(path.join(cwd, folder)).catch(() => undefined);
 }
 
-async function storeJsonSource(directory: string, item: ImportItem): Promise<void> {
-  await writeAtomic(path.join(directory, "import-source.json"), item.originalBytes);
-  if (item.index !== undefined) {
-    await writeAtomic(path.join(directory, "import-index.json"), `${JSON.stringify({ index: item.index }, null, 2)}\n`);
+async function createItem(cwd: string, item: ImportItem, chosen: string, now?: () => Date): Promise<{ work: string; files: string[] }> {
+  const created = await workNew(
+    { title: neutralTitle(item.source).title, type: "feature", workType: "import", lane: "careful", allowedDirty: [chosen] },
+    { cwd, ...(now ? { now } : {}) },
+  );
+  const alias = created.result.work?.alias;
+  if (!alias || created.findings.some((found) => found.code === "TN-WORK-DUPLICATE")) {
+    throw importFinding("TN-WORK-EXISTS", `A branch from an earlier, unfinished import of ${item.source.id} exists.`, "Remove that branch and import again.");
   }
-}
-
-async function storeMarkdownSource(directory: string, item: ImportItem): Promise<void> {
-  await writeAtomic(path.join(directory, "import-source.md"), item.originalBytes);
-}
-
-async function storeFolderSource(directory: string, item: ImportItem): Promise<void> {
-  if (!item.originalPath) return;
-  const target = path.join(directory, "import-source");
-  await mkdir(target, { recursive: true });
-  await cp(item.originalPath, target, { recursive: true, dereference: false, verbatimSymlinks: false });
-  if (item.originalFiles) {
-    await writeAtomic(
-        path.join(directory, "import-source-manifest.json"),
-        `${JSON.stringify(item.originalFiles, null, 2)}\n`,
-    );
+  const identity = await selectedWork(cwd, alias);
+  await updatePacket(identity, (document) => {
+    document.setIn(["title"], item.title);
+    document.setIn(["source"], item.source.url ?? item.source.path ?? item.source.id);
+    document.setIn(["x-source"], item.source);
+  });
+  const files: string[] = [];
+  for (const file of item.files) {
+    const target = path.join(identity.directory, ...file.name.split("/"));
+    await writeAtomic(target, file.bytes);
+    files.push(path.relative(cwd, target).replaceAll("\\", "/"));
   }
+  return { work: alias, files };
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: format dispatch and source validation are kept together so one import result cannot diverge.
 export async function importSource(
   cwd: string,
   input: string,
-  options: {
-    format?: ImportFormat | undefined;
-    dryRun?: boolean | undefined;
-    now?: () => Date;
-  } = {},
+  options: { format?: ImportFormat | undefined; dryRun?: boolean | undefined; now?: () => Date } = {},
 ): Promise<ImportResult> {
   const root = path.resolve(cwd);
-  const safe = await assertSafePath(root, input);
-  const info = await lstat(safe.absolute);
-  if (info.size > MAX_FILE_BYTES && info.isFile()) {
-    throw finding("TN-USAGE-WORK", `Import file exceeds 50 MiB: ${input}`, "Split or reduce the source file.");
+  const policy = await loadPolicy({ cwd: root });
+  const records = policy.paths.records.replaceAll("\\", "/").replace(/\/+$/, "");
+  const source = await readImport(root, input, records, options.format);
+  const skipped = [...source.skipped];
+  const create = plan(source.items, await knownSources(root, records), skipped);
+  const result: ImportResult = { source: source.path, imported: [], skipped, round_trip: [], dry_run: options.dryRun === true };
+  if (options.dryRun) {
+    result.imported = create.map((item) => ({ title: item.title, work: "(dry-run)", source: item.source }));
+    return result;
   }
-  let items: ImportItem[] = [];
-  let format = options.format;
-  if (info.isDirectory()) {
-    if (format && format !== "folder") {
-      throw finding("TN-SCHEMA", "A folder source cannot use issue or pull-request JSON format.", "Use --format folder.");
+  if (!create.length) return result;
+  const before = await snapshot(root, records);
+  try {
+    for (const item of create) {
+      const made = await createItem(root, item, source.path, options.now);
+      result.imported.push({ title: item.title, work: made.work, source: item.source });
+      result.round_trip.push(made);
     }
-    format = "folder";
-    const files = await readBoundedFolder(safe.absolute);
-    if (files.length === 0) throw finding("TN-USAGE-WORK", "Import folder contains no source files.", "Choose a folder with Markdown or other local source files.");
-    const bytes = Buffer.from(`${JSON.stringify(files.map((file) => ({
-      path: file.relative,
-      bytes: Buffer.from(file.bytes).toString("base64"),
-    })), null, 2)}\n`, "utf8");
-    const digest = await folderDigest(files);
-    const title = folderTitle(path.basename(safe.absolute), files);
-    items.push({
-      title,
-      format: "folder",
-      source: { kind: "folder", id: safe.relative, path: safe.relative, sha256: digest },
-      originalBytes: bytes,
-      originalPath: safe.absolute,
-      originalFiles: files.map((file) => ({
-        path: file.relative,
-        sha256: `sha256:${sha256(Buffer.from(file.bytes).toString("base64"))}`,
-      })),
-    });
-  } else if (info.isFile()) {
-    if (!options.format || options.format === "folder") {
-      if (!/\.md$/i.test(safe.absolute) && format !== "folder") {
-        throw finding("TN-SCHEMA", "A JSON import needs --format issues or --format pull-requests.", "Pass the JSON export format.");
-      }
-      if (/\.md$/i.test(safe.absolute)) {
-        const bytes = await readFile(safe.absolute);
-        const name = path.basename(safe.absolute);
-        items.push({
-          title: firstHeading(bytes, name.replace(/\.md$/i, "")),
-          format: "markdown",
-          source: { kind: "markdown", id: safe.relative, path: safe.relative, sha256: `sha256:${sha256(bytes)}` },
-          originalBytes: bytes,
-          originalPath: safe.absolute,
-        });
-        format = "folder";
-      } else {
-        throw finding("TN-SCHEMA", "Only Markdown or issue/PR JSON files are supported.", "Use --format folder, issues or pull-requests.");
-      }
-    } else {
-      const bytes = await readFile(safe.absolute);
-      items = await jsonItems(bytes, options.format, safe.relative);
-      format = options.format;
-    }
-  } else {
-    throw finding("TN-USAGE-WORK", `Import source is not a regular file or folder: ${input}`, "Choose a Markdown file or folder.");
-  }
-  if (items.length > MAX_ITEMS) throw finding("TN-USAGE-WORK", "Import source contains more than 20,000 items.", "Split the source.");
-
-  const result: ImportResult = { imported: [], skipped: [], dry_run: options.dryRun === true };
-  for (const item of items) {
-    const duplicate = await existingSource(root, item.source);
-    if (duplicate === "unchanged") {
-      result.skipped.push({ title: item.title, source: item.source, reason: "unchanged" });
-      continue;
-    }
-    if (duplicate === "changed") {
-      throw finding(
-        "TN-WORK-STALE",
-        `Imported source changed: ${item.source.id}`,
-        `Existing digest ${item.source.sha256} is not the new source. Refuse overwrite; inspect both digests.`,
-      );
-    }
-    if (options.dryRun) {
-      result.imported.push({ title: item.title, work: "(dry-run)", source: item.source });
-      continue;
-    }
-    const fallback = /^[\p{ASCII}]+$/u.test(item.title)
-      ? item.title
-      : `Imported ${item.format} ${item.source.sha256.slice(-8)}`;
-    const title = fallback.trim().slice(0, 120) || `Imported ${item.format}`;
-    const created = await workNew({
-      title,
-      type: "feature",
-      workType: "import",
-      lane: "careful",
-      base: "main",
-      allowedDirty: item.source.path ? [item.source.path] : undefined,
-    }, {
-      cwd: root,
-      ...(options.now ? { now: options.now } : {}),
-    });
-    const alias = created.result.work?.alias;
-    if (!alias) throw finding("TN-WORK-EXISTS", `Could not identify imported work for ${item.title}.`, "Inspect the work board.");
-    const identity = await selectedWork(root, alias);
-    await updatePacket(identity, (document) => {
-      const sourceRef = item.source.url ?? item.source.path ?? item.source.id;
-      document.setIn(["title"], item.title.slice(0, 120));
-      document.setIn(["source"], sourceRef);
-      document.setIn(["x-source"], item.source);
-    });
-    if (item.format === "markdown") await storeMarkdownSource(identity.directory, item);
-    if (item.format === "issue" || item.format === "pull-request") await storeJsonSource(identity.directory, item);
-    if (item.format === "folder") await storeFolderSource(identity.directory, item);
-    result.imported.push({ title: item.title, work: alias, source: item.source });
+  } catch (error) {
+    await undo(root, records, before, create.map((item) => neutralTitle(item.source).mark));
+    throw error;
   }
   return result;
 }

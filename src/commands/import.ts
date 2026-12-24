@@ -1,5 +1,6 @@
 import { commandHelp } from "../core/cli-help.js";
 import type { CommandSpec } from "../core/commands.js";
+import { display } from "../work/import-read.js";
 import { importSource, type ImportFormat } from "../work/import.js";
 import { usageFinding, workOutcome } from "./work-command.js";
 
@@ -25,9 +26,9 @@ export const importCommand: CommandSpec = {
       });
       if (context.json) return { value };
       const lines = [
-        `Imported ${value.imported.length} work item(s); skipped ${value.skipped.length}.`,
+        `${value.dry_run ? "Would import" : "Imported"} ${value.imported.length} work item(s); skipped ${value.skipped.length}.`,
         ...value.imported.map((item) => `- ${item.work}: ${item.title}`),
-        ...value.skipped.map((item) => `- unchanged: ${item.title}`),
+        ...value.skipped.map((item) => `- skipped (${item.reason}): ${display(item.path ?? item.title ?? "")}`),
       ];
       return { value: lines.join("\n") };
     });
