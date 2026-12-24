@@ -38,31 +38,32 @@ The section "New in 0.4.6" names what that release added.
 Works now:
 
 - `tenet doctor --readiness` reports what each area still misses, and `tenet status --reviews` lists work waiting for a person. No area can be reported ready yet, because some facts it needs are still unknown.
-- A verifier agent card and its stop-and-escalate skill. A person or tool assigns it by hand; no loop starts it.
+- A verifier agent card and its stop-and-escalate skill. The reference runner can start it after integration when a project copies the optional [post-merge workflow](post-merge-verifier.md); no standard loop starts it.
 - `tenet build --target claude-code` writes the files Claude Code needs, with a guard for protected files. The guard covers file edits, not shell commands.
 - `tenet import` creates unapproved work from Markdown files and folders, and from saved GitHub issue or pull-request lists.
 - Findings from SARIF security-scan reports.
 - Saving a record no longer slows down as history grows. In older versions, a save started from a subfolder could drop earlier records; that is fixed.
 - `tenet board --durability` shows what lasted for 30 days, and says what it cannot see.
-- An approval stops counting when its review is edited or dismissed; another review remains independent, and dismissal itself does not restart the check. In 0.4.5 a dismissed review still counts.
+- An approval stops counting when its review is edited or dismissed; another review remains independent. With `approvals` set at `verify`, the recorder evaluates the same change again after a dismissal. In 0.4.5 a dismissed review still counts.
 - Visual attestations refuse missing files, files over 50 MiB, digest mismatches and more than 200 artifacts.
 - At `verify`, an enforced `health-ratchet` and an approved starting commit are required for merge admission. A missing merge-record gap over 24 hours holds new express and quick pull requests in affected areas opened after that boundary; careful and deep work cannot bypass it by relabelling.
+- The [independent specification reader](../pkg/independent-reader/README.md) and its fixture comparison are available in a repository checkout. It reads cases without the SDK, network or a model; it is not in the npm package and does not gate `tenet check`. The comparison reports 90 agree and 1 partial across 91 fixtures; the partial case measures Git batching, not reader behavior.
+- Check categories and advisory mutation reports: a `mutation` report needs a `dimension`, but survivors do not set a verdict or count as tests. See [owner controls](owner-controls.md#check-categories-and-mutation).
 
 Also works, for projects that ask for it ([owner controls](owner-controls.md)); none of it has been tried on a live GitHub project:
 
 - approvals by risk, the express lane, delegating a decision, and campaigns;
 - signed decisions with a security key. No real security key has been tried, and `assure` itself is not available;
 - automatic tightening of the health limits, off unless `health.auto_tighten` is `true`;
-- continuing promises. Nothing starts the check of a promise by itself;
+- continuing promises. A promise alone starts no check; the optional [post-merge workflow](post-merge-verifier.md) can start a verifier when qualifying evidence exists. A report alone does not change a promise;
 - an attribution record for each merged change, and the `AGENTS.md` files that cover an agent step's paths.
 
-An approval given after a check evaluates the change again in the cases [owner controls](owner-controls.md) lists; other replies do not. This has not been tried on a live GitHub project.
+An approval given after a check evaluates the change again in the cases [owner controls](owner-controls.md) lists; it also names the other events that can restart the check. This has not been tried on a live GitHub project.
 
 In the code, but not connected to a command or loop:
 
-- factory dispatch, triggers, scoring and comparison-suite execution; the optional routing itself is deterministic, and no check uses the mutation reader yet;
-- fix hints for agents: `tenet verify --local --work` writes them; no automatic handoff is connected, but an explicit repair assignment can receive them as untrusted;
-- an independent reader of the specification, which is not in the npm package and is unfinished: it agrees with 83 of the 91 stored cases.
+- factory dispatch, triggers, scoring and comparison-suite execution; the optional routing itself is deterministic. Mutation reports are advisory; they do not start an automatic fix or set a gate verdict;
+- fix hints for agents: `tenet verify --local --work` writes them; no automatic handoff is connected, but an explicit repair assignment can receive them as untrusted.
 
 ## Records
 

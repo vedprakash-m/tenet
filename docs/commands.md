@@ -35,7 +35,7 @@ These commands manage a work item and append structured effects to its history. 
 | `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `--format pull-requests` from `gh issue list --json` or `gh pr list --json` output. JSON input needs the matching `--format`; `--format folder` names the local-file import. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. The file or folder must be inside the project, and a real import needs a clean working tree apart from it, so commit other changes first. Commit one import before starting the next; an uncommitted earlier import is refused. Real imports need an `origin` remote and a known default base branch; `--dry-run` needs neither and writes nothing. `--json` prints the result as JSON. |
 | `tenet status` | Shows current work state, requests, leases and conflicts. `--reviews` lists work waiting on the Owner, blocked by an escalation or at review, oldest first; it excludes quick pull-request work and stops nothing. |
 | `tenet next` | Shows a work item's next actions. |
-| `tenet inspect` | Inspects work events, decisions, leases, runs and pins. |
+| `tenet inspect` | Inspects local work events, decisions, leases, runs and pins. It does not show answers given on GitHub; read the records ref as shown in [Records](records.md#answers-given-on-github). |
 | `tenet lease` | Takes or renews an advisory work lease. |
 | `tenet release` | Releases an advisory work lease. |
 | `tenet assign` | Creates a bound agent step assignment. |
@@ -53,6 +53,15 @@ The reference runner has its own commands, in [reference runner](reference-runne
 
 Readiness (`tenet doctor --readiness`) and status (`tenet status`, including `--reviews`) reports do not change approvals or merge decisions.
 
+For a GitHub pull request, fetch the records ref and list the observations for that pull request and the filed decisions:
+
+~~~sh
+git fetch --no-tags origin refs/tenet/records:refs/tenet/records
+git ls-tree -r --name-only refs/tenet/records -- decisions/ observations/pr-7/
+~~~
+
+Replace `7` with the pull-request number. The `decisions/` list includes requests and presentations and is shared across pull requests; filed answers are under `decisions/<key>.json`. The matching observation is under `observations/pr-7/<key>.json`. See [Records](records.md#answers-given-on-github) to read a file.
+
 ## CI commands
 
 The GitHub Actions workflows configure and run these commands for you.
@@ -67,6 +76,19 @@ The GitHub Actions workflows configure and run these commands for you.
 The 0.1 proof card is advisory. Alpha.1 can enforce rule modes; repository branch protection still decides which required checks stop a merge.
 
 Since 0.3.0, `verify --record` can sign an evaluation receipt, write it to `refs/tenet/evidence/` and publish the check. Missing signing material adds `unsigned` with `failure` at `verify` or `assure`. An ordinary pull request delivery whose listed PR heads no longer match the workflow head can return `TN-RECORD-STALE-DELIVERY` with no card or receipt; rerun verification on the current PR head.
+
+For advisory mutation evidence, configure `report: mutation` and a `dimension` on the check. `tenet verify --local --json` includes admitted reports in `result.card["x-mutation"]`; it does not add them to test totals. See [check categories and mutation](owner-controls.md#check-categories-and-mutation).
+
+## Repository-only specification reader
+
+From a checkout of Tenet itself, run:
+
+~~~sh
+node pkg/independent-reader/cli.mjs <input.json|input.yaml>
+node pkg/independent-reader/compare.mjs
+~~~
+
+The reader does not use the SDK, network or a model, and it does not gate `tenet check`. It is not in the npm package. The comparison reports 90 agree and 1 partial across 91 fixtures; the partial case measures Git batching, not reader behavior.
 
 ## Historical proof backfill
 

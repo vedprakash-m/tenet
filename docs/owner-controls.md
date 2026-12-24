@@ -4,7 +4,7 @@
 
 Most of these stay off until your `tenet.yaml` asks for them. An older version rejects a `tenet.yaml` with a new key, so upgrade and merge the upgrade first.
 
-Replies are comments on the pull request. An edited comment is not read. With both Tenet workflows installed, Tenet evaluates the same change again, from its latest test results, after an accepted definition, policy or campaign approval or a health waiver. With `approvals` set, at `verify`, it also does so after an owner's review, or its dismissal. After any other reply, such as a delegation, push again or re-run the check. If answers keep changing meanwhile, the check says "not settled, run the check again".
+Replies are comments on the pull request. An edited comment is not read as an approval. With both Tenet workflows installed, Tenet evaluates the same change again, from its latest test results, after an accepted definition, policy or campaign approval or a health waiver. With `approvals` set, at `verify`, it also does so after an owner's review, or its dismissal; an edited reply can restart it, but does not count as an approval. After any other reply, such as a delegation, push again or re-run the check. If answers keep changing meanwhile, the check says "not settled, run the check again".
 
 Every owner who approves, delegates, receives a delegation or answers a campaign needs a GitHub account in `tenet.yaml`, merged on the default branch first. Without it their answers count for nothing:
 
@@ -24,6 +24,8 @@ Add `approvals` to `tenet.yaml`, for example `approvals: {careful: 1, deep: 2}`.
 - The author of the pull request, a bot and a withdrawn review never count. What cannot be read counts as missing.
 
 A solo maintainer who opens their own pull requests cannot meet this: you need a second owner, or a separate bot account that opens the pull requests.
+
+The GitHub check conclusion controls merge when `Tenet` is a required check in repository branch protection. Tenet does not stop a merge itself. The proof-card badge is not the check conclusion: a failed check can still say `advisory · intent not yet blessed`, and that badge does not by itself cancel explicit approvals at `verify`. Other failing rules can still stop the change.
 
 ## Express lane
 
@@ -92,7 +94,25 @@ With [health indicators](health.md) configured, adding `auto_tighten: true` unde
 
 ## Continuing promises
 
-A packet can declare what must stay true, with the cases that prove it. See [records](records.md#who-did-what). **Nothing starts the check of a promise by itself:** a failure counts only after somebody has the verifier report it and that report is merged.
+A packet can declare what must stay true, with the cases that prove it. See [records](records.md#who-did-what). A promise alone starts no check. The optional [post-merge workflow](post-merge-verifier.md) can start a verifier when qualifying evidence exists; its report alone does not change a promise. A failure counts only after somebody has the verifier report it and that report is merged.
+
+## Check categories and mutation
+
+A check can name a `dimension`: `functional`, `compatibility`, `non-functional`, `health`, `safety-security`, `outcome` or a project-specific `x-<name>`. To opt into advisory mutation evidence, set `report: mutation` and give the check a dimension. `method` defaults to `mutation`; naming a different method or adding `matrix` is refused.
+
+~~~yaml
+checks:
+  mutation:
+    run: npm run mutation
+    report: mutation
+    dimension: functional
+    report_from: file
+    report_path: mutation-report.json
+~~~
+
+`report_from: stdout` is also supported. The bundle keeps the raw report bytes and digest; the recorder reads those bytes again. Missing or malformed reports are advisory diagnostics, not a failed gate. Survivors do not set a verdict; mutation does not satisfy a lane claim or enter test totals. It does not start a fix or set a changed-line threshold.
+
+An admitted report without a threshold is `unknown`; pending or contradictory counts are `inconclusive`. `catching_tests` counts distinct test IDs across killed mutants, not kills, mutants or all tests. It is omitted if any killed mutant lacks attribution or any mutant is pending; a complete empty report has zero. `eligible` and `equivalent` remain unknown when unavailable; other absent counts are omitted, not set to zero.
 
 ## Also recorded now
 

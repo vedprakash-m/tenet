@@ -11,6 +11,7 @@ The recorder stores proof records under `proof/`:
 - `proof/<work>/<evaluation-id>/<run-id>-<attempt>.json` contains a proof card.
 - `proof/<work>/<evaluation-id>/<run-id>-<attempt>-card.md` contains the full card when a card is too large for a GitHub check summary.
 - `proof/<work>/latest` names the latest run.
+- `proof/<work>/<evaluation-id>/<run-id>-<attempt>-decision-<key>.json` keeps a later evaluation beside the earlier one when an answer changes the card.
 
 The ref also stores:
 
@@ -33,6 +34,23 @@ Together with the close of a merged change, verified or not, the recorder writes
 Projects can opt into continuing promises by declaring a `claim.stated` claim with `lifetime: continuing` and `x-proving-cases`. A verified close keeps its promotion in `x-continuing-promises`. Only `verifier` may admit later promise observations; their source and UTC time are retained under `promises/<work>/observations/`. Owner decisions `replace-promise` and `retire-promise` apply to the promoted ID; replacement needs fresh passing evidence for every proving case.
 
 A verifier assignment can propose `evidence.recorded` with `kind: x-promise-observation`, `x-promise`, `x-kind`, `x-source` and `x-observed-at`; `x-id` is optional. The work command keeps that event in the packet. A host that supplies a records store also keeps the observation in the records ref; the CLI does not make a new network call.
+
+## Answers given on GitHub
+
+`tenet inspect --work pr-7` does not show answers given on GitHub. It reads local work events, decisions, leases, runs and pins. For answers given on a pull request, fetch the records ref, then list its observations and the decisions:
+
+~~~sh
+git fetch --no-tags origin refs/tenet/records:refs/tenet/records
+git ls-tree -r --name-only refs/tenet/records -- decisions/ observations/pr-7/
+~~~
+
+Replace `7` with your pull-request number. `observations/pr-7/<key>.json` keeps the observation and its findings, even when the answer was not accepted. Filed answers are `decisions/<key>.json`; requests and presentations are under `decisions/requests/` and `decisions/presentations/`. When a filed decision is written for an observation, they share the same `<key>`. A path in the list is a Git ref path; read it with `git show`. For example, if `decisions/` listed `decisions/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.json`:
+
+~~~sh
+git show refs/tenet/records:decisions/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.json
+~~~
+
+An empty listing is not proof that nobody answered; it can mean no answer was recorded. Tenet does not fetch the remote for `tenet inspect`.
 
 ## Fetch and read the ref
 

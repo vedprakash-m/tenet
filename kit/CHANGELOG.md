@@ -10,13 +10,16 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 
 - Approvals by risk, when `tenet.yaml` lists `approvals`; an express lane, when it has `express`; delegated decisions (`/tenet delegate`, `/tenet revoke`); campaigns (`campaign.yaml`).
 - Signed decisions with a security key: `tenet sign` and `/tenet sign`.
-- Automatic health limits, only with `health.auto_tighten: true`. Continuing promises. Nothing starts a promise check by itself.
+- Automatic health limits, only with `health.auto_tighten: true`. Continuing promises. A promise alone starts no check; projects can opt into a post-merge verifier workflow that starts when qualifying evidence exists. Its report alone does not change a promise.
 - An attribution record for every merged change; agent assignments list the `AGENTS.md` files that cover their paths; run events may carry session and preview links.
 - `tenet import`, `tenet build --target claude-code`, `tenet doctor --readiness`, `tenet status --reviews`, `tenet board --durability` improvements, SARIF rule and message handling, optional `factory.yaml` routing, a verifier agent card and a stop-and-escalate skill, and fix hints for agents.
+- The repository's independent specification reader and fixture comparison are available without the SDK, a network call or a model. The comparison reports 90 agree and 1 partial across 91 fixtures; the partial case measures Git batching, not reader behavior. It does not gate `tenet check` and is not in the npm package.
+- Check dimensions and opt-in advisory mutation reports: `report: mutation` needs a `dimension`. Missing or malformed reports, and survivors, do not set a verdict or enter test totals.
 
 ### Changed
 
-- An approval stops counting when its review is edited or dismissed.
+- An approval stops counting when its review is edited or dismissed. With `approvals` set at `verify`, dismissal evaluates the same change again; another review remains independent.
+- GitHub check conclusions are separate from proof-card badges: a failed check can still say `advisory`, and an unblessed intent does not by itself cancel explicit approvals at `verify`. Repository branch protection decides whether a failed required check stops merge.
 - Visual attestations refuse missing files, files over 50 MiB, digest mismatches and more than 200 artifacts.
 - At `verify`, with `health-ratchet` enforced and an approved starting commit, a missing merge record older than 24 hours holds new express and quick pull requests in the affected areas.
 - `tenet upgrade` at the same version refuses package bytes that differ from the locally pinned ones.

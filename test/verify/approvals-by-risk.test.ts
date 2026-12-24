@@ -166,6 +166,12 @@ test("[CP-0034] a second person's approval of the latest commit is enough", asyn
   assert.doesNotMatch(stored, owed);
 });
 
+test("[CP-0034] Bob's latest-commit review alone satisfies a careful change", async (t) => {
+  const { result, why } = await world(t, { lane: "careful", reviews: [{ actor: "Bob" }] });
+  assert.equal(result.conclusion, "success", why);
+  assert.doesNotMatch(why, owed);
+});
+
 test("[CP-0034] one person, the author, a bot, a stranger, a stale or a withdrawn approval add nothing", async (t) => {
   const cases: Array<[string, Setup]> = [
     ["the same person's other account", { reviews: [{ actor: "ann-alt" }] }],
