@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { sharedApproval } from "../helpers/sharedApproval.ts";
 import { buildVerify } from "../verify/build.ts";
+
+// Other test files make baseline checkouts at the same time. A temporary folder of its own means every
+// leftover the checks below find was made by this file.
+const temporaryRoot = await mkdtemp(path.join(tmpdir(), "pin-baseline-tmp-"));
+for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = temporaryRoot;
+after(() => rm(temporaryRoot, { recursive: true, force: true, maxRetries: 5 }));
 
 buildVerify();
 const { sha256 } = await import("../../dist/core/hash.js");
@@ -30,7 +37,7 @@ const failsOnBase = header +
 /** Pins `source` as the test writer's file, over a base without greet.js. */
 async function pinned(source: string, options: { evidence?: string; command?: string; base?: Record<string, string>;
   installed?: Record<string, string>; linked?: Record<string, string>; minutes?: number; checks?: string; changed?: Record<string, string>;
-  outside?: (external: string, root: string) => Promise<void> } = {}) {
+  outside?: (external: string, root: string) => Promise<void>; shared?: boolean } = {}) {
   const repo = await tmpRepo("pin-baseline");
   await repo.write("tenet.yaml", policy(options.command ?? run) + (options.checks ?? "") +
     (options.minutes === undefined ? "" : `    timeout_minutes: ${options.minutes}\n`));
@@ -51,6 +58,7 @@ async function pinned(source: string, options: { evidence?: string; command?: st
     "id: CP-0001\ntitle: Greeting\ntype: feature\nlane: careful\nstage: define\nstatus: active\nhistory: []\n");
   await repo.write(`${folder}/definition.md`, definition);
   await repo.write(`${folder}/criteria.json`, criteria);
+  if (options.shared) await sharedApproval(repo, folder);
   await repo.write(`${folder}/events/01ARZ3NDEKTSV4RRFFQ69G5FA9.json`, JSON.stringify({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA9",
     prev: [], type: "decision.made", work: "CP-0001", time: "2026-12-23T00:00:00Z", by: "owner",
     data: { kind: "approve", name: "approve-definition", request: "local", option: "approve",
@@ -92,6 +100,11 @@ test("a case that fails on the merge-base code is a failing baseline", async () 
   assert.equal(baseline.result, "fail");
   assert.equal(baseline.failure_id, "AB-1");
   assert.deepEqual(cases, ["AB-1"]);
+});
+
+test("a shared approval also permits the existing local pin baseline path", async () => {
+  const { baseline } = await pinned(failsOnBase, { shared: true });
+  assert.equal(baseline.result, "fail");
 });
 
 test("a case name reported twice counts only if every report of it failed", async () => {
@@ -183,6 +196,65 @@ test("dependencies the change asks for differently prove nothing about the code 
   assert.match(version.messages, /package\.json asks for other dependencies/);
   assert.match(locked.messages, /package-lock\.json asks for other dependencies/);
   assert.equal(script.baseline.result, "fail", script.messages);
+});
+
+test("subpath imports and bundled dependencies the change asks for differently prove nothing", async () => {
+  for (const [field, value] of [["imports", { "#greet": "./greet.js" }], ["bundledDependencies", ["dep"]],
+    ["bundleDependencies", ["dep"]]] as const) {
+    const changed = JSON.stringify({ name: "app", devDependencies: { dep: "1.0.0" }, [field]: value }) + "\n";
+    const { baseline, messages } = await pinned(usesDependency,
+      { base: manifest, installed: dependency, changed: { "package.json": changed } });
+    assert.equal(baseline.result, "inconclusive", field);
+    assert.match(messages, /package\.json asks for other dependencies/, field);
+  }
+});
+
+/** The temporary folder can be on another drive than the checkout, and a rename cannot cross drives. */
+async function move(from: string, to: string) {
+  await rename(from, to).catch(async (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EXDEV") throw error;
+    await cp(from, to, { recursive: true, verbatimSymlinks: true });
+    await rm(from, { recursive: true, force: true, maxRetries: 5 });
+  });
+}
+
+test("an external worktree takes nothing from a main checkout that leads back into it", async () => {
+  const context = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  try {
+    for (const linked of ["node_modules", "checkout", "checkout without packages"] as const) {
+      const repo = await tmpRepo("pin-backlink");
+      const external = await mkdtemp(path.join(tmpdir(), "pin-external-"));
+      try {
+        const packages = linked !== "checkout without packages";
+        if (packages) await repo.write("package.json", manifest["package.json"]);
+        await repo.write(".gitignore", ".tenet/\nnode_modules/\n");
+        repo.git(["add", "-A"]); repo.git(["commit", "-qm", "base"]);
+        const commit = repo.git(["rev-parse", "HEAD"]).trim();
+        const worktree = path.join(external, "worktree");
+        repo.git(["worktree", "add", "--quiet", "--detach", worktree]);
+        await mkdir(path.join(worktree, "tests"));
+        await writeFile(path.join(worktree, "tests", "greeting.test.js"),
+          header + 'test("[AB-1] returns a greeting", () => { require("../greet.js"); });\n');
+        if (packages) await repo.write("node_modules/dep/index.js", "module.exports = 1;\n");
+        const [from, to] = linked === "node_modules"
+          ? [path.join(repo.path, "node_modules"), path.join(worktree, "vendor", "node_modules")]
+          : [repo.path, path.join(worktree, "moved")];
+        await mkdir(path.dirname(to), { recursive: true });
+        await move(from, to);
+        await symlink(to, from, "junction");
+        const outcome = await runBaseline({ cwd: worktree, commit, tests: ["tests/greeting.test.js"], cases: ["AB-1"],
+          policy: { specs: { id_prefix: "R" }, checks: { test: { run, report: "junit", report_from: "file" } } } as never });
+        assert.equal(outcome.failed, false, linked);
+        assert.match(JSON.stringify(outcome), /leads back into this worktree/, linked);
+      } finally {
+        await repo.cleanup();
+        await rm(external, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    if (context !== undefined) process.env.NODE_TEST_CONTEXT = context;
+  }
 });
 
 test("a linked worktree uses the main checkout's packages, unless they lead back or belong to other code", async () => {

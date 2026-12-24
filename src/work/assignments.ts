@@ -8,14 +8,16 @@ import { message } from "../core/messages.js";
 import { fail, type Finding } from "../core/output.js";
 import { validate } from "../core/schema.js";
 import { activeLeases } from "../kernel/leases.js";
+import { orderedEvents } from "../kernel/reduce.js";
 import { subject } from "../kernel/subjects.js";
 import { agentLoopSteps, loadKit, loadPolicy, loopStep, match, type LoopStep } from "../policy/index.js";
 import type { AgentCard, Event, Packet, StepAssignment, StepResult } from "../types/generated.js";
-import { definitionAnswer, localApprovalCounts } from "./approvals.js";
+import { definitionAnswer, localApprovalCounts, sharedApprovalRef } from "./approvals.js";
 import { runBaseline } from "./baseline.js";
 import { reviewGate } from "./define-loop.js";
 import { appendWorkEvent, actorFor, criteriaBinding, packetEvents, projectWork, readWork, refuseQuickPullRequestMutation, type MutationResult, type WorkContext, type WorkIdentity } from "./records.js";
 import { withWorkLock } from "./operations.js";
+import { scanText } from "../reports/scan.js";
 
 type JsonObject = Record<string, unknown>;
 type AssignmentOperation = { assignment: StepAssignment; digest: string; path: string };
@@ -433,6 +435,10 @@ export async function workAssign(
       budget_tokens: 20_000,
       deadline: new Date(now.getTime() + 60 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"),
     };
+    if (step.card === "judge") {
+      assignment["x-judge"] = { required: true,
+        instruction: "Return x-judge with judged_commit, judged_tree, verdict (accept or reject), and ordered findings [{code,message,blocking}]." };
+    }
     if (!validate("step-assignment", assignment).ok) {
       throw problem("TN-SCHEMA", "The generated assignment is invalid.", "Repair the loop and input records.");
     }
@@ -517,6 +523,9 @@ async function finalEvent(
     throw problem("TN-WORK-AUTHORITY", `Result may not propose event ${String(type)}.`, "Return only claim.stated, work.changed, or evidence.recorded.");
   }
   const data = isObject(partial.data) ? partial.data : {};
+  if (type === "evidence.recorded" && (data.kind === "careful-result" || data.kind === "careful-result-void")) {
+    throw problem("TN-WORK-AUTHORITY", `Agents may not propose ${data.kind} evidence.`, "Let result acceptance record this event.");
+  }
   if (type === "work.changed") {
     const tasks = parse(await readFile(path.join(identity.directory, "tasks.yaml"), "utf8")) as {
       tasks?: Array<{ id?: unknown }>;
@@ -564,6 +573,123 @@ async function finalEvent(
   };
   if (!validate("event", event).ok) throw problem("TN-SCHEMA", "A proposed event is invalid.", "Correct the event data.");
   return event;
+}
+
+type CarefulOutcome = { event?: Event; finding?: Finding };
+
+async function carefulResultEvent(identity: WorkIdentity, assignment: StepAssignment, receipt: Receipt, result: StepResult,
+  digest: string, now: Date, previous: string[]): Promise<CarefulOutcome> {
+  if (identity.packet.lane !== "careful" || !["test-writer", "builder", "judge"].includes(assignment.card)) return {};
+  const role = assignment.card === "test-writer" ? "test-writer" : assignment.card;
+  const events = await packetEvents(identity);
+  const ordered = orderedEvents(events, identity.packet.id);
+  if (ordered.length !== events.length) throw problem("TN-WORK-STALE", "The careful result history has held events.", "Resolve invalid packet events.");
+  const heads = ordered.filter((event) => !ordered.some((other) => other.prev.includes(event.id)));
+  if (heads.length > 1) throw problem("TN-WORK-STALE", "Competing careful result heads exist.", "Resolve the packet conflict.");
+  const newest = (predicate: (event: Event) => boolean) => [...ordered].reverse().find(predicate);
+  const data: JsonObject = {
+    kind: "careful-result", role, station: assignment.station, step: assignment.step, attempt: assignment.attempt,
+    assignment_digest: result.assignment_digest, card_digest: receipt.card.digest, actor: receipt.actor, result_digest: digest,
+  };
+  const roleResult = (name: string) => {
+    const event = newest((item) => item.type === "evidence.recorded" && item.data?.role === name &&
+      (item.data.kind === "careful-result" || item.data.kind === "careful-result-void"));
+    return event?.data?.kind === "careful-result" ? event : undefined;
+  };
+  const unverified = (reason: string, code = "TN-WORK-STALE"): CarefulOutcome => {
+    const prior = newest((event) => event.type === "evidence.recorded" &&
+      event.data?.kind === "careful-result" && event.data.role === role);
+    return {
+      ...(prior ? { event: { id: ulid(now), prev: previous, type: "evidence.recorded", work: identity.packet.id,
+        time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: receipt.actor, data: {
+          kind: "careful-result-void", role, station: assignment.station, step: assignment.step, attempt: assignment.attempt,
+          assignment_digest: result.assignment_digest, result_digest: digest, replaces: prior.id, reason,
+        } } } : {}),
+      finding: { ...problem(code, `This change will not count as a verified outcome: ${reason}.`,
+        "Continue the work; no careful-result event was written."), severity: "warning" },
+    };
+  };
+  if (role === "test-writer") {
+    const cases = new Set<string>();
+    for (const reference of result.outputs) {
+      const parsed = parseOutput(reference);
+      if (!parsed) throw problem("TN-WORK-STALE", `Output ${reference} is not path@sha256:<hex>.`, "Write each output with its content digest.");
+      const bytes = await readFile(await confine(parsed.path, identity.cwd), "utf8");
+      for (const entry of scanText(parsed.path, bytes).declarations) for (const tag of entry.tags) if (/^AB-\d+$/.test(tag)) cases.add(tag);
+    }
+    data.cases = [...cases].sort();
+    data.outputs = result.outputs.map((item) => {
+      const parsed = parseOutput(item);
+      if (!parsed) throw problem("TN-WORK-STALE", `Output ${item} is not path@sha256:<hex>.`, "Write each output with its content digest.");
+      return { path: parsed.path, digest: parsed.hash };
+    });
+  } else if (role === "judge") {
+    const judge = result["x-judge"] as { judged_commit?: string; judged_tree?: string; verdict?: string; findings?: Array<{ code: string; message: string; blocking: boolean }> } | undefined;
+    if (!judge) {
+      if (assignment["x-judge"]?.required === true) throw problem("TN-SCHEMA", "The judge result needs x-judge.", "Return judged_commit, judged_tree, verdict and ordered findings in x-judge.");
+      return unverified("the judge assignment did not ask for x-judge");
+    }
+    const revision = typeof judge.judged_commit === "string" ? judge.judged_commit : "";
+    const commit = await git(["rev-parse", "--verify", `${revision}^{commit}`], { cwd: identity.cwd })
+      .then((value) => value.trim(), () => "");
+    const tree = commit ? await git(["rev-parse", "--verify", `${commit}^{tree}`], { cwd: identity.cwd })
+      .then((value) => value.trim(), () => "") : "";
+    const cardInput = assignment.inputs.find((input) => input.name === "card");
+    const cardBytes = cardInput ? await readFile(await confine(cardInput.source, identity.cwd)).catch(() => undefined) : undefined;
+    let card: unknown;
+    if (cardBytes && "sha256:" + sha256(cardBytes) === cardInput?.hash) {
+      try { card = JSON.parse(cardBytes.toString("utf8")) as unknown; }
+      catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+    }
+    if (!commit || !tree || tree !== judge.judged_tree || !isObject(card) || card.tested_revision !== commit) {
+      throw problem("TN-WORK-STALE", "The judged commit or tree does not match the assignment's named revision.", "Judge the named commit and its Git tree.");
+    }
+    data.judged_commit = judge.judged_commit;
+    data.judged_tree = judge.judged_tree;
+    data.verdict = judge.verdict;
+    data.findings = judge.findings;
+    data.findings_digest = "sha256:" + sha256(jcs(judge.findings));
+    data.blocking_count = judge.findings?.filter((finding) => finding.blocking).length ?? 0;
+  }
+  if (role === "judge") {
+    const verdict = data.verdict;
+    if (verdict === "accept" && Number(data.blocking_count) > 0) {
+      throw problem("TN-WORK-AUTHORITY", "An accepting judge cannot have blocking findings.", "Reject the result or clear the blocking findings.");
+    }
+  }
+  if (role === "builder" || role === "judge") {
+    const pin = newest((event) => event.type === "evidence.recorded" && event.data?.kind === "pin");
+    const writer = roleResult("test-writer");
+    if (pin) {
+      if (typeof pin.data?.pin !== "string" || !pin.data.pin || typeof pin.data.digest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(pin.data.digest)) {
+        throw problem("TN-WORK-PIN", "The current pin event has invalid pin or digest fields.", "Restore the current pin event.");
+      }
+      data.pin_event = pin.id; data.pin_id = pin.data.pin; data.pin_digest = pin.data.digest;
+    }
+    if (writer) data.writer_result_event = writer.id;
+    if (role === "builder") data.outputs = result.outputs.map((item) => {
+      const parsed = parseOutput(item);
+      if (!parsed) throw problem("TN-WORK-STALE", `Output ${item} is not path@sha256:<hex>.`, "Write each output with its content digest.");
+      return { path: parsed.path, digest: parsed.hash };
+    });
+    if (role === "judge") {
+      const builder = roleResult("builder");
+      if (builder) data.builder_result_event = builder.id;
+    }
+  }
+  const approvalRef = await sharedApprovalRef(identity);
+  if (!approvalRef) return unverified("no shared approval reference is recorded");
+  const binding = await criteriaBinding(identity);
+  data.definition_digest = binding.definition_digest;
+  data.criteria_digest = binding.criteria_digest;
+  if (role === "builder" || role === "judge") {
+    if (!data.pin_event) return unverified("no current pin is recorded", "TN-WORK-PIN");
+    if (!data.writer_result_event) return unverified("no accepted writer receipt is recorded");
+    if (role === "judge" && !data.builder_result_event) return unverified("no accepted builder receipt is recorded");
+  }
+  data.approval_ref = approvalRef;
+  return { event: { id: ulid(now), prev: previous, type: "evidence.recorded", work: identity.packet.id,
+    time: now.toISOString().replace(/\.\d{3}Z$/, "Z"), by: receipt.actor, data } };
 }
 
 export async function workResult(
@@ -627,11 +753,14 @@ export async function workResult(
     const journal = await readJson(journalPath).catch((error) => {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
       throw error;
-    }) as { result?: unknown; events?: unknown } | undefined;
+    }) as { result?: unknown; events?: unknown; findings?: unknown } | undefined;
     if (journal !== undefined) {
       if (!isObject(journal.result) || journal.result.digest !== resultDigest ||
           !Array.isArray(journal.events) ||
-          journal.events.some((event) => !validate("event", event).ok)) {
+          journal.events.some((event) => !validate("event", event).ok) ||
+          journal.findings !== undefined && (!Array.isArray(journal.findings) || journal.findings.some((finding) =>
+            !isObject(finding) || typeof finding.code !== "string" || finding.severity !== "warning" ||
+            typeof finding.message !== "string" || typeof finding.fix !== "string"))) {
         throw problem("TN-EV-DUP", "The accepted-result journal has conflicting bytes.", "Restore the canonical journal.");
       }
       for (const event of [...journal.events as Event[]].sort((left, right) => left.id.localeCompare(right.id))) {
@@ -659,8 +788,18 @@ export async function workResult(
           next: null,
           accepted: true,
         },
-        findings: [duplicate("TN-WORK-DUPLICATE", resultDigest)],
+        findings: [duplicate("TN-WORK-DUPLICATE", resultDigest), ...(journal.findings as Finding[] | undefined ?? [])],
       };
+    }
+    const role = bound.assignment.card;
+    if (result.proposed_events.some((proposed) => proposed.type === "evidence.recorded" &&
+        isObject(proposed.data) && (proposed.data.kind === "careful-result" || proposed.data.kind === "careful-result-void"))) {
+      const kind = result.proposed_events.find((proposed) => isObject(proposed.data) &&
+        (proposed.data.kind === "careful-result" || proposed.data.kind === "careful-result-void"))?.data?.kind;
+      throw problem("TN-WORK-AUTHORITY", `Agents may not propose ${String(kind)} evidence.`, "Let result acceptance record this event.");
+    }
+    if (identity.packet.lane === "careful" && role === "judge" && bound.assignment["x-judge"]?.required === true && !result["x-judge"]) {
+      throw problem("TN-SCHEMA", "The judge result needs x-judge.", "Return judged_commit, judged_tree, verdict and ordered findings in x-judge.");
     }
     const allEvents = await packetEvents(identity);
     const heads = allEvents
@@ -669,6 +808,8 @@ export async function workResult(
     const actor = bound.receipt.actor;
     const acceptedEvents: Event[] = [];
     let prev = heads.sort();
+    const careful = await carefulResultEvent(identity, bound.assignment, bound.receipt, result, resultDigest, now, prev);
+    if (careful.event) { acceptedEvents.push(careful.event); prev = [careful.event.id]; }
     for (const proposed of result.proposed_events) {
       const event = await finalEvent(
         proposed,
@@ -691,6 +832,7 @@ export async function workResult(
       result: accepted,
       result_path: portable(identity.cwd, acceptedResultPath),
       events: acceptedEvents,
+      ...(careful.finding ? { findings: [careful.finding] } : {}),
     }, null, 2) + "\n");
     for (const event of [...acceptedEvents].sort((left, right) => left.id.localeCompare(right.id))) {
       const target = path.join(identity.directory, "events", event.id + ".json");
@@ -715,7 +857,7 @@ export async function workResult(
     await writeAtomic(resultPath, JSON.stringify(accepted, null, 2) + "\n");
     return {
       result: { work: projectWork(identity.packet), events: acceptedEvents.map((event) => event.id), next: null, accepted: true },
-      findings: [],
+      findings: careful.finding ? [careful.finding] : [],
     };
   });
 }

@@ -6,10 +6,11 @@ import { healthAreaDefinitions } from "../policy/load.js";
 import { jcs, sha256 } from "../core/hash.js";
 import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
 import { decisionRevision } from "./decisions.js";
-import { evaluateHealth, reportSlots, type HealthResult, type Indicator } from "./health.js";
+import { evaluateHealth, healthCheckScope, protectedHealthCheck, reportSlots, type HealthResult, type Indicator } from "./health.js";
 import { evaluateHealthWaiver, healthTamper, type HealthObservation } from "./health-governance.js";
 import type { Observation } from "./health-tighten.js";
 import type { BundleData, VerificationBundle } from "./bundle.js";
+import type { SupervisionBinding } from "./health-supervision.js";
 
 export function healthCard(results: HealthResult[], watch: string[] = []): NonNullable<ProofCard["health"]> {
   const totals = { holding: 0, improved: 0, regressed: 0, waived: 0, unknown: 0, n_a: 0 };
@@ -21,7 +22,7 @@ export function healthCard(results: HealthResult[], watch: string[] = []): NonNu
     const key = item.status === "not-applicable" ? "n_a" : item.status;
     totals[key] += 1;
     const id = item.area + "::" + item.indicator;
-    const title = [id, item.code, ...(item.findingKeys ?? []).map((key) => item.indicator + "/" + key),
+    const title = [id, item.code, ...(item.coverage_unverified ? ["coverage_unverified"] : []), ...(item.supervision_reason ? [item.supervision_reason] : []), ...(item.findingKeys ?? []).map((key) => item.indicator + "/" + key),
       ...(item.lowSample ? ["low sample"] : [])].filter(Boolean).join(" · ");
     if (item.advisory === "baseline stale") sections.stale.push(id);
     if (item.status === "regressed") (item.blocks ? sections.blocking_regressed : sections.advisory_regressed).push(title);
@@ -72,6 +73,21 @@ export function healthTighteningObservations(policy: Policy, results: readonly H
   return output;
 }
 
+export function healthSupervisionSubject(policy: Policy, results: readonly HealthResult[]) {
+  const unique = new Map<string, { check: string; slot: string; digest: string }>();
+  for (const result of results) {
+    const check = policy.health?.indicators[result.indicator]?.check;
+    if (check && result.runner_receipt_digest) unique.set(jcs([check, "report", result.runner_receipt_digest]),
+      { check, slot: "report", digest: result.runner_receipt_digest });
+  }
+  const receipts = [...unique.values()].sort((left, right) => left.check < right.check ? -1 : left.check > right.check ? 1 : 0);
+  const unverified = [...new Set(results.filter((result) => result.coverage_unverified).flatMap((result) => {
+    const check = policy.health?.indicators[result.indicator]?.check;
+    return check ? [check] : [];
+  }))].sort();
+  return receipts.length || unverified.length ? { runner_receipts: receipts, ...(unverified.length ? { coverage_unverified: unverified } : {}) } : undefined;
+}
+
 export async function collectHealth(
   tested: VerificationBundle["tested"], policy: Policy, bundles: BundleData[], cwd: string,
   weakened: string[], laneChecks?: string[],
@@ -93,6 +109,46 @@ export async function collectHealth(
     const candidates = touchedOnly ? changes?.flatMap((change) => change.after ? [change.after] : []) ?? [] : files;
     return candidates.filter((file) => match(paths, file) && match({ include: scope, exclude: indicator.exclude_globs }, file));
   };
+  for (const slot of reports) {
+    const check = policy.checks?.[slot.check];
+    const protectedCheck = protectedHealthCheck(check, [slot]);
+    if (!protectedCheck || !check?.tool) continue;
+    if (slot.runnerReceipt !== undefined && check.tool.name.toLowerCase() !== "tenet") {
+      slot.supervisionRejected = true;
+      continue;
+    }
+    const indicators = Object.entries(policy.health?.indicators ?? {}).filter(([, indicator]) => indicator.check === slot.check);
+    const paths = [...new Set(indicators.flatMap(([_, indicator]) => expectedPaths(indicator.area, indicator)))].sort();
+    const blobs = await catFileBatch(tested.commit, paths, { cwd, allowMissing: true });
+    const modules = indicators.some(([, indicator]) => indicator.kind === "finding_set" && indicator.rule_scope === "architecture")
+      ? Object.keys(policy.health?.architecture?.modules ?? {}).sort().map((id) => ({ id, units: ["edges", "parser"] })) : [];
+    const pinned = (key: string) => typeof Reflect.get(check, key) === "string" && /^sha256:[a-f0-9]{64}$/.test(Reflect.get(check, key))
+      ? Reflect.get(check, key) as string : undefined;
+    const scopes = healthCheckScope(slot.check, indicators.map(([, indicator]) => indicator), areas);
+    if (scopes.conflict) {
+      slot.supervisionReason = scopes.conflict;
+      continue;
+    }
+    const computedScope = scopes.scope;
+    const scopePin = pinned("x-health-scope-sha256");
+    if (scopePin && computedScope && scopePin !== computedScope) slot.supervisionReason = "x-health-scope-sha256 differs from the policy scope digest.";
+    if (!computedScope && !scopePin) slot.supervisionReason = "Missing x-health-scope-sha256 for a check without a pinned indicator scope.";
+    const scopeDigest = computedScope ?? scopePin ?? "";
+    const edgeDigest = pinned("x-expected-edge-digest");
+    const executable = pinned("x-executable-sha256");
+    if (!executable) slot.supervisionReason ??= "Missing x-executable-sha256 in the pinned check.";
+    slot.supervision = {
+      repository: slot.repository ?? "", run_id: slot.runId ?? "", attempt: slot.attempt ?? 1, check: slot.check,
+      ...(slot.slot ? { slot: slot.slot } : {}), tested_commit: slot.testedCommit ?? tested.commit, base_commit: slot.baseCommit ?? tested.base,
+      executable_sha256: executable ?? "",
+      config_sha256: check.tool.config_digest,
+      expected_scope: { digest: scopeDigest, files: paths.flatMap((name) => {
+        const bytes = blobs.get(name);
+        return [{ path: name, source_sha256: bytes ? "sha256:" + sha256(bytes) : "" }];
+      }), modules },
+      ...(edgeDigest ? { expected_edge_digest: edgeDigest } : {}),
+    } satisfies SupervisionBinding;
+  }
   const results = evaluateHealth({ policy, areas, reports, expectedPaths,
     ...(mapped ? { subject: { target: tested.base, diffBase: mapped.diffBase, tested: tested.commit } } : {}),
     ...(changes ? { changes } : {}), ...(baseline ? { baseline } : {}), ...(laneChecks ? { laneChecks } : {}) });
@@ -112,7 +168,7 @@ export function healthObservations(results: HealthResult[], work: string, at: st
 }
 
 export function recordedHealthDecisions(files: Record<string, string>, repository: string, pr: number) {
-  const records: { decision: Decision; account?: string }[] = [];
+  const records: { decision: Decision; account?: string; record_key?: string }[] = [];
   for (const [file, raw] of Object.entries(files)) {
     if (!file.startsWith("observations/pr-" + pr + "/")) continue;
     try {
@@ -121,7 +177,9 @@ export function recordedHealthDecisions(files: Record<string, string>, repositor
       if (entry.kind !== "decision-observation" || entry.data?.repository !== repository ||
           entry.data?.pr !== pr || !validate("decision", decision).ok) continue;
       const account = entry.data.observation?.forge_actor;
-      records.push({ decision: decision as Decision, ...(typeof account === "string" ? { account } : {}) });
+      const key = /^observations\/pr-[1-9][0-9]*\/([0-9a-f]{64})\.json$/.exec(file)?.[1];
+      records.push({ decision: decision as Decision, ...(typeof account === "string" ? { account } : {}),
+        ...(key ? { record_key: key } : {}) });
     } catch { continue; }
   }
   return records;
@@ -136,6 +194,7 @@ export function applyHealthDecisions(input: {
   evaluation: string;
   subject: { author: string; committers: string[] };
   now: Date;
+  appliedWaiver?: (id: string | undefined) => void;
 }) {
   const { policy, results, areas, records, tested, evaluation, subject, now } = input;
   const bots = policy.bots?.flatMap((bot) => bot.forge_accounts ?? []) ?? [];
@@ -149,7 +208,7 @@ export function applyHealthDecisions(input: {
     const different = new Set(eligible.filter(({ decision }) => decision.evaluation_id === evaluation)
       .map(({ decision }) => jcs({ scope: decision.scope ?? null, expiry: decision.expiry ?? null })));
     if (different.size > 1) continue;
-    for (const { decision, account } of eligible) {
+    for (const { decision, account, record_key } of eligible) {
       const scope = decision.scope;
       if (!scope || typeof scope !== "object" || !("area" in scope) || typeof scope.area !== "string" ||
           !("indicator" in scope) || typeof scope.indicator !== "string") continue;
@@ -165,6 +224,7 @@ export function applyHealthDecisions(input: {
         }, evaluatedAt: now,
       });
       if (verdict.disposition === "waived") {
+        input.appliedWaiver?.(decision.id ?? record_key);
         result.status = "waived";
         result.blocks = false;
         result.gateCredit = 0;

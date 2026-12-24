@@ -6,6 +6,7 @@ import { git } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
 import type { Policy } from "../policy/index.js";
 import { isHealthFormat, readHealthReport } from "../reports/health.js";
+import { superviseHealthCheck, type SupervisionCommand, type SupervisionScope } from "./health-supervision.js";
 import {
   bundleLimit, parseBundledReport, safeEntry, writeBundle,
   type BundleData, type CheckEntry, type CommandRun, type ReportKind, type VerificationBundle, type VerifyDeps,
@@ -26,6 +27,7 @@ type Production = {
   candidate_ref?: string;
   member_work?: string[];
   sealed?: boolean;
+  health_supervision?: Record<string, { scope: SupervisionScope; command: SupervisionCommand; executable_sha256: string; config_sha256: string; expected_edge_digest?: string }>;
 };
 
 const extensions: Record<ReportKind, string> = {
@@ -42,6 +44,9 @@ export async function sealedSubject(cwd: string): Promise<{ digest: string; dirt
     dirty: status.length > 0,
   };
 }
+
+/** How long a stopped check may take to close its output before Tenet stops waiting for it. */
+const closeGraceMs = 5_000;
 
 export function executeCommand(
   command: string,
@@ -64,12 +69,25 @@ export function executeCommand(
     let size = 0;
     let timedOut = false;
     let oversized = false;
+    let giveUp: NodeJS.Timeout | undefined;
+    function finish(code: number | null): void {
+      clearTimeout(timer);
+      clearTimeout(giveUp);
+      if (oversized) reject(new Error("check output exceeds 50 MB"));
+      else resolve({ exitCode: code, stdout: Buffer.concat(chunks), timedOut });
+    }
     function stop(): void {
       if (child.pid === undefined) return;
+      // A program the check left behind can keep the output open, and then "close" never comes.
+      giveUp ??= setTimeout(() => {
+        child.stdout.destroy();
+        child.unref();
+        finish(child.exitCode);
+      }, closeGraceMs);
       if (detached) {
         try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill(); }
       } else {
-        spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
+        spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true, timeout: 10_000 });
         child.kill();
       }
     }
@@ -79,12 +97,8 @@ export function executeCommand(
       if (size > bundleLimit) { oversized = true; stop(); }
       else chunks.push(chunk);
     });
-    child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("close", (code) => {
-      clearTimeout(timer);
-      if (oversized) reject(new Error("check output exceeds 50 MB"));
-      else resolve({ exitCode: code, stdout: Buffer.concat(chunks), timedOut });
-    });
+    child.once("error", (error) => { clearTimeout(timer); clearTimeout(giveUp); reject(error); });
+    child.once("close", finish);
   });
 }
 
@@ -114,11 +128,35 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
     let outcome: string = options.outcome ?? "success";
     let exit: number | null = options.outcome === "success" ? 0 : options.outcome === "failure" ? 1 : null;
     let stdout: Buffer | undefined;
+    let report: Buffer | undefined;
+    let healthMetadata: Pick<CheckEntry, "config_digest" | "complete" | "missing_metadata"> = {};
+    const protection = options.health_supervision?.[name];
+    let runnerReceipt: Awaited<ReturnType<typeof superviseHealthCheck>>["runner_receipt"] = null;
     const sealed = options.sealed === true || process.env.TENET_SEALED === "1";
     const subjectBefore = execute && sealed ? await sealedSubject(options.cwd) : undefined;
     let subjectAfter = subjectBefore;
     let sealedDirty = subjectBefore?.dirty ?? false;
-    if (execute) {
+    if (execute && protection) {
+      if (check.tool?.name.toLowerCase() !== "tenet") {
+        outcome = "inconclusive";
+        exit = 1;
+        healthMetadata = { complete: null, missing_metadata: ["runner_receipt"] };
+      } else {
+        const supervised = await (deps.healthSupervisor ?? superviseHealthCheck)(protection.scope, protection.command, {
+          cwd: options.cwd, timeout_ms: (check.timeout_minutes ?? 30) * 60_000,
+          binding: { repository: options.repository, run_id: options.run.id, attempt: options.run.attempt, check: name, slot: "report",
+            tested_commit: options.tested.commit, base_commit: options.tested.base, executable_sha256: protection.executable_sha256,
+            config_sha256: protection.config_sha256, expected_scope: protection.scope,
+            ...(protection.expected_edge_digest !== undefined ? { expected_edge_digest: protection.expected_edge_digest } : {}) },
+        });
+        report = supervised.report ?? undefined;
+        stdout = supervised.report ?? undefined;
+        runnerReceipt = supervised.runner_receipt;
+        exit = runnerReceipt ? 0 : 1;
+        outcome = runnerReceipt ? "success" : "inconclusive";
+        if (!runnerReceipt) healthMetadata = { complete: null, missing_metadata: ["runner_receipt"] };
+      }
+    } else if (execute) {
       const commands = [...(check.setup ?? []), check.run];
       const deadline = start + (check.timeout_minutes ?? 30) * 60_000;
       for (const [index, command] of commands.entries()) {
@@ -140,22 +178,22 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
         if (outcome !== "success") break;
       }
     }
-    let report: Buffer | undefined;
-    let healthMetadata: Pick<CheckEntry, "config_digest" | "complete" | "missing_metadata"> = {};
     if (!sealedDirty && kind !== "none") {
       if (execute && check.report_from === "stdout" && stdout) {
         await mkdir(path.dirname(reportPath), { recursive: true });
         await writeFile(await confine(path.relative(options.cwd, reportPath), options.cwd), stdout);
       }
-      try {
-        const confined = await confine(path.relative(options.cwd, reportPath), options.cwd);
-        const details = await lstat(confined);
-        if (!details.isFile() || details.size > bundleLimit) throw new Error("invalid report file");
-        report = await readFile(confined);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (report === undefined) {
+        try {
+          const confined = await confine(path.relative(options.cwd, reportPath), options.cwd);
+          const details = await lstat(confined);
+          if (!details.isFile() || details.size > bundleLimit) throw new Error("invalid report file");
+          report = await readFile(confined);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
       }
-      if (!report && outcome !== "timeout") outcome = "report-missing";
+      if (!report && outcome !== "timeout" && !protection) outcome = "report-missing";
       if (report && outcome !== "timeout") {
         try {
           if (isHealthFormat(kind)) {
@@ -174,6 +212,7 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
           outcome = "report-malformed";
         }
       }
+      if (protection && !runnerReceipt) healthMetadata = { ...healthMetadata, complete: null, missing_metadata: ["runner_receipt"] };
     }
     const entryPath = report === undefined ? "none" : safeEntry(`reports/${name}.${ext}`);
     if (report !== undefined) files.set(entryPath, report);
@@ -181,6 +220,7 @@ async function produce(policy: Policy, options: Production, deps: VerifyDeps, ex
       name, exit_code: exit, outcome, duration_ms: execute ? Math.max(0, Math.round(clock() - start)) : null,
       report: entryPath, report_sha256: sha256(report ?? Buffer.alloc(0)), inputs: check.inputs ?? [],
       ...healthMetadata,
+      ...(runnerReceipt ? { runner_receipt: runnerReceipt } : {}),
       "x-report-kind": kind,
       ...(proposed ? { "x-proposed": true } : {}),
       ...(proposedCommand ? { "x-proposed-command": true } : {}),

@@ -2,6 +2,46 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.4.5
+
+> Merge safety and the starting commit have not been tried on a live GitHub project.
+
+### Added
+
+- The optional `health.integration_anchor` policy block names a reviewed starting commit for merge records. A pull request that adds or changes it gets one `change-policy` approval request; a comment cannot approve it at `assure`.
+- From an approved start, at `verify`, with a signing key, the recorder keeps a signed receipt for each merge and reports missing or conflicting ones. Below `verify` nothing is written and readiness stays `unknown`. Express and quick work is not held.
+- On merge-queue candidates of projects with health indicators, the proof card reports whether the checked basis still holds.
+
+### Changed
+
+- The runner notices a finished step within a quarter of a second instead of up to ten seconds.
+
+### Migrations
+
+- None. Older versions reject a `tenet.yaml` with the new block: upgrade first.
+
+## 0.4.4
+
+> Careful changes are an early preview: they were tried from shaping to a merged pull request with a stand-in forge, agent host and CI. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.
+
+### Added
+
+- A merged careful change can be counted as an unsigned verified outcome. The board and the announcement gate show it as unsigned, with self-acceptance and shared roles. It never counts as signed.
+- Tenet records the accepted results of the test writer, builder and judge as `careful-result` evidence. Agents cannot propose it.
+- For a code health check that uses Tenet's own checker, Tenet can confirm that every expected file was really analyzed. Without that proof the result is `coverage_unverified`. Advisory health never blocks.
+
+### Changed
+
+- The recorder reads the history it needs when its checkout is shallow, so a merged change in a project with the standard workflow keeps its proof.
+- A local approval counts only for the request, definition and criteria it answered.
+- The proof that tests failed first compares more of the dependency settings.
+- The runner no longer refuses to start on Windows because an old process number was reused, and it refuses while a program from an earlier run is still going.
+- Clearer wording about when the runner waits and what to do on a first run.
+
+### Migrations
+
+- None.
+
 ## 0.4.3
 
 > Careful changes are an early preview: they run from shaping to a ready pull request with a stand-in forge, agent host and CI. The live real-sandbox careful-lane proof remains pending. It is not claimed as observed or passed.

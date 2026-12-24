@@ -1,0 +1,38 @@
+name: Published quick start
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact published npm version
+        required: true
+        type: string
+        default: 0.4.0
+  pull_request:
+    paths:
+      - scripts/quick-start/prove-published.mjs
+      - .github/workflows/published-quick-start.yml
+      - test/quick-start/prove-published.test.ts
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: Run published proof unit tests
+        run: node --experimental-strip-types --test test/quick-start/prove-published.test.ts
+      - name: Install and prove published packages
+        env:
+          PUBLISHED_VERSION: ${{ github.event.inputs.version || '0.4.0' }}
+        run: node scripts/quick-start/prove-published.mjs

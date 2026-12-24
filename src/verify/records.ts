@@ -6,7 +6,7 @@ import { jcs, sha256, ulid } from "../core/hash.js";
 import { validate } from "../core/schema.js";
 import { eventFinding } from "../kernel/events.js";
 import { reduce, type ReplayPack } from "../kernel/reduce.js";
-import { answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
+import { decisionRevision, answerRecorderKey, decisionConsensus, parseDecisionReply, recordAnswer, sameLogin, type DecisionAnswer, type DecisionAnswerEvent, type DecisionPresentation, type DecisionRequest } from "./decisions.js";
 import type { Board, Decision, Event, ProofCard } from "../types/generated.js";
 import type { VerificationBundle } from "./bundle.js";
 import type { HealthObservation } from "./health-governance.js";
@@ -52,6 +52,8 @@ export interface RecordsStore {
   read(paths: string[]): Promise<RecordsSnapshot>;
   write(snapshot: RecordsSnapshot, files: Lines, message: string): Promise<boolean>;
   readDecisions?(pr: number): Promise<RecordsSnapshot>;
+  /** The filed answers, `decisions/<key>.json`, which `readDecisions` does not return. */
+  readFiledDecisions?(): Promise<RecordsSnapshot>;
   readHealthObservations?(months: string[]): Promise<HealthObservation[]>;
 }
 
@@ -262,6 +264,20 @@ export class GitRecords implements RecordsStore {
       const bytes = blobs.get(oid);
       if (!bytes) throw new Error("missing pinned decision record");
       return [[filename.toString("utf8"), textDecoder.decode(bytes)]];
+    })) };
+  }
+
+  async readFiledDecisions(): Promise<RecordsSnapshot> {
+    const tip = await this.tip();
+    if (!tip) return { tip: null, files: {} };
+    const options = { cwd: this.cwd };
+    const filed = (await readRawTree(tip, options)).filter(({ path: filename, mode }) =>
+      (mode === "100644" || mode === "100755") && /^decisions\/[a-f0-9]{64}\.json$/.test(filename.toString("latin1")));
+    const blobs = await readBlobsById(filed.map(({ oid }) => oid), options);
+    return { tip, files: Object.fromEntries(filed.map(({ oid, path: filename }) => {
+      const bytes = blobs.get(oid);
+      if (!bytes) throw new Error("missing pinned decision record");
+      return [filename.toString("ascii"), textDecoder.decode(bytes)];
     })) };
   }
 
@@ -756,7 +772,10 @@ export async function persistDecisionAnswer(input: {
       const reply = event.kind === "issue_comment" ? parseDecisionReply(event.body) : null;
       const explicit = reply && "evaluation_id" in reply ? reply.evaluation_id : undefined;
       const matching = bindings.filter(({ request, presentation }) =>
-        (explicit === undefined ? presentation.evaluation_id === currentEvaluation : presentation.evaluation_id === explicit) &&
+        (explicit !== undefined ? presentation.evaluation_id === explicit
+          // A change-policy request is bound to the head, not to one evaluation of it.
+          : request.decision_name === "change-policy" ? request.subject.digest === decisionRevision(current.commit)
+          : presentation.evaluation_id === currentEvaluation) &&
         (reply?.kind !== "bless" || request.target === reply.doc + "#" + reply.section) &&
         (reply?.kind !== "waive" || request.target === reply.indicator && request.decision_name === "accept-health-regression") &&
         (reply?.kind !== "not-useful" || presentation.proof.finding_ids?.includes(reply.finding_id)));

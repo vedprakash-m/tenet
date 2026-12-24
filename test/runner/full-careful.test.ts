@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
 import test from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { sharedApproval } from "../helpers/sharedApproval.ts";
 
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const build = spawnSync(npm, ["run", "build", "--workspace", "runner"], {
@@ -15,6 +16,8 @@ const build = spawnSync(npm, ["run", "build", "--workspace", "runner"], {
 });
 assert.equal(build.status, 0, build.stdout + build.stderr);
 const { loadCoreApi, start } = await import("../../runner/dist/index.js");
+const { workAssign, workResult } = await import("../../dist/work/assignments.js");
+const { jcs, sha256 } = await import("../../dist/core/hash.js");
 
 const sink = () => new Writable({ write(_chunk, _encoding, done) { done(); } });
 const streams = (cwd: string) => ({ cwd, stdin: process.stdin, stdout: sink(), now: () => new Date() });
@@ -87,7 +90,7 @@ for (const file of [definition, criteria]) {
   outputs.push(file.replaceAll("\\\\", "/")+"@sha256:"+hash);
 }
 await writeFile(${JSON.stringify(marker)}, "launched");
-console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
+console.log(JSON.stringify({outputs,summary:{step:assignment.step},"x-judge":{judged_commit:"a".repeat(40),judged_tree:"b".repeat(40),verdict:"accept",findings:[]}}));
 `);
 	await repo.write(".tenet/runner.yaml", JSON.stringify({
 		schema_version: 1, default_adapter: "command",
@@ -128,7 +131,14 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 		cwd: repo.path, adapter: "command", works: [work], until, core, forge,
 		onError: (error) => errors.push(error),
 	});
-	assert.equal(await readFile(marker, "utf8"), "launched");
+	assert.equal(await readFile(marker, "utf8").catch(async (error) => {
+		const count = await readFile(marker + ".count", "utf8").catch(() => "");
+		throw new Error(`${String(error)}; ${JSON.stringify({ result, errors: errors.map((error) => ({ code: error.code, message: error.message })), count })}`, { cause: error });
+	}), "launched");
+	const journalDirectory = path.join(repo.path, ".tenet", "runs", work, "worktree", ".tenet", "runs", work, "journal");
+	const journalNames = await readdir(journalDirectory);
+	const journals = await Promise.all(journalNames.map(async (name) => JSON.parse(await readFile(path.join(journalDirectory, name), "utf8"))));
+	assert.ok(journals.some((journal) => journal.result?.["x-judge"]?.verdict === "accept"));
 	const launches = () => readFile(marker + ".count", "utf8").then((text) => text.trim().split("\n"));
 	assert.deepEqual(await launches(), simulateApproval ? ["shape"] : ["shape", "review"]);
 	if (simulateApproval) {
@@ -153,6 +163,30 @@ console.log(JSON.stringify({outputs,summary:{step:assignment.step}}));
 		assert.deepEqual(await launches(), ["shape", "review"]);
 		assert.equal(readyCalls, 0);
 	}
+	return { repo, work };
+}
+
+async function packet(repo: Awaited<ReturnType<typeof tmpRepo>>, work: string) {
+	const parent = path.join(repo.path, ".tenet", "runs", work, "worktree");
+	const names = await readdir(path.join(parent, "tenet", "packets"));
+	const name = names.find((entry) => entry.startsWith(`${work}-`));
+	assert.ok(name);
+	return { cwd: parent, directory: `tenet/packets/${name}` };
+}
+
+async function localApproval(repo: Awaited<ReturnType<typeof tmpRepo>>, work: string) {
+	const { cwd, directory } = await packet(repo, work);
+	const id = "01JDF000000000000000000998";
+	const files = await readdir(path.join(cwd, directory, "events"));
+	const previous = await Promise.all(files.filter((name) => name.endsWith(".json")).map(async (name) =>
+		JSON.parse(await readFile(path.join(cwd, directory, "events", name), "utf8")) as { id: string; prev: string[] }));
+	const heads = previous.filter((event) => !previous.some((other) => other.prev.includes(event.id))).map((event) => event.id);
+	const definition = digest(await readFile(path.join(cwd, directory, "definition.md")));
+	const criteria = digest(await readFile(path.join(cwd, directory, "criteria.json")));
+	await writeFile(path.join(cwd, directory, "events", `${id}.json`), JSON.stringify({ id, prev: heads, type: "decision.made",
+		work, time: "2026-12-23T10:00:00Z", by: "Owner", data: { name: "approve-definition", option: "approve", request: "local",
+			definition_digest: definition, criteria_digest: criteria } }));
+	return { cwd, directory };
 }
 
 test("a real careful start stops at a simulated Owner approval request", async (t) => {
@@ -169,4 +203,56 @@ test("a careful pull-request start reviews shape and keeps the draft while waiti
 
 test("a default careful start reviews shape and stops at the recorder without waiting for CI", async (t) => {
 	await runFullCareful(t, false, "done");
+});
+
+test("full careful reaches the writer with local approval and does not count it", async (t) => {
+	const { repo, work } = await runFullCareful(t, true);
+	const { cwd } = await localApproval(repo, work);
+	const assigned = (await workAssign(work, { step: "tests" }, { cwd, actor: "writer" })).result;
+	await writeFile(path.join(cwd, ".tenet", "legacy-result.json"), JSON.stringify({ work, step: "tests", attempt: assigned.assignment.attempt,
+		assignment_digest: assigned.digest, outputs: [], proposed_events: [] }));
+	const accepted = await workResult(work, ".tenet/legacy-result.json", { cwd, actor: "writer" });
+	assert.equal(accepted.result.accepted, true);
+	assert.deepEqual(accepted.result.events, []);
+	assert.match(accepted.findings[0]?.message ?? "", /not count as a verified outcome.*shared approval/i);
+});
+
+test("full careful reaches a builder when the writer was accepted before careful receipts", async (t) => {
+	const { repo, work } = await runFullCareful(t, true);
+	const { cwd, directory } = await packet(repo, work);
+	await sharedApproval({ ...repo, path: cwd }, directory);
+	const writer = { work, step: "tests", attempt: 1, assignment_digest: digest("old"), outputs: [], proposed_events: [] };
+	const writerDigest = "sha256:" + sha256(jcs(writer));
+	const accepted = { ...writer, accepted_at: "2026-12-23T10:00:00Z", digest: writerDigest };
+	const resultPath = `.tenet/runs/${work}/results/define-tests-1.json`;
+	const journal = `.tenet/runs/${work}/journal/${sha256(writerDigest)}.json`;
+	await mkdir(path.dirname(path.join(cwd, resultPath)), { recursive: true });
+	await mkdir(path.dirname(path.join(cwd, journal)), { recursive: true });
+	await writeFile(path.join(cwd, resultPath), JSON.stringify(accepted, null, 2) + "\n");
+	await writeFile(path.join(cwd, journal), JSON.stringify({ result: accepted, result_path: resultPath, events: [] }, null, 2) + "\n");
+	const packetPath = path.join(cwd, directory, "packet.yaml");
+	const packetText = await readFile(packetPath, "utf8");
+	assert.match(packetText, /^stage: define$/m);
+	await writeFile(packetPath, packetText.replace(/^stage:.*$/m, "stage: build"));
+	const pin = "01JDF000000000000000000888";
+	const names = await readdir(path.join(cwd, directory, "events"));
+	const events = await Promise.all(names.filter((name) => name.endsWith(".json")).map(async (name) =>
+		JSON.parse(await readFile(path.join(cwd, directory, "events", name), "utf8")) as { id: string; prev: string[] }));
+	const heads = events.filter((event) => !events.some((other) => other.prev.includes(event.id))).map((event) => event.id);
+	await writeFile(path.join(cwd, directory, "events", `${pin}.json`), JSON.stringify({ id: pin, prev: heads,
+		type: "evidence.recorded", work, time: "2026-12-23T10:00:00Z", by: "fixture", data: { kind: "pin", pin: "pin", digest: digest("pin") } }));
+	const assignment = { work, station: "build", step: "work", attempt: 1, card: "builder", inputs: [],
+		allowed_paths: [`${directory}/**`], budget_tokens: 1000, deadline: "2026-12-23T12:00:00Z" };
+	const assignmentDigest = "sha256:" + sha256(jcs(assignment));
+	const assignmentPath = `.tenet/runs/${work}/assignments/build-work-1`;
+	await mkdir(path.dirname(path.join(cwd, assignmentPath)), { recursive: true });
+	await writeFile(path.join(cwd, `${assignmentPath}.json`), JSON.stringify(assignment));
+	await writeFile(path.join(cwd, `${assignmentPath}.receipt.json`), JSON.stringify({ assignment_digest: assignmentDigest, fence: null,
+		actor: "builder", card: { name: "builder", digest: digest("builder") }, inputs: [], checked_at: "2026-12-23T10:00:00Z" }));
+	await writeFile(path.join(cwd, ".tenet", "legacy-builder.json"), JSON.stringify({ work, step: "work", attempt: 1,
+		assignment_digest: assignmentDigest, outputs: [], proposed_events: [] }));
+	const result = await workResult(work, ".tenet/legacy-builder.json", { cwd, actor: "builder" });
+	assert.equal(result.result.accepted, true);
+	assert.deepEqual(result.result.events, []);
+	assert.match(result.findings[0]?.message ?? "", /not count as a verified outcome.*writer/i);
 });

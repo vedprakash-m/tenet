@@ -79,7 +79,14 @@ export type Board = {
   work_outcomes?: Array<{
   work: string;
   pr: number;
-  lane: "quick";
+  lane: "quick" | "careful";
+  packet?: string;
+  self_accepted?: boolean;
+  shared_roles?: Array<{
+  actor: string;
+  roles: Array<string>;
+}>;
+  baseline_source?: "recorded-local";
   title: string;
   created_at: string;
   verified_at: string;
@@ -329,6 +336,35 @@ export type Bundle = {
   duration_ms: number | null;
   report: string;
   report_sha256: string;
+  runner_receipt?: {
+  schema_version: 1;
+  capability: "built-in-verifier";
+  repository: string;
+  run_id: string;
+  attempt: number;
+  check: string;
+  slot?: string;
+  tested_commit: string;
+  base_commit: string;
+  executable_sha256: string;
+  config_sha256: string;
+  report_sha256: string;
+  expected_scope_sha256: string;
+  edge_digest?: string;
+  files: Array<{
+  path: string;
+  source_sha256: string;
+}>;
+  modules: Array<{
+  id: string;
+  files_parsed: number;
+  edge_count: number;
+  units?: Array<{
+  id: string;
+  completed: boolean;
+}>;
+}>;
+};
   inputs: Array<unknown>;
   config_digest?: string;
   complete?: boolean | null;
@@ -1003,6 +1039,10 @@ export type SpecFrontMatter = {
 };
 
 export type StepAssignment = {
+  "x-judge"?: {
+  required: boolean;
+  instruction: string;
+};
   work: string;
   station: string;
   step: string;
@@ -1020,6 +1060,16 @@ export type StepAssignment = {
 };
 
 export type StepResult = {
+  "x-judge"?: {
+  judged_commit: string;
+  judged_tree: string;
+  verdict: "accept" | "reject";
+  findings: Array<{
+  code: string;
+  message: string;
+  blocking: boolean;
+}>;
+};
   work: string;
   step: string;
   attempt: number;
@@ -1134,6 +1184,14 @@ export type TenetYaml = {
 };
 };
   health?: {
+  integration_anchor?: {
+  repository: string;
+  default_branch: string;
+  commit: string;
+  sequence: 0;
+  health_floor: string;
+  approval_pr: number;
+};
   waiver_max_days?: number;
   architecture?: {
   modules: Record<string, {

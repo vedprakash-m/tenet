@@ -24,7 +24,7 @@ sections:
     flags: []
   5-verify-sealed-tests-and-signed-records-alpha2-on:
     state: draft
-    digest: sha256:8e2f6afdccc78b7798d8f96d54d27ccf31fd5d486eae2bdc3ba8114fccbbcf88
+    digest: sha256:63b57d9bc623da06188638731b70b602467fc175262d7a8e7d801bd4da2d5841
     flags: []
   6-decisions-and-proof:
     state: draft
@@ -211,6 +211,8 @@ Alpha.0 closed-unmerged PRs stop at their last evaluation. **Merge queues** (L-0
 **Attest job** (recorder at `verify`): no cache; recompute the subject; accept only the named test workflow run for the same head SHA (check `workflow_run` run ID against the bundle); evaluate protected paths, replay events, sign evidence/observations, and write the evidence store. It also records forge state, posts status and decisions, reads approvals, observes trust, verifies merge-queue candidates, and publishes `board.json` on main.
 
 **Honest limit:** change code can subvert its own check. Jobs keep it away from credentials, policy and the store; independent tests, distinguishing evidence, review and external holdout cover the rest.
+
+The protected attest job admits a health `runner_receipt` only when its canonical scope and binding match the evaluated bundle and pinned target policy. The receipt is included in the CP-0046 signed evaluation subject; it is not a separate mutable store.
 
 **Evidence store:** every record carries a signature only the attest job can make. Defaults: public repositories use a public signing service and transparency log (Sigstore/GitHub attestations); private repositories use a protected-workflow Ed25519 secret, signed with `node:crypto`, with the public half in `tenet.yaml` (no public log without consent, V-B5). If both fail, use a verified forge OIDC token.
 

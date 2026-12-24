@@ -8,7 +8,7 @@ export interface DecisionRequestInput {
   target: string;
   subject: Subject;
   decision_kind: Decision["kind"];
-  decision_name?: "accept-health-regression" | "approve-definition";
+  decision_name?: "accept-health-regression" | "approve-definition" | "change-policy";
   /** `approve-definition` only: the bytes the answer approves. */
   definition_digest?: string;
   criteria_digest?: string;
@@ -74,6 +74,9 @@ export function renderRequest(request: DecisionRequest): string {
         `To stop or revise, reply \`/tenet pick <n> @${evaluation}\`.`].join("\n")
       : request.decision_name === "accept-health-regression"
       ? `Reply \`/tenet waive ${request.target} @${evaluation} <reason>\` (expires ${request.expires_at}).`
+      : request.decision_name === "change-policy"
+      ? `To approve, approve this pull request or reply \`/tenet approve @${evaluation}\`. ` +
+        `To stop, reply \`/tenet pick 1 @${evaluation}\`.`
       : `Reply \`/tenet approve @${evaluation}\` or \`/tenet pick <n> @${evaluation}\` (expires ${request.expires_at}).`,
     "",
   ].join("\n").replace(/\r\n?/gu, "\n");
@@ -237,7 +240,8 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
     return result;
   }
   const actor = authorized.id;
-  if (request.evaluation_id !== snapshot.current_evaluation_id ||
+  // A change-policy request is bound to the head it was asked on; a later evaluation of the same head leaves it.
+  if (request.decision_name !== "change-policy" && request.evaluation_id !== snapshot.current_evaluation_id ||
       (requestedEval !== undefined && requestedEval !== request.evaluation_id) ||
       presentation.commit !== snapshot.current_tested_commit ||
       (review && review.reviewed_commit !== presentation.commit)) {
@@ -298,6 +302,14 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
       // Nothing attests that the agent cannot use this account, so the answer is detected, not independent (ci.md 6).
       ...(proof.credential_separation_attested === true ? {} : { "x-assurance": "detected" }),
     } as unknown as Decision;
+  } else if (request.decision_name === "change-policy") {
+    // The name and the account are kept: a later reader checks both against the policy.
+    if (reply.kind !== "approve" && !(reply.kind === "pick" && request.choices.some(({ id }) => id === reply.choice_id))) {
+      return result;
+    }
+    result.decision = { ...base, name: request.decision_name,
+      ...(reply.kind === "approve" ? { kind: "approve" as const } : { kind: "choose" as const, choice_id: reply.choice_id }) };
+    Object.assign(observation, { forge_actor: event.actor_login });
   } else if (reply.kind === "pick") {
     if ((request.decision_kind !== "choose" && request.decision_kind !== "approve") ||
         !request.choices.some(({ id }) => id === reply.choice_id)) return result;

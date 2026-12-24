@@ -19,10 +19,10 @@ test("[AB-1] careful docs keep the observed core and runner commands aligned", a
   ]) assert.ok(runner.includes(command), command);
   assert.ok(work.includes("## Careful work: from intake to a draft pull request"));
   assert.ok(runner.includes("## Careful work and the pull-request target"));
-  assert.ok(work.includes("**0.4.3.**"));
-  assert.ok(runner.includes("**0.4.3.**"));
-  assert.ok(runner.includes("In 0.4.3, the base and publication target for new or existing work."));
-  assert.ok(runner.includes("In 0.4.3, the runner checks the publication base for existing careful work"));
+  assert.ok(work.includes("**0.4.5.**"));
+  assert.ok(runner.includes("**0.4.5.**"));
+  assert.ok(runner.includes("In 0.4.5, the base and publication target for new or existing work."));
+  assert.ok(runner.includes("In 0.4.5, the runner checks the publication base for existing careful work"));
   assert.ok(work.includes("[Careful changes are an early preview: they have not run on a live project yet.](reference-runner.md#careful-work-and-the-pull-request-target)"));
   assert.ok(runner.includes("stops until the Owner answers the approval request on the pull request"));
   assert.ok(work.includes("(reference-runner.md#careful-work-and-the-pull-request-target)"));
