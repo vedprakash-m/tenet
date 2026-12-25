@@ -21,10 +21,10 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 
 ### Changed
 
-- An approval stops counting when its review is edited or dismissed. With `approvals` set at `verify`, dismissal evaluates the same change again; another review remains independent.
+- An approval stops counting when its review is edited or dismissed. With `approvals` set at `verify` or `assure`, dismissal evaluates the same change again; another review remains independent.
 - GitHub check conclusions are separate from proof-card badges: a failed check can still say `advisory`, and an unblessed intent does not by itself cancel explicit approvals at `verify`. Repository branch protection decides whether a failed required check stops merge.
 - Visual attestations refuse missing files, files over 50 MiB, digest mismatches and more than 200 artifacts.
-- At `verify`, with `health-ratchet` enforced and an approved starting commit, a missing merge record older than 24 hours holds new express and quick pull requests in the affected areas.
+- At `verify` or `assure`, with an enforced `health-ratchet` and an approved starting commit, a missing merge record that reaches 24 hours holds new express and quick pull requests in affected areas opened after that boundary.
 - `tenet upgrade` at the same version refuses package bytes that differ from the locally pinned ones.
 - A root `factory.yaml` is a protected file, also when it belongs to another tool.
 - `tenet upgrade` warns when it leaves an edited `tenet.lock` that names another version.

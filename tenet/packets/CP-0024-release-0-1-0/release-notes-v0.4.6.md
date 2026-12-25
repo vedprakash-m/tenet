@@ -2,7 +2,7 @@
 
 ## What you gain
 
-- **You decide how much review risk needs.** List `approvals` in `tenet.yaml` and, from `verify`, a change waits for the human decisions its lane calls for.
+- **You decide how much review risk needs.** List `approvals` in `tenet.yaml` and, at `verify` or `assure`, a change waits for the human decisions its lane calls for.
 - **Small changes can take an express lane**, within limits you set.
 - **You can hand a decision to another owner** until a date, and take it back.
 - **Campaigns:** approve one intent over several targets once; each child change is still verified by itself, and repeated failures halt the campaign.
@@ -38,8 +38,8 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 
 ## Known limits
 
-- None of the above has been tried on a live GitHub project; tests used stand-in forges and test keys.
-- No real security key has been tried. The hidden-test App for `assure` must report on the exact commit Tenet tested, which for a pull request is GitHub's temporary merge commit; most ready-made Apps do not. That the builder cannot see the hidden tests is your declaration, not something Tenet proves.
+- None of the above has been tried on a live GitHub project: not `assure` or signing with a security key, requests, "ready" areas, the verifier start, merge queues, automatic limits, promises, imports, or the Claude Code files. Tests used stand-in forges and test keys.
+- No real security key has been tried. The hidden-test App for `assure` must report on the exact commit Tenet tested, which for a pull request is GitHub's temporary merge commit; a ready-made App may not. That the builder cannot see the hidden tests is your declaration, not something Tenet proves.
 - A continuing promise alone starts no check; the opt-in workflow can start a verifier when qualifying evidence exists. A report alone does not change a promise.
 - A reply that is lost or deleted does not restart the check, an edited reply never counts as an approval, and two answers at the same moment can still need a re-run.
 - The merge safety recorder accepts live merge-queue runs; a live GitHub proof remains pending.

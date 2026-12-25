@@ -77,7 +77,7 @@ tenet check
 
 You can also copy [the starter repository][starter]. If a global install is
 unavailable, use the same version with
-`npx -y @vedprakash-m/tenet@<version>`.
+`npx -y @vedprakash-m/tenet@0.4.6`.
 
 If Tenet cannot reach the public npm registry, it asks whether to record local
 package integrity; answer `y` (Enter cancels), or run `tenet init --offline`.
@@ -123,7 +123,7 @@ New in 0.4.6:
 
 Added in 0.4.5:
 
-- **Merge safety reports more,** and you can set a starting commit for merge records. It reports; Tenet does not itself stop or make a merge, and does not hold express or quick work. At `observe` and `protect` it only reports, and at `assure` a starting commit cannot be approved yet. See [set a starting commit](docs/health.md#set-a-starting-commit). Not yet tried on a live GitHub project.
+- **Merge safety reports more,** and you can set a starting commit for merge records. It reports; Tenet does not itself stop or make a merge. In 0.4.5 it did not hold express or quick work; in 0.4.6 it can, at `verify` or `assure`, when `health-ratchet` is enforced and the starting commit is approved. At `observe` and `protect` it only reports, and at `assure` a starting commit cannot be approved yet. See [set a starting commit](docs/health.md#set-a-starting-commit). Not yet tried on a live GitHub project.
 - **A shorter wait after each runner step.** The runner notices within a quarter of a second that a step has finished, where it could wait up to ten seconds.
 
 Added in 0.4.4:
@@ -216,7 +216,7 @@ tenet upgrade --offline
 - **0.2.0 · Protect:** rules you turn on, decisions on pull requests, the full board.
 - **0.3.0 · Verify (shipped):** signed evidence and a hardened CI verifier. An unavailable required control fails its check.
 - **0.4.x · Careful lane (current):** work commands, the reference runner, and the quick start. The live real-sandbox proof is still pending.
-- **Parked:** live override, live decision replay, a second-identity fork, branch protection with `neutral` and `failure`, public Sigstore, and merge-queue observations. No release is planned for them; they return if users need them.
+- **Parked:** live override, live decision replay, a second-identity fork, branch protection with `neutral` and `failure`, public Sigstore, and the separate merge-queue observation feature (test results from a merge queue are read in 0.4.6). No release is planned for them; they return if users need them.
 
 Standard milestone names and npm versions are distinct: standard `0.1.0-alpha.1` ships as npm `0.2.0`; alpha.2 ships as npm `0.3.0`; standard `0.1.0` ships as npm `0.4.0`; standard `0.1.x` point releases map to npm `0.4.x` and later point releases.
 

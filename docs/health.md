@@ -144,7 +144,7 @@ Automatic baseline tightening and the 30-day durability view were added in 0.4.6
 
 Merge records are tracked from a commit you choose and approve. Before that, readiness is `unknown` and nothing is held. This needs health indicators configured. It has not been tried on a live GitHub project.
 
-It reports only. Tenet does not itself stop or make a merge, and does not hold express or quick work. Receipts are written only at `verify`, with a [signing key](getting-started.md#configure-signing); at `observe` and `protect` readiness after the start stays `unknown`. At `assure` the start cannot be approved yet.
+Tenet does not itself stop or make a merge. At `observe` and `protect` it only reports, and readiness after the start stays `unknown`. At `verify` or `assure`, with an enforced `health-ratchet` and an approved starting commit, a missing merge record that reaches 24 hours holds new express and quick pull requests in affected areas opened after that boundary. Receipts are written at `verify` or `assure`, with a [signing key](getting-started.md#configure-signing). A new starting commit cannot be approved at `assure` yet; approve it at `verify` first.
 
 1. Upgrade to 0.4.5 or later and merge the upgrade first. Older versions reject a `tenet.yaml` with this block.
 2. Make sure your entry under `owners` in `tenet.yaml` has `forge_accounts`, already on the default branch. At `verify` the approver must not be the person who opens the pull request.

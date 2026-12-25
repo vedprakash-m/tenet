@@ -66,12 +66,12 @@ This groundwork currently proves:
 3. Confirm the generated setup and the shipped `examples/starter` payload with
    `doctor`.
 4. Build onboarding inventories.
+5. Read the local `board`.
+6. Run `check` and the configured `npm test` check in the shipped starter.
 
 The `timing` CI job runs the documented new-project and existing-repository
 journeys on Linux, Windows and macOS. It records the time to the first useful
 finding and the full journey; either exceeding ten minutes fails the job.
-5. Read the local `board`.
-6. Run `check` and the configured `npm test` check in the shipped starter.
 
 The temporary repository is never the Tenet source checkout.
 

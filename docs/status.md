@@ -24,7 +24,7 @@ The section "New in 0.4.6" names what that release added.
 | Work commands | Built on the 0.4.0 tag. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. | 0.4.0 |
 | Quick-pull-request work refusal | Built. Commands for `pr-<n>` refuse local work mutations except the allowed read and replay operations. | 0.4.0 |
 | Reference runner | In 0.4.6, the runner takes a careful change through shaping, the Owner's approval, tests, build and verify, and marks its pull request ready. Until the Owner approves, it leaves its pull request in draft. In 0.4.1 the runner could not finish shaping. This was tried on packed packages with a stand-in forge, agent host and CI; the live real-sandbox proof is still pending. | 0.4.5 |
-| Core and runner release pair | Core and runner 0.4.6 are published on npm. The tag and matching-pair metadata are present. | 0.4.6 |
+| Core and runner release pair | The tag and matching-pair metadata are present. | 0.4.6 |
 | Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository. | 0.4.0 |
 | Post-0.4.0 base recovery fixes | PR [#266](https://github.com/vedprakash-m/tenet/pull/266) named `--base` and origin-head recovery in the `tenet new` error; PR [#267](https://github.com/vedprakash-m/tenet/pull/267) named the same options in runner creation output; PR [#268](https://github.com/vedprakash-m/tenet/pull/268) told first-run init users to commit before onboarding. These fixes are not in 0.4.0. | Post-release fixes |
 | Verified quick changes | Built. After merge and a passing default-branch test workflow, the recorder reports whether each acceptance item passed. The board counts verified changes and identifies unsigned results. | 0.4.1 |
@@ -46,9 +46,9 @@ Works now:
 - Findings from SARIF security-scan reports.
 - Saving a record no longer slows down as history grows. In older versions, a save started from a subfolder could drop earlier records; that is fixed.
 - `tenet board --durability` shows what lasted for 30 days, and says what it cannot see.
-- An approval stops counting when its review is edited or dismissed; another review remains independent. With `approvals` set at `verify`, the recorder evaluates the same change again after a dismissal. In 0.4.5 a dismissed review still counts.
+- An approval stops counting when its review is edited or dismissed; another review remains independent. With `approvals` set at `verify` or `assure`, the recorder evaluates the same change again after a dismissal. In 0.4.5 a dismissed review still counts.
 - Visual attestations refuse missing files, files over 50 MiB, digest mismatches and more than 200 artifacts.
-- At `verify`, an enforced `health-ratchet` and an approved starting commit are required for merge admission. A missing merge-record gap over 24 hours holds new express and quick pull requests in affected areas opened after that boundary; careful and deep work cannot bypass it by relabelling.
+- At `verify` or `assure`, with an enforced `health-ratchet` and an approved starting commit, a missing merge record that reaches 24 hours holds new express and quick pull requests in affected areas opened after that boundary; careful and deep work cannot bypass it by relabelling.
 - The [independent specification reader](../pkg/independent-reader/README.md) and its fixture comparison are available in a repository checkout. It reads cases without the SDK, network or a model; it is not in the npm package and does not gate `tenet check`. The comparison reports 90 agree and 1 partial across 91 fixtures; the partial case measures Git batching, not reader behavior.
 - Check categories and advisory mutation reports: a `mutation` report needs a `dimension`, but survivors do not set a verdict or count as tests. See [owner controls](owner-controls.md#check-categories-and-mutation).
 
@@ -65,7 +65,7 @@ An approval given after a check evaluates the change again in the cases [owner c
 In the code, but not connected to a command or loop:
 
 - factory dispatch, triggers, scoring and comparison-suite execution; the optional routing itself is deterministic. Mutation reports are advisory; they do not start an automatic fix or set a gate verdict;
-- fix hints for agents: `tenet verify --local --work` writes them; no automatic handoff is connected, but an explicit repair assignment can receive them as untrusted.
+- fix hints for agents: `tenet verify --local --work` writes them; no automatic handoff is connected, but an explicit repair assignment can receive them as untrusted input.
 
 ## Readiness
 

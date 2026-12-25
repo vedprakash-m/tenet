@@ -86,7 +86,7 @@ Before it builds, Tenet runs the new tests on the code without the change, and e
 
 ## Configuration
 
-Runner configuration is `.tenet/runner.yaml` in the main checkout's `.tenet/` directory. It must not be tracked by Git. Unknown keys and values are refused before a reservation or host is changed.
+Runner configuration is `.tenet/runner.yaml` in the main checkout's `.tenet/` directory. The optional post-merge workflow reads it from the folder in `TENET_POST_MERGE_HOME` instead. It must not be tracked by Git. Unknown keys and values are refused before a reservation or host is changed.
 
 ```yaml
 schema_version: 1

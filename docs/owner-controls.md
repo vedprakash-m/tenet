@@ -90,7 +90,7 @@ The file name without `.json` is the request ID (`sha256:` and 64 hex digits). R
 
 ## Assure
 
-`assure` is selectable on a supported non-alpha standard. Projects that do not select it keep their existing behavior. An unsupported or incomplete request is refused and names the missing prerequisite; there is no fallback to a lower level. The setup has not been tried on a live GitHub project.
+`assure` is selectable on a supported non-alpha standard. Projects that do not select it keep their existing behavior. On such a standard, an incomplete request is refused and names the missing prerequisite; there is no fallback to a lower level. Alpha and `0.0` standards keep `observe` behavior and warn that `assure` is unavailable. The setup has not been tried on a live GitHub project.
 
 1. Start at `verify`. Upgrade and merge the upgrade first; an older version rejects new policy keys.
 2. Open the first pull request at `verify`. Merge the holdout settings, the registered security key and the `approvals` policy there; do not change the level in that pull request:

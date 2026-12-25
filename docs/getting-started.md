@@ -120,7 +120,7 @@ Each entry under `checks` (typically `checks.test`) uses:
 | Field | Required | Meaning |
 |---|---|---|
 | `run` | yes | Shell command that executes the suite from the repository root |
-| `report` | yes | Report parser format: `junit`, `ctrf`, `go-test-json`, `jest-json`, or `none` |
+| `report` | yes | Report parser format. Tests: `junit`, `ctrf`, `go-test-json`, `jest-json`, or `none`. Health: `tenet-health-json`, `sarif`, `lcov` or `cobertura`; see [health indicators](health.md#indicator-inputs). Advisory: `mutation`; see [mutation](owner-controls.md#check-categories-and-mutation) |
 | `report_from` | no | Where Tenet reads the report: `file` (default) or `stdout` |
 | `report_path` | no | File path for the report (defaults to `.tenet/reports/<name>.xml` or `.json`) |
 | `setup` | no | Commands run before `run` (for example `npm ci` or `pip install -r requirements.txt`) |
