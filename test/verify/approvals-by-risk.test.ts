@@ -403,3 +403,15 @@ test("at assure a review by someone who committed to the change, or with committ
   assert.doesNotMatch(await approvalsLine("verify", ["someone", "bob"]), owed, "verify is as before");
   assert.doesNotMatch(await approvalsLine("verify", null), owed, "verify is as before");
 });
+
+test("at assure a definition approver who then commits, or with committers unknown, does not count", async (t) => {
+  const bob = { lane: "careful", definedBy: "bob" } as const;
+  const approvalsLine = async (level: "verify" | "assure", committers?: string[] | null) =>
+    (await world(t, { ...bob, level, ...(committers === undefined ? {} : { committers }) })).why;
+  assert.doesNotMatch(await approvalsLine("assure", ["someone"]), owed, "an independent approver");
+  assert.match(await approvalsLine("assure", ["someone", "bob"]), owed, "approved first, committed later");
+  const unknown = await approvalsLine("assure", null);
+  assert.match(unknown, owed, "committers unreadable");
+  assert.match(unknown, /committers of this change could not all be read/u);
+  assert.doesNotMatch(await approvalsLine("verify", ["someone", "bob"]), owed, "verify is as before");
+});

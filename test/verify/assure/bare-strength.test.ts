@@ -75,7 +75,8 @@ test("careful outcome: a bare person-present approval is not an approval at assu
       for (const strength of ["forge-verified", "person-present"]) {
         const read = await readCareful({ cwd: work.repo.path, merge: work.merge, mergedAt: "2029-01-02T00:00:00Z",
           head: work.merge, base: work.base, pr: 1, repository: "fixture/project", records: "tenet", prefix: "R",
-          owners: [{ id: "owner" }], shared: records(strength, `sha1:${work.base}`), judgeCards: [], level });
+          owners: [{ id: "owner", forge_accounts: ["owner-login"] }], author: "agent", committers: async () => ["agent"],
+          shared: records(strength, `sha1:${work.base}`), judgeCards: [], level });
         assert.ok(read && "data" in read);
         assert.equal(read.data.approval_ref !== undefined, strength === "forge-verified" || level !== "assure",
           `${level} ${strength}`);
