@@ -1,6 +1,6 @@
 # The two-job verifier
 
-Tenet 0.3.0 uses two separate jobs at `verify`: a sealed test job and an attest job. This keeps test execution away from the identity that signs and records evidence.
+Since 0.3.0, Tenet uses two separate jobs at `verify`: a sealed test job and an attest job. This keeps test execution away from the identity that signs and records evidence.
 
 ## Test job
 

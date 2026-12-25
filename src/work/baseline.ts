@@ -73,10 +73,16 @@ async function pythonChanged(cwd: string, checkout: string): Promise<string | nu
   return null;
 }
 
-type PythonCommand = { executable: string; args: string[]; tail: string };
+type PythonCommand = { executable: string; args: string[]; tail: string; uv?: true };
 type PythonEnvironment = { command: PythonCommand; roots: string[]; sites: string[]; executable: string; args: string[] };
 
 function pythonCommand(command: string): PythonCommand | null {
+  // uv keeps the project's packages in its .venv, so the check is read as pytest there. uv itself is never started.
+  const uv = /^uv\s+run\s+(?:--no-sync\s+)?(\S.*)$/.exec(command.trim());
+  if (uv) {
+    const inner = pythonCommand(uv[1]!);
+    return inner && !/[\\/]/.test(inner.executable) ? { ...inner, uv: true } : null;
+  }
   const match = /^(?:"([^"]+)"|([^\s]+))\s+(?:(-3)\s+)?-m\s+pytest(?:\s+(.*))?$/.exec(command.trim());
   if (match && /(?:^|[\\/])(?:python(?:3(?:\.\d+)?)?|py)(?:\.exe)?$/i.test(match[1] ?? match[2] ?? "")) {
     return { executable: match[1] ?? match[2]!, args: match[3] ? [match[3]] : [], tail: match[4] ?? "" };
@@ -92,7 +98,7 @@ function quoted(value: string): string {
   return `"${value.replaceAll('"', '\\"')}"`;
 }
 
-async function pythonInterpreter(worktree: string, command: PythonCommand): Promise<{ executable: string; args: string[]; venv?: string }> {
+async function pythonInterpreter(worktree: string, command: PythonCommand): Promise<{ executable: string; args: string[]; venv?: string } | null> {
   const main = await mainCheckout(worktree);
   const token = command.executable;
   if (token.includes("/") || token.includes("\\")) {
@@ -104,11 +110,14 @@ async function pythonInterpreter(worktree: string, command: PythonCommand): Prom
           ...(await lstat(path.join(parent, "pyvenv.cfg")).then(() => true, () => false) ? { venv: parent } : {}) };
       }
     }
+    // The command names one interpreter; another environment does not stand in for it.
+    return { executable: path.resolve(worktree, token), args: command.args };
   }
   for (const root of [worktree, main]) {
     const local = executable(path.join(root, ".venv"));
     if (await lstat(local).then(() => true, () => false)) return { executable: local, args: [], venv: path.join(root, ".venv") };
   }
+  if (command.uv) return null;
   if (process.env.VIRTUAL_ENV) {
     const local = executable(process.env.VIRTUAL_ENV);
     if (await lstat(local).then(() => true, () => false)) return { executable: local, args: [], venv: process.env.VIRTUAL_ENV };
@@ -166,7 +175,6 @@ async function pythonSites(sites: string[], checkout: string, worktree: string):
   for (const site of sites) {
     const real = await realpath(site).catch(() => null);
     if (!real) continue;
-    if (roots.some((root) => inside(root, real) && !path.relative(root, real).split(path.sep).includes(".venv"))) continue;
     if (safe.includes(real)) continue;
     safe.push(real);
     const queue = [{ at: real, depth: 0, top: "" }];
@@ -194,7 +202,13 @@ async function pythonSites(sites: string[], checkout: string, worktree: string):
           for (const line of text.split(/\r?\n/).map((item) => item.trim()).filter(Boolean)) {
             if (line.startsWith("#") || /^import\s/.test(line)) continue;
             const target = await realpath(path.resolve(real, line)).catch(() => null);
-            if (!target || roots.some((root) => inside(root, target))) continue;
+            if (!target) continue;
+            const root = roots.find((candidate) => inside(candidate, target));
+            if (root) {
+              // The baseline's own root and src/ stand in for these two; nothing stands in for another folder.
+              if (["", "src"].includes(path.relative(root, target))) continue;
+              return { sites: safe, paths, reason: `Python environment file ${entry.name} points back into the checkout at ${path.relative(root, target)}, so it cannot stand for the code without the change` };
+            }
             if (!paths.includes(target)) paths.push(target);
           }
         }
@@ -206,6 +220,7 @@ async function pythonSites(sites: string[], checkout: string, worktree: string):
 
 async function pythonEnvironment(worktree: string, checkout: string, command: PythonCommand): Promise<PythonEnvironment | { reason: string }> {
   const selected = await pythonInterpreter(worktree, command);
+  if (!selected) return { reason: "uv's project environment .venv is missing; run `uv sync` in the main checkout before pinning" };
   let probe = probePython(selected.executable, selected.args, selected.venv);
   if (!probe && !selected.venv && !selected.executable.includes("/") && !selected.executable.includes("\\")) {
     const fallback = selected.executable === "python" && process.platform !== "win32" ? "python3" :
@@ -238,7 +253,8 @@ async function pythonBootstrap(temporary: string, checkout: string, environment:
     `  spec = importlib.machinery.PathFinder.find_spec(fullname, path)\n` +
     `  if spec:\n` +
     `   locations = ([spec.origin] if spec.origin else []) + list(spec.submodule_search_locations or [])\n` +
-    `   if any(any(inside(root, item) for root in roots) for item in locations):\n` +
+    // The project's own .venv usually lies inside the checkout; its packages are allowed, links out of it are not.
+    `   if any(any(inside(root, item) for root in roots) and not any(inside(site, item) for site in sites) for item in locations):\n` +
     `    raise ModuleNotFoundError("No module named '%s' (links back to checkout)" % fullname)\n` +
     `  return spec\n` +
     `sys.meta_path.insert(0, Guard())\n` +
@@ -255,7 +271,7 @@ async function pythonFailure(report: Buffer, checkout: string, worktree: string)
   for (const match of text.matchAll(missing)) {
     const module = (match[1] ?? match[2] ?? "").split(".")[0] ?? "";
     if (module && match[3]?.includes("links back to checkout")) return `Python dependency ${module} links back to the checkout`;
-    if (module && !names.has(module)) return `Python dependency ${module} is missing; install it in the project's environment before pinning`;
+    if (module && !names.has(module)) return `Python dependency ${module} could not be imported; install it in the project's environment before pinning`;
   }
   return null;
 }
@@ -406,11 +422,12 @@ export async function runBaseline(input: {
     await git([...quiet, "add", "--force", "--", ...input.tests], { cwd: checkout });
     await git([...quiet, "-c", "user.name=Tenet", "-c", "user.email=tenet@localhost", "-c", "commit.gpgsign=false",
       "commit", "--quiet", "--no-verify", "--allow-empty", "-m", "pinned tests"], { cwd: checkout });
+    const unread = checks.find(([, check]) => !pythonCommand(check.run) &&
+      /^(?:python(?:3)?|py|pytest|uv)(?:\s|$)/i.test(check.run.trim()));
+    if (unread) return { failed: false, reason: `check ${unread[0]} is not a supported Python pytest command for a baseline` };
     const dependencies = await linkDependencies(input.cwd, checkout, pythonChecks.length > 0);
     if (dependencies.reason) return { failed: false, reason: dependencies.reason };
     link = dependencies.link;
-    const python = pythonChecks.length ? await pythonEnvironment(input.cwd, checkout, pythonChecks[0]!) : undefined;
-    if (python && "reason" in python) return { failed: false, reason: python.reason };
     if (pythonChecks.length) {
       const changed = await pythonChanged(input.cwd, checkout);
       if (changed) return { failed: false, reason: `${changed} asks for other dependencies than the code without the change, so the installed packages are not that code's` };
@@ -418,14 +435,13 @@ export async function runBaseline(input: {
     const reports: TestReport[] = [];
     for (const [name, check] of checks) {
       const pythonCheck = pythonCommand(check.run);
-      if (!pythonCheck && /^(?:python(?:3)?|py|pytest)(?:\s|$)/i.test(check.run.trim())) {
-        return { failed: false, reason: `check ${name} is not a supported Python pytest command for a baseline` };
-      }
+      // Each check has its own interpreter, so one check's environment never stands in for another's.
+      const python = pythonCheck ? await pythonEnvironment(input.cwd, checkout, pythonCheck) : undefined;
+      if (python && "reason" in python) return { failed: false, reason: `check ${name}: ${python.reason}` };
       const reportPath = await confine(check.report_path ?? `.tenet/reports/${name}.${testReports[check.report]}`, checkout);
       await mkdir(path.dirname(reportPath), { recursive: true });
       await rm(reportPath, { force: true });
-      const command = pythonCheck && python && "sites" in python
-        ? await pythonBootstrap(temporary, checkout, { ...python, command: pythonCheck }) : check.run;
+      const command = python ? await pythonBootstrap(temporary, checkout, python) : check.run;
       const result = await executeCommand(command,
         { cwd: checkout, timeoutMs: (check.timeout_minutes ?? 30) * 60_000, ci: false });
       if (result.timedOut) return { failed: false, reason: `check ${name} timed out` };

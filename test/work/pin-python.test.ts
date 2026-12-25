@@ -158,3 +158,37 @@ test("[AB-1] a direct pytest command uses the same safe Python bootstrap", async
   const { baseline } = await fixture(t, { command: "pytest --junitxml=.tenet/reports/test.xml" });
   assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
 });
+
+for (const uv of ["uv run --no-sync python -m pytest", "uv run pytest"]) {
+  test(`[AB-1] ${uv} is read as pytest in the project's .venv, without starting uv`, async (t) => {
+    const { baseline } = await fixture(t, { venv: true, editable: true, command: `${uv} --junitxml=.tenet/reports/test.xml` });
+    const PATH = process.env.PATH;
+    // Only Python and Git stay reachable, so a started uv would fail the check.
+    const tools = (PATH ?? "").split(path.delimiter).filter((entry) => !/uv/i.test(entry)).join(path.delimiter);
+    process.env.PATH = tools;
+    t.after(() => { process.env.PATH = PATH; });
+    assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
+  });
+}
+
+test("[AB-1] a uv check without the project's .venv is inconclusive", async (t) => {
+  const { baseline } = await fixture(t, { command: "uv run --no-sync python -m pytest --junitxml=.tenet/reports/test.xml" });
+  const result = await baseline();
+  assert.match(result.failed ? "" : result.reason, /\.venv is missing; run `uv sync`/);
+});
+
+test("[AB-1] uv options that choose other packages are refused, not guessed", async (t) => {
+  const { baseline } = await fixture(t, { venv: true, command: "uv run --with other python -m pytest --junitxml=.tenet/reports/test.xml" });
+  const result = await baseline();
+  assert.match(result.failed ? "" : result.reason, /not a supported Python pytest command/);
+});
+
+test("[AB-1] one check's environment does not stand in for another's", async (t) => {
+  const { repo } = await fixture(t, { venv: true });
+  await writeFile(path.join(repo.path, testFile), "def test_tenet_AB_1():\n    from greet import greeting\n    assert greeting() == 'new'\n");
+  const second = { ...policy.checks.test, run: "missing-python/python -m pytest --junitxml=.tenet/reports/second.xml",
+    report_path: ".tenet/reports/second.xml" };
+  const result = await runBaseline({ cwd: repo.path, commit: repo.git(["rev-parse", "HEAD"]).trim(), tests: [testFile],
+    cases: ["AB-1"], policy: { ...policy, checks: { ...policy.checks, second } } as never });
+  assert.match(result.failed ? "" : result.reason, /check second: .*interpreter is unavailable/);
+});

@@ -770,6 +770,7 @@ async function drive(
 	const ciDeadline =
 		Date.now() + context.config.limits.ci_wait_minutes * 60_000;
 	const moves = new Set<string>();
+	let pinReason: string | null = null;
 	let acceptedStep = reservation.phase === "accepted" ? reservation.step : null;
 	while (true) {
 		await renewReservationLeaseIfNeeded(work, reservation, context);
@@ -781,6 +782,7 @@ async function drive(
 			return await reachedAndReleased(work, reservation, context);
 		const human = next.next_actions.find((action) => isHumanAction(action) && !advisoryWithRunnable(action, next.next_actions));
 		if (human) {
+			if (human.action === "tests-not-shown-to-fail") return await stoppedAtTests(work, human.command, pinReason, reservation, context);
 			if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
 			if (context.until === "approval") {
 				return await reachedAndReleased(work, reservation, context);
@@ -911,7 +913,8 @@ async function drive(
 			return { work, state: "escalated", attempt: reservation.attempt };
 		}
 		if (action.command?.startsWith("tenet ")) {
-			await runTenetScript(reservation.worktree, action.command);
+			const output = await runTenetScript(reservation.worktree, action.command);
+			if (isPinScript(action)) pinReason = /The baseline is inconclusive: (.+)/.exec(output)?.[1]?.trim() ?? null;
 			if (action.action === "verify" || action.card)
 				return await waitingForCi(work, reservation, context);
 			continue;
@@ -947,7 +950,7 @@ function isAdvisory(action: { who: string; action: string; request?: unknown }):
 }
 
 function advisoryWithRunnable(action: { who: string; action: string; request?: unknown }, actions: Array<{ who: string; action: string; command: string | null }>): boolean {
-	return isAdvisory(action) && actions.some((entry) => actionRunsHost(entry) || isPinScript(entry));
+	return isAdvisory(action) && actions.some((entry) => entry.action === "move" || actionRunsHost(entry) || isPinScript(entry));
 }
 
 function runnableAfterAdvisory<T extends { who: string; action: string; command: string | null; request?: unknown }>(actions: T[]): T | undefined {
@@ -1009,6 +1012,21 @@ export async function readyEligible(
 		...coreStreams(context, reservation.worktree), work, branch: reservation.branch, events: inspected.events ?? [],
 	});
 	return answer.verdict === "approve";
+}
+
+/** The approval is given and the tests are saved, so only an unproven baseline still holds the work at define. */
+async function stoppedAtTests(work: string, command: string | null, reason: string | null, reservation: Reservation,
+	context: StartContext): Promise<WorkStartResult> {
+	const message = "The tests are saved, but they were not shown to fail without the change, so the build cannot start." +
+		(reason ? ` ${reason}` : "");
+	reservation.phase = "waiting-human";
+	reservation.recovery_action = message;
+	await saveReservation(context.checkout, reservation);
+	context.onError?.(new RunnerError("TN-RUNNER-BUSY", message, {
+		exitCode: 4,
+		fix: `Correct the project's environment or the tests, then start a new attempt in the work's checkout: ${command ?? `tenet next --work ${work}`}`,
+	}));
+	return { work, state: "waiting-human", attempt: reservation.attempt };
 }
 
 async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {
@@ -2770,12 +2788,13 @@ async function gitCommit(
 	};
 }
 
-async function runTenetScript(cwd: string, command: string): Promise<void> {
+async function runTenetScript(cwd: string, command: string): Promise<string> {
 	const words = command.trim().split(/\s+/);
 	if (words.shift() !== "tenet")
 		throw configError(command, "expected a tenet script step");
 	try {
-		await runTool({ command: "tenet", args: words, cwd });
+		const { stdout, stderr } = await runTool({ command: "tenet", args: words, cwd });
+		return `${stdout}\n${stderr}`;
 	} catch (error) {
 		throw new RunnerError(
 			"TN-WORK-STALE",
