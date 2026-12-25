@@ -146,7 +146,7 @@ name: Tenet recorder
 on:
   workflow_run: {workflows: [<test workflow name>], types: [completed]}
   pull_request_target: {types: [edited]}
-permissions: {contents: write, checks: write, issues: write, pull-requests: read, actions: read}
+permissions: {contents: write, checks: write, pull-requests: write, actions: read}
 concurrency: {group: "tenet-record-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}", cancel-in-progress: false}
 jobs:
   record:

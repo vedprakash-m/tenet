@@ -16,7 +16,7 @@ sections:
 | Job | Runs | Holds | Does |
 |---|---|---|---|
 | **Test job** | the change's code | `contents: read`; at `verify`, no secrets and network denied by default | `tenet verify --run-checks` runs setup and the checks the target's `tenet.yaml` names, or `tenet verify --bundle` collects reports the project's own CI job already wrote; uploads the bundle |
-| **Recorder** | from the default branch; reads the change only as data | `contents: write`, `checks: write`, `issues: write` (only to post decision requests as comments), `pull-requests: read`, `actions: read` | `tenet verify --record`: validates the bundle, reads policy from the target, runs `tenet check`, weakening and ALG-14 on the tested commit's files, evaluates the rules, posts the check run `Tenet`, writes the records ref |
+| **Recorder** | from the default branch; reads the change only as data | `contents: write`, `checks: write`, `pull-requests: write` (only to post decision requests as comments), `actions: read` | `tenet verify --record`: validates the bundle, reads policy from the target, runs `tenet check`, weakening and ALG-14 on the tested commit's files, evaluates the rules, posts the check run `Tenet`, writes the records ref |
 
 | Capability | alpha.0 | alpha.1 | alpha.2 on, at `verify` |
 |---|---|---|---|

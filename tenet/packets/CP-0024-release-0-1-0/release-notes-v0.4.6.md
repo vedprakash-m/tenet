@@ -22,7 +22,7 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 
 - **Saving a record no longer slows down as history grows.**
 - **Fixed: replies now count.** In 0.4.0 to 0.4.5, Tenet refused every captured `/tenet` reply and review ("expected a pull request or push workflow run"), so an approval given as a reply was never recorded. If you approved that way, reply again after the upgrade.
-- **Fixed: Tenet can now post its questions.** The standard recorder workflow lacked permission to comment (`issues: write`), so a decision request could not appear on the pull request. `tenet upgrade` adds it; if you edited `.github/workflows/tenet.yml`, add it yourself.
+- **Fixed: Tenet can now post its questions.** The standard recorder workflow lacked permission to comment (`pull-requests: write`), so a decision request could not appear on the pull request. `tenet upgrade` changes it; if you edited `.github/workflows/tenet.yml`, change `pull-requests: read` to `write` yourself.
 - **An approval can turn the check green by itself:** the same change is evaluated again after the approvals [owner controls](../../../docs/owner-controls.md) lists.
 - **The GitHub check conclusion controls merge under branch protection:** a failed check can still say `advisory`; an unblessed intent does not by itself cancel explicit approvals at `verify`. A dismissal also restarts the check when `approvals` is set at `verify` or `assure`.
 - **Fixed:** in older versions, a save started from a subfolder of your repository could drop earlier records.
