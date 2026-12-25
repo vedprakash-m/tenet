@@ -1,8 +1,7 @@
-import { defaultProtected } from "../policy/protected.js";
+import { protectedMatchers } from "../policy/protected.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import picomatch from "picomatch";
 import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
@@ -513,8 +512,8 @@ export async function changedSurfaces(tested: VerificationBundle["tested"], poli
       }
     }
   }
-  const protectedMatchers = [...new Set([...defaultProtected, ...workflowFiles, ...(policy.protect ?? [])])].map((glob) => picomatch(glob, { dot: true }));
-  const protectedFiles = files.filter((file) => protectedMatchers.some((matches) => matches(file)));
+  const matchers = protectedMatchers(workflowFiles, policy.protect);
+  const protectedFiles = files.filter((file) => matchers.some((matches) => matches(file)));
   const setupPaths = protectedFiles.length ? await firstSetupPaths(tested, cwd) : new Set<string>();
   const protectedChanges = protectedFiles.filter((file) => !setupPaths.has(file)).sort();
   return {

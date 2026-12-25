@@ -82,7 +82,7 @@ readiness:
 
 Speed and stability need the latest five completed default-branch runs of the test workflow in the last seven UTC days, under the same policy and test workflow as the branch tip. All five must succeed and finish within `max_run_minutes`; at least two successful runs must have distinct run IDs. The whole run ends when its last job ends; retries are separate attempts. The list must belong to the current commit. Do not average or skip failed attempts. A shorter listed window counts only when it already proves the same facts. A failed or timed-out attempt makes stability `missing`; a gap, insufficient samples, an unconfigured limit, a stale identity or unavailable protected evidence stays `unknown`. Missing evidence is not a failure and does not prove readiness. This says nothing about the machine.
 
-Readiness also needs a configured owner that resolves, pinned required checks and protected paths, and applicable health holding. A protection rule alone does not prove that its required paths are covered. Health uses the protected area result and applicable readiness holds; if either cannot be evaluated, health is `unknown`.
+Readiness also needs a configured owner that resolves, pinned required checks and protected paths, and applicable health holding. A protection rule alone does not prove that its required paths are covered: the `protected-surfaces` rule must be enforced, and `tenet.yaml`, `tenet.lock`, the test workflow file and something for each `protect` entry must be on the default branch. Health uses the protected area result and applicable readiness holds; if either cannot be evaluated, health is `unknown`.
 
 ## Records
 

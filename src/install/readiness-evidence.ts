@@ -9,7 +9,9 @@ import { authoritativeBranch, catFileBatch, git, readRawTree, readBlobsById } fr
 import { jcs, sha256 } from "../core/hash.js";
 import { readinessCommitDigest, readinessHealthIdPrefix, readinessHealthMaxAge, readinessHealthReceipt,
   type ObservedAreaHealth, type ReadinessHealth } from "../core/readiness-health.js";
+import picomatch from "picomatch";
 import { parse } from "yaml";
+import { protectedMatchers } from "../policy/protected.js";
 import { validate } from "../core/schema.js";
 import type { TestRun, TestRuns } from "../core/readiness-runs.js";
 import { verifyReceipt, type ReceiptKey, type SignedReceipt } from "../core/sign.js";
@@ -48,13 +50,16 @@ export async function signedRunList(
   const none = { unreadable: "no list of test runs is on the local evidence ref" };
   if (!evidenceTip) return none;
   const latest = stampOf(asOf.toISOString().replace(/\.\d{3}Z$/, "Z"));
-  const named = (await readRawTree(evidenceTip, { cwd, env: local })).flatMap((entry) => {
+  const listed = (await readRawTree(evidenceTip, { cwd, env: local })).flatMap((entry) => {
     const file = entry.path.toString("utf8");
     const stamp = /(?:^|\/)test-runs-(\d{8}T\d{6}Z)\.json$/.exec(file)?.[1];
     return entry.type === "blob" && stamp && stamp <= latest ? [{ file, stamp, oid: entry.oid }] : [];
   });
+  // Runs after an older list was made are unseen, so only this very commit's lists speak for it.
+  const directory = `${readinessCommitDigest(tip)}/`;
+  const named = listed.filter(({ file }) => file.startsWith(directory));
   const newest = named.map(({ stamp }) => stamp).sort().at(-1);
-  if (!newest) return none;
+  if (!newest) return listed.length ? { unreadable: "no list for the current commit yet" } : none;
   const chosen = named.filter(({ stamp }) => stamp === newest);
   const blobs = await readBlobsById(chosen.map(({ oid }) => oid), { cwd, env: local });
   const lists: TestRuns[] = [];
@@ -71,9 +76,8 @@ export async function signedRunList(
         stampOf(payload.window.to) !== newest) {
       return { unreadable: "the newest list of test runs is not in the expected form" };
     }
-    // Runs after an older list was made are unseen, so only a list for this very commit speaks for it.
     const subject = receipt.subject as { kind?: unknown; digest?: unknown };
-    if (subject.kind !== "commit" || subject.digest !== `${tip.length === 40 ? "sha1" : "sha256"}:${tip}`) {
+    if (subject.kind !== "commit" || subject.digest !== readinessCommitDigest(tip)) {
       return { unreadable: "no list for the current commit yet" };
     }
     if (payload.repository.toLowerCase() !== repository) {
@@ -140,6 +144,37 @@ async function workflowPath(cwd: string, tip: string, configured: string): Promi
     if (matchesWorkflow({ workflow: typeof name === "string" ? name : path, path }, configured)) found.push(path);
   }
   return found.length === 1 ? found[0] : undefined;
+}
+
+/**
+ * Whether the files that must be protected are on the default branch: the policy, the lock, the test workflow and
+ * something for each `protect` entry. A rule that is enforced over files that are not there proves nothing.
+ */
+export async function protectedCoverage(
+  cwd: string, tip: string, policy: { protect?: string[]; ci?: { test_workflow?: string } }, enforced: boolean,
+): Promise<{ state: Fact; missing: string[] }> {
+  if (!enforced) return { state: "missing", missing: ["protected paths: the protected-surfaces rule is not enforced"] };
+  const configured = policy.ci?.test_workflow ?? "Tenet tests";
+  let files: string[];
+  let workflow: string | undefined;
+  try {
+    files = (await git(["ls-tree", "-r", "--name-only", "-z", tip], { cwd, env: local })).split("\0").filter(Boolean);
+    workflow = configuredWorkflowFile(configured) ?? await workflowPath(cwd, tip, configured);
+  } catch {
+    return { state: "unknown", missing: ["protected paths: the default branch's files cannot be read"] };
+  }
+  const matchers = protectedMatchers(
+    [".github/workflows/tenet-tests.yml", ".github/workflows/tenet.yml", ...(workflow ? [workflow] : [])], policy.protect);
+  const missing = ["tenet.yaml", "tenet.lock", ...(workflow ? [workflow] : [])]
+    .filter((file) => !files.includes(file) || !matchers.some((matches) => matches(file)))
+    .map((file) => `protected paths: ${file} is not on the default branch`);
+  for (const glob of policy.protect ?? []) {
+    const matches = picomatch(glob, { dot: true });
+    if (!files.some((file) => matches(file))) missing.push(`protected paths: ${glob} matches no file`);
+  }
+  if (missing.length) return { state: "missing", missing };
+  return workflow ? { state: "met", missing }
+    : { state: "unknown", missing: [`protected paths: the test workflow ${configured} was not found`] };
 }
 
 /** Whether a run's commit is on the default branch and ran under the same policy and test workflow. */

@@ -6,11 +6,6 @@ import { signingKeyFromEnvironment } from "../core/sign.js";
 import { doctorEvaluation } from "../install/doctor.js";
 import { readinessReport, readinessText } from "../install/readiness.js";
 
-/** The one place a health result enters readiness. Nothing provides one here yet, so health stays unknown. */
-async function areaHealth(): Promise<NonNullable<Parameters<typeof readinessReport>[1]>> {
-  return {};
-}
-
 type DoctorDependencies = { doctor?: typeof doctorEvaluation };
 
 export function makeDoctorCommand(dependencies: DoctorDependencies = {}): CommandSpec {
@@ -27,7 +22,7 @@ export function makeDoctorCommand(dependencies: DoctorDependencies = {}): Comman
       }
       try {
         if (context.options["--readiness"] === true) {
-          const report = await readinessReport(context.cwd, await areaHealth(),
+          const report = await readinessReport(context.cwd, {},
             { asOf: context.now(), key: signingKeyFromEnvironment(process.env) });
           if (context.json) return { result: report, findings: [] };
           context.stdout.write(readinessText(report));
