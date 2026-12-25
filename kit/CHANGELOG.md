@@ -6,7 +6,7 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 
 ### Added
 
-- Careful changes in Python projects. The proof that new tests fail without the change runs pytest in the project's existing environment, editable installs and `uv` included, and imports the code without the change. If the environment is missing, unsafe or does not fit that code, the result is inconclusive and the build does not start. Nothing is installed.
+- Careful changes in Python projects. The proof that new tests fail without the change runs pytest in the project's existing environment, editable installs and `uv` included, and imports the code without the change. If the environment is missing, unsafe or does not fit that code, the result is inconclusive and the build does not start. An installed copy of the project never stands in for the code without the change. Nothing is installed.
 
 ### Changed
 

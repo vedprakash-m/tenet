@@ -33,7 +33,7 @@ async function environment(repo: Awaited<ReturnType<typeof tmpRepo>>, pytest = t
 
 async function fixture(t: { after(cleanup: () => Promise<void>): void }, options: {
   source?: string; venv?: boolean; pytest?: boolean; editable?: boolean; requirements?: boolean; mixed?: boolean;
-  linked?: boolean; command?: string; unsafe?: boolean; manifest?: string;
+  linked?: boolean; command?: string; unsafe?: boolean; installed?: Record<string, string>; manifest?: string;
 } = {}) {
   const repo = await tmpRepo("python-baseline");
   t.after(repo.cleanup);
@@ -47,8 +47,9 @@ async function fixture(t: { after(cleanup: () => Promise<void>): void }, options
   const commit = repo.git(["rev-parse", "HEAD"]).trim();
   await repo.write(source, "def greeting():\n    return 'new'\n");
   if (options.requirements) await repo.write("requirements/dev.txt", "pytest\nanother-package==2\n");
+  let site = "";
   if (options.venv ?? true) {
-    const site = await environment(repo, options.pytest ?? true);
+    site = await environment(repo, options.pytest ?? true);
     if (options.editable) {
       const target = path.dirname(path.join(repo.path, source));
       await writeFile(path.join(site, "editable.pth"), "import __editable___greet_finder; __editable___greet_finder.install()\n");
@@ -57,6 +58,11 @@ async function fixture(t: { after(cleanup: () => Promise<void>): void }, options
       await writeFile(path.join(site, "plain.pth"), target + "\n");
     }
     if (options.unsafe) await symlink(path.join(repo.path, "src"), path.join(site, "external_dep"), "junction");
+  }
+  for (const [name, text] of Object.entries(options.installed ?? {})) {
+    const filename = path.join(site, name);
+    await mkdir(path.dirname(filename), { recursive: true });
+    await writeFile(filename, text);
   }
   let cwd = repo.path;
   if (options.linked) {
@@ -205,4 +211,56 @@ test("[AB-1] an active environment outside the project is used when the project 
   process.env.VIRTUAL_ENV = root;
   t.after(() => { if (before === undefined) delete process.env.VIRTUAL_ENV; else process.env.VIRTUAL_ENV = before; });
   assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
+});
+
+// Each test passes on the base code and fails only when the changed copy runs, so a "failed" answer is a false proof.
+const changed = "def greeting():\n    return 'new'\n";
+const record = (name: string) => ({
+  [`${name}-1.0.dist-info/METADATA`]: `Metadata-Version: 2.1\nName: ${name}\nVersion: 1.0\n`,
+  [`${name}-1.0.dist-info/RECORD`]: "greet/__init__.py,,\ngreet/extra.py,,\n",
+});
+
+test("[AB-1] an installed copy of a project outside root and src cannot stand in for the base", async (t) => {
+  for (const installed of [
+    { "greet/__init__.py": changed },
+    { "greet/__init__.py": changed, ...record("greet") },
+  ]) {
+    const { baseline } = await fixture(t, { source: "lib/greet/__init__.py", installed });
+    const result = await baseline("from greet import greeting\n    assert greeting() == 'old'");
+    assert.match(result.failed ? "false proof" : result.reason, /greet only from an installed copy/);
+  }
+});
+
+test("[AB-1] an installed copy is refused also when the test swallows the import error", async (t) => {
+  const { baseline } = await fixture(t, { source: "lib/greet/__init__.py", installed: { "greet/__init__.py": changed } });
+  const result = await baseline("try:\n        import greet\n    except ImportError:\n        greet = None\n    assert greet");
+  assert.match(result.failed ? "false proof" : result.reason, /greet only from an installed copy/);
+});
+
+test("[AB-1] a source folder the test puts on the path wins over the installed copy", async (t) => {
+  const { baseline } = await fixture(t, { source: "lib/greet/__init__.py", installed: { "greet/__init__.py": changed } });
+  assert.deepEqual(await baseline("import sys; sys.path.insert(0, 'lib')\n    from greet import greeting\n    assert greeting() == 'new'"),
+    { failed: true, failure_id: "AB-1" });
+});
+
+test("[AB-1] a namespace package is not completed from an installed copy", async (t) => {
+  const { repo, baseline } = await fixture(t, { source: "src/greet/old.py",
+    installed: { "greet/old.py": changed, "greet/extra.py": changed } });
+  assert.match(JSON.stringify(await baseline("from greet.old import greeting\n    assert greeting() == 'old'")), /failed tagged|did not|passed|reported/i);
+  // The base has no such module, and the change adds it: that is a real failure on the base.
+  await repo.write("src/greet/extra.py", changed);
+  assert.deepEqual(await baseline("from greet.extra import greeting\n    assert greeting() == 'new'"), { failed: true, failure_id: "AB-1" });
+});
+
+test("[AB-1] an installed module the project has no source for proves nothing", async (t) => {
+  const { baseline } = await fixture(t, { source: "src/greet/__init__.py", installed: { "greet/built.py": changed } });
+  const result = await baseline("from greet.built import greeting\n    assert greeting() == 'new'");
+  assert.match(result.failed ? "false proof" : result.reason, /greet\.built could not be imported/);
+});
+
+test("[AB-1] a missing package that only shares a folder name proves nothing", async (t) => {
+  const { repo, baseline } = await fixture(t);
+  await repo.write("app/README.md", "notes\n");
+  const result = await baseline("import app\n    app.run()");
+  assert.match(result.failed ? "false proof" : result.reason, /app could not be imported/);
 });
