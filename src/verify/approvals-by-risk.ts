@@ -182,9 +182,12 @@ export async function approvalsOwed(input: {
       nobody = true;
       unread.push("The committers of this change could not all be read, so no approval counts.");
     } else {
-      for (const account of [...writers, ...(policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? [])]) {
-        const who = person.ofAccount(account);
-        if (who) wrote.add(who);
+      // Every account an owner lists speaks for them, also one that is a bot.
+      const accounts = new Set([pr.author ?? "", ...writers, ...(policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? [])]
+        .map((name) => name.toLowerCase()));
+      for (const owner of policy.owners ?? []) {
+        const who = person.ofOwner(owner.id);
+        if (who && owner.forge_accounts?.some((name) => accounts.has(name.toLowerCase()))) wrote.add(who);
       }
     }
   }
