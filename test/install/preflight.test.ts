@@ -177,6 +177,30 @@ test("preflight detects Node Vitest, package setup, hosts and deterministic plan
   ]);
 });
 
+for (const [name, files, setup, command] of [
+  ["a declared test extra", { "pyproject.toml": "[project]\nname = 'x'\n[project.optional-dependencies]\ntest = ['pytest']\n" },
+    'pip install -e ".[test]"', "python -m pytest"],
+  ["a dotted test extra", { "pyproject.toml": "[project]\nname = 'x'\noptional-dependencies.test = ['pytest']\n" },
+    'pip install -e ".[test]"', "python -m pytest"],
+  ["no test extra", { "pyproject.toml": "[project]\nname = 'x'\n[project.optional-dependencies]\ndev = ['ruff']\n[tool.x]\ntest = 1\n" },
+    "pip install -e . pytest", "python -m pytest"],
+  ["uv", { "pyproject.toml": "[project]\nname = 'x'\n", "uv.lock": "version = 1\n" },
+    "pip install uv && uv sync --all-extras --all-groups", "uv run --no-sync python -m pytest"],
+  ["requirements only", { "requirements.txt": "pytest\n" }, "pip install -r requirements.txt", "python -m pytest"],
+  ["npm before uv", { "package-lock.json": "{}\n", "pyproject.toml": "[project]\nname = 'x'\n", "uv.lock": "version = 1\n" },
+    "npm ci", "python -m pytest"],
+] as const) {
+  test(`preflight writes a Python check that can find pytest: ${name}`, async (t) => {
+    const repo = await tmpRepo("install-python-setup");
+    t.after(repo.cleanup);
+    for (const [file, text] of Object.entries(files)) await repo.write(file, text);
+    await commit(repo);
+    const result = await preflight({ cwd: repo.path, yes: true, environment: githubEnvironment });
+    assert.deepEqual(result.facts.runner?.package_manager_setup, [setup]);
+    assert.equal(result.facts.runner?.command, `${command} --junitxml=.tenet/reports/test.xml`);
+  });
+}
+
 test("preflight injects Windows shim requirements into detected hosts", async (t) => {
   const repo = await tmpRepo("install-local-host-selection");
   t.after(repo.cleanup);

@@ -206,16 +206,29 @@ function runnerCommand(kind: RunnerKind): Pick<RunnerFact, "command" | "report" 
   }
 }
 
+/** Whether pyproject.toml declares an optional `test` dependency group, which pip reads as the extra `test`. */
+function declaresTestExtra(pyproject: string): boolean {
+  let table = "";
+  for (const raw of pyproject.split(/\r?\n/)) {
+    const header = /^\s*\[([^\[\]]+)\]\s*(?:#.*)?$/.exec(raw)?.[1];
+    if (header !== undefined) table = header.replace(/["'\s]/g, "");
+    else if (table === "project.optional-dependencies" && /^\s*(?:test|"test"|'test')\s*=/.test(raw)) return true;
+    else if (table === "project" && /^\s*optional-dependencies\s*\.\s*(?:test|"test"|'test')\s*=/.test(raw)) return true;
+  }
+  return false;
+}
+
 async function packageManagerSetup(cwd: string): Promise<string[]> {
   for (const [filename, commands] of [
     ["package-lock.json", ["npm ci"]],
     ["pnpm-lock.yaml", ["corepack enable && pnpm install --frozen-lockfile"]],
     ["yarn.lock", ["corepack enable && yarn install --immutable"]],
-    ["uv.lock", ["pip install uv && uv sync"]],
+    ["uv.lock", ["pip install uv && uv sync --all-extras --all-groups"]],
   ] as const) {
     if (await optionalRead(path.join(cwd, filename)) !== null) return [...commands];
   }
-  if (await optionalRead(path.join(cwd, "pyproject.toml")) !== null) return ['pip install -e ".[test]"'];
+  const pyproject = await optionalRead(path.join(cwd, "pyproject.toml"));
+  if (pyproject !== null) return [declaresTestExtra(pyproject) ? 'pip install -e ".[test]"' : "pip install -e . pytest"];
   if (await optionalRead(path.join(cwd, "requirements.txt")) !== null) return ["pip install -r requirements.txt"];
   if (await optionalRead(path.join(cwd, "go.mod")) !== null) return ["go mod download"];
   return [];
@@ -478,6 +491,8 @@ export async function preflight(options: PreflightOptions = {}): Promise<Preflig
     kind: runnerKind,
     ...runnerBase,
     ...((runnerKind === "ctrf" || runnerKind === "other") && ownCommand ? { command: ownCommand } : {}),
+    // `uv sync` installs into the project's own environment, which only `uv run` uses.
+    ...(runnerKind === "pytest" && setup.some((command) => command.includes("uv sync")) ? { command: `uv run --no-sync ${runnerBase.command}` } : {}),
     package_manager_setup: setup,
   } : customTestCommand ? customRunner(customTestCommand, setup) : null;
   const jobs = await inspectCi(cwd, runner, ownCommand);
