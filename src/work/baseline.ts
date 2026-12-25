@@ -1,4 +1,5 @@
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, rmdir, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { confine } from "../core/fs.js";
@@ -15,7 +16,15 @@ const testReports: Partial<Record<string, "xml" | "json">> =
   { junit: "xml", ctrf: "json", "go-test-json": "json", "jest-json": "json" };
 
 /** Manifests of ecosystems whose installed packages this cannot yet judge. */
-const otherManifests = /^(requirements.*\.txt|pyproject\.toml|setup\.py|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(\.kts)?|.*\.(csproj|sln))$/;
+const otherManifests = /^(Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(\.kts)?|.*\.(csproj|sln))$/;
+const pythonManifest = (name: string) => /^(pyproject\.toml|setup\.py|setup\.cfg|requirements(?:[-_.].*)?\.txt|Pipfile(?:\.lock)?|poetry\.lock|uv\.lock|environment\.ya?ml)$/i.test(path.posix.basename(name)) ||
+  /(?:^|\/)requirements\/[^/]+\.txt$/i.test(name);
+const pythonRoot = (name: string) => /^(pyproject\.toml|setup\.py|setup\.cfg|requirements(?:[-_.].*)?\.txt)$/i.test(name);
+const unsupported = (name: string) => otherManifests.test(name) || name === "environment.yml" || name === "environment.yaml" ||
+  name === "conda-lock.yml" || name === "poetry.lock" || name === ".pnp.cjs";
+const ecosystem = (name: string) => name === "go.mod" ? "Go" : name === "Cargo.toml" ? "Rust" :
+  name === "pom.xml" || /^build\.gradle/.test(name) ? "Java" : /^(environment\.ya?ml|conda-lock\.yml)$/.test(name) ? "conda" :
+    name === "poetry.lock" ? "poetry" : name;
 
 function inside(directory: string, target: string): boolean {
   const relative = path.relative(directory, target);
@@ -48,6 +57,205 @@ async function changedDependencies(cwd: string, checkout: string): Promise<strin
     path.posix.basename(name) === "package.json" || lockfiles.test(path.posix.basename(name))));
   for (const name of [...names].sort()) {
     if (await dependencyText(path.join(cwd, name)) !== await dependencyText(path.join(checkout, name))) return name;
+  }
+  return null;
+}
+
+async function pythonChanged(cwd: string, checkout: string): Promise<string | null> {
+  const listed = (await git(["ls-files", "-z"], { cwd: checkout })) +
+    (await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd }));
+  const names = [...new Set(listed.split("\0").filter((name) => pythonManifest(name)))].sort();
+  for (const name of names) {
+    const before = await readFile(path.join(checkout, name), "utf8").then((text) => text.replaceAll("\r\n", "\n"), () => null);
+    const after = await readFile(path.join(cwd, name), "utf8").then((text) => text.replaceAll("\r\n", "\n"), () => null);
+    if (before !== after) return name;
+  }
+  return null;
+}
+
+type PythonCommand = { executable: string; args: string[]; tail: string };
+type PythonEnvironment = { command: PythonCommand; roots: string[]; sites: string[]; executable: string; args: string[] };
+
+function pythonCommand(command: string): PythonCommand | null {
+  const match = /^(?:"([^"]+)"|([^\s]+))\s+(?:(-3)\s+)?-m\s+pytest(?:\s+(.*))?$/.exec(command.trim());
+  if (match && /(?:^|[\\/])(?:python(?:3(?:\.\d+)?)?|py)(?:\.exe)?$/i.test(match[1] ?? match[2] ?? "")) {
+    return { executable: match[1] ?? match[2]!, args: match[3] ? [match[3]] : [], tail: match[4] ?? "" };
+  }
+  const direct = /^(?:"([^"]+)"|([^\s]+))(?:\s+(.*))?$/.exec(command.trim());
+  if (direct && /(?:^|[\\/])pytest(?:\.exe)?$/i.test(direct[1] ?? direct[2] ?? "")) {
+    return { executable: "pytest", args: [], tail: direct[3] ?? "" };
+  }
+  return null;
+}
+
+function quoted(value: string): string {
+  return `"${value.replaceAll('"', '\\"')}"`;
+}
+
+async function pythonInterpreter(worktree: string, command: PythonCommand): Promise<{ executable: string; args: string[]; venv?: string }> {
+  const main = await mainCheckout(worktree);
+  const token = command.executable;
+  if (token.includes("/") || token.includes("\\")) {
+    for (const root of [worktree, main]) {
+      const candidate = path.isAbsolute(token) ? token : path.resolve(root, token);
+      if (await lstat(candidate).then(() => true, () => false)) {
+        const parent = path.dirname(path.dirname(candidate));
+        return { executable: candidate, args: command.args,
+          ...(await lstat(path.join(parent, "pyvenv.cfg")).then(() => true, () => false) ? { venv: parent } : {}) };
+      }
+    }
+  }
+  for (const root of [worktree, main]) {
+    const local = executable(path.join(root, ".venv"));
+    if (await lstat(local).then(() => true, () => false)) return { executable: local, args: [], venv: path.join(root, ".venv") };
+  }
+  if (process.env.VIRTUAL_ENV) {
+    const local = executable(process.env.VIRTUAL_ENV);
+    if (await lstat(local).then(() => true, () => false)) return { executable: local, args: [], venv: process.env.VIRTUAL_ENV };
+  }
+  return { executable: token === "pytest" ? (process.platform === "win32" ? "python" : "python3") : token, args: command.args };
+}
+
+function executable(root: string): string {
+  return path.join(root, process.platform === "win32" ? "Scripts" : "bin", process.platform === "win32" ? "python.exe" : "python");
+}
+
+function probePython(executable: string, args: string[], venv?: string): { sites: string[]; pytest: boolean } | null {
+  const script = "import json,os,site,sys,sysconfig,importlib.util; p=sys.prefix; b=sys.base_prefix; " +
+    `v=${venv ? JSON.stringify(venv) : "None"}; c=os.path.join(v,'pyvenv.cfg') if v else None; ` +
+    "s=[sysconfig.get_path('purelib'),sysconfig.get_path('platlib')]; system=False\n" +
+    "try:\n with open(c,encoding='utf-8') as f: system=any(x.strip().lower().startswith('include-system-site-packages') and x.split('=',1)[1].strip().lower()=='true' for x in f)\n" +
+    "except (OSError,TypeError): pass\n" +
+    "if v: s=[os.path.join(v,'Lib','site-packages') if os.name=='nt' else os.path.join(v,'lib','python%d.%d'%sys.version_info[:2],'site-packages')]\n" +
+    "if not v: s+=site.getsitepackages()\n" +
+    "if v and system: s+=site.getsitepackages([b,sys.base_exec_prefix])\n" +
+    "s=list(dict.fromkeys(x for x in s if x and os.path.basename(x) in ('site-packages','dist-packages')))\n" +
+    "sys.path.extend(s)\n" +
+    "print(json.dumps({'sites':s,'pytest':importlib.util.find_spec('pytest') is not None}))";
+  const result = spawnSync(executable, [...args, "-I", "-S", "-c", script], { encoding: "utf8", windowsHide: true, timeout: 10_000,
+    env: { ...process.env, PYTHONPATH: "", PYTHONNOUSERSITE: "1" } });
+  if (result.status !== 0) return null;
+  try {
+    const parsed = JSON.parse(result.stdout.trim()) as { sites?: string[]; pytest?: boolean };
+    return Array.isArray(parsed.sites) && typeof parsed.pytest === "boolean" ? { sites: parsed.sites, pytest: parsed.pytest } : null;
+  } catch { return null; }
+}
+
+async function projectNames(checkout: string, worktree: string): Promise<Set<string>> {
+  const names = new Set<string>();
+  for (const root of [checkout, worktree]) {
+    for (const base of [root, path.join(root, "src")]) {
+      const entries = await readdir(base, { withFileTypes: true }).catch(() => []);
+      for (const entry of entries) {
+        if (entry.name.startsWith(".") || ["tests", "test", "node_modules"].includes(entry.name)) continue;
+        if (entry.isDirectory() || entry.isSymbolicLink()) names.add(entry.name);
+        else if (entry.name.endsWith(".py")) names.add(entry.name.slice(0, -3));
+      }
+    }
+    const manifest = await readFile(path.join(root, "pyproject.toml"), "utf8").catch(() => "");
+    const project = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(manifest)?.[1];
+    if (project) names.add(project.replaceAll("-", "_"));
+  }
+  return names;
+}
+
+async function pythonSites(sites: string[], checkout: string, worktree: string): Promise<{ sites: string[]; paths: string[]; reason?: string }> {
+  const roots = [...new Set([await realpath(worktree), await realpath(await mainCheckout(worktree))])];
+  const names = await projectNames(checkout, worktree);
+  const safe: string[] = [], paths: string[] = [];
+  for (const site of sites) {
+    const real = await realpath(site).catch(() => null);
+    if (!real) continue;
+    if (roots.some((root) => inside(root, real) && !path.relative(root, real).split(path.sep).includes(".venv"))) continue;
+    if (safe.includes(real)) continue;
+    safe.push(real);
+    const queue = [{ at: real, depth: 0, top: "" }];
+    for (let index = 0; index < queue.length; index += 1) {
+      const { at, depth, top } = queue[index]!;
+      const entries = await readdir(at, { withFileTypes: true }).catch(() => null);
+      if (!entries) return { sites: safe, paths, reason: `Python environment ${at} cannot be read` };
+      for (const entry of entries) {
+        const filename = path.join(at, entry.name);
+        if (entry.isSymbolicLink()) {
+          const target = await realpath(filename).catch(() => null);
+          if (!target || roots.some((root) => inside(root, target))) {
+            if (names.has(top || entry.name.replace(/\.py$/, ""))) continue;
+            return { sites: safe, paths, reason: `Python dependency ${top || entry.name} links back to the checkout or cannot be resolved` };
+          }
+          if (depth < 3 && await stat(target).then((item) => item.isDirectory(), () => false)) {
+            queue.push({ at: target, depth: depth + 1, top: top || entry.name });
+          }
+        } else if (depth < 3 && entry.isDirectory() && !entry.name.startsWith(".") && !entry.name.endsWith(".dist-info") &&
+          entry.name !== "__pycache__") {
+          queue.push({ at: filename, depth: depth + 1, top: top || entry.name });
+        } else if (depth === 0 && entry.name.endsWith(".pth")) {
+          const text = await readFile(filename, "utf8").catch(() => null);
+          if (text === null) return { sites: safe, paths, reason: `Python environment file ${entry.name} cannot be read` };
+          for (const line of text.split(/\r?\n/).map((item) => item.trim()).filter(Boolean)) {
+            if (line.startsWith("#") || /^import\s/.test(line)) continue;
+            const target = await realpath(path.resolve(real, line)).catch(() => null);
+            if (!target || roots.some((root) => inside(root, target))) continue;
+            if (!paths.includes(target)) paths.push(target);
+          }
+        }
+      }
+    }
+  }
+  return { sites: safe, paths };
+}
+
+async function pythonEnvironment(worktree: string, checkout: string, command: PythonCommand): Promise<PythonEnvironment | { reason: string }> {
+  const selected = await pythonInterpreter(worktree, command);
+  let probe = probePython(selected.executable, selected.args, selected.venv);
+  if (!probe && !selected.venv && !selected.executable.includes("/") && !selected.executable.includes("\\")) {
+    const fallback = selected.executable === "python" && process.platform !== "win32" ? "python3" :
+      selected.executable === "python3" && process.platform === "win32" ? "python" : undefined;
+    if (fallback) { selected.executable = fallback; probe = probePython(fallback, []); }
+  }
+  if (!probe) return { reason: "the project's Python interpreter is unavailable; install or select it in the project environment" };
+  if (!probe.pytest) return { reason: "pytest is not installed in the project's Python environment; install it there before pinning" };
+  const safe = await pythonSites(probe.sites, checkout, worktree);
+  if (safe.reason) return { reason: safe.reason };
+  return { command, executable: selected.executable, args: selected.args, roots: [await realpath(worktree), await realpath(await mainCheckout(worktree))],
+    sites: [...safe.sites, ...safe.paths] };
+}
+
+async function pythonBootstrap(temporary: string, checkout: string, environment: PythonEnvironment): Promise<string> {
+  const script = path.join(temporary, "python-baseline.py");
+  const source = `import importlib.machinery, os, runpy, shutil, sys\n` +
+    `roots = ${JSON.stringify(environment.roots)}\n` +
+    `sites = ${JSON.stringify(environment.sites)}\n` +
+    `checkout = ${JSON.stringify(checkout)}\n` +
+    `def inside(root, item):\n try: return os.path.commonpath([os.path.realpath(root), os.path.realpath(item)]) == os.path.realpath(root)\n except ValueError: return False\n` +
+    `sys.path[:] = [item for item in sys.path if not any(inside(root, item) for root in roots)]\n` +
+    `sys.path.extend(sites)\n` +
+    `sys.path.insert(0, checkout)\n` +
+    `if os.path.isdir(os.path.join(checkout, 'src')): sys.path.insert(0, os.path.join(checkout, 'src'))\n` +
+    `sys.dont_write_bytecode = True\n` +
+    `if hasattr(sys, 'pycache_prefix'): sys.pycache_prefix = ${JSON.stringify(path.join(temporary, "pycache"))}\n` +
+    `else:\n for root, dirs, files in os.walk(checkout):\n  if '__pycache__' in dirs: shutil.rmtree(os.path.join(root, '__pycache__'), ignore_errors=True)\n` +
+    `class Guard:\n def find_spec(self, fullname, path=None, target=None):\n` +
+    `  spec = importlib.machinery.PathFinder.find_spec(fullname, path)\n` +
+    `  if spec:\n` +
+    `   locations = ([spec.origin] if spec.origin else []) + list(spec.submodule_search_locations or [])\n` +
+    `   if any(any(inside(root, item) for root in roots) for item in locations):\n` +
+    `    raise ModuleNotFoundError("No module named '%s' (links back to checkout)" % fullname)\n` +
+    `  return spec\n` +
+    `sys.meta_path.insert(0, Guard())\n` +
+    `sys.argv = ['pytest'] + sys.argv[1:]\n` +
+    `runpy.run_module('pytest', run_name='__main__', alter_sys=True)\n`;
+  await writeFile(script, source);
+  return `${quoted(environment.executable)}${environment.args.length ? " " + environment.args.map(quoted).join(" ") : ""} -S ${quoted(script)}${environment.command.tail ? " " + environment.command.tail : ""}`;
+}
+
+async function pythonFailure(report: Buffer, checkout: string, worktree: string): Promise<string | null> {
+  const names = await projectNames(checkout, worktree);
+  const text = report.toString("utf8");
+  const missing = /(?:ModuleNotFoundError|ImportError):\s*(?:No module named\s+['"]([^'"]+)['"]|cannot import name\s+['"][^'"]+['"]\s+from\s+['"]([^'"]+)['"])([^<\n]*)/g;
+  for (const match of text.matchAll(missing)) {
+    const module = (match[1] ?? match[2] ?? "").split(".")[0] ?? "";
+    if (module && match[3]?.includes("links back to checkout")) return `Python dependency ${module} links back to the checkout`;
+    if (module && !names.has(module)) return `Python dependency ${module} is missing; install it in the project's environment before pinning`;
   }
   return null;
 }
@@ -106,11 +314,22 @@ async function mainCheckout(cwd: string): Promise<string> {
  * Lets the clone use the project's installed Node packages, through one link and installing nothing. Returns the
  * link to remove, or why the baseline cannot be trusted with these dependencies. Other ecosystems are not guessed.
  */
-async function linkDependencies(worktree: string, checkout: string): Promise<{ link?: string; reason?: string }> {
-  const names = await readdir(checkout);
-  const other = names.find((name) => otherManifests.test(name) || name === ".pnp.cjs");
-  if (other) return { reason: `${other} is present, and only Node's node_modules are supported for a baseline` };
-  if (names.includes("node_modules")) return {};
+async function linkDependencies(worktree: string, checkout: string, pythonChecks = false): Promise<{ link?: string; reason?: string }> {
+  const checkoutNames = await readdir(checkout);
+  const names = [...new Set([...checkoutNames, ...(await readdir(worktree))])];
+  const other = names.find(unsupported);
+  if (other) return { reason: `${ecosystem(other)} (${other}) is present, and this ecosystem is not supported for a baseline` };
+  const python = names.find(pythonRoot);
+  if (python && !pythonChecks && !names.includes("package.json")) {
+    return { reason: `${python} is present, and only Node's node_modules are supported for a baseline` };
+  }
+  const pyprojects = await Promise.all([checkout, worktree].map((root) =>
+    readFile(path.join(root, "pyproject.toml"), "utf8").catch(() => "")));
+  if (pyprojects.some((pyproject) => /^\s*\[tool\.poetry\]/m.test(pyproject) && !/^\s*\[project\]/m.test(pyproject))) {
+    return { reason: "poetry is present, and poetry-only projects are not supported for a baseline" };
+  }
+  if (pythonChecks && !names.includes("package.json")) return {};
+  if (checkoutNames.includes("node_modules")) return {};
   // A linked worktree, such as the runner's, usually has no packages of its own; the main checkout has them.
   const cwd = await lstat(path.join(worktree, "node_modules")).then(() => worktree, () => mainCheckout(worktree));
   // A main checkout that is, or keeps its packages, inside another worktree would hand the change its own baseline.
@@ -164,6 +383,7 @@ export async function runBaseline(input: {
   cwd: string; commit: string; policy: Policy; tests: readonly string[]; cases: readonly string[];
 }): Promise<BaselineRun> {
   const checks = Object.entries(input.policy.checks ?? {}).filter(([, check]) => testReports[check.report]);
+  const pythonChecks = checks.map(([, check]) => pythonCommand(check.run)).filter((item): item is PythonCommand => item !== null);
   if (!input.cases.length) return { failed: false, reason: "no acceptance case is proven by a test" };
   if (!checks.length) return { failed: false, reason: "the policy has no check with a test report" };
   const temporary = await mkdtemp(path.join(tmpdir(), "tenet-baseline-"));
@@ -186,20 +406,37 @@ export async function runBaseline(input: {
     await git([...quiet, "add", "--force", "--", ...input.tests], { cwd: checkout });
     await git([...quiet, "-c", "user.name=Tenet", "-c", "user.email=tenet@localhost", "-c", "commit.gpgsign=false",
       "commit", "--quiet", "--no-verify", "--allow-empty", "-m", "pinned tests"], { cwd: checkout });
-    const dependencies = await linkDependencies(input.cwd, checkout);
+    const dependencies = await linkDependencies(input.cwd, checkout, pythonChecks.length > 0);
     if (dependencies.reason) return { failed: false, reason: dependencies.reason };
     link = dependencies.link;
+    const python = pythonChecks.length ? await pythonEnvironment(input.cwd, checkout, pythonChecks[0]!) : undefined;
+    if (python && "reason" in python) return { failed: false, reason: python.reason };
+    if (pythonChecks.length) {
+      const changed = await pythonChanged(input.cwd, checkout);
+      if (changed) return { failed: false, reason: `${changed} asks for other dependencies than the code without the change, so the installed packages are not that code's` };
+    }
     const reports: TestReport[] = [];
     for (const [name, check] of checks) {
+      const pythonCheck = pythonCommand(check.run);
+      if (!pythonCheck && /^(?:python(?:3)?|py|pytest)(?:\s|$)/i.test(check.run.trim())) {
+        return { failed: false, reason: `check ${name} is not a supported Python pytest command for a baseline` };
+      }
       const reportPath = await confine(check.report_path ?? `.tenet/reports/${name}.${testReports[check.report]}`, checkout);
       await mkdir(path.dirname(reportPath), { recursive: true });
       await rm(reportPath, { force: true });
-      const result = await executeCommand(check.run,
+      const command = pythonCheck && python && "sites" in python
+        ? await pythonBootstrap(temporary, checkout, { ...python, command: pythonCheck }) : check.run;
+      const result = await executeCommand(command,
         { cwd: checkout, timeoutMs: (check.timeout_minutes ?? 30) * 60_000, ci: false });
       if (result.timedOut) return { failed: false, reason: `check ${name} timed out` };
       if (check.report_from === "stdout") await writeFile(reportPath, result.stdout);
       try {
-        const report = await parseBundledReport(check.report as TestReportKind, await readFile(reportPath),
+        const raw = await readFile(reportPath);
+        if (pythonCheck) {
+          const missing = await pythonFailure(raw, checkout, input.cwd);
+          if (missing) return { failed: false, reason: missing };
+        }
+        const report = await parseBundledReport(check.report as TestReportKind, raw,
           input.policy.specs.id_prefix);
         if (report.inconclusive || report.teardown_failed) {
           return { failed: false, reason: `check ${name} did not finish its run` };

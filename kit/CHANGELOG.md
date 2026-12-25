@@ -2,6 +2,12 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.4.7
+
+### Added
+
+- Careful Python baselines can use an existing pytest environment, including editable installs, without importing the change into the baseline. Unsafe or missing environments are inconclusive; nothing is installed.
+
 ## 0.4.6
 
 > None of this has been tried on a live GitHub project, and no real security key has been tried. The live real-sandbox careful-lane proof remains pending.
