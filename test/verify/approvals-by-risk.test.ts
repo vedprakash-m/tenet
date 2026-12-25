@@ -21,7 +21,7 @@ const criteria = JSON.stringify({ schema_version: 1, work: "CP-0001", implements
   acceptance: [{ id: "AB-1", text: "Works", class: "outcome", methods: ["test"], pass_rule: "binary", test_ids: [] }] });
 
 type Review = { actor: string; state?: string; at?: string; old?: boolean };
-type Setup = {
+type Setup = { committers?: string[] | null;
   level?: "observe" | "protect" | "verify"; lane?: string | null; baseLane?: string; definedBy?: string;
   author?: string; reviews?: Review[]; noReviews?: boolean; storedDismissal?: string; raised?: number; unlisted?: boolean;
   forgedBy?: string; secondPacket?: string; packetText?: string;
@@ -137,6 +137,10 @@ async function world(t: TestContext, setup: Setup = {}) {
     checkout: async () => ({ cwd: repo.path, stale: false, close: async () => {} }),
     forge: { getPullRequest: async () => ({ ...pull }), findPullRequests: async () => [{ ...pull }], latestRun: async () => run,
       downloadBundles: async () => ({ total: 1, missing: 0, bundles: [bundle] }),
+      ...(setup.committers === undefined ? {} : { pullRequestCommitters: async () => {
+        if (setup.committers === null) throw new Error("a commit has no linked account");
+        return setup.committers!;
+      } }),
       ...(setup.noReviews ? {} : { pullRequestReviews: async () => { asked++; const now = structuredClone(reviews); during.reviews?.(++read); return now; } }),
       upsertCheckRun: async ({ summary, conclusion }) => { published.push(summary); conclusions.push(conclusion); } },
   });
@@ -386,4 +390,16 @@ test("[CP-0032] two answers in either order, and one a replaced job lost, are re
   reviews.splice(0, reviews.length, bob, ann);
   assert.equal((await recheck("bob")).conclusion, one);
   assert.equal((await recheck("ann")).conclusion, one);
+});
+
+test("at assure a review by someone who committed to the change, or with committers unknown, does not count", async (t) => {
+  const bob = { lane: "careful", reviews: [{ actor: "bob" }] } as const;
+  const approvalsLine = async (level: "verify" | "assure", committers?: string[] | null) =>
+    (await world(t, { ...bob, reviews: [...bob.reviews], level, ...(committers === undefined ? {} : { committers }) })).why;
+  assert.doesNotMatch(await approvalsLine("assure", ["someone"]), owed, "an independent reviewer");
+  for (const [name, committers] of [["committed", ["someone", "bob"]], ["unknown", null], ["no list", undefined]] as const) {
+    assert.match(await approvalsLine("assure", committers === undefined ? undefined : committers && [...committers]), owed, name);
+  }
+  assert.doesNotMatch(await approvalsLine("verify", ["someone", "bob"]), owed, "verify is as before");
+  assert.doesNotMatch(await approvalsLine("verify", null), owed, "verify is as before");
 });

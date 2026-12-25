@@ -1124,6 +1124,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   let everyAccount = false;
   const waiverSubject = async (number: number) => {
     const pull = pr?.number === number ? pr : await forge.getPullRequest(number);
+    if (everyAccount && !forge.pullRequestCommitters) throw new Error("the committers cannot be read");
     return { author: pull.author ?? "", committers: await forge.pullRequestCommitters?.(number, everyAccount) ?? [] };
   };
   const head = commit(event.kind === "workflow_run" && pr?.mergeCommit === event.run.head
@@ -1172,6 +1173,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           if (!loaded || loaded.warning || loaded.ref !== base) {
             throw new MergeGroupRefusal("merge-queue target policy or kit unavailable; re-run the test workflow at the target");
           }
+          everyAccount = loaded.policy.level === "assure";
           workflow = options.workflow ?? loaded.policy.ci?.test_workflow ?? "Tenet tests";
           if (!matchesWorkflow(run, workflow)) {
             throw new MergeGroupRefusal("merge-queue run does not match the target test workflow; re-run the configured test workflow");
@@ -1212,6 +1214,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           }
           return undefined;
         });
+        everyAccount ||= (loaded?.policy.level ?? policyLevelHint) === "assure";
         data = await verifiedBundles(downloaded.bundles, run, base, workflow, forge);
         if (!pr && data.some(({ bundle }) => bundle.tested.commit !== run?.head)) {
           throw new Error("non-PR tested revision differs from workflow run");

@@ -1022,7 +1022,8 @@ export async function persistDecisionAnswer(input: {
       await prepare(snapshot);
       if (!input.delegation || !delegationNeeded(snapshot, event.repository, "pr-" + pr)) return;
       const source = input.delegation.committers;
-      committers = typeof source === "function" ? await source().catch(() => []) : source;
+      // A list that cannot be read stays unknown: no delegation counts without it.
+      committers = typeof source === "function" ? await source().catch(() => undefined) : source;
     });
   return { kept, filename, result: kept ? result! : { ...result!, decision: null } };
 }
