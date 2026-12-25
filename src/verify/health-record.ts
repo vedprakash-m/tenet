@@ -5,7 +5,7 @@ import { match, type Policy } from "../policy/index.js";
 import { healthAreaDefinitions } from "../policy/load.js";
 import { jcs, sha256 } from "../core/hash.js";
 import type { Decision, HealthBaseline, ProofCard } from "../types/generated.js";
-import { decisionRecordFilter, decisionRevision } from "./decisions.js";
+import { decisionRecordFilter, decisionRevision, sameLogin } from "./decisions.js";
 import { delegationGiverAccount, type DelegationHealthContext } from "./delegation-replies.js";
 import { storedDecisionValid } from "./person-present.js";
 import { evaluateHealth, healthCheckScope, protectedHealthCheck, reportSlots, type HealthResult, type Indicator } from "./health.js";
@@ -220,6 +220,13 @@ export function applyHealthDecisions(input: {
       .map(({ decision }) => jcs({ scope: decision.scope ?? null, expiry: decision.expiry ?? null })));
     if (different.size > 1) continue;
     for (const { decision, account, record_key } of eligible) {
+      // At `assure` it is the owner, with every account they list, who must not have written the change.
+      const written = [subject.author, ...subject.committers, ...bots];
+      if (policy.level === "assure" && policy.owners?.some((owner) => account && owner.forge_accounts?.includes(account) &&
+          owner.forge_accounts.some((own) => written.some((writer) => sameLogin(own, writer))))) {
+        notes.push("TN-GATE-SELF-WAIVE " + result.indicator);
+        continue;
+      }
       const scope = decision.scope;
       if (!scope || typeof scope !== "object" || !("area" in scope) || typeof scope.area !== "string" ||
           !("indicator" in scope) || typeof scope.indicator !== "string") continue;

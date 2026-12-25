@@ -15,6 +15,7 @@ export const newCommand: CommandSpec = {
       ...(stringOption(context, "--base") ? { base: stringOption(context, "--base") ?? "" } : {}),
       ...(stringOption(context, "--parent") ? { parent: stringOption(context, "--parent") ?? "" } : {}),
       ...(stringOption(context, "--purpose") ? { purpose: stringOption(context, "--purpose") ?? "" } : {}),
+      ...(stringOption(context, "--request") ? { request: stringOption(context, "--request") ?? "" } : {}),
       ...(stringOption(context, "--improvement") ? { improvement: stringOption(context, "--improvement") ?? "" } : {}),
     }, { cwd: context.cwd, now: context.now }));
   },

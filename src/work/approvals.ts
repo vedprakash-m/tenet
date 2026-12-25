@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { catFileBatch, git } from "../core/git.js";
+import { catFileBatch, git, forgeRepository } from "../core/git.js";
 import { sha256 } from "../core/hash.js";
 import type { NextAction } from "../views/next.js";
 import { APPROVE_DEFINITION, definitionChoices } from "../verify/approval.js";
@@ -29,13 +29,6 @@ async function decisionFiles(cwd: string): Promise<Array<[string, Stored]>> {
       throw fail("TN-SCHEMA", words.message, words.fix);
     }
   });
-}
-
-/** `owner/name` of this clone's forge repository, or null when its origin is not a forge address. */
-async function repositoryName(cwd: string): Promise<string | null> {
-  const url = await git(["config", "--get", "remote.origin.url"], { cwd }).then((value) => value.trim(), () => "");
-  const match = /^(?:[a-z+]+:\/\/(?:[^@/]+@)?[^/]+\/|[^@/:]+@[^:/]+:)([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(url);
-  return match?.[1]?.toLowerCase() ?? null;
 }
 
 async function fileDigest(identity: Work, name: string): Promise<string | null> {
@@ -77,7 +70,7 @@ async function recordedAnswers(identity: Work): Promise<Answers> {
   const none: Answers = { requests: new Map(), answers: [], records: [], files: [] };
   const files = await decisionFiles(identity.cwd);
   if (!files.length) return none;
-  const repository = await repositoryName(identity.cwd);
+  const repository = await forgeRepository(identity.cwd);
   const definition = await fileDigest(identity, "definition.md");
   const criteria = await fileDigest(identity, "criteria.json");
   if (!repository || !definition || !criteria) return none;

@@ -567,6 +567,18 @@ export type Evidence = {
   base?: string;
 };
   claims: Array<string>;
+  observation?: {
+  type: "external-holdout";
+  repository: string;
+  tested_commit: string;
+  policy_digest: string;
+  check: string;
+  complete: boolean;
+  passed: boolean;
+  isolation: "declared";
+  check_run_id: number;
+  app_id: number;
+};
   kind?: "check" | "measurement" | "attestation" | "observation" | "review" | "proof" | "simulation" | "differential" | string;
   method: string;
   cases?: {
@@ -724,6 +736,46 @@ export type HealthOverlay = {
   health_basis_digest: string;
   snapshot_sha256: string;
   entries: Record<string, Record<string, never>>;
+};
+
+export type IntakeDisposition = {
+  id: string;
+  prev: Array<string>;
+  type: "intake.disposition";
+  time: string;
+  by: string;
+  data: {
+  request: string;
+  source: string;
+  disposition: "admitted";
+  reason: string;
+  work: string;
+  work_created_event: string;
+} | {
+  request: string;
+  source: string;
+  disposition: "linked";
+  reason: string;
+  work: string;
+} | {
+  request: string;
+  source: string;
+  disposition: "deferred";
+  reason: string;
+  review_after: string;
+} | {
+  request: string;
+  source: string;
+  disposition: "rejected";
+  reason: string;
+} | {
+  request: string;
+  source: string;
+  disposition: "already-resolved";
+  reason: string;
+  work?: string;
+  resolution?: string;
+};
 };
 
 export type Interview = {
@@ -995,6 +1047,49 @@ export type Packet = {
 };
 
 export type ProofCard = {
+  "x-mutation"?: Array<{
+  check: string;
+  dimension: string;
+  evidence: {
+  id?: string;
+  subject: {
+  kind: string;
+  digest: string;
+  base?: string;
+};
+  claims: Array<string>;
+  kind?: "check" | "measurement" | "attestation" | "observation" | "review" | "proof" | "simulation" | "differential" | string;
+  method: string;
+  cases?: {
+  expected: number;
+  executed: number;
+  passed: number;
+  skipped: number;
+};
+  result: "pass" | "fail" | "inconclusive" | "skipped" | "unknown";
+  strength?: {
+  provenance?: "local" | "ci" | "ci-observed";
+  independence?: "self" | "same-definition" | "different-definition" | "different-model-family" | "person";
+};
+  producer: {
+  source: "ci" | "local";
+  verifier_version?: string;
+  policy_revision?: string;
+  workflow_run?: string;
+};
+  inputs?: {
+  runner_image?: string;
+  lockfile?: string;
+  check_definition?: string;
+};
+  valid_until?: string;
+  payload?: unknown;
+  identity?: {
+  run: string;
+  attempt: number;
+};
+};
+}>;
   schema_version: 1;
   evaluation_id: string;
   tested: {
@@ -1214,6 +1309,8 @@ export type TenetYaml = {
 };
   holdout?: {
   mode: "external" | "in-repo";
+  check?: string;
+  app?: number;
 };
   owners?: Array<{
   id: string;
@@ -1230,7 +1327,9 @@ export type TenetYaml = {
   [key: string]: {
   setup?: Array<string>;
   run: string;
-  report: "junit" | "ctrf" | "go-test-json" | "jest-json" | "none" | "tenet-health-json" | "sarif" | "lcov" | "cobertura";
+  dimension?: string;
+  method?: string;
+  report: "junit" | "ctrf" | "go-test-json" | "jest-json" | "none" | "tenet-health-json" | "sarif" | "lcov" | "cobertura" | "mutation";
   report_from?: "file" | "stdout";
   report_path?: string;
   inputs?: Array<string>;
@@ -1273,6 +1372,11 @@ export type TenetYaml = {
   working_rules: string;
 };
   protect?: Array<string>;
+  readiness?: {
+  areas?: Record<string, {
+  max_run_minutes: number;
+}>;
+};
   areas?: {
   [key: string]: {
   paths?: Array<string>;

@@ -16,6 +16,8 @@ import {
   alpha0Cap,
   modeRank,
   assureHoldout,
+  supportsAssure,
+  actionsAppId,
   rawRuleDefaults,
   ruleDefaults,
   ruleMode as resolveRuleMode,
@@ -82,7 +84,7 @@ function levelAvailable(level: Level, standard: string): boolean {
   if (standard.startsWith("~0.0") || packageVersion().startsWith("0.0.")) {
     return false;
   }
-  return level === "verify";
+  return level === "verify" || supportsAssure(standard);
 }
 
 function effectivePolicyLevel(level: Level, standard: string): Level {
@@ -359,6 +361,15 @@ export async function loadPolicy(options: PolicyOptions = {}): Promise<Policy> {
   const policy = normalizePolicy(data as TenetYaml);
   if (!assureHoldout(policy)) {
     throw policyError("TN-POLICY-SCHEMA", message("TN-POLICY-SCHEMA", { detail: "assure requires holdout.mode external" }), { file: "tenet.yaml" });
+  }
+  // The external check and the App that runs it: an alpha standard keeps its old reading of `assure`.
+  const refused = (detail: string) => policyError("TN-POLICY-SCHEMA", message("TN-POLICY-SCHEMA", { detail }), { file: "tenet.yaml" });
+  if (policy.holdout?.app === actionsAppId) {
+    throw refused("holdout.app cannot be the forge's own Actions app (15368)");
+  }
+  if (policy.level === "assure" && supportsAssure(policy.standard)) {
+    if (!policy.holdout?.check) throw refused("assure requires holdout.check, the name of the external check");
+    if (!policy.holdout.app) throw refused("assure requires holdout.app, the ID of the forge App that runs the external check");
   }
   checkApprovals(policy);
   if (options.ref) {

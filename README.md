@@ -45,7 +45,7 @@ You see at a glance what the change promised, what was proven on the exact commi
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.5
+npm install --global @vedprakash-m/tenet@0.4.6
 tenet --version
 ~~~
 
@@ -60,7 +60,9 @@ tenet onboard --inventory-only
 ~~~
 
 Tenet shows every setup write before applying it. Review the setup plan before
-you confirm, and open a pull request for the branch. Ask your agent to follow the installed
+you confirm. Push the branch with `git push -u origin tenet-setup`, open a pull
+request, and merge it before you draft. The last command only lists what the
+repository holds; it drafts nothing. Then ask your agent to follow the installed
 `tenet-draft-specs` skill, review every citation and conflict, then bless the
 sections yourself. Never ask the agent to bless on your behalf.
 
@@ -77,10 +79,11 @@ tenet check
 
 You can also copy [the starter repository][starter]. If a global install is
 unavailable, use the same version with
-`npx -y @vedprakash-m/tenet@<version>`.
+`npx -y @vedprakash-m/tenet@0.4.6`.
 
 If Tenet cannot reach the public npm registry, it asks whether to record local
-package integrity; answer `y` (Enter cancels), or run `tenet init --offline`.
+package integrity; answer `y` (Enter cancels), or run `tenet init --offline`,
+which skips that lookup; it does not install Tenet without npm.
 In an unattended terminal, add `--yes` as well.
 
 The [quick-start journeys][quick-start] cover existing repositories, new
@@ -106,7 +109,7 @@ flowchart LR
 - **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.4.5
+## What you get in 0.4.6
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
@@ -115,9 +118,15 @@ flowchart LR
 - **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
-New in 0.4.5:
+New in 0.4.6:
 
-- **Merge safety reports more,** and you can set a starting commit for merge records. It reports; Tenet does not itself stop or make a merge, and does not hold express or quick work. At `observe` and `protect` it only reports, and at `assure` a starting commit cannot be approved yet. See [set a starting commit](docs/health.md#set-a-starting-commit). Not yet tried on a live GitHub project.
+- **Owner controls:** approvals by risk, an express lane, delegated decisions, campaigns, security-key signing and continuing promises. None has been tried on a live GitHub project. See [owner controls](docs/owner-controls.md).
+- **Imports and a Claude Code binding.** `tenet import` and `tenet build --target claude-code`.
+- **Saving a record no longer slows down as history grows.** See [what works today](docs/status.md).
+
+Added in 0.4.5:
+
+- **Merge safety reports more,** and you can set a starting commit for merge records. It reports; Tenet does not itself stop or make a merge. In 0.4.5 it did not hold express or quick work; in 0.4.6 it can, at `verify` or `assure`, when `health-ratchet` is enforced and the starting commit is approved. At `observe` and `protect` it only reports, and at `assure` a starting commit cannot be approved yet. See [set a starting commit](docs/health.md#set-a-starting-commit). Not yet tried on a live GitHub project.
 - **A shorter wait after each runner step.** The runner notices within a quarter of a second that a step has finished, where it could wait up to ten seconds.
 
 Added in 0.4.4:
@@ -210,7 +219,7 @@ tenet upgrade --offline
 - **0.2.0 · Protect:** rules you turn on, decisions on pull requests, the full board.
 - **0.3.0 · Verify (shipped):** signed evidence and a hardened CI verifier. An unavailable required control fails its check.
 - **0.4.x · Careful lane (current):** work commands, the reference runner, and the quick start. The live real-sandbox proof is still pending.
-- **Parked:** live override, live decision replay, a second-identity fork, branch protection with `neutral` and `failure`, public Sigstore, and merge-queue observations. No release is planned for them; they return if users need them.
+- **Parked:** live override, live decision replay, a second-identity fork, branch protection with `neutral` and `failure`, public Sigstore, and the separate merge-queue observation feature (test results from a merge queue are read in 0.4.6). No release is planned for them; they return if users need them.
 
 Standard milestone names and npm versions are distinct: standard `0.1.0-alpha.1` ships as npm `0.2.0`; alpha.2 ships as npm `0.3.0`; standard `0.1.0` ships as npm `0.4.0`; standard `0.1.x` point releases map to npm `0.4.x` and later point releases.
 

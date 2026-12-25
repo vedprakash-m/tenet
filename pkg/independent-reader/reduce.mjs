@@ -194,7 +194,13 @@ export function reduce({ events, asOf, pendingHours = 24, context = {} }) {
   const moves = applied.map((id) => all.get(id)).filter((e) => e.type === 'work.moved' && !e.data?.tentative);
   const inConflict = new Set([...grouped.values()].flat());
   const justified = moves.filter((e) => !inConflict.has(e.id)).at(-1)?.data?.station ?? creation.data?.station ?? null;
-  return finish(state, justified, tentative, [...grouped.values()], applied);
+  // Kernel §1: open conflict heads are excluded from applied; a head is also held when it and another head
+  // of the same conflict carry forge data and have the same event time.
+  for (const group of grouped.values()) {
+    const forged = group.map((id) => all.get(id)).filter((e) => e.data?.forge);
+    for (const e of forged) if (forged.some((o) => o !== e && Date.parse(o.time) === Date.parse(e.time))) held.add(e.id);
+  }
+  return finish(state, justified, tentative, [...grouped.values()], applied.filter((id) => !inConflict.has(id)));
 
   function finish(s, station, moves_, groups, done) {
     findings.sort((a, b) => ascii(a.f.code, b.f.code) || ascii(a.id, b.id));

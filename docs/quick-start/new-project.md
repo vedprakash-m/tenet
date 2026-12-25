@@ -9,7 +9,7 @@ published release, run this and skip the line in the block below that installs a
 tarball (that line is for testing a release candidate):
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.5
+npm install --global @vedprakash-m/tenet@0.4.6
 tenet --version
 ~~~
 
@@ -32,7 +32,9 @@ tenet check
 
 ## 1. Prepare the project and install the packed candidate
 
-Run the first three commands in the documented block above.
+Run `git init -b main`, then `tenet init`, from the documented block above. To
+test a release candidate, install its tarball between the two. On a shared
+repository, run `git switch -c tenet-setup` before `tenet init`.
 
 The packed candidate proves the exact bytes that a release will publish:
 
@@ -71,7 +73,10 @@ initialized project to `main` if this is a new private project and your policy
 permits it. On a shared repository, use a setup branch and merge the change
 through review.
 
-The final `tenet check` in the documented block must report no findings.
+The final `tenet check` in the documented block must report no findings. It
+runs on your computer and posts nothing. For a proof card on GitHub, create a
+repository there with Actions enabled, add it as `origin`, push, and open a pull
+request.
 
 ## 3. Draft the first specification
 
@@ -112,13 +117,14 @@ prover creates the onboarding inventory only.
 ## 4. Build the first governed slice
 
 Use the blessed requirements for the first change and keep its acceptance
-block in the pull request. The change should add the test command that belongs
-in `tenet.yaml`; the proof card makes any proposed policy change visible.
+block in the pull request. If `init` did not configure a test command, add it
+to `tenet.yaml` in this change ([examples](../getting-started.md#configure-your-tests)); the
+proof card makes any proposed policy change visible.
 
 A careful change also needs the runner, at the same version as Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet-runner@0.4.5
+npm install --global @vedprakash-m/tenet-runner@0.4.6
 ~~~
 
 The work commands and the reference runner are available. [Careful changes are an early preview: they have not run on a live project yet.](../status.md#shipped-by-release)

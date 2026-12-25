@@ -7,7 +7,7 @@ Use this journey for a repository that already has at least one commit.
 For the published release, run this and skip the tarball command:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.5
+npm install --global @vedprakash-m/tenet@0.4.6
 tenet --version
 ~~~
 
@@ -18,13 +18,14 @@ npm install --global ./vedprakash-m-tenet-<version>.tgz
 tenet --version
 ```
 
-For an install that must not write global or user settings, install the
-candidate as a project-local development dependency and replace `tenet` below
-with `npx tenet`.
+For an install that must not write global or user settings, run
+`npm install --save-dev @vedprakash-m/tenet@0.4.6` in the repository instead
+(or give it the tarball path), and replace `tenet` below with `npx tenet`.
 
 ## 2. Preview and apply setup
 
-Run `init` at the repository root:
+Create a branch for the setup, `git switch -c tenet-setup`, then run `init` at
+the repository root:
 
 ```sh
 tenet init
@@ -44,8 +45,9 @@ If you already know the registry is unreachable, use `tenet init --offline`. In 
 unattended terminal, add `--yes`; neither flag is required for the normal
 interactive path.
 
-Commit the setup files on a branch (`git switch -c tenet-setup`), open a pull
-request, and merge that first change through the normal repository policy. CI should run on the merge
+Commit the setup files on that branch with the commands below, push it with
+`git push -u origin tenet-setup`, open a pull request, and merge it through the
+normal repository policy before you draft anything. CI should run on the merge
 candidate, not on an untested source checkout.
 
 ```sh
@@ -55,7 +57,8 @@ git commit -m "Set up Tenet"
 
 ## 3. Draft and bless the governed specification
 
-Build the onboarding inventory:
+On an up-to-date checkout of your main branch, build the onboarding inventory.
+This lists what the repository holds; it does not write specifications:
 
 ```sh
 tenet onboard --inventory-only
@@ -89,8 +92,10 @@ host and the governed approval step are not part of the local prover.
 ## 4. Make the first governed change
 
 Merge the setup pull request before creating the next change. Ask the agent for
-a change the repository needed anyway, require numbered acceptance items, and
-tag the tests that demonstrate them. Review the proof card at the exact merge
+a change the repository needed anyway. In the pull request, write
+`## Acceptance` and under it `- [AB-1] <one result a test can show>`, and put
+`[AB-1]` in the name of the test that shows it. If `init` found no test command,
+first [configure your tests](../getting-started.md#configure-your-tests). Review the proof card at the exact merge
 candidate and merge with the forge's normal approval controls.
 
 ## 5. Exercise a careful change
@@ -99,7 +104,7 @@ The work commands are part of Tenet. The reference runner is a second package;
 install it at the same version:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet-runner@0.4.5
+npm install --global @vedprakash-m/tenet-runner@0.4.6
 ~~~
 
 ```text
@@ -108,8 +113,13 @@ tenet-runner start <work> --base <branch> --adapter <claude-code|copilot-cli> --
 ```
 
 The runner drives your own coding agent through an adapter. No named adapter
-is listed as tested in 0.4.5, so without `--allow-untested` it stops with
+is listed as tested in 0.4.6, so without `--allow-untested` it stops with
 `TN-ENV-ADAPTER-MISSING`; see [adapters](../reference-runner.md#adapters).
+
+The `tenet new` line is a template: it makes a careful change only when you add
+`--lane careful`. It switches to the
+new branch; run `git switch <branch>` to return to your main branch before
+`tenet-runner start`, which makes its own worktree.
 
 `--type` and `--work-type` take names such as `feature` or `defect`. `--base`
 is your main branch; without it, both commands stop in a repository where

@@ -1,11 +1,12 @@
 import type { Stats } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { commandErrorDetail, configError, RunnerError } from "./errors.js";
 import { commandForge, type Forge } from "./forge.js";
 import { canonicalPath, pathExists, safeSegment } from "./io.js";
 import { activeReservationLogPaths } from "./state.js";
-import { git, githubCliEnvironmentError } from "./tools.js";
+import { git, githubCliEnvironmentError, type ToolResult } from "./tools.js";
 import type { WorkStartResult } from "./types.js";
 
 export type WorktreeEntry = {
@@ -14,8 +15,53 @@ export type WorktreeEntry = {
 	branch: string | null;
 };
 
-export async function listWorktrees(cwd: string): Promise<WorktreeEntry[]> {
-	const result = await git(cwd, ["worktree", "list", "--porcelain"]);
+/** Git's words for a registration that another `git worktree add` has created but not yet filled. */
+const halfWritten =
+	/^fatal: failed to read (?:.*[\\/])?worktrees[\\/][^\\/\r\n]+[\\/]commondir: (?:No error|Success|Undefined error: 0)\r?$/m;
+
+export type Pause = (milliseconds: number) => Promise<unknown>;
+
+/**
+ * Runs `git worktree list` or `add`, again after a short wait when another call's half-written registration stopped
+ * it: at most five attempts within about five seconds, then Git's own error. Git reads every registration before an
+ * `add` creates its folder; an `add` that nevertheless left its folder, or made the branch it was asked for, is not repeated.
+ */
+async function worktreeGit(
+	checkout: string,
+	args: ["list" | "add", ...string[]],
+	pause: Pause,
+	directory?: string,
+): Promise<ToolResult> {
+	// Only an `add` of a named branch can make one; other works make their own branches meanwhile.
+	const branch = directory === undefined || args.includes("--detach") ? undefined : args.at(-1);
+	const tip = async () =>
+		branch === undefined
+			? ""
+			: (await git(checkout, ["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`])).stdout;
+	const existed = directory !== undefined && (await pathExists(directory));
+	const before = await tip();
+	const deadline = Date.now() + 5_000;
+	for (let attempt = 1; ; attempt += 1) {
+		try {
+			return await git(checkout, ["worktree", ...args]);
+		} catch (error) {
+			const stderr = (error as Error & { result?: ToolResult }).result?.stderr ?? "";
+			if (!halfWritten.test(stderr) || attempt === 5 || Date.now() >= deadline) throw error;
+			if (
+				directory !== undefined &&
+				((!existed && (await pathExists(directory))) || (await tip()) !== before)
+			)
+				throw error;
+			await pause(100 * 2 ** attempt);
+		}
+	}
+}
+
+export async function listWorktrees(
+	cwd: string,
+	pause: Pause = delay,
+): Promise<WorktreeEntry[]> {
+	const result = await worktreeGit(cwd, ["list", "--porcelain"], pause);
 	const entries: WorktreeEntry[] = [];
 	let current: WorktreeEntry | null = null;
 	for (const line of result.stdout.split(/\r?\n/)) {
@@ -134,7 +180,7 @@ export async function ensureWorktree(
 		};
 	}
 	if (!ownedEntry) {
-		await git(checkout, ["worktree", "add", owned, branch]);
+		await worktreeGit(checkout, ["add", owned, branch], delay, owned);
 	}
 	const packet = await git(
 		owned,
@@ -171,6 +217,7 @@ export async function newWorktree(
 		`${process.pid}-${Date.now()}`,
 		"worktree",
 	),
+	pause: Pause = delay,
 ): Promise<string> {
 	const creationRoot = path.resolve(checkout, ".tenet", "runs", "new");
 	const resolved = path.resolve(directory);
@@ -188,7 +235,7 @@ export async function newWorktree(
 	await rm(directory, { recursive: true, force: true });
 	await mkdir(path.dirname(directory), { recursive: true });
 	try {
-		await git(checkout, ["worktree", "add", "--detach", directory, base]);
+		await worktreeGit(checkout, ["add", "--detach", directory, base], pause, directory);
 	} catch (error) {
 		await git(checkout, ["worktree", "remove", "--force", directory], true);
 		await rm(directory, { recursive: true, force: true });

@@ -169,3 +169,12 @@ test("[R-175] an overlay that cannot be read gives no permission", async (t) => 
   assert.equal(change.conclusion, "failure");
   assert.ok(change.card.degraded.includes("automatic health limits could not be read"));
 });
+
+test("[R-175] the proof card says why an automatic limit was refused", async (t) => {
+  const site = project(true);
+  t.after(site.close);
+  const empty = await site.records.read([overlayPath]);
+  assert.equal(await site.records.write(empty, { [overlayPath]: "not json\n" }, "damage"), true);
+  const main = await run(site, "1", 1);
+  assert.match(why(main.card), /automatic health limits not tightened: the saved limits could not be read/);
+});

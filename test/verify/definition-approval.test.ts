@@ -158,14 +158,15 @@ test("the request is made when the review rounds run out", async () => {
 const { makeRequest, recordAnswer } = await import("../../dist/verify/decisions.js");
 
 /** One answer to an approve-definition request, at `verify`, on a pull request that `author` opened. */
-function answer(body: string, login: string, author: string, extra: Record<string, unknown> = {}) {
+function answer(body: string, login: string, author: string, extra: Record<string, unknown> = {}, native = false) {
   const digest = "sha256:" + "a".repeat(64);
   const request = makeRequest({ repository, work: "pr-1", target: "CP-0001", subject: { kind: "definition", digest },
     decision_kind: "approve", decision_name: "approve-definition", definition_digest: digest, criteria_digest: digest,
     question: "Approve?", choices: [{ id: "1", label: "stop" }, { id: "3", label: "approve" }], evaluation_id: "e1",
     policy_revision: "sha1:" + "b".repeat(40), allowed_actors: ["owner"] });
-  return recordAnswer(request, { kind: "issue_comment", repository, source_id: "1", content_digest: digest,
-    created_at: at, actor_login: login, body }, {
+  return recordAnswer(request, { repository, source_id: "1", content_digest: digest, created_at: at, actor_login: login,
+    ...(native ? { kind: "pull_request_review" as const, state: "APPROVED", reviewed_commit: "c" } :
+      { kind: "issue_comment" as const, body }) }, {
     current_evaluation_id: "e1", current_tested_commit: "c", eligible_count: 1,
     presentation: { request_id: request.request_id, repository, work: "pr-1", evaluation_id: "e1", commit: "c",
       presented_at: at, visible_source_id: "1", proof: { owners: policy.owners, level: "verify", pr_author: author,
@@ -181,6 +182,14 @@ test("pick 3 is self-approval just as approve is, and GitHub logins are compared
   }
   assert.equal(answer("/tenet pick 1", "ved", "ved").decision?.kind, "choose", "stopping your own work is allowed");
   assert.equal(answer("/tenet approve", "VED", "agent-bot").decision?.kind, "approve");
+});
+
+test("Bob's native review is not an answer to this request but can still count toward approvals", () => {
+  const result = answer("", "bob", "agent-bot", { owners: [
+    { id: "owner", forge_accounts: ["ved"] }, { id: "bob", forge_accounts: ["bob"] },
+  ] }, true);
+  assert.equal(result.decision, null);
+  assert.equal(result.findings[0]?.code, "TN-DEC-ACTOR");
 });
 
 test("an agent session on the Owner's account is recognised whatever the case of the login", async () => {

@@ -78,6 +78,8 @@ See [1. One shape for every release](ci/1-one-shape-for-every-release.md#1-one-s
 5. Read the report whatever the exit code (ALG-08 says how the exit code and the cases combine). With no report it is `TN-REPORT-MISSING` and the check fails.
 6. Write `tenet-bundle/` (not a dot-folder): `bundle.json` `{schema_version, run: {id, attempt, workflow, job, index}, pr?, tested: {commit, kind, head, base}, checks: [{name, exit_code, outcome, duration_ms, report, report_sha256, inputs, config_digest?, complete?, missing_metadata?}]}` plus the reports (`tool` comes from `<base>` `tenet.yaml`; raw `lcov`/`cobertura` name `missing_metadata`). `exit_code` and `duration_ms` may be null.
 
+**Check categories and mutation evidence (CP-0036).** `report: mutation` admits the open mutation-testing-report-schema JSON (file or stdout); it is not a test-report kind. The raw report stays in the bundle and the recorder reads it again. Mutation data is advisory; it never enters test-case totals or acceptance. A missing or malformed mutation report is named as advisory without failing a successful process. A mutation check with `matrix` is refused rather than adding overlapping populations.
+
 **What `init` writes.**
 - **The test command:** synthesized under `checks.test` ( picking the first matching runner in contracts §6 table order) with the reporter flags of contracts §6, never `npm test -- …`.
 - **Setup:** the shell `run:` steps before the test step in the project's CI workflow, else this table (`uses:` toolchain steps stay in the workflow).
@@ -144,7 +146,7 @@ name: Tenet recorder
 on:
   workflow_run: {workflows: [<test workflow name>], types: [completed]}
   pull_request_target: {types: [edited]}
-permissions: {contents: write, checks: write, pull-requests: read, actions: read}
+permissions: {contents: write, checks: write, pull-requests: write, actions: read}
 concurrency: {group: "tenet-record-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}", cancel-in-progress: false}
 jobs:
   record:
@@ -221,7 +223,7 @@ Records live at `refs/tenet/evidence/<subject-digest>/<id>.json`, written as in 
 
 ## 6. Decisions and proof
 
-More: [express records](ci/express-records.md), [decision replies](ci/decision-replies.md).
+More: [express records](ci/express-records.md), [decision replies](ci/decision-replies.md), [assure](ci/assure.md).
 
 | Decision (name → kind) | Required strength |
 |---|---|
@@ -230,12 +232,12 @@ More: [express records](ci/express-records.md), [decision replies](ci/decision-r
 
 **`forge-verified`** means **attributable to the decision-maker's forge account**:
 - either a native approving review whose commit is the current subject
-- or a reply (`/tenet approve`, `/tenet pick <n>`, `/tenet bless <section>`, `/tenet not-useful <finding>`) from an account in `owners[].forge_accounts`, which binds the **evaluation** the latest card showed and is refused if that has changed; an `@<evaluation>` suffix is optional, and required at `assure`
+- or a reply (`/tenet approve`, `/tenet pick <n>`, `/tenet bless <doc>#<slug>`, `/tenet not-useful <finding> <reason>`) from an account in `owners[].forge_accounts`, which binds the **evaluation** the latest card showed and is refused if that has changed. At `assure`, `/tenet approve`, `/tenet pick <n>`, and `/tenet bless <doc>#<slug>` require an `@<evaluation>` suffix; an otherwise eligible reply of one of these kinds without it is kept as an observation, reports `TN-DEC-AMBIGUOUS`, and prompts a fresh decision. `/tenet not-useful <finding> <reason>` takes no evaluation suffix; when it matches an eligible finding on the current presentation, it records feedback, not a decision.
 
 **Recording and limits.**
 - The recorder records two-factor status as `enforced`, `not-enforced` or `unobservable`.
 - A pull-request author can't approve their own pull request on most forges, so from `verify` agents open pull requests as a `bots[]` identity, or the decision-maker uses the comment form.
-- Below `verify` the Owner may accept their own work (`proof.self_accepted: true`), shown as `self-accepted` on the board after merge. `/tenet bless <doc>#<slug>` stores an attributed `approve` (`name: "bless-section"`, `recorded: "forge"`); `/tenet not-useful <finding>` writes an immutable `not-useful` observation (`decision: null`; rolling-30d deduped by `(work_id, indicator, fp_key)` with `minimum_sample`, `R-177`). `accept-health-regression` follows `R-203`: `verify`/`assure` self-waive refuses `TN-GATE-SELF-WAIVE`; below `verify` an owner self-waive is labelled `self-waived` (`Decision.expiry`, `0` verified credit).
+- Below `verify` the Owner may accept their own work (`proof.self_accepted: true`), shown as `self-accepted` on the board after merge. `/tenet bless <doc>#<slug>` stores an attributed `approve` (`name: "bless-section"`, `recorded: "forge"`); `/tenet not-useful <finding> <reason>` writes an immutable `not-useful` observation (`decision: null`; rolling-30d deduped by `(work_id, indicator, fp_key)` with `minimum_sample`, `R-177`). `accept-health-regression` follows `R-203`: `verify`/`assure` self-waive refuses `TN-GATE-SELF-WAIVE`; below `verify` an owner self-waive is labelled `self-waived` (`Decision.expiry`, `0` verified credit).
 - A decision by an account on a pull request its own agent session opened is flagged. Unless a host binding attests credential separation (assumption 4), `forge-verified` counts as detected.
 
 `person-present` is an `ssh-keygen -Y` signature by a security key whose presence can be read from the signature (CP-0017). `key` and `channel` answers are advisory. An option that changes scope carries the replacement digest or returns to Define. Revoking a key is a policy change; earlier signatures stay valid.
@@ -278,5 +280,7 @@ One table decides what every situation concludes. "Advisory" means the item, rul
 | Otherwise | `success`, or `neutral` when something would have blocked | `success` | 0 | the result |
 
 At `verify` and `assure` a required control that can't run is always `failure`, never `neutral`: GitHub treats `neutral` as passing a required check (DEC-53). An override is a waiver recorded as `accepted-without-verification`.
+
+Expired claim evidence makes the claim unsatisfied; absent an active override, the outcome is `neutral` at `observe`/`protect` and `failure` at `verify`/`assure`.
 
 **Proposed, needs Owner approval.** A stale delivery under §3 emits `TN-RECORD-STALE-DELIVERY` once as a warning and returns exit 0 with the [contracts §8](contracts.md#8-commands) neutral command result. It publishes no forge check or proof card and writes no records or receipts. Existing checks and records stay in place.

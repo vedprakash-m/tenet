@@ -75,7 +75,8 @@ test("careful outcome: a bare person-present approval is not an approval at assu
       for (const strength of ["forge-verified", "person-present"]) {
         const read = await readCareful({ cwd: work.repo.path, merge: work.merge, mergedAt: "2029-01-02T00:00:00Z",
           head: work.merge, base: work.base, pr: 1, repository: "fixture/project", records: "tenet", prefix: "R",
-          owners: [{ id: "owner" }], shared: records(strength, `sha1:${work.base}`), judgeCards: [], level });
+          owners: [{ id: "owner", forge_accounts: ["owner-login"] }], author: "agent", committers: async () => ["agent"],
+          shared: records(strength, `sha1:${work.base}`), judgeCards: [], level });
         assert.ok(read && "data" in read);
         assert.equal(read.data.approval_ref !== undefined, strength === "forge-verified" || level !== "assure",
           `${level} ${strength}`);
@@ -96,10 +97,11 @@ test("definition approval: a recorded bare person-present needs a level that is 
       repo.git(["update-ref", "refs/tenet/records", root]);
       await writeRefFiles("refs/tenet/records", records(strength, `sha1:${work.base}`), "records", { cwd: repo.path });
       for (const level of levels) {
-        await repo.write("tenet.yaml", `standard: ~0.1\nlevel: ${level}\n`);
+        const holdout = level === "assure" ? "holdout:\n  mode: external\n  check: hidden-cases\n  app: 4242\n" : "";
+        await repo.write("tenet.yaml", `standard: ~0.1\nlevel: ${level}\n${holdout}`);
         const answer = await definitionAnswer(identity as never, []);
-        // `assure` is not an available level yet: tenet.yaml asking for it loads as `observe`, here as everywhere.
-        assert.equal(answer.verdict, "approve", `${level} ${strength}`);
+        // At `assure` a bare "person-present" is a claim nobody checked.
+        assert.equal(answer.verdict, level === "assure" && strength === "person-present" ? null : "approve", `${level} ${strength}`);
       }
       // A policy that cannot be read proves nothing about the level.
       await repo.write("tenet.yaml", "level: [\n");

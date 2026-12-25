@@ -14,28 +14,29 @@ Run `tenet --help` for the command list and `tenet --version` for the installed 
 | `tenet fix` | Repairs mechanical specification metadata and IDs. Use `--dry-run` for a summary or `--diff` for a unified diff. Both leave files unchanged. |
 | `tenet split <document> <section>` | Moves a section to a separate document, leaves a pointer and updates links. Use the section slug (for example `vision`, not `Vision`). |
 | `tenet board` | Groups specification sections by file and shows open conflicts, open questions and spec debt. `--all` includes clean blessed sections. In alpha.1, `--since <rev>` filters changed board data, `--fetch` reads allowed external refs, and `--open` opens the generated view. `--durability` shows 30-day durability cohorts and gaps; the author shows as unknown where no attribution record names an agent. |
-| `tenet level` | Changes the adoption level after policy authorization. The result names the previous and current level and any rule mode changes. `tenet level` without a target exits 2; pass `observe`, `protect`, `verify` or `assure`. |
+| `tenet level` | Changes the adoption level after policy authorization. The result names the previous and current level and any rule mode changes. `tenet level` without a target exits 2; pass `observe`, `protect`, `verify` or `assure`. A supported non-alpha standard can select `assure` from `verify` by a reviewed `change-policy` decision requiring `person-present`; see [assure](owner-controls.md#assure). |
 | `tenet rules` | Lists rule modes or changes one rule mode after the required policy decision. |
-| `tenet sign <request>` | Prints and signs a stored decision payload with OpenSSH. It reads local `refs/tenet/records`, without fetching. Use `--actor <id>` or `--choice <id>` when more than one is offered; `--key <path>` selects a key file, otherwise OpenSSH may use a registered public key through its agent. Run it in a terminal; it waits up to two minutes for a key touch or prompt. Reply `/tenet sign @<evaluation>` with the printed SSH signature. |
+| `tenet sign <request>` | Prints and signs a stored decision payload with OpenSSH. `<request>` is the request ID, `sha256:` and 64 hex digits (the prefix may be left off). It reads local `refs/tenet/records`, without fetching. Use `--actor <id>` or `--choice <id>` when more than one is offered; `--key <path>` selects a key file, otherwise OpenSSH may use a registered public key through its agent. Run it in a terminal; it waits up to two minutes for a key touch or prompt. Reply `/tenet sign @<evaluation>` with the printed SSH signature. |
 | `tenet agent check [card]` | Checks reference agent cards, permissions and references. Omit the card to check them all; add `--json` for structured output. |
 | `tenet build --target agents-md [--check]` | Regenerates managed host bindings. `--check` reports drift without writing. With `--target claude-code [--check \| --remove]` it manages the optional [Claude Code binding](claude-code.md): agents, skills and a hook that refuses file-tool writes to protected paths. The hook does not check shell commands or MCP tools; the pull-request check is the backstop. |
 | `tenet skill list [--host <host>]` | Lists kit and project skills for host bindings. Use `--host` to filter the list. |
 | `tenet context` | Selects relevant specification context. Use `--paths app.py,src/lib.py`, repeat `--paths` (for example `--paths app.py --paths src/lib.py`), or use separate values after one flag (`--paths app.py src/lib.py`). Use `--ids`, `--query` or `--budget-tokens` to narrow or budget the result. Add `--include-drafts` to select labeled draft text with the same rules. |
 | `tenet mcp` | Starts a local MCP server on standard input and output. It exposes context, check and status tools to a compatible host. |
-| `tenet upgrade` | Refreshes the lock and managed files for the installed package version. At the same version, it refreshes the kit digest in a pristine lock and adds new files to a vendored kit; it leaves user-edited lock values alone. |
+| `tenet upgrade` | Refreshes the lock and managed files for the installed package version. At the same version, it refreshes the kit digest in a pristine lock and adds new files to a vendored kit; it leaves user-edited lock values alone. A version change can replace an edited `tenet.lock`; review `git diff` before committing. |
 | `tenet remove` | Shows what will be removed or kept before asking for confirmation. Pass `--yes` when running without a terminal. It then lists every removed file and kept item. `.tenet/onboard/interview.json` is kept because it contains the Owner's answers. |
-| `tenet doctor` | Reports tool availability, lock verification and workflow status. With `--readiness`, reports each area's readiness and the human decisions by lane instead. Areas are `areas` in `tenet.yaml`, or else one per CODEOWNERS pattern. This report stops nothing. |
+| `tenet doctor` | Reports tool availability, lock verification and workflow status. With `--readiness`, reports each area as `ready`, `declined` or not proven, and the human decisions by lane instead. It shows the mode, sample window and missing facts; it stops nothing and changes no lane or request. See [readiness](status.md#readiness). |
 ## Work commands
 
 These commands manage a work item and append structured effects to its history. They are described in [work commands](work-commands.md).
 
 | Command | What it does |
 |---|---|
-| `tenet new` | Creates a work packet and branch. For `--type factory` only, `--purpose <purpose>` says why the work is done, and `--improvement <reference>` gives the evidence for an `improvement` purpose. |
-| `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `--format pull-requests` from `gh issue list --json` or `gh pr list --json` output. JSON input needs the matching `--format`; `--format folder` names the local-file import. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. Real imports need an `origin` remote and a known default base branch; `--dry-run` needs neither and writes nothing. `--json` prints the result as JSON. |
+| `tenet intake` | Records what was decided about a request: `--disposition admitted`, `linked`, `deferred`, `rejected` or `already-resolved`, with a one-line `--reason`. `--source <ref>` names the request by its identifier, never its text; `--show` reads the current state and the request ID. A change names what it replaces with `--supersedes <event-id>`. A new entry is a draft: it counts once it is merged into the default branch. It needs an origin remote, writes local records only, and approves nothing. See [request records](records.md#intake-request-records). Only records on the default branch count; where this clone cannot tell which branch that is, nothing is shown as effective. A request ID follows the repository address, so after a rename the command only warns, when reading and when recording, that the source is also recorded under another ID. The records are ordinary files in Git: rewriting history can lose one, and the command does not check by itself who made a decision. |
+| `tenet new` | Creates a work packet and branch. For `--type factory` only, `--purpose <purpose>` says why the work is done, and `--improvement <reference>` gives the evidence for an `improvement` purpose. `--parent <work>` makes the item a child of a campaign ([owner controls](owner-controls.md#campaigns)). `--request <id>` creates the work for one intake request; running it again returns the same work. |
+| `tenet import` | Creates unapproved work from local Markdown files and folders, or with `--format issues` or `--format pull-requests` from `gh issue list --json` or `gh pr list --json` output. JSON input needs the matching `--format`; `--format folder` names the local-file import. Only `.md` files are read in a folder; links are refused. A source already imported is left alone; a changed one is refused. The file or folder must be inside the project, and a real import needs a clean working tree apart from it, so commit other changes first. Commit one import before starting the next; an uncommitted earlier import is refused. Real imports need an `origin` remote and a known default base branch; `--dry-run` needs neither and writes nothing. `--json` prints the result as JSON. |
 | `tenet status` | Shows current work state, requests, leases and conflicts. `--reviews` lists work waiting on the Owner, blocked by an escalation or at review, oldest first; it excludes quick pull-request work and stops nothing. |
 | `tenet next` | Shows a work item's next actions. |
-| `tenet inspect` | Inspects work events, decisions, leases, runs and pins. |
+| `tenet inspect` | Inspects local work events, decisions, leases, runs and pins. It does not show answers given on GitHub; read the records ref as shown in [Records](records.md#answers-given-on-github). |
 | `tenet lease` | Takes or renews an advisory work lease. |
 | `tenet release` | Releases an advisory work lease. |
 | `tenet assign` | Creates a bound agent step assignment. |
@@ -53,6 +54,21 @@ The reference runner has its own commands, in [reference runner](reference-runne
 
 Readiness (`tenet doctor --readiness`) and status (`tenet status`, including `--reviews`) reports do not change approvals or merge decisions.
 
+For area readiness, the recorder measures each test attempt from its earliest job start to its latest job finish.
+It uses the workflow conclusion for the latest finished attempt and includes job results from earlier attempts,
+including failures followed by a retry. It reads jobs for up to 50 runs and can use a shorter recent window when
+every omitted run finished before it. Incomplete or changing forge results leave test-run readiness unknown.
+The report does not assess the machines that ran the jobs.
+
+For a GitHub pull request, fetch the records ref and list the observations for that pull request and the filed decisions:
+
+~~~sh
+git fetch --no-tags origin refs/tenet/records:refs/tenet/records
+git ls-tree -r --name-only refs/tenet/records -- decisions/ observations/pr-7/
+~~~
+
+Replace `7` with the pull-request number. The `decisions/` list includes requests and presentations and is shared across pull requests; filed answers are under `decisions/<key>.json`. The matching observation is under `observations/pr-7/<key>.json`. See [Records](records.md#answers-given-on-github) to read a file.
+
 ## CI commands
 
 The GitHub Actions workflows configure and run these commands for you.
@@ -67,6 +83,19 @@ The GitHub Actions workflows configure and run these commands for you.
 The 0.1 proof card is advisory. Alpha.1 can enforce rule modes; repository branch protection still decides which required checks stop a merge.
 
 Since 0.3.0, `verify --record` can sign an evaluation receipt, write it to `refs/tenet/evidence/` and publish the check. Missing signing material adds `unsigned` with `failure` at `verify` or `assure`. An ordinary pull request delivery whose listed PR heads no longer match the workflow head can return `TN-RECORD-STALE-DELIVERY` with no card or receipt; rerun verification on the current PR head.
+
+For advisory mutation evidence, configure `report: mutation` and a `dimension` on the check. `tenet verify --local --json` includes admitted reports in `result.card["x-mutation"]`; it does not add them to test totals. See [check categories and mutation](owner-controls.md#check-categories-and-mutation).
+
+## Repository-only specification reader
+
+From a checkout of Tenet itself, run:
+
+~~~sh
+node pkg/independent-reader/cli.mjs <input.json|input.yaml>
+node pkg/independent-reader/compare.mjs
+~~~
+
+The reader does not use the SDK, network or a model, and it does not gate `tenet check`. It is not in the npm package. The comparison reports 90 agree and 1 partial across 91 fixtures; the partial case measures Git batching, not reader behavior.
 
 ## Historical proof backfill
 

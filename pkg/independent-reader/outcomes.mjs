@@ -3,10 +3,10 @@
 
 const STALE_AFTER = 7 * 24 * 3600000;
 
-/** evidence.md §4: enforced* counts only while the latest observation is under 7 days old and holds. */
+/** evidence.md §4: enforced* counts while the latest observation holds and is no more than 7 days old. */
 export function observeTrust(o = {}, asOf) {
   const age = Date.parse(asOf) - Date.parse(o.observed_at);
-  const stale = !(age < STALE_AFTER); // an unknown time cannot be shown to be fresh
+  const stale = !(age <= STALE_AFTER); // an unknown time cannot be shown to be fresh
   const trust = {
     t1: o.t1_protected_verifier ?? o.t1 ?? null, t2: o.t2_signed_identity ?? o.t2 ?? null,
     t3: o.t3_human_decision_proof ?? o.t3 ?? null, t4: o.t4_credential_separation ?? o.t4 ?? null,
@@ -26,6 +26,12 @@ export function requiredOutcome({ level, situation }) {
     case 'records-not-kept': return { conclusion: strict ? 'failure' : 'neutral', degraded: ['results not kept'] };
     default: return { supported: false, why: `ci.md §10 has no row for ${situation}` };
   }
+}
+
+/** ci.md §10: expired claim evidence makes the claim unsatisfied (kernel §2: expired at its deadline). An active override is handled before this. */
+export function claimEvidence({ level, evaluated_at: at, evidence_valid_until: until }) {
+  if (!(Date.parse(at) >= Date.parse(until))) return { claim_state: 'satisfied' };
+  return { claim_state: 'unsatisfied', conclusion: level === 'verify' || level === 'assure' ? 'failure' : 'neutral' };
 }
 
 /** ci.md §10: "An override is a waiver recorded as accepted-without-verification." */

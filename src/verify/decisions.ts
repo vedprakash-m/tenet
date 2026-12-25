@@ -311,12 +311,17 @@ export function recordAnswer(request: DecisionRequest, event: DecisionAnswerEven
   if (reply.kind === "sign") {
     if (proof.minimum_strength !== "person-present" || !signed || !request.choices.some((item) => item.id === signed.choice_id)) return result;
   } else if (proof.minimum_strength !== "forge-verified") return result;
+  // At `assure` none of the owner's accounts may have written the change, not only the one that replied.
   const self = sameLogin(proof.pr_author, event.actor_login) || proof.level === "assure" &&
-    [...(proof.committers ?? []), ...(proof.bots ?? [])].some((account) => sameLogin(account, event.actor_login));
+    [proof.pr_author, ...(proof.committers ?? []), ...(proof.bots ?? [])].some((account) =>
+      [event.actor_login, ...authorized.forge_accounts].some((own) => sameLogin(account, own)));
   const high = proof.level === "verify" || proof.level === "assure";
   // Option 3 of approve-definition is the same approval as `/tenet approve`.
   const approving = reply.kind === "approve" || reply.kind === "bless" ||
     request.decision_name === "approve-definition" && reply.kind === "pick" && reply.choice_id === "3" ||
+    // A campaign choice labelled "approve" is recorded as an approval, so it is checked as one.
+    request.decision_name === "campaign-approval" && reply.kind === "pick" &&
+      request.choices.find(({ id }) => id === reply.choice_id)?.label === "approve" ||
     reply.kind === "sign" && (request.decision_kind === "approve" &&
       (request.decision_name !== "approve-definition" ? /^(approve|accept|yes)$/iu.test(request.choices.find((item) => item.id === signed?.choice_id)?.label ?? "") : signed?.choice_id === "3"));
   if (self && high && approving) {

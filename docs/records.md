@@ -11,6 +11,7 @@ The recorder stores proof records under `proof/`:
 - `proof/<work>/<evaluation-id>/<run-id>-<attempt>.json` contains a proof card.
 - `proof/<work>/<evaluation-id>/<run-id>-<attempt>-card.md` contains the full card when a card is too large for a GitHub check summary.
 - `proof/<work>/latest` names the latest run.
+- `proof/<work>/<evaluation-id>/<run-id>-<attempt>-decision-<key>.json` keeps a later evaluation beside the earlier one when an answer changes the card.
 
 The ref also stores:
 
@@ -26,6 +27,35 @@ Pull-request reviews are tracked by source ID. An edit or withdrawal is kept as 
 
 Visual evidence can be recorded as an `attestation` with `method: visual-runtime` and `payload.artifacts` entries containing `kind` (`screenshot`, `recording` or `trace`), `path` and `digest`. Tenet checks the exact file bytes against that digest when a work result proposes the evidence. Paths stay inside the repository; Tenet does not fetch the artifact. The limit is 200 artifacts and 50 MiB per file.
 
+## Intake request records
+
+`intake.disposition` project events record a request outcome before or independently of work creation; they do not mutate a work stream. The request ID is `sha256:` plus the SHA-256 digest of the RFC 8785 object `{repository, source}`. Use the canonical repository identity and a stable, nonsecret source reference, not the request text. Without a forge identity, use the work repository's configured identity; without either, Tenet refuses to record.
+
+The payload has `request`, `source`, `disposition` and `reason`; any work or resolution fields must match the disposition:
+
+| Disposition | Required |
+|---|---|
+| `admitted` | One newly created work ID (`work`) and its `work.created` event ID (`work_created_event`); no other work item may be admitted for the request. |
+| `linked` | One existing work ID (`work`). |
+| `deferred` | A `review_after` time in UTC. |
+| `rejected` | Only a reason. |
+| `already-resolved` | An existing work ID (`work`) or a nonsecret resolution reference (`resolution`). |
+
+The reason must be non-empty single-line text, at most 256 characters, with no credentials or copied request body. No other fields are allowed for a disposition. Event IDs, predecessors, actor and UTC time follow the common event format; files are under `<records>/intake/<request digest without prefix>/events/<event id>.json`.
+
+Redelivery of the same canonical event adds nothing. A different disposition names the event it supersedes in `prev`. Competing live heads show a conflict and no effective disposition until an authorized entry names every conflicting head. Admission is pending until its referenced creation exists and names the same request; `tenet new --request <request-id>` retries that pending creation rather than making a duplicate. A disposition does not authorize merge or reassign work already in flight.
+
+Only a disposition on the default branch counts. Until then, a draft is shown beside the effective value; if the default branch cannot be determined, Tenet says so and shows no value. If the same source is recorded under another request identity, for example after a repository rename, Tenet warns instead of showing it as unrecorded.
+
+~~~sh
+tenet intake --source issue:123 --disposition deferred --reason "Review next week" --review-after 2026-12-31T12:00:00Z
+tenet intake --source issue:123 --show --json
+~~~
+
+From `verify`, the recorder writes a signed test-run list at `refs/tenet/evidence/<subject.digest>/test-runs-<YYYYMMDD>T<hhmmss>Z.json`; its payload names the repository, window, completeness and runs (`run_id`, `attempt`, `commit`, `started_at`, `completed_at`, `result`). The receipt's `result: "pass"` means the list was made, not that every run passed. The reader accepts only the newest file not later than now; if it does not verify or names another repository, the area stays unknown instead of falling back to an older list.
+
+The assure holdout writer supplies a signed observation at `refs/tenet/evidence/<subject.digest>/external-holdout-<check-run-id>.json`. Its binding names the repository, tested commit, policy digest and check; the observation names completion, pass, `isolation: "declared"`, the check run ID and the App ID. A later completed check gets its own immutable file; a result changed on GitHub under the same check ID does not replace the record. Rerunning the Tenet recorder workflow with the same bundle can pick up a later check.
+
 ## Who did what
 
 Together with the close of a merged change, verified or not, the recorder writes one file, `attribution/<integration commit>.json` on the records ref, which never changes afterwards, in every project; there is no setting to turn it off. It says who selected, authored, reviewed, authorized and released the change, by kind only: `agent`, `person` (an owner account acted, not proof of a human) or `null` for unknown. Tenet cannot tell an owner from an agent using that account. Selection is always unknown today. It also holds the work id and type, the agent card digest and whether the change was edited after its result. No account or person name is stored. A missing file means unknown. `tenet board` counts the outcomes it shows by author kind when at least one of them has this information.
@@ -33,6 +63,23 @@ Together with the close of a merged change, verified or not, the recorder writes
 Projects can opt into continuing promises by declaring a `claim.stated` claim with `lifetime: continuing` and `x-proving-cases`. A verified close keeps its promotion in `x-continuing-promises`. Only `verifier` may admit later promise observations; their source and UTC time are retained under `promises/<work>/observations/`. Owner decisions `replace-promise` and `retire-promise` apply to the promoted ID; replacement needs fresh passing evidence for every proving case.
 
 A verifier assignment can propose `evidence.recorded` with `kind: x-promise-observation`, `x-promise`, `x-kind`, `x-source` and `x-observed-at`; `x-id` is optional. The work command keeps that event in the packet. A host that supplies a records store also keeps the observation in the records ref; the CLI does not make a new network call.
+
+## Answers given on GitHub
+
+`tenet inspect --work pr-7` does not show answers given on GitHub. It reads local work events, decisions, leases, runs and pins. For answers given on a pull request, fetch the records ref, then list its observations and the decisions:
+
+~~~sh
+git fetch --no-tags origin refs/tenet/records:refs/tenet/records
+git ls-tree -r --name-only refs/tenet/records -- decisions/ observations/pr-7/
+~~~
+
+Replace `7` with your pull-request number. `observations/pr-7/<key>.json` keeps the observation and its findings, even when the answer was not accepted. Filed answers are `decisions/<key>.json`; requests and presentations are under `decisions/requests/` and `decisions/presentations/`. When a filed decision is written for an observation, they share the same `<key>`. A path in the list is a Git ref path; read it with `git show`. For example, if `decisions/` listed `decisions/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.json`:
+
+~~~sh
+git show refs/tenet/records:decisions/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.json
+~~~
+
+An empty listing is not proof that nobody answered; it can mean no answer was recorded. Tenet does not fetch the remote for `tenet inspect`.
 
 ## Fetch and read the ref
 

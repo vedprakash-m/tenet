@@ -1,10 +1,10 @@
 # Reference runner
 
-> **0.4.5.** This page describes the reference runner and how it handles careful changes. The packed core and runner report `0.4.5`; no live real-sandbox careful-lane proof is claimed.
+> **0.4.6.** This page describes the reference runner and how it handles careful changes. The packed core and runner report `0.4.6`; no live real-sandbox careful-lane proof is claimed.
 
 > **Early preview:** the runner moves careful work to `define`, runs `shape` and `review`, and stops until the Owner answers the approval request on the pull request. Start it again after the approval: it runs the tests, pins them, builds, verifies and marks the pull request ready. This was tried with a stand-in forge, agent host and CI, not on a live project.
 
-> **0.4.5 preview:** when the core define loop offers another agent step, the runner follows `shape`, `review`, and `tests` in order. It waits for the recorder or a person when approval is needed. A reviewer may return `proposed_events` or a summary with `findings`; the runner passes them to core.
+> **0.4.6 preview:** when the core define loop offers another agent step, the runner follows `shape`, `review`, and `tests` in order. It waits for the recorder or a person when approval is needed. A reviewer may return `proposed_events` or a summary with `findings`; the runner passes them to core.
 
 The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
@@ -22,11 +22,15 @@ tenet-runner start --new --title <title> --type <type> --work-type <work-type> [
 tenet-runner status <work>...
 tenet-runner stop <work> [--release-uncertain]
 tenet-runner doctor [--qualify <adapter>]
+tenet-runner verify --merge <full-commit> [--propose]
+tenet-runner verify --pending
 tenet-runner --help
 tenet-runner --version
 ```
 
 `start` accepts aliases, work IDs and `pr-<number>` selectors for quick pull-request work. A new work item requires `--new`; existing work must not include it.
+
+See [the post-merge verifier example](post-merge-verifier.md) for opt-in dispatch, report-only output and a separate `--propose` invocation.
 
 | Option | Allowed value | Meaning |
 |---|---|---|
@@ -41,16 +45,17 @@ tenet-runner --version
 | `--type` | non-empty text | Required with `--new`. The work command validates the project-specific value. |
 | `--work-type` | non-empty text | Required with `--new`. The work command validates the project-specific value. |
 | `--lane` | `quick`, `careful`, `deep` | New-work lane. Omit it to use the work command default. |
-| `--base` | branch name | In 0.4.5, the base and publication target for new or existing work. An explicit value works without `origin/HEAD`; omit it to use the repository default branch. |
+| `--base` | branch name | In 0.4.6, the base and publication target for new or existing work. An explicit value works without `origin/HEAD`; omit it to use the repository default branch. |
 | `--json` | no value | Emit the standard JSON envelope. |
 | `--cwd` | path | Use another checkout without changing the process directory. |
 | `--release-uncertain` | no value | With `stop <work>`, record the person's confirmation that the old process is gone. |
 | `--qualify` | `claude-code`, `copilot-cli` | With `doctor`, run the named host qualification fixture and write a candidate record. |
+| `--state-home` | absolute path | With `verify`, use a persistent directory outside the checkout; `TENET_POST_MERGE_HOME` is the equivalent environment setting. |
 
 Without `--json`, commands write human-readable facts to stderr. With `--json`, stdout emits:
 
 ```json
-{"ok":false,"command":"tenet-runner start","version":"0.4.5","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
+{"ok":false,"command":"tenet-runner start","version":"0.4.6","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
 ```
 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
@@ -59,7 +64,7 @@ Without `--json`, commands write human-readable facts to stderr. With `--json`, 
 
 For careful work at `intake`, the runner moves to `define` and starts the `shape` step. With `--new`, it checks GitHub pull-request access before creating runner state or pushing the branch.
 
-In 0.4.5, the runner checks the publication base for existing careful work before launching the agent. Without `origin/HEAD`, pass `--base <branch>` to `tenet-runner start`.
+In 0.4.6, the runner checks the publication base for existing careful work before launching the agent. Without `origin/HEAD`, pass `--base <branch>` to `tenet-runner start`.
 
 Use the [careful work commands](work-commands.md#careful-work-from-intake-to-a-draft-pull-request) to create and move the packet before starting the runner. Run runner commands from `main`, not from the work branch; the runner creates its own worktree. The proof used a local bare origin and a fixture `gh`, not a live GitHub remote.
 
@@ -81,7 +86,7 @@ Before it builds, Tenet runs the new tests on the code without the change, and e
 
 ## Configuration
 
-Runner configuration is `.tenet/runner.yaml` in the main checkout's `.tenet/` directory. It must not be tracked by Git. Unknown keys and values are refused before a reservation or host is changed.
+Runner configuration is `.tenet/runner.yaml` in the main checkout's `.tenet/` directory. The optional post-merge workflow reads it from the folder in `TENET_POST_MERGE_HOME` instead. It must not be tracked by Git. Unknown keys and values are refused before a reservation or host is changed.
 
 ```yaml
 schema_version: 1

@@ -62,6 +62,7 @@ type Lines = Record<string, string>;
 export type RecordsSnapshot = { tip: string | null; files: Lines };
 export interface RecordsStore {
   read(paths: string[]): Promise<RecordsSnapshot>;
+  readDirectory?(path: string): Promise<RecordsSnapshot>;
   write(snapshot: RecordsSnapshot, files: Lines, message: string): Promise<boolean>;
   readDecisions?(pr: number): Promise<RecordsSnapshot>;
   /** The filed answers, `decisions/<key>.json`, which `readDecisions` does not return. */
@@ -128,7 +129,7 @@ export function recordsFiles(
   const outcomes = entry.rules ?? entry.card.rules;
   if (outcomes.length) {
     const lines = outcomes.map(({ rule, mode, would_block }) => jcs({
-      evaluation_id: id, run: entry.run, pr: entry.work === "main" ? null : Number(entry.work.slice(3)),
+      evaluation_id: id, run: entry.run, pr: /^pr-[1-9]\d*$/.test(entry.work) ? Number(entry.work.slice(3)) : null,
       rule, mode, would_block, at: entry.at,
     }));
     files[month] = `${(snapshot.files[month] ?? "") + lines.join("\n")}\n`;
@@ -864,15 +865,17 @@ export async function persistDecisionAnswer(input: {
       .filter((item) => item.repository === event.repository && item.work === `pr-${pr}` &&
         item.evaluation_id === reply.evaluation_id && Date.parse(item.presented_at) <= Date.parse(event.created_at))
       .sort((left, right) => Date.parse(right.presented_at) - Date.parse(left.presented_at));
-    const presentation = presentations[0];
-    if (!presentation) return;
-    const raw = snapshot.files[decisionRecordPath(presentation.request_id)];
-    if (!raw) return;
-    const request = JSON.parse(raw) as DecisionRequest;
-    const changes: Lines = {};
-    const signed = await signedReply(request, presentation, event, reply.signature, snapshot, changes,
-      { committers: input.committers, bots: input.bots });
-    prepared = { request_id: request.request_id, signed, changes };
+    // Several requests may wait on one evaluation: the signature itself says which one it answers.
+    for (const presentation of presentations) {
+      const raw = snapshot.files[decisionRecordPath(presentation.request_id)];
+      if (!raw) continue;
+      const request = JSON.parse(raw) as DecisionRequest;
+      const changes: Lines = {};
+      const signed = await signedReply(request, presentation, event, reply.signature, snapshot, changes,
+        { committers: input.committers, bots: input.bots });
+      if (signed || !prepared) prepared = { request_id: request.request_id, signed, changes };
+      if (signed) break;
+    }
   };
   const kept = await keepDecisionFiles(store, () => store.readDecisions(pr), "tenet: decision answer",
     (snapshot) => {
@@ -930,7 +933,9 @@ export async function persistDecisionAnswer(input: {
         presentation.proof.owners.some(({ id, forge_accounts }) =>
           (request.allowed_actors.includes(id) || delegated.get(request.request_id)?.actors.includes(id)) &&
           forge_accounts.some((account) => sameLogin(account, event.actor_login))));
-      const eligible = explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
+      const signedFor = prepared?.signed ? matching.filter(({ request }) => request.request_id === prepared!.request_id) : [];
+      const eligible = reply?.kind === "sign" && signedFor.length ? signedFor :
+        explicit === undefined && eligibleForActor.length ? eligibleForActor : matching;
       const binding = eligible[0] ?? (bindings.length === 1 ? bindings[0] : undefined);
       const observation = {
         forge_source_id: event.source_id, content_digest: event.content_digest, created_at: event.created_at,
@@ -940,9 +945,19 @@ export async function persistDecisionAnswer(input: {
       };
       const signedChanges = binding && prepared?.request_id === binding.request.request_id ? prepared.changes : {};
       const signed = binding && prepared?.request_id === binding.request.request_id ? prepared.signed : null;
-      const proof = binding ? { ...binding.presentation.proof,
+      // At `assure`, facts that cannot be read now are unknown: what the request was shown with does not stand in.
+      const strict = input.level === "assure" || binding?.presentation.proof.level === "assure";
+      let proof = binding ? { ...binding.presentation.proof,
         ...(input.committers ? { committers: input.committers } : {}),
         ...(input.bots ? { bots: input.bots } : {}) } : undefined;
+      if (proof && strict && input.committers === null) {
+        const { committers: _shown, ...rest } = proof;
+        proof = rest;
+      }
+      if (proof && strict && input.bots === null) {
+        const { bots: _shown, ...rest } = proof;
+        proof = rest;
+      }
       result = binding ? recordAnswer(binding.request, event, {
         current_evaluation_id: currentEvaluation, current_tested_commit: current.commit,
         presentation: { ...binding.presentation, proof: proof ?? binding.presentation.proof }, eligible_count: eligible.length,
@@ -958,11 +973,20 @@ export async function persistDecisionAnswer(input: {
         result.findings.push({ code: "TN-DEC-ACTOR", severity: "error", rule: null, file: null, line: null,
           ...message("TN-DEC-ACTOR", { actor: event.actor_login }) });
       }
-      if (binding && reply?.kind === "sign") {
-        const committers = input.committers ?? binding.presentation.proof.committers;
-        const bots = input.bots ?? binding.presentation.proof.bots;
+      // What separation was checked against is kept: for signed answers, and at `assure` for every answer.
+      if (binding && (reply?.kind === "sign" || strict)) {
+        const committers = strict ? proof?.committers : input.committers ?? binding.presentation.proof.committers;
+        const bots = strict ? proof?.bots : input.bots ?? binding.presentation.proof.bots;
         if (Array.isArray(committers)) result.observation.committers = committers;
         if (Array.isArray(bots)) result.observation.bots = bots;
+      }
+      // At `assure` unknown authorship counts as no approval: nobody can show the answer is not the author's own.
+      // The recorder gives `null` when it cannot read them; a caller that gives no facts at all is as before.
+      if ((result.decision?.kind === "approve" || result.decision?.kind === "waive") &&
+          strict && (input.committers === null || input.bots === null)) {
+        result = { ...result, decision: null, findings: [...result.findings,
+          { code: "TN-GATE-UNKNOWN", severity: "error", rule: null, file: null, line: null,
+            ...message("TN-GATE-UNKNOWN", { missing: "the list of the change's committers and bot accounts" }) }] };
       }
       const revoked = event.kind === "pull_request_review" && !active(fallback, { source_kind: event.kind, repository: event.repository, observation });
       if (revoked) result = { ...result, decision: null };
@@ -998,7 +1022,8 @@ export async function persistDecisionAnswer(input: {
       await prepare(snapshot);
       if (!input.delegation || !delegationNeeded(snapshot, event.repository, "pr-" + pr)) return;
       const source = input.delegation.committers;
-      committers = typeof source === "function" ? await source().catch(() => []) : source;
+      // A list that cannot be read stays unknown: no delegation counts without it.
+      committers = typeof source === "function" ? await source().catch(() => undefined) : source;
     });
   return { kept, filename, result: kept ? result! : { ...result!, decision: null } };
 }

@@ -172,8 +172,27 @@ export async function approvalsOwed(input: {
     }
   }
   const committers = input.forge.pullRequestCommitters?.bind(input.forge);
+  // At `assure` whoever counts, by a review or by a recorded answer, must be known not to have written the change:
+  // nobody who has committed to it by now, and no bot. When the committers cannot all be read, nobody counts.
+  const wrote = new Set<string>();
+  let nobody = false;
+  if (input.level === "assure") {
+    const writers = await committers?.(pr.number, true).catch(() => undefined);
+    if (!writers) {
+      nobody = true;
+      unread.push("The committers of this change could not all be read, so no approval counts.");
+    } else {
+      // Every account an owner lists speaks for them, also one that is a bot.
+      const accounts = new Set([pr.author ?? "", ...writers, ...(policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? [])]
+        .map((name) => name.toLowerCase()));
+      for (const owner of policy.owners ?? []) {
+        const who = person.ofOwner(owner.id);
+        if (who && owner.forge_accounts?.some((name) => accounts.has(name.toLowerCase()))) wrote.add(who);
+      }
+    }
+  }
   const authorship = await authorshipFacts(files, { owners: policy.owners ?? [], bots: policy.bots ?? [],
-    author: pr.author, ...(committers ? { committers: () => committers(pr.number) } : {}) });
+    author: pr.author, ...(committers ? { committers: () => committers(pr.number, input.level === "assure") } : {}) });
   const policyDigest = await policyDigestAt(input.cwd, input.base);
   const short = packets.flatMap((packet) => {
     const answers = definers(files, repository, input.level, packet, authorship, policyDigest);
@@ -185,7 +204,10 @@ export async function approvalsOwed(input: {
       if (from && to && one(from) !== one(to)) same.set(one(from), one(to));
     }
     const defined = answers.flatMap(({ actor }) => person.ofOwner(actor) ?? []);
-    const given = new Set([...defined, ...reviewed].map(one).filter((who) => !author || who !== one(author)));
+    // A delegate and whoever gave them the right are one person here too.
+    const own = new Set([...wrote].map(one));
+    const given = new Set((nobody ? [] : [...defined, ...reviewed]).map(one)
+      .filter((who) => !own.has(who) && (!author || who !== one(author))));
     const missing = needs(packet.lane) - given.size;
     input.counted?.push([packet.id ?? "", [...given].sort()]);
     return missing > 0 ? [{ packet, given, missing }] : [];

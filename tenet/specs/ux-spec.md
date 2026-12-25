@@ -299,6 +299,8 @@ Context always starts with global rules. It then uses named IDs and path matches
 → add a test tagged [AB-2], or ask for a waiver
 ```
 
+**Doctor/readiness result.** `tenet doctor --readiness` shows each area as `ready`, `declined` or not proven, with what is missing, as defined in tech spec readiness. It never changes a lane or a request.
+
 ### The full board (alpha.1)
 
 `tenet board --all` and the page view add decisions, reviews, conflicts, changes with next actor/evidence/strength/cost, campaigns, area owner/waivers/promises/health (0.1.x), flow samples, outcomes, spec version/state/budget, escalations and ledger entries. Views state source.

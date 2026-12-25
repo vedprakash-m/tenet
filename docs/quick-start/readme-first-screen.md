@@ -10,7 +10,7 @@ automated proof reports these as pending; the reference runner is available.
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.5
+npm install --global @vedprakash-m/tenet@0.4.6
 tenet --version
 ~~~
 
@@ -25,7 +25,9 @@ tenet onboard --inventory-only
 ~~~
 
 Tenet shows every setup write before applying it. Review the setup plan before
-you confirm, and open a pull request for the branch. Ask your agent to follow the installed
+you confirm. Push the branch with `git push -u origin tenet-setup`, open a pull
+request, and merge it before you draft. The last command only lists what the
+repository holds; it drafts nothing. Then ask your agent to follow the installed
 `tenet-draft-specs` skill, review every citation and conflict, then bless the
 sections yourself. Never ask the agent to bless on your behalf.
 

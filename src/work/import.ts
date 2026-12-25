@@ -63,6 +63,19 @@ async function knownSources(cwd: string, records: string): Promise<Known> {
   return known;
 }
 
+/** Imported packets still untracked here: the next branch switch would carry them along. */
+async function uncommittedImports(cwd: string, records: string): Promise<string[]> {
+  const listed = await git(["status", "--porcelain", "-z", "--untracked-files=all", "--", `${records}/packets`], { cwd });
+  const found: string[] = [];
+  for (const entry of listed.split("\0")) {
+    if (!entry.startsWith("?? ") || !entry.endsWith("/packet.yaml")) continue;
+    const known: Known = new Map();
+    remember(known, await readFile(path.join(cwd, entry.slice(3)), "utf8").catch(() => ""));
+    if (known.size) found.push(entry.slice(3, -"/packet.yaml".length));
+  }
+  return found;
+}
+
 /** Decides every item before anything is written. */
 function plan(items: ImportItem[], known: Known, skipped: ImportSkip[]): ImportItem[] {
   const create: ImportItem[] = [];
@@ -135,7 +148,7 @@ async function undo(cwd: string, records: string, before: Before, marks: string[
 
 async function createItem(cwd: string, item: ImportItem, chosen: string, now?: () => Date): Promise<{ work: string; files: string[] }> {
   const created = await workNew(
-    { title: neutralTitle(item.source).title, type: "feature", workType: "import", lane: "careful", allowedDirty: [chosen] },
+    { title: neutralTitle(item.source).title, type: "feature", workType: "import", lane: "careful", allowedDirty: [chosen], rerun: "tenet import" },
     { cwd, ...(now ? { now } : {}) },
   );
   const alias = created.result.work?.alias;
@@ -185,6 +198,14 @@ export async function importSource(
       origin
         ? "Run git remote set-head origin --auto, then import again."
         : "Run git remote add origin <address>, git fetch origin and git remote set-head origin --auto, then import again. --dry-run works without origin.",
+    );
+  }
+  const waiting = await uncommittedImports(root, records);
+  if (waiting.length) {
+    throw importFinding(
+      "TN-WORK-STALE",
+      `An earlier import is not committed: ${waiting.join(", ")}. Nothing was written.`,
+      "Commit it, switch to the branch you want to import from, then run tenet import again.",
     );
   }
   const before = await snapshot(root, records);

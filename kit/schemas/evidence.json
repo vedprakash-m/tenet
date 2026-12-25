@@ -22,6 +22,60 @@
         "minLength": 1
       }
     },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "external-holdout"
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tested_commit": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40,64}$"
+        },
+        "policy_digest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "check": {
+          "type": "string",
+          "minLength": 1
+        },
+        "complete": {
+          "type": "boolean"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "isolation": {
+          "const": "declared"
+        },
+        "check_run_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "app_id": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "type",
+        "repository",
+        "tested_commit",
+        "policy_digest",
+        "check",
+        "complete",
+        "passed",
+        "isolation",
+        "check_run_id",
+        "app_id"
+      ]
+    },
     "kind": {
       "anyOf": [
         {
@@ -198,6 +252,36 @@
     "producer"
   ],
   "$defs": {
+    "x-mutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "report_digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+        "mutation_counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^x-": { "type": "integer", "minimum": 0, "maximum": 20000 } },
+          "properties": {
+            "eligible": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "generated": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "executed": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "killed": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "survived": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "invalid": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "equivalent": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "timed_out": { "type": "integer", "minimum": 0, "maximum": 20000 },
+            "excluded": { "type": "integer", "minimum": 0, "maximum": 20000 }
+          }
+        },
+        "catching_tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, "unit": { "const": "test case" } },
+          "required": ["value", "unit"]
+        }
+      },
+      "required": ["report_digest", "mutation_counts"]
+    },
     "check": {
       "type": "object",
       "additionalProperties": false,
@@ -433,6 +517,43 @@
       "required": [
         "artifacts"
       ]
+    },
+    "test_runs_observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {}
+      },
+      "required": ["repository", "window", "complete", "runs"],
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "window": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["from", "to"],
+          "properties": {
+            "from": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+            "to": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
+          }
+        },
+        "complete": { "type": "boolean" },
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["run_id", "attempt", "commit", "started_at", "completed_at", "result"],
+            "properties": {
+              "run_id": { "type": "string", "minLength": 1 },
+              "attempt": { "type": "integer", "minimum": 1 },
+              "commit": { "type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+              "started_at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+              "completed_at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+              "result": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
     },
     "observation": {
       "type": "object",
@@ -785,6 +906,10 @@
   },
   "allOf": [
     {
+      "if": { "properties": { "kind": { "const": "x-mutation" } }, "required": ["kind"] },
+      "then": { "properties": { "method": { "const": "mutation" }, "payload": { "$ref": "#/$defs/x-mutation" } }, "required": ["payload"] }
+    },
+    {
       "if": {
         "required": [
           "kind",
@@ -863,7 +988,10 @@
       "then": {
         "properties": {
           "payload": {
-            "$ref": "#/$defs/observation"
+            "anyOf": [
+              { "$ref": "#/$defs/observation" },
+              { "$ref": "#/$defs/test_runs_observation" }
+            ]
           }
         }
       }

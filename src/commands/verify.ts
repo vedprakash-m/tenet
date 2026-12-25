@@ -13,6 +13,7 @@ import { validate } from "../core/schema.js";
 import { loadPolicy, verifyLock, type Policy } from "../policy/index.js";
 import { healthAreaDefinitions, requestedLevel } from "../policy/load.js";
 import { policyDigestAt } from "../verify/policy-digest.js";
+import { needsRecheck } from "../verify/recheck.js";
 import { isHealthFormat } from "../reports/health.js";
 import { check } from "../specs/check.js";
 import { deltas } from "../specs/deltas.js";
@@ -21,11 +22,12 @@ import { sectionDigest } from "../specs/sections.js";
 import { touched } from "../specs/touched.js";
 import type { Finding, ProofCard } from "../types/generated.js";
 import { autoTighten } from "../verify/health-effective.js";
-import { decodeBundle, type BundleData, type VerifyDeps } from "../verify/bundle.js";
+import { decodeBundle, type BundleData, type CheckEntry, type VerifyDeps } from "../verify/bundle.js";
 import { renderCard, renderCheckSummary } from "../verify/card.js";
 import { configuredWorkflowFile, GitHubForge, githubRequest, lifecycleDelivery, workflowRun, type ForgeAdapter } from "../verify/forge.js";
 import { requiredHealthChecks } from "../verify/health.js";
 import { laneHealthChecks } from "../verify/health-record.js";
+import { MergeGroupRefusal } from "../verify/merge-group.js";
 import { record, StaleRecorderDelivery, type VerifyEvent } from "../verify/record.js";
 import { ForgeRecordsNotKept, GitRecords, persistDecisionAnswer, readProofRecord, recordForgeEvent, type LifecyclePack, type RecordsStore } from "../verify/records.js";
 import { bundleExisting, runChecks, type RunChecksOptions } from "../verify/run-checks.js";
@@ -79,7 +81,11 @@ export function recorderEvent(event: Record<string, unknown>, env: NodeJS.Proces
   if (env.GITHUB_EVENT_NAME !== "workflow_run" || event.action !== "completed") throw new Error("expected a completed workflow or edited pull request");
   const raw = object(event.workflow_run);
   const run = workflowRun({ ...raw, repository: { ...object(event.repository), ...object(raw.repository) } });
-  if (run.event && run.event !== "pull_request" && run.event !== "push") {
+  // The capture workflow runs on a review or a reply, so its run carries that event.
+  const capture = run.workflow === "Tenet decision capture" && (run.event === "issue_comment" || run.event === "pull_request_review");
+  const mergeGroup = run.event === "merge_group" && run.workflow !== "Tenet decision capture" &&
+    run.path !== ".github/workflows/tenet-decision-capture.yml";
+  if (run.event && !capture && !mergeGroup && run.event !== "pull_request" && run.event !== "push") {
     throw new Error("expected a pull request or push workflow run");
   }
   if (run.event === "push" && run.branch && run.default_branch && run.branch !== run.default_branch) {
@@ -275,8 +281,9 @@ export function checkFindings(bundle: BundleData["bundle"], policy: Policy, prop
   for (const entry of bundle.checks) {
     const configured = policy.checks?.[entry.name] ?? proposed?.[entry.name];
     const file = configured?.report_path ?? `.tenet/reports/${entry.name}.${configured?.report === "junit" ? "xml" : "json"}`;
-    if (entry.outcome === "report-missing" || entry.outcome === "report-malformed") {
-      const code = entry.outcome === "report-missing" ? "TN-REPORT-MISSING" : "TN-REPORT-MALFORMED";
+    const mutation = (entry as CheckEntry)["x-mutation-diagnostic"];
+    if (entry.outcome === "report-missing" || entry.outcome === "report-malformed" || mutation) {
+      const code = mutation ?? (entry.outcome === "report-missing" ? "TN-REPORT-MISSING" : "TN-REPORT-MALFORMED");
       findings.push({ code, severity: "warning", rule: null, file, line: null, ...message(code, { path: file, kind: configured?.report ?? "" }) });
     }
     if (Reflect.get(entry, "x-sealed-error") === "TN-SEALED-DIRTY") {
@@ -409,6 +416,7 @@ async function runLocalVerify(context: VerifyCommandContext) {
           : (await git(["hash-object", "tenet.yaml"], { cwd: dir })).trim(),
         forge: localForge(decoded),
         records: memoryRecords(),
+        producerSource: "local",
       });
       const card = { ...evaluated.card, "x-local-preview": true } as ProofCard;
       // CP-0062: the local preview has no records, so it cannot apply the automatic limits.
@@ -534,12 +542,17 @@ async function decisionRecorder(
     const latest = readProofRecord(latestPath, Buffer.from(files[latestPath]));
     evaluation_id = required(object(latest.data).evaluation_id);
   }
+  const level = await loadPolicy({ cwd: context.cwd, ref: pr.base }).then(requestedLevel, () => "assure");
+  // A change that turns `assure` on is already checked as one: every commit of it needs a linked account.
+  const everyAccount = level === "assure" ||
+    await loadPolicy({ cwd: context.cwd, ref: pr.head }).then((policy) => requestedLevel(policy) === "assure", () => false);
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
-    level: await loadPolicy({ cwd: context.cwd, ref: pr.base }).then(requestedLevel, () => "assure"), policyDigest,
-    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, policyDigest, pr, committers: () => forge.pullRequestCommitters?.(pr.number).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
-    ...(captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
-      committers: await forge.pullRequestCommitters?.(pr.number).catch(() => null) ?? null,
+    level, policyDigest,
+    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, policyDigest, pr, committers: () => forge.pullRequestCommitters?.(pr.number, everyAccount).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
+    // At `assure` every answer, not only a signed one, is checked against who wrote the change.
+    ...(level === "assure" || captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
+      committers: await forge.pullRequestCommitters?.(pr.number, everyAccount).catch(() => null) ?? null,
       bots: decisionBotAccounts(await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => null)),
     } : {}),
   });
@@ -553,11 +566,15 @@ async function decisionRecorder(
       findings, exitCode: failure ? 1 : 0,
     };
   }
-  // The card shows an accepted waiver, and that a definition's approval is only detected.
-  if (decision?.kind === "waive" && decision.name === "accept-health-regression" ||
-      decision?.kind === "approve" && decision.name === "approve-definition") {
-    await record({ kind: "edited", repository: parsed.repository, number: pr.number }, deps, {
+  // An answer can change the card: the same head is evaluated again, signed and kept like a test run's result.
+  const answeredPolicy = await loadPolicy({ cwd: context.cwd, ref: pr.base }).catch(() => undefined);
+  if (needsRecheck(captured.event, decision, answeredPolicy, pr)) {
+    const signingKey = signingKeyFromEnvironment(process.env);
+    await record({ kind: "edited", repository: parsed.repository, number: pr.number, recheck: parsed.run.id }, deps, {
       cwd: context.cwd, now: context.now, version, render: renderCheckSummary, forge, records,
+      evidence: new GitEvidence(context.cwd),
+      ...(process.env.TENET_RECORDS_ONLY === "1" ? { publishCheck: false } : {}),
+      ...(signingKey ? { signingKey } : {}),
     });
   }
   return {
@@ -594,7 +611,7 @@ async function verify(context: VerifyCommandContext) {
         return lifecycleRecorder(lifecycle, event, token, context);
       }
     } catch (error) { return usage(error instanceof Error ? error.message : "invalid recorder event"); }
-    if (parsed.kind === "workflow_run" && !parsed.base && !parsed.policyBase) {
+    if (parsed.kind === "workflow_run" && parsed.run.event !== "merge_group" && !parsed.base && !parsed.policyBase) {
       parsed = {
         ...parsed,
         policyBase: oid((await git(["rev-parse", "HEAD^{commit}"], { cwd: context.cwd })).trim()),
@@ -632,6 +649,7 @@ async function verify(context: VerifyCommandContext) {
         }),
       };
     } catch (error) {
+      if (error instanceof MergeGroupRefusal) return usage(error.message);
       if (!(error instanceof StaleRecorderDelivery)) throw error;
       return {
         value: { evaluation_id: null, conclusion: "neutral", wrote: false },

@@ -14,11 +14,14 @@ export { admitRunnerReceipt } from "./health-supervision.js";
 
 export const bundleLimit = 50 * 1024 * 1024;
 export type TestReportKind = "junit" | "ctrf" | "go-test-json" | "jest-json" | "none";
-export type ReportKind = TestReportKind | HealthFormat;
+export type ReportKind = TestReportKind | HealthFormat | "mutation";
 export type CheckEntry = Bundle["checks"][number] & {
   "x-report-kind"?: ReportKind;
   "x-proposed"?: boolean;
   "x-proposed-command"?: boolean;
+  "x-mutation-diagnostic"?: "TN-REPORT-MISSING" | "TN-REPORT-MALFORMED";
+  "x-dimension"?: string;
+  "x-method"?: string;
 };
 export type VerificationBundle = Omit<Bundle, "checks"> & { checks: CheckEntry[]; "x-repository"?: string };
 export type BundleFiles = Map<string, Buffer>;

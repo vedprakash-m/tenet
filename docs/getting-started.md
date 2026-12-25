@@ -5,14 +5,14 @@ Use Node.js 22 or later and Git 2.40 or later. Set your Git name and email befor
 ## Install
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.5
+npm install --global @vedprakash-m/tenet@0.4.6
 tenet --version
 ~~~
 
-For a project-local 0.4.5 install:
+For a project-local 0.4.6 install:
 
 ~~~sh
-npm install --save-dev @vedprakash-m/tenet@0.4.5
+npm install --save-dev @vedprakash-m/tenet@0.4.6
 npx tenet --version
 ~~~
 
@@ -49,15 +49,17 @@ Run `tenet upgrade` once online so CI can verify the package. If no checks appea
 
 ## Upgrade from an earlier release
 
-Install the 0.4.5 package, then run the upgrade in the repository. If you use the runner, install `@vedprakash-m/tenet-runner@0.4.5` too, so core and runner stay on the same version.
+Install the 0.4.6 package, then run the upgrade in the repository. If you use the runner, install `@vedprakash-m/tenet-runner@0.4.6` too, so core and runner stay on the same version.
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.5
+npm install --global @vedprakash-m/tenet@0.4.6
 tenet upgrade
 tenet doctor
 ~~~
 
 `tenet upgrade` updates the lock and the managed setup files for the installed package version. It writes the changes at once, without asking. Review them with `git diff`, commit every file it changed, and merge that before you open a new pull request. If you plan to make careful changes, also add `forge_accounts: [<your account>]` to your entry under `owners` in `tenet.yaml`, and merge it before you start one.
+
+With your own CI, Tenet adds its bundle step to the selected job and leaves that workflow's triggers and permissions alone. Add `merge_group` with `types: [checks_requested]` for a merge queue, and `push` on your default branch for [readiness](status.md#readiness).
 
 ### Configure signing
 
@@ -120,7 +122,7 @@ Each entry under `checks` (typically `checks.test`) uses:
 | Field | Required | Meaning |
 |---|---|---|
 | `run` | yes | Shell command that executes the suite from the repository root |
-| `report` | yes | Report parser format: `junit`, `ctrf`, `go-test-json`, `jest-json`, or `none` |
+| `report` | yes | Report parser format. Tests: `junit`, `ctrf`, `go-test-json`, `jest-json`, or `none`. Health: `tenet-health-json`, `sarif`, `lcov` or `cobertura`; see [health indicators](health.md#indicator-inputs). Advisory: `mutation`; see [mutation](owner-controls.md#check-categories-and-mutation) |
 | `report_from` | no | Where Tenet reads the report: `file` (default) or `stdout` |
 | `report_path` | no | File path for the report (defaults to `.tenet/reports/<name>.xml` or `.json`) |
 | `setup` | no | Commands run before `run` (for example `npm ci` or `pip install -r requirements.txt`) |

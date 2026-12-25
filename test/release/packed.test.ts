@@ -216,7 +216,7 @@ test("the npm tarball has the release layout and runs the installed CLI", { time
   { cwd: consumer, env, encoding: "utf8", windowsHide: true, timeout: 30_000 });
   assert.deepEqual(JSON.parse(sdk), ["alias", "board", "buildAgentsMd", "catFileBatch", "clockNow", "confine", "definitionAnswer",
     "evaluateGate", "fail", "gateConclusion", "git", "jcs", "lastChangedMap", "level", "normalizeBoard",
-    "personPresentPayload", "projectBoard", "readYaml", "recordCandidate", "recordPinTests", "recordRun",
+    "personPresentPayload", "planPostMerge", "projectBoard", "readYaml", "recordCandidate", "recordPinTests", "recordRun",
     "registerCommand", "renderBoard", "renderSpecsBoard", "result", "ruleMode", "rules", "run", "sha256",
     "signReceipt", "skillList", "taskDone", "ulid", "utcSeconds", "verifyPersonPresent", "verifyReceipt",
     "workAssign", "workClose", "workCriteriaBinding", "workDecide", "workEscalate", "workInspect", "workLease", "workMove", "workNew",

@@ -1,0 +1,47 @@
+name: Tenet post-merge
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full default-branch integration commit
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tenet-post-merge
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: [self-hosted, tenet-verifier]
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          clean: true
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22"
+      - name: Run the project-owned verifier
+        shell: bash
+        env:
+          TENET_MERGE: ${{ github.event.inputs.commit || github.sha }}
+          TENET_EVENT: ${{ github.event_name }}
+          TENET_POST_MERGE_HOME: ${{ vars.TENET_POST_MERGE_HOME }}
+        run: |
+          if [[ "$TENET_EVENT" == "schedule" ]]; then
+            tenet-runner verify --pending
+          else
+            if [[ ! "$TENET_MERGE" =~ ^([a-f0-9]{40}|[a-f0-9]{64})$ ]]; then
+              echo "A full integration commit is required." >&2
+              exit 2
+            fi
+            tenet-runner verify --merge "$TENET_MERGE"
+          fi

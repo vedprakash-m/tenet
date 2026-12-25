@@ -1,16 +1,17 @@
-import { defaultProtected } from "../policy/protected.js";
+import { protectedMatchers } from "../policy/protected.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import picomatch from "picomatch";
 import { parseDocument } from "yaml";
 import { catFileBatch, git } from "../core/git.js";
 import { jcs, sha256 } from "../core/hash.js";
 import { message } from "../core/messages.js";
+import { readinessCommitDigest, readinessHealthReceipt, type ObservedAreaHealth } from "../core/readiness-health.js";
 import { signReceipt, type ReceiptKey } from "../core/sign.js";
 import { loadKit, loadPolicy, loopStep, verifyLock, type Policy } from "../policy/index.js";
 import { declaredTags, itemResults, parseAcceptance, weakening, type TestReport } from "../reports/index.js";
 import { isHealthFormat, readHealthReport } from "../reports/health.js";
+import { subject as gitSubject } from "../kernel/subjects.js";
 import type { Finding, ProofCard } from "../types/generated.js";
 import type { GateResult } from "../types/cp0050-local-types.js";
 import { decodeBundle, mergeMatrix, parseBundledReport, refusedBundle, safeEntry,
@@ -38,9 +39,13 @@ import { pinnedPasses, readCareful, type Careful } from "./outcomes.js";
 import { keepRecord, recordsRef, reportRecorderStorageError, retainDecisionPresentation, retainDecisionRequest, type RecordEntry, type RecordsSnapshot, type RecordsStore } from "./records.js";
 import { recordCandidate, validCandidateId } from "./attest.js";
 import { countsWithoutSignature } from "./person-present.js";
+import { assureGate, keepHoldoutObservation } from "./assure-readiness.js";
 import { approvalsOwed } from "./approvals-by-risk.js";
+import { basisDigest, stillCurrent, type Basis } from "./settle.js";
 import { campaignRecord, campaignRequestEligible, campaignRequestPending, campaignTargetLevel } from "./campaign-record.js";
 import { mergedPromiseObservations, type PromiseRecord } from "./promise-records.js";
+import { mutationCardEntry, mutationReport, type MutationRaw } from "./mutation-evidence.js";
+import { mergeGroupBase, mergeGroupWork, MergeGroupRefusal } from "./merge-group.js";
 
 export type VerifyEvent =
   | {
@@ -51,7 +56,9 @@ export type VerifyEvent =
     base?: string;
     policyBase?: string;
   }
-  | { kind: "edited"; repository: string; number: number };
+  | { kind: "edited"; repository: string; number: number;
+    /** The delivery that asked to evaluate the same head again; its result is kept beside the earlier one. */
+    recheck?: string };
 type UnmergedClose = { kind: "pull_request"; action: "closed"; merged: false; repository: string; number: number };
 export type CardResult = { card: ProofCard; conclusion: Conclusion; wrote: boolean };
 type Evaluation = CardResult & {
@@ -68,6 +75,8 @@ type Evaluation = CardResult & {
     stale: boolean;
   } | null;
   healthRequests?: GateDecisionHandoff[];
+  /** What must still hold when a passing result is published, when answers can change it. */
+  basis?: Basis;
   healthObservations?: HealthObservation[];
   healthDecisionKey?: string;
   /** Set only when the project asks for approvals: a signed receipt for other approvals is a new one. */
@@ -86,6 +95,14 @@ type Evaluation = CardResult & {
   healthBaseline?: KeepBaselineResult;
   healthMergeObservation?: { text: string; requiredControlUnavailable: boolean };
   healthIntegration?: { areas: string[]; enforced: boolean; fact?: NonNullable<Integration["fact"]> };
+  readinessHealth?: {
+    policyDigest: string;
+    workflow: string;
+    local: Record<string, ObservedAreaHealth>;
+    replayRequired: boolean;
+    replayed?: Record<string, { state: ObservedAreaHealth }>;
+    signed?: boolean;
+  };
   healthAdmission?: { lane: Lane; areas: string[]; issues: string[] };
   outcome?: Omit<NonNullable<RecordEntry["outcome"]>, "signed">;
   promiseObservations?: PromiseRecord[];
@@ -110,6 +127,7 @@ export type RecordOptions = {
   evidence?: RecordsStore;
   publishCheck?: boolean;
   workflow?: string;
+  producerSource?: "ci" | "local";
 };
 
 const emptySubject: Subject = { blessed: false, requirements: [], protected: [], workflow_changed: false, blessings_changed: [] };
@@ -238,6 +256,12 @@ async function verifiedBundles(data: BundleData[], run: WorkflowRun, base: strin
 }
 
 async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Policy["checks"]) {
+  const configured = Object.entries(policy.checks ?? {});
+  const hasMutation = configured.some(([, check]) => check.report === "mutation");
+  const mutationOnly = hasMutation && !configured.some(([, check]) =>
+    ["junit", "ctrf", "go-test-json", "jest-json", "none"].includes(check.report)) &&
+    !bundles.some(({ bundle }) => bundle.checks.some((check) => check["x-proposed"] &&
+      ["junit", "ctrf", "go-test-json", "jest-json", "none"].includes(check["x-report-kind"] ?? proposed?.[check.name]?.report ?? "")));
   const sealedDirty = bundles.some(({ bundle }) => bundle.checks.some((check) =>
     check.outcome === "inconclusive" || Reflect.get(check, "x-sealed-dirty") === true));
   if (sealedDirty) {
@@ -248,6 +272,7 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
       checkFailedAfterPass: false,
       timedOut: false,
       sealedDirty: true,
+      mutations: [], mutationDiagnostics: [], mutationOnly,
     };
   }
   const reports: TestReport[] = [];
@@ -256,6 +281,8 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
   let checkFailedAfterPass = false;
   let timedOut = false;
   const seen = new Set<string>();
+  const mutations: MutationRaw[] = [];
+  const mutationDiagnostics: Array<{ check: string; diagnostic: string }> = [];
   for (const { bundle, files } of bundles) {
     let count = 0;
     for (const check of bundle.checks) {
@@ -265,6 +292,24 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
       if (check["x-proposed"] && pinned || !format ||
           check["x-report-kind"] !== undefined && check["x-report-kind"] !== format) {
         throw new Error("check is not in target policy or the proposed settings");
+      }
+      if (format === "mutation") {
+        const bytes = files.get(check.report);
+        if (check.outcome === "timeout" && bytes) mutationDiagnostics.push({ check: check.name, diagnostic: "mutation check timed out" });
+        const admitted = mutationReport(bytes, check.name);
+        if ("diagnostic" in admitted) {
+          mutationDiagnostics.push({ check: check.name, diagnostic: admitted.diagnostic });
+        } else {
+          const dimension = (pinned ?? proposed?.[check.name])?.dimension;
+          if (dimension) {
+            if (mutations.some((entry) => entry.check === check.name)) {
+              mutationDiagnostics.push({ check: check.name, diagnostic: "duplicate mutation report" });
+            } else {
+              mutations.push({ check: check.name, dimension, digest: "sha256:" + sha256(bytes!), ...admitted });
+            }
+          } else mutationDiagnostics.push({ check: check.name, diagnostic: "mutation check has no dimension" });
+        }
+        continue;
       }
       if (isHealthFormat(format)) {
         const bytes = files.get(check.report);
@@ -293,21 +338,27 @@ async function readEvidence(bundles: BundleData[], policy: Policy, proposed?: Po
       }
     }
   }
-  missing ||= Object.entries(policy.checks ?? {}).some(([name, check]) => !isHealthFormat(check.report) && !seen.has(name));
+  for (const [name, check] of configured) {
+    if (check.report === "mutation" && !seen.has(name)) mutationDiagnostics.push({ check: name, diagnostic: "TN-REPORT-MISSING" });
+  }
+  missing ||= configured.some(([name, check]) => !isHealthFormat(check.report) && check.report !== "mutation" && !seen.has(name));
+  const report = mergeMatrix(missing || malformed || timedOut ? [] : reports);
+  const onlyMutation = mutationOnly && !reports.length && !missing && !malformed;
   return {
-    report: mergeMatrix(missing || malformed || timedOut ? [] : reports),
+    report: onlyMutation ? { ...report, inconclusive: false } : report,
     missing,
     malformed,
     checkFailedAfterPass,
     timedOut,
     sealedDirty: false,
+    mutations, mutationDiagnostics, mutationOnly: onlyMutation,
   };
 }
 
 type Evidence = Awaited<ReturnType<typeof readEvidence>>;
 const noEvidence = (): Evidence => ({
   report: mergeMatrix([]), missing: true, malformed: false, checkFailedAfterPass: false,
-  timedOut: false, sealedDirty: false,
+  timedOut: false, sealedDirty: false, mutations: [], mutationDiagnostics: [], mutationOnly: false,
 });
 
 function fields(input: unknown): Record<string, unknown> {
@@ -461,8 +512,8 @@ export async function changedSurfaces(tested: VerificationBundle["tested"], poli
       }
     }
   }
-  const protectedMatchers = [...new Set([...defaultProtected, ...workflowFiles, ...(policy.protect ?? [])])].map((glob) => picomatch(glob, { dot: true }));
-  const protectedFiles = files.filter((file) => protectedMatchers.some((matches) => matches(file)));
+  const matchers = protectedMatchers(workflowFiles, policy.protect);
+  const protectedFiles = files.filter((file) => matchers.some((matches) => matches(file)));
   const setupPaths = protectedFiles.length ? await firstSetupPaths(tested, cwd) : new Set<string>();
   const protectedChanges = protectedFiles.filter((file) => !setupPaths.has(file)).sort();
   return {
@@ -635,25 +686,29 @@ export async function record(event: VerifyEvent, deps: VerifyDeps, options: Reco
   };
 }
 
-export async function recordAll(event: VerifyEvent | UnmergedClose, deps: VerifyDeps, options: RecordOptions): Promise<CardResult[]> {
+export async function recordAll(event: VerifyEvent | UnmergedClose, deps: VerifyDeps, options: RecordOptions,
+  attempt = 0): Promise<CardResult[]> {
   if (event.kind === "pull_request") return [];
-  if (event.kind === "workflow_run" && !event.base && !event.policyBase && !event.pulls?.length) {
+  const mergeGroup = event.kind === "workflow_run" && event.run.event === "merge_group";
+  if (event.kind === "workflow_run" && !mergeGroup && !event.base && !event.policyBase && !event.pulls?.length) {
     event = {
       ...event,
       policyBase: commit((await git(["rev-parse", "HEAD^{commit}"], { cwd: options.cwd })).trim()),
     };
   }
   const { forge } = options;
-  const prs = event.kind === "edited" ? [await forge.getPullRequest(event.number)] : event.pulls?.length
+  const prs = mergeGroup ? [] : event.kind === "edited" ? [await forge.getPullRequest(event.number)] : event.pulls?.length
     ? await Promise.all([...new Set(event.pulls)].map((number) => forge.getPullRequest(number)))
     : await forge.findPullRequests(event.run.head);
-  const candidates: Array<PullRequest | undefined> = event.kind === "edited" ? prs : prs.filter((pr) =>
+  const candidates: Array<PullRequest | undefined> = mergeGroup ? [undefined] : event.kind === "edited" ? prs : prs.filter((pr) =>
     pr.head === event.run.head || pr.mergeCommit === event.run.head);
   candidates.sort((a, b) => (a?.number ?? 0) - (b?.number ?? 0));
   if (candidates.length === 0 && event.kind === "workflow_run" && !prs.length) candidates.push(undefined);
   const results: Evaluation[] = [];
   for (const pr of candidates) results.push(await evaluate(event, pr, deps, options));
   if (!results.length) return [];
+  // Which request for a result this is: a result evaluated again is kept beside the earlier one.
+  const delivery = event.kind === "workflow_run" ? `${event.run.id}-${event.run.attempt}` : event.recheck ?? "edited";
   const initial = summaries(results, options);
   let lost = false;
   let decisionDegraded = false;
@@ -679,6 +734,14 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         }
       }
     }
+    // A later answer may change the card of a run already kept: keep this one too, and say which is newest.
+    const rechecked = event.kind === "edited" && event.recheck
+      ? sha256(jcs({ delivery: event.recheck, card, conclusion: result.conclusion })) : undefined;
+    if (rechecked) {
+      result.healthDecisionKey = sha256(jcs({ health: result.healthDecisionKey ?? null, recheck: rechecked }));
+      // The test run's record already holds these observations.
+      delete result.healthObservations;
+    }
     const signedLevel = signedEvidenceLevel(result.level);
     if (signedLevel) {
       let signed: ReturnType<typeof signReceipt> | undefined;
@@ -693,7 +756,8 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
           signed = signReceipt({
             schema_version: 1,
             id: `${card.evaluation_id}-${run.id}-${run.attempt}` +
-              (result.approvalsKey ? `-approvals-${result.approvalsKey.slice(0, 16)}` : ""),
+              (result.approvalsKey ? `-approvals-${result.approvalsKey.slice(0, 16)}` : "") +
+              (rechecked ? `-recheck-${rechecked.slice(0, 16)}` : ""),
             subject_digest: `sha256:${sha256(jcs(subject))}`,
             repository: event.repository,
             work: result.work,
@@ -780,6 +844,9 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
         ...(options.waitForRetry ? { wait: options.waitForRetry } : {}),
       }).catch(() => undefined);
       if (kept) result.healthBaseline = kept;
+      if (!kept || kept.status === "refused") {
+        card.why.push({ text: `automatic health limits not tightened: ${tightenRefusalText(kept)}`, class: "host" });
+      }
     }
     if (result.wrote) {
       for (const handoff of result.healthRequests ?? []) {
@@ -799,6 +866,7 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
       result.conclusion = degradedConclusion(result);
     }
     result.wrote &&= evidenceKept && candidateKept;
+    if (result.readinessHealth) result.readinessHealth.signed = signedKept;
   }
   // A live refresh can differ on redelivery even when its run and candidate proof do not.
   for (const result of results) {
@@ -808,11 +876,105 @@ export async function recordAll(event: VerifyEvent | UnmergedClose, deps: Verify
     if (refresh.requiredControlUnavailable) result.conclusion = "failure";
   }
   await reportHealthIntegrations(event, results, deps, options);
+  const { evidence, signingKey } = options;
+  if (evidence && signingKey) {
+    for (const result of results) {
+      const { readinessHealth: health, run, card } = result;
+      if (!run || !health?.signed || !result.wrote) continue;
+      const started = Date.parse(run.startedAt);
+      const observed = options.now();
+      if (!/^[1-9]\d{0,19}$/.test(run.id) || run.attempt > 999 ||
+          !Number.isFinite(started) || started > observed.getTime()) continue;
+      const areas = Object.fromEntries(Object.entries(health.local).map(([name, state]) => [name,
+        state === "ready" && card.degraded.length ? "unknown" :
+          health.replayRequired ? health.replayed?.[name]?.state ?? (state === "declined" ? state : "unknown") : state,
+      ] satisfies [string, ObservedAreaHealth]));
+      try {
+        const signed = signReceipt(readinessHealthReceipt(card.tested.commit, {
+          repository: event.repository.toLowerCase(), policy_digest: health.policyDigest,
+          run_id: run.id, attempt: run.attempt, started_at: new Date(started).toISOString(),
+          observed_at: observed.toISOString(), areas,
+        }), signingKey);
+        await keepEvidence(evidence, signed, options.waitForRetry);
+      } catch (error) {
+        reportRecorderStorageError(evidenceRef, "keep readiness health failed", error);
+      }
+    }
+  }
   void initial;
   void lost;
   void evidenceDegraded;
-  if (options.publishCheck !== false) await publish(results, summaries(results, options).text, options);
+  if (options.publishCheck !== false) {
+    // A passing result is published only while what it rests on still holds; a failing one always may be.
+    if (results.every(({ conclusion }) => conclusion !== "failure") && !await current(results, options)) {
+      const only = results.length === 1 ? results[0]?.basis : undefined;
+      if (only && attempt < 2) {
+        return recordAll({ kind: "edited", repository: event.repository, number: only.pr,
+          recheck: `${delivery.replace(/\+\d+$/u, "")}+${attempt + 1}` }, deps, options, attempt + 1);
+      }
+      for (const result of results) await notSettled(result, delivery, options);
+    }
+    await publish(results, summaries(results, options).text, options);
+  }
+  const listed = results.find(({ wrote, readinessHealth }) => wrote && readinessHealth?.signed);
+  const defaultBranch = event.kind === "workflow_run" ? event.run.default_branch : undefined;
+  if (listed?.readinessHealth && defaultBranch && evidence && signingKey && forge.defaultBranchTestRuns) {
+    try {
+      const tip = listed.card.tested.commit;
+      const expected = `ref: refs/heads/${defaultBranch}\tHEAD\n${tip}\tHEAD`;
+      const readTip = () => git(["ls-remote", "--symref", "origin", "HEAD"], { cwd: options.cwd });
+      if ((await readTip()).trim() === expected) {
+        const payload = await forge.defaultBranchTestRuns(defaultBranch, listed.readinessHealth.workflow, options.now());
+        if ((await readTip()).trim() === expected) {
+          const stamp = payload.window.to.replace(/[-:]/g, "");
+          const subject = { kind: "commit", digest: readinessCommitDigest(tip) };
+          const signed = signReceipt({
+            id: `test-runs-${stamp}`, subject, claims: ["readiness:test-runs"], method: "observe",
+            result: "pass", producer: { source: "ci" }, kind: "observation", payload,
+          }, signingKey);
+          await keepEvidence(evidence, signed, options.waitForRetry);
+        }
+      }
+    } catch (error) {
+      reportRecorderStorageError(evidenceRef, "keep readiness test runs failed", error);
+    }
+  }
   return results.map(({ card, conclusion, wrote }) => ({ card, conclusion, wrote }));
+}
+
+async function current(results: Evaluation[], options: RecordOptions): Promise<boolean> {
+  for (const { basis } of results) {
+    if (basis && !await stillCurrent(basis, options)) return false;
+  }
+  return true;
+}
+
+/** Answers or runs kept changing: say so, and keep that too, so a reader of the records sees what the check says. */
+async function notSettled(result: Evaluation, delivery: string, options: RecordOptions): Promise<void> {
+  const { card, run } = result;
+  result.conclusion = "failure";
+  card.degraded.push("not settled");
+  card.why.push({ text: "not settled, run the check again", class: "host" });
+  if (!run) return;
+  try {
+    await keepRecord(options.records, { work: result.work, run: { id: run.id, attempt: run.attempt }, startedAt: run.startedAt,
+      at: options.now().toISOString(), card, rules: result.rules,
+      healthDecisionKey: sha256(jcs({ unsettled: card, delivery })) }, options.waitForRetry);
+  } catch (error) {
+    reportRecorderStorageError(recordsRef, "keep failed", error);
+  }
+}
+
+/** Why the recorder left the automatic limits as they were, in words; `undefined` is a write that failed. */
+function tightenRefusalText(kept: KeepBaselineResult | undefined): string {
+  if (kept?.status !== "refused") return "the new limits could not be written";
+  const { reason } = kept.refusal;
+  return {
+    "cas-stale": "the records kept changing",
+    unsigned: "the new limits could not be signed",
+    "evidence-not-kept": "the signed copy could not be kept",
+    "invalid-overlay": "the saved limits could not be read",
+  }[reason] ?? reason;
 }
 
 async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[], deps: VerifyDeps,
@@ -866,6 +1028,9 @@ async function reportHealthIntegrations(event: VerifyEvent, results: Evaluation[
       const health = result.healthIntegration!;
       const areas = Object.fromEntries(health.areas.map((area) => [area, "ready" as const]));
       const { areas: readiness } = evaluateAreaReadiness(areas, replayed.issues, at);
+      if (result.readinessHealth?.replayRequired) {
+        result.readinessHealth.replayed = evaluateAreaReadiness(result.readinessHealth.local, replayed.issues, at).areas;
+      }
       const states = Object.values(readiness).map(({ state }) => state);
       const state = states.includes("declined") ? "declined" :
         states.includes("unknown") || replayed.issues.length ? "unknown" : "ready";
@@ -954,17 +1119,21 @@ async function publish(results: Evaluation[], summary: string, options: RecordOp
 
 async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: VerifyDeps, options: RecordOptions): Promise<Evaluation> {
   const { forge, cwd } = options;
+  const mergeGroup = event.kind === "workflow_run" && event.run.event === "merge_group";
+  // At `assure` a commit without a linked account makes the committers unknown; set once the policy is loaded.
+  let everyAccount = false;
   const waiverSubject = async (number: number) => {
     const pull = pr?.number === number ? pr : await forge.getPullRequest(number);
-    return { author: pull.author ?? "", committers: await forge.pullRequestCommitters?.(number) ?? [] };
+    if (everyAccount && !forge.pullRequestCommitters) throw new Error("the committers cannot be read");
+    return { author: pull.author ?? "", committers: await forge.pullRequestCommitters?.(number, everyAccount) ?? [] };
   };
   const head = commit(event.kind === "workflow_run" && pr?.mergeCommit === event.run.head
     ? event.run.head
     : pr?.head ?? (event.kind === "workflow_run" ? event.run.head : ""));
   let run = event.kind === "workflow_run" ? event.run : null;
   const mergedPush = event.kind === "workflow_run" && event.run.event === "push" && pr?.mergeCommit === event.run.head;
-  let base = event.kind === "workflow_run" && mergedPush ? event.base : pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
-  const policyBase = event.kind === "workflow_run" && mergedPush
+  let base = mergeGroup ? undefined : event.kind === "workflow_run" && mergedPush ? event.base : pr?.base ?? (event.kind === "workflow_run" ? event.base : undefined);
+  let policyBase = mergeGroup ? undefined : event.kind === "workflow_run" && mergedPush
     ? event.policyBase ?? event.base ?? pr?.base
     : base ?? (event.kind === "workflow_run" ? event.policyBase : undefined);
   let policyLevelHint: Policy["level"] | undefined;
@@ -975,8 +1144,12 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     }
     return undefined;
   }) : undefined;
-  const workflow = options.workflow ?? loaded?.policy.ci?.test_workflow ?? "Tenet tests";
+  let workflow = options.workflow ?? loaded?.policy.ci?.test_workflow ?? (mergeGroup ? run?.workflow ?? "Tenet tests" : "Tenet tests");
+  everyAccount = loaded?.policy.level === "assure";
   if (!run) run = await forge.latestRun(head, workflow);
+  // Read before the answers are, so that a change made while they are read is seen.
+  const basis = pr && !pr.mergedAt && loaded?.policy.approvals && signedEvidenceLevel(loaded.policy.level)
+    ? { pr: pr.number, head, workflow, run, digest: await basisDigest(pr.number, options) } : undefined;
 
   const host: string[] = [];
   let unavailable = false;
@@ -988,10 +1161,24 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       if (run.repository !== event.repository || run.head !== head || (loaded && !matchesWorkflow(run, workflow))) throw new Error("workflow does not match target policy");
       const downloaded = await forge.downloadBundles(run);
       if (downloaded.missing || !downloaded.total) {
+        if (mergeGroup) throw new MergeGroupRefusal("merge-queue candidate bundle unavailable; re-run the test workflow");
         unavailable = true;
         host.push(downloaded.expiredAt && event.kind === "edited" ? `tests from ${downloaded.expiredAt} expired · push or re-run` :
           downloaded.total ? `not checked: ${downloaded.missing} of ${downloaded.total} bundles unavailable` : "waiting for tests");
       } else {
+        if (mergeGroup) {
+          base = mergeGroupBase(downloaded.bundles, run);
+          policyBase = base;
+          loaded = await policyFor(base, deps, options).catch(() => undefined);
+          if (!loaded || loaded.warning || loaded.ref !== base) {
+            throw new MergeGroupRefusal("merge-queue target policy or kit unavailable; re-run the test workflow at the target");
+          }
+          everyAccount = loaded.policy.level === "assure";
+          workflow = options.workflow ?? loaded.policy.ci?.test_workflow ?? "Tenet tests";
+          if (!matchesWorkflow(run, workflow)) {
+            throw new MergeGroupRefusal("merge-queue run does not match the target test workflow; re-run the configured test workflow");
+          }
+        }
         base ??= downloaded.bundles[0]?.bundle.tested.base;
         if (!base) throw new Error("bundle has no target revision");
         if (mergedPush) {
@@ -1027,6 +1214,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
           }
           return undefined;
         });
+        everyAccount ||= (loaded?.policy.level ?? policyLevelHint) === "assure";
         data = await verifiedBundles(downloaded.bundles, run, base, workflow, forge);
         if (!pr && data.some(({ bundle }) => bundle.tested.commit !== run?.head)) {
           throw new Error("non-PR tested revision differs from workflow run");
@@ -1045,6 +1233,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
         if (new Set(candidateMetadata).size !== 1) throw new Error("matrix candidate binding differs");
       }
     } catch (error) {
+      if (error instanceof MergeGroupRefusal) throw error;
+      if (mergeGroup) throw new MergeGroupRefusal(`merge-queue candidate bundle refused: ${error instanceof Error ? error.message : "bundle unavailable"}; re-run the test workflow`);
       unavailable = true;
       data = [];
       const refused = refusedBundle(run.id, error instanceof Error ? error.message : "bundle unavailable");
@@ -1247,7 +1437,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
             cwd: snapshot.cwd, merge: tested.commit, mergedAt: pr.mergedAt, head: pr.head, base: pr.base, pr: pr.number,
             repository: event.repository, records: policy.paths.records, prefix: policy.specs.id_prefix, owners: policy.owners ?? [],
             level: requestedLevel(policy), author: pr.author, bots: policy.bots ?? [],
-            ...(forge.pullRequestCommitters ? { committers: () => forge.pullRequestCommitters!(pr.number) } : {}),
+            ...(forge.pullRequestCommitters ? { committers: () => forge.pullRequestCommitters!(pr.number, everyAccount) } : {}),
             shared: { ...(await options.records.readDecisions?.(pr.number))?.files,
               ...(await options.records.readFiledDecisions?.())?.files },
             judgeCards: await judgeCardDigests(policy),
@@ -1299,7 +1489,8 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
   if (!unavailable && !evidence.missing && !evidence.malformed && evidence.report.inconclusive) host.push("not checked: 0 test cases discovered");
   if (evidence.checkFailedAfterPass) host.push("check failed after its tests passed");
   if (data.some(({ bundle }) => bundle.checks.some(proposedCheck))) host.push("proposed check · approve tenet.yaml to pin");
-  const work = pr ? `pr-${pr.number}` : "main";
+  const work = mergeGroup && typeof candidateId === "string" && validCandidateId(candidateId) ? mergeGroupWork(candidateId) :
+    pr ? `pr-${pr.number}` : "main";
   const policyBlob = loaded ? await policyBlobAt(loaded.ref, cwd) : "";
   const implemented = subject.requirements.filter((item) =>
     (Reflect.get(acceptance, "implements") as string[]).includes(item.id))
@@ -1319,7 +1510,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     ? await campaignRecord({
       cwd, base: tested.base, head: tested.commit, records: loaded.policy.paths?.records ?? "tenet", repository: event.repository,
       store: options.records, pr: pr.number, ...(pr.author ? { author: pr.author } : {}),
-      ...(campaignCommitters ? { loadCommitters: () => campaignCommitters(pr.number) } : {}),
+      ...(campaignCommitters ? { loadCommitters: () => campaignCommitters(pr.number, everyAccount) } : {}),
       owners: loaded.policy.owners ?? [], level: campaignLevel,
       protected: subject.protected, at: now.toISOString(),
     }).catch(() => undefined) : undefined;
@@ -1359,7 +1550,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       decision.subject.digest === decisionRevision(tested.commit) &&
       countsWithoutSignature(decision.proof.strength, policy.level));
     if (pr?.author && decisions && forge.pullRequestCommitters) {
-      const committers = await forge.pullRequestCommitters(pr.number).catch(() => undefined);
+      const committers = await forge.pullRequestCommitters(pr.number, everyAccount).catch(() => undefined);
       if (committers) {
         const authorized = recordedHealthDecisions(decisions.files, event.repository, pr.number, {
           policyRevision: decisionRevision(tested.base), policyDigest: await policyDigestAt(cwd, tested.base),
@@ -1456,12 +1647,19 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     careful.reasons.push(...missed.map((id) => `pinned-case-not-passed:${id}`));
   }
   const failed = reports.cases.filter((item) => item.status === "fail" || item.status === "error");
+  const mutations = evidence.mutations.length && loaded
+    ? await gitSubject(tested.commit, { records_dir: loaded.policy.paths.records }, { cwd }).then((subject) =>
+      evidence.mutations.map((entry) => mutationCardEntry(entry, subject, options.producerSource ?? "ci", run ?? { id: "", attempt: 1 })))
+      .catch(() => { notes.push("Mutation evidence subject unavailable"); return []; })
+    : [];
+  for (const { check, diagnostic } of evidence.mutationDiagnostics) notes.push(`Mutation ${check}: ${diagnostic}`);
+  for (const entry of evidence.mutations) for (const problem of entry.problems) notes.push(`Mutation ${entry.check}: ${problem}`);
   const card: ProofCard = {
     schema_version: 1,
     evaluation_id: evaluation,
     tested, acceptance_digest: acceptance.digest, requirements, items,
     tests: {
-      report: evidence.malformed ? "malformed" : evidence.missing ? "missing" : "ok",
+      report: evidence.mutationOnly ? "missing" : evidence.malformed ? "malformed" : evidence.missing ? "missing" : "ok",
       total: reports.cases.length, passed: reports.cases.filter((item) => item.status === "pass").length,
       failed: failed.length, skipped: reports.cases.filter((item) => item.status === "skip").length, failing: failed.map((item) => item.full_name),
     },
@@ -1470,6 +1668,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     workflow_changed: subject.workflow_changed, protected: subject.protected, blessings_changed: subject.blessings_changed,
     deltas: deltas.map(({ doc, added, modified, removed }) => ({ doc, added: added.length, modified: modified.length, removed: removed.length })),
     rules: [], badge: subject.blessed ? "advisory" : "intent-not-yet-blessed", why: [], degraded: [...problems, ...host],
+    ...(mutations.length ? { "x-mutation": mutations } : {}),
   };
   for (const finding of reportFindings) {
     if (finding.code === "TN-POLICY-ALPHA0-CAP" && (finding.rule === "citations-valid" || finding.rule === "budget")) {
@@ -1517,12 +1716,50 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
     } else ruleOutcomes.push({ rule: "health-ratchet", mode: "enforce", would_block: true, reason });
     notes.push(reason);
   }
+  // Nothing here runs unless the target or the change asks for `assure`.
+  const externalHoldout = forge.externalHoldoutCheck?.bind(forge);
+  const assure = loaded && !loaded.warning ? await assureGate({
+    cwd, repository: event.repository, policy: loaded.policy, base: loaded.ref, tested: tested.commit, pr, evaluation,
+    loadHead: () => deps.policy ? deps.policy(tested.commit, cwd) : loadPolicy({ ref: tested.commit, cwd }),
+    records: options.records, evidence: options.evidence,
+    verifyKey: options.healthIntegrationVerifyKey ?? options.signingKey, now,
+    ...(externalHoldout ? { captureHoldout: async (binding, appId) => {
+      const { evidence, signingKey, waitForRetry } = options;
+      if (!run || unavailable || !evidence || !signingKey) return null;
+      try {
+        const result = await externalHoldout(binding.tested_commit, binding.check, appId);
+        if (result === null) return null;
+        return await keepHoldoutObservation(binding, appId, result, evidence, signingKey, waitForRetry) ? result.id : null;
+      } catch {
+        return null;
+      }
+    } } : {}),
+  }) : null;
+  // The signed activation clears the protected-file refusal for the level change in tenet.yaml and nothing beside it.
+  if (assure?.levelOnly && card.protected.length === 1 && card.protected[0] === "tenet.yaml") {
+    for (const outcome of ruleOutcomes) if (outcome.rule === "protected-surfaces") outcome.would_block = false;
+  }
+  if (assure?.missing.length) {
+    const reason = `assure: missing ${assure.missing.join("; ")}`;
+    ruleOutcomes.push({ rule: "person-present-policy", mode: "enforce", would_block: true, reason });
+    notes.push(reason);
+  }
+  // A later delivery of this run can find other approvals or observations: it is kept beside the first record and its
+  // signed evidence, never over them. A first delivery keeps the usual names.
+  const assureKey = assure && run && await options.records.read([`proof/${work}/latest`])
+    .then(({ files }) => Object.values(files).some((bytes) => bytes.includes(evaluation)), () => false)
+    ? sha256(jcs(assure.missing)) : undefined;
+  if (assureKey) healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, assure: assureKey }));
+  if (assure?.request && pr && forge.postDecisionRequest) {
+    healthRequests.push({ gate: { next: { action: "request-decision" } }, commit: pr.head,
+      publish: forge.postDecisionRequest.bind(forge, pr.number), ...assure.request });
+  }
   const counted: Array<[string, string[]]> = [];
   const owed = loaded && pr ? await approvalsOwed({ policy: loaded.policy, level, cwd, repository: event.repository,
     base: pr.base, head: card.tested.head, pr, records: options.records, forge, counted }) : undefined;
   // A later delivery of this run may find other approvals: it is kept beside the first record, never over it.
-  const approvalsKey = counted.length ? sha256(jcs(counted)) : undefined;
-  if (approvalsKey) healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, approvals: approvalsKey }));
+  const approvalsKey = counted.length || assureKey ? sha256(jcs(assureKey ? [counted, assureKey] : counted)) : undefined;
+  if (counted.length) healthDecisionKey = sha256(jcs({ health: healthDecisionKey ?? null, approvals: approvalsKey }));
   if (owed) {
     ruleOutcomes.push({ rule: "approvals-by-risk", mode: "enforce", would_block: true, reason: owed });
     notes.push(owed);
@@ -1605,7 +1842,29 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       ? { fact: { integrated_at: pr.mergedAt, work_ids: [work], evaluation_id: evaluation,
         waiver_decision_ids: appliedWaivers.filter((id): id is string => id !== undefined) } } : {}),
   } : undefined;
+  let readinessHealth: Evaluation["readinessHealth"];
+  if (event.kind === "workflow_run" && signedEvidenceLevel(level) && run?.event === "push" && run.repository === event.repository &&
+      protectedDefaultBranchTip(run, policyBase, tested.commit) && loaded && loaded.ref === policyBase && !loaded.warning) {
+    const names = Object.keys(loaded.policy.readiness?.areas ?? {});
+    const digest = names.length ? await policyDigestAt(cwd, tested.commit) : null;
+    if (digest) {
+      const local = Object.fromEntries(names.map((name): [string, ObservedAreaHealth] => {
+        const enforced = health?.results.filter((item) => item.area === name && item.mode === "enforce" &&
+          item.status !== "not-applicable") ?? [];
+        if (unavailable || unresolvedHealthPolicy.length || tamperBlocks) return [name, "unknown"];
+        if (enforced.some((item) => item.status === "regressed" && item.blocks)) return [name, "declined"];
+        const holding = !evidence.missing && !evidence.malformed && enforced.length > 0 &&
+          enforced.every((item) => item.gateCredit > 0 && !item.coverage_unverified &&
+            (item.status === "holding" || item.status === "improved"));
+        return [name, holding ? "ready" : "unknown"];
+      }));
+      readinessHealth = {
+        policyDigest: digest, workflow, local, replayRequired: !!(options.healthIntegrationAnchor || loaded.policy.health?.integration_anchor),
+      };
+    }
+  }
   return { card, conclusion, wrote: false, work, run, rules: ruleOutcomes, level, candidate,
+    ...(readinessHealth ? { readinessHealth } : {}),
     ...(promiseObservations?.length ? { promiseObservations } : {}),
     ...(admission?.hold ? { healthAdmission: admission.hold } : {}),
     ...(healthIntegration ? { healthIntegration } : {}),
@@ -1628,6 +1887,7 @@ async function evaluate(event: VerifyEvent, pr: PullRequest | undefined, deps: V
       : {}),
     ...(healthDecisionKey ? { healthDecisionKey } : {}),
     ...(approvalsKey ? { approvalsKey } : {}),
+    ...(basis ? { basis } : {}),
     ...(health && loaded && healthSupervisionSubject(loaded.policy, health.results) ? { healthSupervision: healthSupervisionSubject(loaded.policy, health.results) } : {}),
     ...(healthRequests.length ? { healthRequests } : {}),
     ...(health ? { healthObservations: healthObservations(health.results, work, now.toISOString()) } : {}),

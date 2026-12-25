@@ -1,6 +1,12 @@
 import { jcs, sha256 } from "../core/hash.js";
+import type { TestRuns } from "../core/readiness-runs.js";
+import { actionsAppId } from "../policy/modes.js";
 import { parseDecisionReply, type DecisionAnswerEvent } from "./decisions.js";
 import { bundleLimit, readArtifact, type BundleData } from "./bundle.js";
+import { matchesWorkflow } from "../core/workflow.js";
+import { readReadinessRuns } from "./readiness-history.js";
+
+export { configuredWorkflowFile, matchesWorkflow } from "../core/workflow.js";
 
 export type PullRequest = {
   number: number;
@@ -52,6 +58,8 @@ export type PullRequestReview = {
   contentDigest: string;
   url?: string;
 };
+export type ExternalHoldoutCheck = { id: number; passed: boolean };
+
 export interface ForgeAdapter {
   findPullRequests(head: string): Promise<PullRequest[]>;
   getPullRequest(number: number): Promise<PullRequest>;
@@ -59,7 +67,10 @@ export interface ForgeAdapter {
   downloadBundles(run: WorkflowRun): Promise<Downloaded>;
   jobReran?(run: WorkflowRun, job: BundleJob, artifactCreatedAt?: string): Promise<boolean | null>;
   latestRun(head: string, workflow: string): Promise<WorkflowRun | null>;
-  pullRequestCommitters?(number: number): Promise<string[]>;
+  externalHoldoutCheck?(head: string, name: string, appId: number): Promise<ExternalHoldoutCheck | null>;
+  defaultBranchTestRuns?(branch: string, workflow: string, at: Date): Promise<TestRuns>;
+  /** With `everyAccount`, a commit without a linked author or committer account makes the whole list unknown. */
+  pullRequestCommitters?(number: number, everyAccount?: boolean): Promise<string[]>;
   pullRequestReviews?(number: number): Promise<PullRequestReview[]>;
   postDecisionRequest?(number: number, markdown: string): Promise<{ visible_source_id: string; presented_at: string }>;
 }
@@ -97,23 +108,6 @@ export function workflowRun(value: unknown): WorkflowRun {
 /** The workflow file a forge path names, without any `@ref` suffix. */
 function workflowFile(value: string): string {
   return value.replace(/@.*$/, "");
-}
-
-/**
- * Whether a run belongs to the configured test workflow. `ci.test_workflow` may name the
- * workflow (`Tenet tests`) or its file (`.github/workflows/tenet-tests.yml`, or the bare
- * `tenet-tests.yml`); `tenet init` writes the file path. A configured file matches only the
- * run's file, never its name, so another workflow cannot claim the file path as its name.
- */
-export function matchesWorkflow(run: { workflow: string; path?: string }, configured: string): boolean {
-  const file = configuredWorkflowFile(configured);
-  return file === undefined ? run.workflow === configured : run.path === file;
-}
-
-/** The workflow file `ci.test_workflow` names, or undefined when it names the workflow instead. */
-export function configuredWorkflowFile(configured: string): string | undefined {
-  if (!/\.ya?ml$/.test(configured)) return undefined;
-  return configured.startsWith(".github/") ? configured : `.github/workflows/${configured}`;
 }
 
 function pullRequest(value: unknown): PullRequest {
@@ -273,11 +267,12 @@ export class GitHubForge implements ForgeAdapter {
     return pull;
   }
 
-  async pullRequestCommitters(number: number): Promise<string[]> {
+  async pullRequestCommitters(number: number, everyAccount = false): Promise<string[]> {
     if (!Number.isSafeInteger(number) || number < 1) throw new Error("invalid pull request number");
     const commits = await this.pages(`/pulls/${number}/commits`);
     return [...new Set(commits.flatMap((commit) => ["author", "committer"].flatMap((field) => {
       const login = text(object(object(commit)[field]).login);
+      if (!login && everyAccount) throw new Error(`a commit of pull request ${number} has no linked account`);
       return login ? [login] : [];
     })))];
   }
@@ -312,12 +307,44 @@ export class GitHubForge implements ForgeAdapter {
     return { visible_source_id: String(comment.id ?? ""), presented_at: text(comment.created_at) };
   }
 
+  async externalHoldoutCheck(head: string, name: string, appId: number): Promise<ExternalHoldoutCheck | null> {
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(head) || !name ||
+        !Number.isSafeInteger(appId) || appId <= 0 || appId === actionsAppId) return null;
+    const query = new URLSearchParams({ check_name: name, app_id: String(appId), filter: "all", per_page: "100" });
+    const list = object(await this.call("GET", `/commits/${head}/check-runs?${query}`));
+    if (!Array.isArray(list.check_runs) || list.total_count !== list.check_runs.length) return null;
+    const rows: Array<{ id: number; status: string; conclusion: string; completedAt: string }> = [];
+    for (const value of list.check_runs) {
+      const row = object(value);
+      const app = object(row.app);
+      const slug = text(app.slug);
+      const id = row.id;
+      if (row.head_sha !== head || row.name !== name || app.id !== appId ||
+          !slug || slug.toLowerCase() === "github-actions" ||
+          typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) return null;
+      rows.push({ id, status: text(row.status), conclusion: text(row.conclusion), completedAt: text(row.completed_at) });
+    }
+    rows.sort((a, b) => b.id - a.id);
+    const newest = rows[0];
+    if (!newest || newest.id === rows[1]?.id || newest.status !== "completed" ||
+        !newest.conclusion || !Number.isFinite(Date.parse(newest.completedAt))) return null;
+    return { id: newest.id, passed: newest.conclusion === "success" };
+  }
+
   async upsertCheckRun(check: { head: string; conclusion: Conclusion; summary: string }): Promise<void> {
     const runs = await this.pages(`/commits/${encodeURIComponent(check.head)}/check-runs?check_name=Tenet&filter=all`, "check_runs");
     const existing = runs.map(object).find((entry) => entry.name === "Tenet" && entry.head_sha === check.head && typeof entry.id === "number");
     const body = { name: "Tenet", status: "completed", conclusion: check.conclusion, output: { title: "Tenet", summary: check.summary } };
     if (existing) await this.call("PATCH", `/check-runs/${String(existing.id)}`, body);
     else await this.call("POST", "/check-runs", { ...body, head_sha: check.head });
+  }
+
+  defaultBranchTestRuns(branch: string, workflow: string, at: Date): Promise<TestRuns> {
+    return readReadinessRuns({
+      repository: this.repository, branch, at,
+      read: (resource) => this.call("GET", resource),
+      matches: (row) => matchesWorkflow({ workflow: text(row.name), path: workflowFile(text(row.path)) }, workflow),
+    });
   }
 
   async latestRun(head: string, workflow: string): Promise<WorkflowRun | null> {

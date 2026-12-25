@@ -52,7 +52,7 @@ This gives the verifier fixed-candidate behavior for:
 
 If a pull request or merge candidate moves to a new revision, the evidence must be re-established for that revision.
 
-Fork pull requests are matched by head SHA like any other pull request, and pull requests sharing a head get one combined check. Fixed merge candidates are additionally bound by candidate ID, candidate ref and member work. The live fork and merge-queue observations are parked; no release is planned for them.
+Fork pull requests are matched by head SHA like any other pull request; pull requests sharing a head get one combined check. Fixed merge candidates are also bound by candidate ID, candidate ref and member work. The recorder accepts merge-queue test runs and keeps candidate-only proof; it has not been tried on a live GitHub merge queue. Live fork observations and the separate merge-queue observation feature (CP-0035) remain parked.
 
 For a fixed merge candidate, the recorder marks it stale when the checked-out candidate is stale, the candidate ref no longer resolves to the tested commit, or a member pull request's head is not an ancestor of the tested candidate. A changed member head that is still an ancestor does not make the candidate stale. It does not use the same stale-card path for an ordinary pull request: an ordinary delivery is matched to pull requests that still have the workflow run's head, and a run with no remaining match can stop with no matching change and publish no proof card or receipt.
 
@@ -67,6 +67,10 @@ The installed recorder detects missing signing material and evidence, proof, or 
 The CI §10 rule and `requiredOutcome` helper also describe unavailable controls and the `accepted-without-verification` label for a valid override. The installed `verify --record` path does not call `requiredOutcome` or pass override data. It does not turn an override input into that label by itself.
 
 The boundary does not make self-testing infallible. Independent tests, distinguishing evidence, review and external holdout cover that honest limit.
+
+At `assure`, the App pinned by the protected policy must report the external holdout check on the exact tested
+commit. When a pull-request workflow tests GitHub's temporary merge commit, the App must report on that commit
+for the recorder to give credit. The receipt records the Owner's declaration of isolation.
 
 ## Override and unavailable outcomes
 

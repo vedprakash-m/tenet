@@ -5,7 +5,7 @@ import { reduce, replay } from './reduce.mjs';
 import { validate } from './schema.mjs';
 import { migrate } from './migrate.mjs';
 import { requestIdentity, renderRequest, answer, answerBatch, revokedAt, observed } from './decisions.mjs';
-import { observeTrust, requiredOutcome, override, endpoint, sharedAccount } from './outcomes.mjs';
+import { observeTrust, requiredOutcome, claimEvidence, override, endpoint, sharedAccount } from './outcomes.mjs';
 import { readRecord } from './records.mjs';
 import { recordForge } from './forge.mjs';
 import { activeLeases, overlaps } from './leases.mjs';
@@ -68,7 +68,7 @@ function one(s) {
     case 'requiredOutcome': {
       if (s.waiver) return override(s.waiver);
       // Kernel §2: a value is expired at its deadline; ALG-07 calls a claim without fresh evidence unsatisfied.
-      if (s.evidence_valid_until) return { claim_state: Date.parse(s.evaluated_at) >= Date.parse(s.evidence_valid_until) ? 'unsatisfied' : 'satisfied' };
+      if (s.evidence_valid_until) return claimEvidence(s);
       const trust = s.trust ? observeTrust(s.trust, s.as_of) : null;
       return { ...requiredOutcome(s), ...(trust ? { guarantee: trust.guarantee, stale: trust.stale } : {}) };
     }

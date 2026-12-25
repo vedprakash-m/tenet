@@ -1,12 +1,18 @@
 # Work commands
 
-> **0.4.5.** This page describes the work commands and how a careful change was tried with them. The packed core and runner report `0.4.5`; no live real-sandbox careful-lane proof is claimed.
+> **0.4.6.** This page describes the work commands and how a careful change was tried with them. The packed core and runner report `0.4.6`; no live real-sandbox careful-lane proof is claimed.
 
 > [Careful changes are an early preview: they have not run on a live project yet.](reference-runner.md#careful-work-and-the-pull-request-target)
 
 Tenet work commands manage a work item and add structured effects to its event history. Mutation commands return the work ID and the next action or conflict. Before changing a work item, Tenet checks the work and authority.
 
 For quick pull-request work named `pr-<n>`, every work command refuses locally with `TN-USAGE-WORK` before a local write except `record --run`, `status`, `next` and `inspect`. Use the pull request itself for work mutations. `decide` prints the forge reply to post on the pull request.
+
+## Intake requests
+
+Use `tenet new --request <request-id>` when creating work from an intake request. The request record is separate from the work event stream: it can record an outcome even when no work is created. An admission is pending until its referenced `work.created` event exists and names the same request; retry resumes that creation instead of duplicating it. Only one work item can be admitted for a request.
+
+See [intake request records](records.md#intake-request-records) for dispositions, the default-branch rule and conflicts. A disposition does not authorize merge or reassign work already in flight.
 
 ## Careful work: from intake to a draft pull request
 
