@@ -252,7 +252,6 @@ function newest(events: readonly Event[], wanted: readonly Event[]): Event | nul
 /** `shownAt` holds the pull request head of every presentation of the approved request. */
 type Approval = { actor: string; request_id: string; decision_key: string; self_accepted: boolean; shownAt: string[] };
 
-/** The approval in force at the merge: every applicable answer by then approves, and their order is known. */
 /**
  * At `assure` a kept approval stands only while none of the approver's accounts has written the change or is a bot.
  * Committers that cannot be read leave nobody to stand for it. Below `assure` the approval stands as it was kept.
@@ -266,6 +265,7 @@ async function stillIndependent(input: CarefulInput, actor: string): Promise<boo
   return !accounts.some((account) => writers.some((writer) => sameLogin(account, writer)));
 }
 
+/** The approval in force at the merge: every applicable answer by then approves, and their order is known. */
 function approvalAt(input: CarefulInput, packet: string, definition: string, criteria: string,
   authorship: Authorship, policyDigest: string | undefined): Approval | null {
   const parsed = Object.entries(input.shared).map(([name, text]): [string, Stored] => {
