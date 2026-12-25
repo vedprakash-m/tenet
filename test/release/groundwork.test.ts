@@ -23,6 +23,7 @@ import {
 	verifiedPublicationPlan,
 	verifyPublishedSchemas,
 	verifyStarter,
+	withoutNotices,
 } from "../../scripts/release/pair.mjs";
 
 const fixtures = path.resolve("test/release");
@@ -728,4 +729,11 @@ test("all stable schema IDs point to the matching published path", async () => {
 		};
 	});
 	assert.deepEqual(problems, []);
+});
+
+test("a failed npm command shows npm's reason, not its list of packed files", () => {
+	assert.equal(
+		withoutNotices("npm notice 11kB LICENSE\r\nnpm notice\nnpm error code E401\nnpm error Unable to authenticate\n"),
+		"npm error code E401\nnpm error Unable to authenticate\n",
+	);
 });

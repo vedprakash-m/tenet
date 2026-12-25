@@ -50,6 +50,14 @@ export function npmCli() {
 	return selected;
 }
 
+/** npm lists every packed file as a notice, which pushed its real reason past the end of the release log. */
+export function withoutNotices(output) {
+	return output
+		.split(/\r?\n/)
+		.filter((line) => !/^npm notice\b/.test(line))
+		.join("\n");
+}
+
 export function run(command, arguments_, options = {}) {
 	const child = spawnSync(command, arguments_, {
 		cwd: options.cwd,
@@ -62,7 +70,7 @@ export function run(command, arguments_, options = {}) {
 	if (child.error) throw child.error;
 	if (child.status !== 0) {
 		fail(
-			`${command} ${arguments_.join(" ")} failed\n${child.stdout ?? ""}${child.stderr ?? ""}`,
+			`${command} ${arguments_.join(" ")} failed\n${withoutNotices(`${child.stdout ?? ""}${child.stderr ?? ""}`)}`,
 		);
 	}
 	return child.stdout;
