@@ -4,7 +4,7 @@ import { approvalsTable, type ApprovalsTable } from "../policy/approvals-table.j
 import { listAreas, type Area } from "../policy/areas.js";
 import { loadPolicy, ruleMode } from "../policy/index.js";
 import type { Policy } from "../policy/types.js";
-import { protectedTarget, runEvidence, signedAreaHealth, signedRunList, type RunEvidence, type RunList } from "./readiness-evidence.js";
+import { protectedCoverage, protectedTarget, runEvidence, signedAreaHealth, signedRunList, type RunEvidence, type RunList } from "./readiness-evidence.js";
 
 /** R-143. Reading only: nothing here runs a check or stops work. */
 export type Criterion = "met" | "missing" | "unknown" | "not-claimed";
@@ -92,6 +92,8 @@ async function evidencedReport(
   const observedHealth = options.key && governed && target && repository
     ? await signedAreaHealth(cwd, options.key, repository, target, asOf) : {};
   const listed = listAreas(policy);
+  const coverage = target && governed
+    ? await protectedCoverage(cwd, target.commit, governed, ruleMode(governed, "protected-surfaces") === "enforce") : undefined;
   const areas: AreaReport[] = [];
   for (const area of listed) {
     const holding = health[area.name] ?? observedHealth[area.name];
@@ -100,7 +102,7 @@ async function evidencedReport(
     const criteria: AreaReport["criteria"] = {
       owner: !governed ? "unknown" : area.owners.some((owner) => resolves(governed, owner)) ? "met" : "missing",
       checks: !governed ? "unknown" : anyPinned ? "met" : "missing",
-      "protected-paths": !governed ? "unknown" : ruleMode(governed, "protected-surfaces") === "enforce" ? "met" : "missing",
+      "protected-paths": coverage?.state ?? "unknown",
       // Nothing is claimed about the machines the runs used.
       environment: "not-claimed",
       "checks-speed-stability": "unknown",
@@ -126,6 +128,7 @@ async function evidencedReport(
         shown.listed_to = sample.listed_to;
         missing.push(...sample.missing);
       }
+      missing.push(...coverage?.missing ?? []);
       if (criteria.health === "unknown") missing.push("health: no protected area result is available to this report");
     }
     const state = stateOf(criteria, holding);

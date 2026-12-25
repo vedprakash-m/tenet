@@ -39,7 +39,8 @@ async function project(t: { after: (hook: () => Promise<void>) => void }, policy
   t.after(repo.cleanup);
   await repo.write("tenet.yaml", policy);
   await repo.write(".github/workflows/ci.yml", "name: CI\n");
-  repo.git(["add", "tenet.yaml", ".github"]);
+  await repo.write("tenet.lock", "{}\n");
+  repo.git(["add", "tenet.yaml", "tenet.lock", ".github"]);
   repo.git(["commit", "-qm", "policy"]);
   repo.git(["remote", "add", "origin", "https://github.com/acme/app.git"]);
   const head = repo.git(["rev-parse", "HEAD"]).trim();
@@ -239,6 +240,33 @@ test("a test workflow that cannot be resolved is unknown, never equal", async (t
     assert.equal(area.state, "unknown", configured);
     assert.match(area.evidence!.missing.join("\n"), /test workflow .* not found/, configured);
   }
+});
+
+test("protected paths count only when the required files exist and are covered", async (t) => {
+  const repo = await project(t, policyText("protect: [\"infra/**\"]\n"));
+  await observe(repo, five(), { to: new Date(asOf.getTime() - 120_000) });
+  const uncovered = (await core(repo)).area;
+  assert.equal(uncovered.criteria["protected-paths"], "missing");
+  assert.equal(uncovered.state, "unknown");
+  assert.match(uncovered.evidence!.missing.join("\n"), /protected paths: infra\/\*\* matches no file/);
+
+  const covered = await advance(repo, "infra/main.tf", "x\n");
+  await observe(repo, five(), { tip: covered, to: new Date(asOf.getTime() - 60_000) });
+  assert.equal((await core(repo)).area.criteria["protected-paths"], "met");
+
+  repo.git(["rm", "-q", "tenet.lock"]);
+  repo.git(["commit", "-qm", "drop the lock"]);
+  repo.git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  const unlocked = (await core(repo)).area;
+  assert.equal(unlocked.criteria["protected-paths"], "missing");
+  assert.match(unlocked.evidence!.missing.join("\n"), /protected paths: tenet\.lock is not on the default branch/);
+});
+
+test("a newer list for another commit does not hide the current one", async (t) => {
+  const repo = await project(t);
+  await observe(repo, five(), { to: new Date(asOf.getTime() - 60_000) });
+  await observe(repo, five(), { tip: "1".repeat(40) });
+  assert.equal((await core(repo)).area.state, "ready");
 });
 
 test("no pinned check, no default branch and a missing area are named", async (t) => {

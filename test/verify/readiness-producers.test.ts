@@ -72,6 +72,7 @@ test("the protected recorder supplies local doctor with area health for the exac
   await repo.write("tenet.lock", JSON.stringify({ schema_version: 1, package: "@vedprakash-m/tenet",
     version: packageVersion, integrity: "sha512-" + "A".repeat(86) + "==", kit_sha256: kit.sha256 }));
   await repo.write("src/payments/a.ts", "before\n");
+  await repo.write(".github/workflows/tenet-tests.yml", "name: Tenet tests\n");
   repo.git(["branch", "-M", "main"]);
   const commit = (message: string) => {
     repo.git(["add", "-A"]);
