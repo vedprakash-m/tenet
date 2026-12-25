@@ -549,8 +549,7 @@ async function decisionRecorder(
   const outcome = await persistDecisionAnswer({
     pr: pr.number, event: captured.event, current: { evaluation_id, commit: pr.head }, store: records,
     level, policyDigest,
-    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, policyDigest, pr, committers: () => forge.pullRequestCommitters?.(pr.number, everyAccount).then((value) => value ?? [],
-      (error) => { if (everyAccount) return []; throw error; }) ?? Promise.resolve([]) } } : {}),
+    ...(delegationPolicy ? { delegation: { policy: delegationPolicy, policyDigest, pr, committers: () => forge.pullRequestCommitters?.(pr.number, everyAccount).then((value) => value ?? []) ?? Promise.resolve([]) } } : {}),
     // At `assure` every answer, not only a signed one, is checked against who wrote the change.
     ...(level === "assure" || captured.event.kind === "issue_comment" && isSignReply(captured.event.body) ? {
       committers: await forge.pullRequestCommitters?.(pr.number, everyAccount).catch(() => null) ?? null,

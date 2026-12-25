@@ -27,11 +27,12 @@ type IntegrationOptions = { anchor: boolean; enforced: boolean; pull?: boolean; 
   /** The open pull request under review adds the anchor block, naming itself. */
   adds?: { approval_pr?: number; known?: boolean } };
 
-async function candidate(t: TestContext, change: Change, integration?: IntegrationOptions) {
+async function candidate(t: TestContext, change: Change, integration?: IntegrationOptions,
+  strict?: { level: "assure"; asked: Array<boolean | undefined> }) {
   const repo = await tmpRepo("cp0063-record");
   t.after(repo.cleanup);
   const policy = structuredClone(fixture.policy);
-  policy.level = integration?.level ?? (integration?.enforced ? "verify" : "observe");
+  policy.level = strict?.level ?? integration?.level ?? (integration?.enforced ? "verify" : "observe");
   if (integration && !integration.enforced) policy.rules["health-ratchet"] = "advise";
   policy.specs = { id_prefix: "R" };
   policy.paths = { records: "tenet" };
@@ -99,6 +100,8 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
       kind: "decision-observation",
       data: { repository, pr: 7, observation: { forge_actor: "pay-owner" }, decision: {
         kind: "waive", name: "accept-health-regression", evaluation_id: "candidate-evaluation",
+        // Authorship is read only for a delegated answer.
+        ...(strict ? { "x-delegation": "grant-1" } : {}),
         request_id: "sha256:" + "2".repeat(64),
         subject: { kind: "commit", digest: decisionRevision(tested), base: decisionRevision(base) },
         target: "payment-health", scope: { area: "payments", indicator: "payment-health" },
@@ -178,6 +181,10 @@ async function candidate(t: TestContext, change: Change, integration?: Integrati
       latestRun: async () => run,
       downloadBundles: async () => ({ bundles: [bundle], total: 1, missing: 0 }),
       upsertCheckRun: async ({ summary }) => { published.push(summary); },
+      ...(strict ? { pullRequestCommitters: async (_number: number, everyAccount?: boolean) => {
+        strict.asked.push(everyAccount);
+        throw new Error("a commit has no linked account");
+      } } : {}),
       ...(integration?.adds ? { postDecisionRequest: async (_number: number, markdown: string) => {
         posted.push(markdown);
         return { visible_source_id: String(posted.length), presented_at: at };
@@ -210,6 +217,13 @@ for (const [change, reason] of [
   });
 }
 
+
+test("at assure a merge-queue candidate asks for every committer account", async (t) => {
+  const asked: Array<boolean | undefined> = [];
+  await candidate(t, "waiver-expired", undefined, { level: "assure", asked });
+  assert.ok(asked.length, "the waivers' authorship is read");
+  assert.deepEqual([...new Set(asked)], [true]);
+});
 
 test("integration inventory keeps every first-parent commit and only exact observed facts", async (t) => {
   const repo = await tmpRepo("cp0063-inventory");
