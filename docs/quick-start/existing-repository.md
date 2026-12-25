@@ -116,7 +116,8 @@ The runner drives your own coding agent through an adapter. No named adapter
 is listed as tested in 0.4.6, so without `--allow-untested` it stops with
 `TN-ENV-ADAPTER-MISSING`; see [adapters](../reference-runner.md#adapters).
 
-For a careful change, add `--lane careful` to `tenet new`. It switches to the
+The `tenet new` line is a template: it makes a careful change only when you add
+`--lane careful`. It switches to the
 new branch; run `git switch <branch>` to return to your main branch before
 `tenet-runner start`, which makes its own worktree.
 

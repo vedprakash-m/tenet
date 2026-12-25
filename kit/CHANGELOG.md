@@ -29,6 +29,15 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 - A root `factory.yaml` is a protected file, also when it belongs to another tool.
 - `tenet upgrade` warns when it leaves an edited `tenet.lock` that names another version.
 
+### Fixed
+
+- Captured `/tenet` replies and reviews are no longer refused. An eligible answer is signed, kept, and evaluates the same change again; a passing check is published only while what it rests on still holds.
+- Saving a record reads and writes only changed folders, refuses a path that would replace a folder or sit under a file, and two writers cannot overwrite each other.
+- `tenet import` refuses a second import while an earlier one is uncommitted, and names what to commit.
+- An automatic health limit that is not tightened says why on the proof card. A mutation report that is too large or timed out does not erase passing tests.
+- An owner's own choice in a campaign (`/tenet pick`) no longer approves their own change.
+- The runner waits briefly for a Git worktree that another runner is still registering.
+
 ### Migrations
 
 - None. Older versions reject a `tenet.yaml` with the new keys: upgrade first.

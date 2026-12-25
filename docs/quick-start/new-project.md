@@ -117,8 +117,8 @@ prover creates the onboarding inventory only.
 ## 4. Build the first governed slice
 
 Use the blessed requirements for the first change and keep its acceptance
-block in the pull request. The change should add the test command that belongs
-in `tenet.yaml` ([examples](../getting-started.md#configure-your-tests)); the
+block in the pull request. If `init` did not configure a test command, add it
+to `tenet.yaml` in this change ([examples](../getting-started.md#configure-your-tests)); the
 proof card makes any proposed policy change visible.
 
 A careful change also needs the runner, at the same version as Tenet:
