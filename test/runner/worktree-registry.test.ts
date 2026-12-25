@@ -30,6 +30,8 @@ async function repository(t: { after: (cleanup: () => unknown) => void }) {
 async function halfRegistration(checkout: string) {
   const half = path.join(checkout, ".git", "worktrees", "half");
   await mkdir(half, { recursive: true });
+  // Git locks a registration first, so that a prune, also its own background one, leaves it alone.
+  await writeFile(path.join(half, "locked"), "initializing\n");
   await writeFile(path.join(half, "gitdir"), `${path.join(checkout, "..", "gone", ".git").replaceAll("\\", "/")}\n`);
   await writeFile(path.join(half, "HEAD"), "ref: refs/heads/main\n");
   await writeFile(path.join(half, "commondir"), "");
