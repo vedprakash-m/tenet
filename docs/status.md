@@ -84,6 +84,8 @@ Speed and stability need the latest five completed default-branch runs of the te
 
 Readiness also needs a configured owner that resolves, pinned required checks and protected paths, and applicable health holding. A protection rule alone does not prove that its required paths are covered: the `protected-surfaces` rule must be enforced, and `tenet.yaml`, `tenet.lock`, the test workflow file and something for each `protect` entry must be on the default branch. Health uses the protected area result and applicable readiness holds; if either cannot be evaluated, health is `unknown`.
 
+`tenet doctor --readiness` fetches nothing. First run `git fetch origin`, `git remote set-head origin --auto` and `git fetch --no-tags origin refs/tenet/evidence:refs/tenet/evidence`. Put the public key that matches the recorder's signing key in `TENET_SIGNING_KEY`, as PEM text; never use the private key on your computer. Without the evidence or a matching key, readiness stays unknown.
+
 ## Records
 
 The publication workflow from PR [#224](https://github.com/vedprakash-m/tenet/pull/224) is merged. The remote records ref exists; it does not prove that every merged change has a verified outcome.

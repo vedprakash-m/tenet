@@ -59,6 +59,8 @@ tenet doctor
 
 `tenet upgrade` updates the lock and the managed setup files for the installed package version. It writes the changes at once, without asking. Review them with `git diff`, commit every file it changed, and merge that before you open a new pull request. If you plan to make careful changes, also add `forge_accounts: [<your account>]` to your entry under `owners` in `tenet.yaml`, and merge it before you start one.
 
+With your own CI, Tenet adds its bundle step to the selected job and leaves that workflow's triggers and permissions alone. Add `merge_group` with `types: [checks_requested]` for a merge queue, and `push` on your default branch for [readiness](status.md#readiness).
+
 ### Configure signing
 
 The recorder workflow reads these GitHub Actions values:
