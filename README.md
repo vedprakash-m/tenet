@@ -45,7 +45,7 @@ You see at a glance what the change promised, what was proven on the exact commi
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.6
+npm install --global @vedprakash-m/tenet@0.4.7
 tenet --version
 ~~~
 
@@ -79,7 +79,7 @@ tenet check
 
 You can also copy [the starter repository][starter]. If a global install is
 unavailable, use the same version with
-`npx -y @vedprakash-m/tenet@0.4.6`.
+`npx -y @vedprakash-m/tenet@0.4.7`.
 
 If Tenet cannot reach the public npm registry, it asks whether to record local
 package integrity; answer `y` (Enter cancels), or run `tenet init --offline`,
@@ -109,7 +109,7 @@ flowchart LR
 - **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.4.6
+## What you get in 0.4.7
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
@@ -118,7 +118,13 @@ flowchart LR
 - **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
-New in 0.4.6:
+New in 0.4.7:
+
+- **Careful changes in Python projects** that use pytest, with `pip` or `uv`. Tried with invented projects, not on a live one.
+- **The runner goes on to the build by itself** once the tests are pinned. In 0.4.3 to 0.4.6 it stopped there.
+- **A Python test check that finds pytest** from the first run.
+
+Added in 0.4.6:
 
 - **Owner controls:** approvals by risk, an express lane, delegated decisions, campaigns, security-key signing and continuing promises. None has been tried on a live GitHub project. See [owner controls](docs/owner-controls.md).
 - **Imports and a Claude Code binding.** `tenet import` and `tenet build --target claude-code`.

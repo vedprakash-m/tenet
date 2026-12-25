@@ -709,8 +709,8 @@ test("fake runner fixture packs with the contracted exact dependency and licence
 		destination,
 	);
 	assert.equal(record.name, "@vedprakash-m/tenet-runner");
-	assert.equal(record.version, "0.4.6");
-	assert.deepEqual(record.dependencies, { "@vedprakash-m/tenet": "0.4.6" });
+	assert.equal(record.version, "0.4.7");
+	assert.deepEqual(record.dependencies, { "@vedprakash-m/tenet": "0.4.7" });
 	assert.ok(record.files.includes("LICENSE"));
 	assert.ok(record.files.includes("dist/cli.js"));
 });
