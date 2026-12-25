@@ -13,7 +13,7 @@ sections:
 ---
 ## Assure
 
-**Proposed: this page awaits the Owner's approval (CP-0047).** It is part of [ci.md §6](../ci.md#6-decisions-and-proof).
+This page (CP-0047) is part of [ci.md §6](../ci.md#6-decisions-and-proof).
 
 The `assure` decisions in the existing proof-strength table retain their strengths. For every approval or waiver used on a change, resolve the approving owner and all of that owner's configured forge accounts. None may be the pull-request author, a committer of the tested change, or a listed bot. Unknown authorship or eligibility counts as no approval. This applies to native reviews, replies, and signed answers alike. Retain the evidence of separation at decision time; use current eligibility when deciding whether a standing approval can authorize new work.
 
