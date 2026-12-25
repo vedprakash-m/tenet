@@ -31,6 +31,7 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 
 ### Fixed
 
+- The recorder workflow may now post its decision requests as comments (`issues: write`). Until 0.4.5 the standard workflow lacked that permission, so a request could not appear on the pull request. `tenet upgrade` changes an unedited workflow; add the line yourself to an edited one.
 - Captured `/tenet` replies and reviews are no longer refused. An eligible answer is signed, kept, and evaluates the same change again; a passing check is published only while what it rests on still holds.
 - Saving a record reads and writes only changed folders, refuses a path that would replace a folder or sit under a file, and two writers cannot overwrite each other.
 - `tenet import` refuses a second import while an earlier one is uncommitted, and names what to commit.

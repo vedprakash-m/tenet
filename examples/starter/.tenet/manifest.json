@@ -38,7 +38,7 @@
     },
     {
       "path": ".github/workflows/tenet.yml",
-      "sha256": "3789aa11b2ae0870be3b85e66766fa6de7660873f35b5a4f01ffd1a32ce53491"
+      "sha256": "fb12e553428cac9aded1e66b0447371d0635b7f1e58d617740eb27e67e5d4e22"
     },
     {
       "path": ".gitignore",
@@ -50,7 +50,7 @@
     },
     {
       "path": "tenet.lock",
-      "sha256": "66fb8f3882e15aff262ae3ce6740aa18494700bc094926873fd0f1405ac59380"
+      "sha256": "01f8b076f9ce9ca390cbb17d8b855caa0ac55ee73c8abd4e0f5e354e476dfa51"
     },
     {
       "path": "tenet.yaml",

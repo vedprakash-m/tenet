@@ -14,6 +14,7 @@ test("workflow templates keep the producer read-only, record from the default br
   assert.deepEqual(recorder.permissions, {
     contents: "write",
     checks: "write",
+    issues: "write",
     "pull-requests": "read",
     actions: "read",
   });
