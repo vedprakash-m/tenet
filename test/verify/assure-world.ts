@@ -6,7 +6,7 @@ import { generateKeyPairSync } from "node:crypto";
 import type { TestContext } from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
 import { packageVersion } from "../helpers/packageVersion.ts";
-import { buildVerify } from "./build.ts";
+import { buildVerify, emptyDeps } from "./build.ts";
 import { securityKey, sshsig, type TestKey } from "./assure/sshsig.ts";
 
 buildVerify();
