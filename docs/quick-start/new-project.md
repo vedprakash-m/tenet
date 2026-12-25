@@ -32,7 +32,9 @@ tenet check
 
 ## 1. Prepare the project and install the packed candidate
 
-Run the first three commands in the documented block above.
+Run `git init -b main`, then `tenet init`, from the documented block above. To
+test a release candidate, install its tarball between the two. On a shared
+repository, run `git switch -c tenet-setup` before `tenet init`.
 
 The packed candidate proves the exact bytes that a release will publish:
 
@@ -71,7 +73,10 @@ initialized project to `main` if this is a new private project and your policy
 permits it. On a shared repository, use a setup branch and merge the change
 through review.
 
-The final `tenet check` in the documented block must report no findings.
+The final `tenet check` in the documented block must report no findings. It
+runs on your computer and posts nothing. For a proof card on GitHub, create a
+repository there with Actions enabled, add it as `origin`, push, and open a pull
+request.
 
 ## 3. Draft the first specification
 
@@ -113,7 +118,8 @@ prover creates the onboarding inventory only.
 
 Use the blessed requirements for the first change and keep its acceptance
 block in the pull request. The change should add the test command that belongs
-in `tenet.yaml`; the proof card makes any proposed policy change visible.
+in `tenet.yaml` ([examples](../getting-started.md#configure-your-tests)); the
+proof card makes any proposed policy change visible.
 
 A careful change also needs the runner, at the same version as Tenet:
 

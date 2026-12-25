@@ -60,7 +60,9 @@ tenet onboard --inventory-only
 ~~~
 
 Tenet shows every setup write before applying it. Review the setup plan before
-you confirm, and open a pull request for the branch. Ask your agent to follow the installed
+you confirm. Push the branch with `git push -u origin tenet-setup`, open a pull
+request, and merge it before you draft. The last command only lists what the
+repository holds; it drafts nothing. Then ask your agent to follow the installed
 `tenet-draft-specs` skill, review every citation and conflict, then bless the
 sections yourself. Never ask the agent to bless on your behalf.
 
@@ -80,7 +82,8 @@ unavailable, use the same version with
 `npx -y @vedprakash-m/tenet@0.4.6`.
 
 If Tenet cannot reach the public npm registry, it asks whether to record local
-package integrity; answer `y` (Enter cancels), or run `tenet init --offline`.
+package integrity; answer `y` (Enter cancels), or run `tenet init --offline`,
+which skips that lookup; it does not install Tenet without npm.
 In an unattended terminal, add `--yes` as well.
 
 The [quick-start journeys][quick-start] cover existing repositories, new

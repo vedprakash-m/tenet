@@ -1,7 +1,17 @@
 # Agent quick-start prompt
 
-Paste the following prompt into a qualifying coding agent after installing the
-packed candidate:
+If you installed the published release, paste this into your coding agent:
+
+```text
+Run `tenet init` on a branch named tenet-setup and show me the setup plan; do
+not confirm it for me. After I approve it, commit only the setup files and open
+a pull request. Wait for it to merge, then run `tenet onboard --inventory-only`,
+follow the installed `tenet-draft-specs` skill, and ask me only the questions
+only I can answer. Open a separate pull request with the drafts. Do not bless a
+specification on my behalf.
+```
+
+If someone gave you a packed candidate to test, paste this instead:
 
 ```text
 Install the supplied packed Tenet candidate in the current repository, run
