@@ -21,7 +21,7 @@ const criteria = JSON.stringify({ schema_version: 1, work: "CP-0001", implements
   acceptance: [{ id: "AB-1", text: "Works", class: "outcome", methods: ["test"], pass_rule: "binary", test_ids: [] }] });
 
 type Review = { actor: string; state?: string; at?: string; old?: boolean };
-type Setup = { committers?: string[] | null;
+type Setup = { committers?: string[] | null; bobAlso?: string[];
   level?: "observe" | "protect" | "verify"; lane?: string | null; baseLane?: string; definedBy?: string;
   author?: string; reviews?: Review[]; noReviews?: boolean; storedDismissal?: string; raised?: number; unlisted?: boolean;
   forgedBy?: string; secondPacket?: string; packetText?: string;
@@ -41,7 +41,7 @@ async function world(t: TestContext, setup: Setup = {}) {
   policy.paths = { records: "tenet" };
   policy.checks = { unit: { run: "fixture", report: "junit" } };
   delete policy.lane_checks;
-  policy.owners = [{ id: "ann", forge_accounts: ["Ann", "ann-alt"] }, { id: "bob", forge_accounts: ["bob"] }];
+  policy.owners = [{ id: "ann", forge_accounts: ["Ann", "ann-alt"] }, { id: "bob", forge_accounts: ["bob", ...(setup.bobAlso ?? [])] }];
   policy.bots = [{ id: "robot", forge_accounts: ["robot"] }];
   delete policy.approvals;
   if (!setup.unlisted) policy.approvals = setup.raised === undefined ? {} : { quick: setup.raised };
@@ -414,4 +414,12 @@ test("at assure a definition approver who then commits, or with committers unkno
   assert.match(unknown, owed, "committers unreadable");
   assert.match(unknown, /committers of this change could not all be read/u);
   assert.doesNotMatch(await approvalsLine("verify", ["someone", "bob"]), owed, "verify is as before");
+});
+
+test("at assure an owner who lists a bot's account as their own does not count", async (t) => {
+  const approvalsLine = async (level: "verify" | "assure", bobAlso: string[]) =>
+    (await world(t, { lane: "careful", reviews: [{ actor: "bob" }], committers: ["someone"], level, bobAlso })).why;
+  assert.match(await approvalsLine("assure", ["Robot"]), owed, "a listed bot is one of their accounts");
+  assert.doesNotMatch(await approvalsLine("assure", ["bob-alt"]), owed, "a second account that wrote nothing");
+  assert.doesNotMatch(await approvalsLine("verify", ["Robot"]), owed, "verify is as before");
 });
