@@ -172,14 +172,15 @@ export async function approvalsOwed(input: {
     }
   }
   const committers = input.forge.pullRequestCommitters?.bind(input.forge);
-  // At `assure` a review counts only from someone known not to have written the change: nobody who committed to it,
-  // and no bot. When the committers cannot all be read, no review counts.
+  // At `assure` whoever counts, by a review or by a recorded answer, must be known not to have written the change:
+  // nobody who has committed to it by now, and no bot. When the committers cannot all be read, nobody counts.
   const wrote = new Set<string>();
-  if (input.level === "assure" && reviewed.length) {
+  let nobody = false;
+  if (input.level === "assure") {
     const writers = await committers?.(pr.number, true).catch(() => undefined);
     if (!writers) {
-      reviewed.length = 0;
-      unread.push("The committers of this change could not all be read, so no review counts.");
+      nobody = true;
+      unread.push("The committers of this change could not all be read, so no approval counts.");
     } else {
       for (const account of [...writers, ...(policy.bots ?? []).flatMap((bot) => bot.forge_accounts ?? [])]) {
         const who = person.ofAccount(account);
@@ -202,8 +203,8 @@ export async function approvalsOwed(input: {
     const defined = answers.flatMap(({ actor }) => person.ofOwner(actor) ?? []);
     // A delegate and whoever gave them the right are one person here too.
     const own = new Set([...wrote].map(one));
-    const given = new Set([...defined.map(one), ...reviewed.map(one).filter((who) => !own.has(who))]
-      .filter((who) => !author || who !== one(author)));
+    const given = new Set((nobody ? [] : [...defined, ...reviewed]).map(one)
+      .filter((who) => !own.has(who) && (!author || who !== one(author))));
     const missing = needs(packet.lane) - given.size;
     input.counted?.push([packet.id ?? "", [...given].sort()]);
     return missing > 0 ? [{ packet, given, missing }] : [];

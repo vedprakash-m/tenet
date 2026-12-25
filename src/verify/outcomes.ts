@@ -10,7 +10,7 @@ import { parseDoc } from "../specs/parse.js";
 import { itemResults, type DeclaredTags, type parseAcceptance, type TestReport } from "../reports/index.js";
 import type { Board, Event, ProofCard } from "../types/generated.js";
 import { APPROVE_DEFINITION, definitionChoices } from "./approval.js";
-import { decisionRecordFilter, makeRequest, type DecisionRequestInput } from "./decisions.js";
+import { decisionRecordFilter, makeRequest, sameLogin, type DecisionRequestInput } from "./decisions.js";
 import type { WorkflowRun } from "./forge.js";
 import { policyDigestAt } from "./policy-digest.js";
 import { authorshipFacts, mayAnswer, type Authorship } from "./definition-answers.js";
@@ -250,9 +250,22 @@ function newest(events: readonly Event[], wanted: readonly Event[]): Event | nul
 }
 
 /** `shownAt` holds the pull request head of every presentation of the approved request. */
-type Approval = { request_id: string; decision_key: string; self_accepted: boolean; shownAt: string[] };
+type Approval = { actor: string; request_id: string; decision_key: string; self_accepted: boolean; shownAt: string[] };
 
 /** The approval in force at the merge: every applicable answer by then approves, and their order is known. */
+/**
+ * At `assure` a kept approval stands only while none of the approver's accounts has written the change or is a bot.
+ * Committers that cannot be read leave nobody to stand for it. Below `assure` the approval stands as it was kept.
+ */
+async function stillIndependent(input: CarefulInput, actor: string): Promise<boolean> {
+  if (input.level !== "assure") return true;
+  const committers = await input.committers?.().catch(() => undefined);
+  const accounts = input.owners.find(({ id }) => id === actor)?.forge_accounts ?? [];
+  if (!input.author || !committers || !accounts.length) return false;
+  const writers = [input.author, ...committers, ...(input.bots ?? []).flatMap((bot) => bot.forge_accounts ?? [])];
+  return !accounts.some((account) => writers.some((writer) => sameLogin(account, writer)));
+}
+
 function approvalAt(input: CarefulInput, packet: string, definition: string, criteria: string,
   authorship: Authorship, policyDigest: string | undefined): Approval | null {
   const parsed = Object.entries(input.shared).map(([name, text]): [string, Stored] => {
@@ -318,7 +331,7 @@ function approvalAt(input: CarefulInput, packet: string, definition: string, cri
       new Set(effective.map(({ time }) => time)).size !== effective.length)) return null;
   const chosen = effective.filter(({ filed }) => filed).sort((a, b) => a.time - b.time).at(-1);
   if (!chosen || !Number.isFinite(chosen.time)) return null;
-  return { request_id: String(chosen.decision.request_id), decision_key: chosen.key,
+  return { actor: String(chosen.decision.actor), request_id: String(chosen.decision.request_id), decision_key: chosen.key,
     self_accepted: object(chosen.decision.proof).self_accepted === true,
     shownAt: presentations.filter((value) => value.request_id === chosen.decision.request_id)
       .map((value) => String(value.commit ?? "")) };
@@ -438,9 +451,10 @@ export async function readCareful(input: CarefulInput): Promise<Careful | { inel
   const authorship = await authorshipFacts(Object.entries(input.shared).flatMap(([name, text]): Array<[string, Stored]> => {
     try { return [[name, object(JSON.parse(text))]]; } catch { return []; }
   }), { owners: input.owners, bots: input.bots ?? [], author: input.author, committers: input.committers });
-  const approval = data.definition_digest && data.criteria_digest
+  const kept = data.definition_digest && data.criteria_digest
     ? approvalAt(input, work, data.definition_digest, data.criteria_digest, authorship,
       await policyDigestAt(input.cwd, input.base)) : null;
+  const approval = kept && await stillIndependent(input, kept.actor) ? kept : null;
   let unchanged = !!approval?.shownAt.length;
   if (unchanged) {
     const wanted = {
