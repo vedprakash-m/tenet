@@ -32,7 +32,7 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 ### Fixed
 
 - The recorder workflow may now post its decision requests as comments (`pull-requests: write`). Until 0.4.5 the standard workflow lacked that permission, so a request could not appear on the pull request. `tenet upgrade` changes an unedited workflow; change that permission yourself in an edited one.
-- Captured `/tenet` replies and reviews are no longer refused. An eligible answer is signed, kept, and evaluates the same change again; a passing check is published only while what it rests on still holds.
+- Captured `/tenet` replies and reviews are no longer refused. An eligible answer is signed, kept, and evaluates the same change again. With `approvals` set at `verify` or `assure`, the recorder reads the approvals and the change once more just before it publishes a passing check; a change in that last moment can still be missed.
 - Saving a record reads and writes only changed folders, refuses a path that would replace a folder or sit under a file, and two writers cannot overwrite each other.
 - `tenet import` refuses a second import while an earlier one is uncommitted, and names what to commit.
 - An automatic health limit that is not tightened says why on the proof card. A mutation report that is too large or timed out does not erase passing tests.
