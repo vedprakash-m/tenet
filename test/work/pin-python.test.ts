@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
@@ -22,15 +22,17 @@ function invoke(program: string, args: string[], cwd?: string): string {
   return result.stdout.trim();
 }
 
-async function environment(repo: Awaited<ReturnType<typeof tmpRepo>>, system = true): Promise<string> {
-  const root = path.join(repo.path, ".venv");
-  invoke(python, ["-m", "venv", "--without-pip", ...(system ? ["--system-site-packages"] : []), root]);
-  return process.platform === "win32" ? path.join(root, "Lib", "site-packages") :
+async function environment(repo: Awaited<ReturnType<typeof tmpRepo>>, pytest = true, root = path.join(repo.path, ".venv")): Promise<string> {
+  invoke(python, ["-m", "venv", "--without-pip", root]);
+  const site = process.platform === "win32" ? path.join(root, "Lib", "site-packages") :
     invoke(executable(root), ["-c", "import sysconfig; print(sysconfig.get_path('purelib'))"]);
+  // An offline stand-in, so that these cases do not depend on what the machine has installed.
+  if (pytest) await cp(new URL("../fixtures/python-baseline/pytest.py", import.meta.url), path.join(site, "pytest.py"));
+  return site;
 }
 
 async function fixture(t: { after(cleanup: () => Promise<void>): void }, options: {
-  source?: string; venv?: boolean; system?: boolean; editable?: boolean; requirements?: boolean; mixed?: boolean;
+  source?: string; venv?: boolean; pytest?: boolean; editable?: boolean; requirements?: boolean; mixed?: boolean;
   linked?: boolean; command?: string; unsafe?: boolean; manifest?: string;
 } = {}) {
   const repo = await tmpRepo("python-baseline");
@@ -45,8 +47,8 @@ async function fixture(t: { after(cleanup: () => Promise<void>): void }, options
   const commit = repo.git(["rev-parse", "HEAD"]).trim();
   await repo.write(source, "def greeting():\n    return 'new'\n");
   if (options.requirements) await repo.write("requirements/dev.txt", "pytest\nanother-package==2\n");
-  if (options.venv) {
-    const site = await environment(repo, options.system ?? true);
+  if (options.venv ?? true) {
+    const site = await environment(repo, options.pytest ?? true);
     if (options.editable) {
       const target = path.dirname(path.join(repo.path, source));
       await writeFile(path.join(site, "editable.pth"), "import __editable___greet_finder; __editable___greet_finder.install()\n");
@@ -100,7 +102,7 @@ test("[AB-1] a Python project with Node metadata still runs Python checks", asyn
 });
 
 test("[AB-1] no pytest in the selected environment is inconclusive", async (t) => {
-  const { baseline } = await fixture(t, { venv: true, system: false });
+  const { baseline } = await fixture(t, { pytest: false });
   const result = await baseline();
   assert.equal(result.failed, false);
   assert.match(result.failed ? "" : result.reason, /pytest.*not installed|pytest.*unavailable/);
@@ -120,7 +122,7 @@ test("[AB-1] a site-package link back to checkout is inconclusive unless baselin
 });
 
 test("[AB-1] an unavailable explicit Python interpreter is inconclusive", async (t) => {
-  const { baseline } = await fixture(t, { command: "missing-python/python -m pytest --junitxml=.tenet/reports/test.xml" });
+  const { baseline } = await fixture(t, { venv: false, command: "missing-python/python -m pytest --junitxml=.tenet/reports/test.xml" });
   const result = await baseline();
   assert.equal(result.failed, false);
   assert.match(result.failed ? "" : result.reason, /interpreter is unavailable/);
@@ -172,7 +174,7 @@ for (const uv of ["uv run --no-sync python -m pytest", "uv run pytest"]) {
 }
 
 test("[AB-1] a uv check without the project's .venv is inconclusive", async (t) => {
-  const { baseline } = await fixture(t, { command: "uv run --no-sync python -m pytest --junitxml=.tenet/reports/test.xml" });
+  const { baseline } = await fixture(t, { venv: false, command: "uv run --no-sync python -m pytest --junitxml=.tenet/reports/test.xml" });
   const result = await baseline();
   assert.match(result.failed ? "" : result.reason, /\.venv is missing; run `uv sync`/);
 });
@@ -191,4 +193,16 @@ test("[AB-1] one check's environment does not stand in for another's", async (t)
   const result = await runBaseline({ cwd: repo.path, commit: repo.git(["rev-parse", "HEAD"]).trim(), tests: [testFile],
     cases: ["AB-1"], policy: { ...policy, checks: { ...policy.checks, second } } as never });
   assert.match(result.failed ? "" : result.reason, /check second: .*interpreter is unavailable/);
+});
+
+test("[AB-1] an active environment outside the project is used when the project has none", async (t) => {
+  const { repo, baseline } = await fixture(t, { venv: false });
+  const elsewhere = await tmpRepo("python-active");
+  t.after(elsewhere.cleanup);
+  const root = path.join(elsewhere.path, "shared environment");
+  await environment(repo, true, root);
+  const before = process.env.VIRTUAL_ENV;
+  process.env.VIRTUAL_ENV = root;
+  t.after(() => { if (before === undefined) delete process.env.VIRTUAL_ENV; else process.env.VIRTUAL_ENV = before; });
+  assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
 });

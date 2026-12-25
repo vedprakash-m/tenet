@@ -54,7 +54,7 @@ test("[AB-1] a real merge_group recorder command binds and publishes the candida
     rules: { "health-ratchet": "enforce" },
   }));
   const kit = await loadKit(await loadPolicy({ cwd: repo.path }));
-  await repo.write("tenet.lock", JSON.stringify({ schema_version: 1, package: "@vedprakash-m/tenet", version: "0.4.6",
+  await repo.write("tenet.lock", JSON.stringify({ schema_version: 1, package: "@vedprakash-m/tenet", version: "0.4.7",
     integrity: "sha512-" + "A".repeat(86) + "==", kit_sha256: kit.sha256 }));
   await repo.write(".tenet/health-baseline.json", JSON.stringify({ schema_version: 1, entries: {} }));
   await repo.write("src/a.ts", "before\n");

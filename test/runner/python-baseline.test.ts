@@ -48,9 +48,12 @@ test("[AB-1] a Python question reaches a ready PR through the real command-adapt
   repo.git(["remote", "add", "origin", url]);
   repo.git(["config", `url.${local}.insteadOf`, url]);
   repo.git(["push", "origin", "main"]); repo.git(["remote", "set-head", "origin", "main"]);
-  const venv = spawnSync(python, ["-m", "venv", "--without-pip", "--system-site-packages", path.join(repo.path, ".venv")],
+  const venv = spawnSync(python, ["-m", "venv", "--without-pip", path.join(repo.path, ".venv")],
     { encoding: "utf8", windowsHide: true });
   assert.equal(venv.status, 0, venv.stderr);
+  const library = path.join(repo.path, ".venv", process.platform === "win32" ? "Lib" : "lib");
+  const version = process.platform === "win32" ? "" : (await readdir(library)).find((name) => name.startsWith("python"))!;
+  await cp(new URL("../fixtures/python-baseline/pytest.py", import.meta.url), path.join(library, version, "site-packages", "pytest.py"));
   const marker = path.join(external, "steps");
   const host = path.join(external, "host.mjs");
   await writeFile(host, `
@@ -108,7 +111,7 @@ console.log(JSON.stringify({outputs,summary,...(assignment.step==="tests"?{evide
     async headForPullRequest() { return created.branch ?? ""; },
   };
   const states: unknown[] = [];
-  let moved = false;
+  let proven = false;
   for (let index = 0; index < 15 && ready === 0; index += 1) {
     const errors: string[] = [];
     const result = await start({ cwd: repo.path, adapter: "command", works: [work], until: "pull-request", core, forge,
@@ -116,22 +119,13 @@ console.log(JSON.stringify({outputs,summary,...(assignment.step==="tests"?{evide
     states.push({ result, errors });
     if (result.works[0]?.state === "refused") assert.fail(JSON.stringify({ result, errors }));
     const linked = path.join(repo.path, ".tenet", "runs", work, "worktree");
-    if (!moved) {
+    if (!proven) {
       const folder = path.join(linked, "tenet", "packets", `${work}-python-question`);
       const pins = await readdir(path.join(folder, "pins")).catch(() => []);
       if (pins.length) {
         const pin = JSON.parse(await readFile(path.join(folder, "pins", pins[0]!), "utf8"));
         assert.equal(pin.baseline.result, "fail", JSON.stringify(pin));
-        assert.ok(core.workMove);
-        await core.workMove({ ...streams(linked), work, target: "build" });
-        const run = (args: string[]) => {
-          const child = spawnSync("git", args, { cwd: linked, encoding: "utf8" });
-          assert.equal(child.status, 0, child.stderr);
-        };
-        run(["add", `tenet/packets/${work}-python-question`]);
-        run(["commit", "-qm", "move to build"]);
-        run(["push", "origin", `HEAD:refs/heads/${created.branch}`]);
-        moved = true;
+        proven = true;
       }
     }
     if (ready === 0 && result.works[0]?.state !== "refused") await stop({ cwd: repo.path, work });
@@ -142,5 +136,6 @@ console.log(JSON.stringify({outputs,summary,...(assignment.step==="tests"?{evide
   const steps = (await readFile(marker, "utf8").catch(() => "")).trim().split("\n");
   assert.equal(ready, 1, JSON.stringify({ states, steps, approved }));
   assert.equal(approved, true);
+  assert.equal(proven, true, "the pinned tests were shown to fail on the base");
   assert.ok(steps.includes("shape")); assert.ok(steps.includes("review")); assert.ok(steps.includes("tests")); assert.ok(steps.includes("work"));
 });
