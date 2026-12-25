@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { tmpRepo } from "../helpers/tmpRepo.ts";
+import { buildVerify } from "../verify/build.ts";
+
+buildVerify();
+const { runBaseline } = await import("../../dist/work/baseline.js");
+const python = process.platform === "win32" ? "python" : "python3";
+const executable = (root: string) => path.join(root, process.platform === "win32" ? "Scripts" : "bin",
+  process.platform === "win32" ? "python.exe" : "python");
+const pyproject = "[project]\nname = 'greet'\nversion = '1.0'\n";
+const command = "python -m pytest --junitxml=.tenet/reports/test.xml";
+const policy = { specs: { id_prefix: "R" }, checks: { test: { run: command, report: "junit", report_from: "file" } } };
+const testFile = "tests/test_greet.py";
+
+function invoke(program: string, args: string[], cwd?: string): string {
+  const result = spawnSync(program, args, { cwd, encoding: "utf8", windowsHide: true });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  return result.stdout.trim();
+}
+
+async function environment(repo: Awaited<ReturnType<typeof tmpRepo>>, system = true): Promise<string> {
+  const root = path.join(repo.path, ".venv");
+  invoke(python, ["-m", "venv", "--without-pip", ...(system ? ["--system-site-packages"] : []), root]);
+  return process.platform === "win32" ? path.join(root, "Lib", "site-packages") :
+    invoke(executable(root), ["-c", "import sysconfig; print(sysconfig.get_path('purelib'))"]);
+}
+
+async function fixture(t: { after(cleanup: () => Promise<void>): void }, options: {
+  source?: string; venv?: boolean; system?: boolean; editable?: boolean; requirements?: boolean; mixed?: boolean;
+  linked?: boolean; command?: string; unsafe?: boolean; manifest?: string;
+} = {}) {
+  const repo = await tmpRepo("python-baseline");
+  t.after(repo.cleanup);
+  await repo.write("pyproject.toml", options.manifest ?? pyproject);
+  await repo.write(".gitignore", ".venv/\n.tenet/\n__pycache__/\n");
+  if (options.mixed) await repo.write("package.json", '{"name":"mixed","private":true}\n');
+  if (options.requirements) await repo.write("requirements/dev.txt", "pytest\n");
+  const source = options.source ?? "greet.py";
+  await repo.write(source, "def greeting():\n    return 'old'\n");
+  repo.git(["add", "."]); repo.git(["commit", "-qm", "base"]);
+  const commit = repo.git(["rev-parse", "HEAD"]).trim();
+  await repo.write(source, "def greeting():\n    return 'new'\n");
+  if (options.requirements) await repo.write("requirements/dev.txt", "pytest\nanother-package==2\n");
+  if (options.venv) {
+    const site = await environment(repo, options.system ?? true);
+    if (options.editable) {
+      const target = path.dirname(path.join(repo.path, source));
+      await writeFile(path.join(site, "editable.pth"), "import __editable___greet_finder; __editable___greet_finder.install()\n");
+      await writeFile(path.join(site, "__editable___greet_finder.py"),
+        `import sys\n\ndef install():\n    sys.path.insert(0, ${JSON.stringify(target)})\n`);
+      await writeFile(path.join(site, "plain.pth"), target + "\n");
+    }
+    if (options.unsafe) await symlink(path.join(repo.path, "src"), path.join(site, "external_dep"), "junction");
+  }
+  let cwd = repo.path;
+  if (options.linked) {
+    cwd = path.join(repo.path, ".tenet", "linked");
+    repo.git(["worktree", "add", "--quiet", "--detach", cwd]);
+  }
+  const baseline = (body = "from greet import greeting\n    assert greeting() == 'new'") => {
+    const source = `def test_tenet_AB_1():\n    ${body}\n`;
+    return writeFile(path.join(cwd, testFile), source).then(() => runBaseline({ cwd, commit, tests: [testFile],
+      cases: ["AB-1"], policy: options.command ? { ...policy, checks: { test: { ...policy.checks.test, run: options.command } } } as never : policy as never }));
+  };
+  await mkdir(path.join(cwd, "tests"), { recursive: true });
+  return { repo, baseline };
+}
+
+test("[AB-1] flat Python fails on base even when editable hooks point at the change", async (t) => {
+  const { baseline } = await fixture(t, { venv: true, editable: true });
+  assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
+});
+
+test("[AB-1] src layout is imported from the baseline, not the editable checkout", async (t) => {
+  const { baseline } = await fixture(t, { source: "src/greet.py", venv: true, editable: true });
+  assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
+});
+
+test("[AB-1] nested Python dependency edits are inconclusive", async (t) => {
+  const { baseline } = await fixture(t, { requirements: true });
+  const result = await baseline();
+  assert.equal(result.failed, false);
+  assert.match(result.failed ? "" : result.reason, /requirements\/dev\.txt.*other dependencies/);
+});
+
+test("[AB-1] missing third-party Python package is inconclusive, not a failing case", async (t) => {
+  const { baseline } = await fixture(t);
+  const result = await baseline("import missing_external_dependency");
+  assert.equal(result.failed, false);
+  assert.match(result.failed ? "" : result.reason, /missing_external_dependency|dependencies may be missing/);
+});
+
+test("[AB-1] a Python project with Node metadata still runs Python checks", async (t) => {
+  const { baseline } = await fixture(t, { mixed: true });
+  assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
+});
+
+test("[AB-1] no pytest in the selected environment is inconclusive", async (t) => {
+  const { baseline } = await fixture(t, { venv: true, system: false });
+  const result = await baseline();
+  assert.equal(result.failed, false);
+  assert.match(result.failed ? "" : result.reason, /pytest.*not installed|pytest.*unavailable/);
+});
+
+test("[AB-1] a linked worktree can use the main checkout venv", async (t) => {
+  const { baseline } = await fixture(t, { venv: true, linked: true });
+  assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
+});
+
+test("[AB-1] a site-package link back to checkout is inconclusive unless baseline source wins", async (t) => {
+  const { repo, baseline } = await fixture(t, { venv: true, unsafe: true });
+  await repo.write("src/dep.py", "value = 1\n");
+  const result = await baseline();
+  assert.equal(result.failed, false);
+  assert.match(result.failed ? "" : result.reason, /external_dep.*links back/);
+});
+
+test("[AB-1] an unavailable explicit Python interpreter is inconclusive", async (t) => {
+  const { baseline } = await fixture(t, { command: "missing-python/python -m pytest --junitxml=.tenet/reports/test.xml" });
+  const result = await baseline();
+  assert.equal(result.failed, false);
+  assert.match(result.failed ? "" : result.reason, /interpreter is unavailable/);
+});
+
+test("[AB-1] unsupported ecosystems are refused by name", async (t) => {
+  for (const [file, expected] of [["go.mod", /Go/], ["Cargo.toml", /Rust/], ["pom.xml", /Java/],
+    ["environment.yml", /conda/], ["poetry.lock", /poetry/]] as const) {
+    const { repo, baseline } = await fixture(t);
+    await repo.write(file, "");
+    const result = await baseline();
+    assert.equal(result.failed, false, file);
+    assert.match(result.failed ? "" : result.reason, expected, file);
+  }
+});
+
+test("[AB-1] poetry-only pyproject is refused by name", async (t) => {
+  const { baseline } = await fixture(t, { manifest: "[tool.poetry]\nname = 'greet'\nversion = '1.0'\n" });
+  const result = await baseline();
+  assert.equal(result.failed, false);
+  assert.match(result.failed ? "" : result.reason, /poetry/);
+});
+
+test("[AB-1] Python bytecode cannot reuse stale checkout caches", async (t) => {
+  const { repo, baseline } = await fixture(t);
+  const marker = path.join(repo.path, ".tenet", "python-cache");
+  await mkdir(path.dirname(marker), { recursive: true });
+  const result = await baseline(`import sys\n    with open(${JSON.stringify(marker)}, 'w') as marker: marker.write(str(sys.pycache_prefix) + '|' + str(sys.dont_write_bytecode))\n    from greet import greeting\n    assert greeting() == 'new'`);
+  assert.deepEqual(result, { failed: true, failure_id: "AB-1" });
+  const value = await readFile(marker, "utf8");
+  assert.match(value, /pycache\|True$/);
+});
+
+test("[AB-1] a direct pytest command uses the same safe Python bootstrap", async (t) => {
+  const { baseline } = await fixture(t, { command: "pytest --junitxml=.tenet/reports/test.xml" });
+  assert.deepEqual(await baseline(), { failed: true, failure_id: "AB-1" });
+});
