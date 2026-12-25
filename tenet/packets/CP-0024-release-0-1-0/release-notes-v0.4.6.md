@@ -40,6 +40,7 @@ Details and examples: [owner controls](../../../docs/owner-controls.md).
 
 - None of the above has been tried on a live GitHub project: not `assure` or signing with a security key, requests, "ready" areas, the verifier start, merge queues, automatic limits, promises, imports, or the Claude Code files. Tests used stand-in forges and test keys.
 - No real security key has been tried. The hidden-test App for `assure` must report on the exact commit Tenet tested, which for a pull request is GitHub's temporary merge commit; a ready-made App may not. That the builder cannot see the hidden tests is your declaration, not something Tenet proves.
+- At `assure`, who wrote a change is checked again whenever an approval of that change is used. Approvals of the vision are checked when they are given, and commands on your own computer rely on what the recorder kept.
 - A continuing promise alone starts no check; the opt-in workflow can start a verifier when qualifying evidence exists. A report alone does not change a promise.
 - A reply that is lost or deleted does not restart the check, an edited reply never counts as an approval, and two answers at the same moment can still need a re-run.
 - The merge safety recorder accepts live merge-queue runs; a live GitHub proof remains pending.
