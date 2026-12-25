@@ -122,7 +122,8 @@ test("careful Python work stops for the Owner, proves its base failure, then rea
     },
     async createDraft({ head, base }) {
       assert.equal(draft, undefined);
-      return draft = { head, base, number: 1 };
+      draft = { head, base, number: 1 };
+      return draft;
     },
     async ready({ number }) { ready.push(number); },
     async headForPullRequest() { assert.ok(draft); return draft.head; },
