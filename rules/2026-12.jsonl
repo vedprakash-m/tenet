@@ -148,3 +148,9 @@
 {"at":"2026-12-25T08:10:03.384Z","evaluation_id":"da5b1ffe6d91526e","mode":"advise","pr":298,"rule":"citations-valid","run":{"attempt":1,"id":"51745984520"},"would_block":false}
 {"at":"2026-12-25T08:10:03.384Z","evaluation_id":"da5b1ffe6d91526e","mode":"advise","pr":298,"rule":"budget","run":{"attempt":1,"id":"51745984520"},"would_block":false}
 {"at":"2026-12-25T08:10:03.384Z","evaluation_id":"da5b1ffe6d91526e","mode":"advise","pr":298,"rule":"health-ratchet","run":{"attempt":1,"id":"51745984520"},"would_block":true}
+{"at":"2026-12-26T11:36:55.736Z","evaluation_id":"a796bb8ada057e53","mode":"advise","pr":299,"rule":"tests-not-weakened","run":{"attempt":1,"id":"51932988952"},"would_block":false}
+{"at":"2026-12-26T11:36:55.736Z","evaluation_id":"a796bb8ada057e53","mode":"advise","pr":299,"rule":"protected-surfaces","run":{"attempt":1,"id":"51932988952"},"would_block":false}
+{"at":"2026-12-26T11:36:55.736Z","evaluation_id":"a796bb8ada057e53","mode":"advise","pr":299,"rule":"acceptance-passed","run":{"attempt":1,"id":"51932988952"},"would_block":true}
+{"at":"2026-12-26T11:36:55.736Z","evaluation_id":"a796bb8ada057e53","mode":"advise","pr":299,"rule":"citations-valid","run":{"attempt":1,"id":"51932988952"},"would_block":false}
+{"at":"2026-12-26T11:36:55.736Z","evaluation_id":"a796bb8ada057e53","mode":"advise","pr":299,"rule":"budget","run":{"attempt":1,"id":"51932988952"},"would_block":false}
+{"at":"2026-12-26T11:36:55.736Z","evaluation_id":"a796bb8ada057e53","mode":"advise","pr":299,"rule":"health-ratchet","run":{"attempt":1,"id":"51932988952"},"would_block":true}
