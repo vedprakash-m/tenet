@@ -1226,6 +1226,8 @@ async function executeAgentStep(
 	const streams = coreStreams(context, reservation.worktree);
 	await renewReservationLeaseIfNeeded(work, reservation, context);
 	await clearTestLeftovers(reservation.worktree);
+	// Checks write their report here, and not every test runner creates the folder.
+	await mkdir(path.join(reservation.worktree, ".tenet", "reports"), { recursive: true });
 	const beforeAssignment = await workingSnapshot(reservation.worktree);
 	const quick = /^pr-[1-9]\d*$/.test(work);
 	const assignment = quick

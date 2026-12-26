@@ -236,69 +236,86 @@ async function pythonEnvironment(worktree: string, checkout: string, command: Py
     sites: [...safe.sites, ...safe.paths] };
 }
 
-/** The project's Python files, without installed packages, as paths with forward slashes. */
-async function pythonFiles(root: string): Promise<string[]> {
+/** The project's own files, without installed packages, as paths with forward slashes. */
+async function projectFiles(root: string): Promise<string[]> {
   const listed = await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root });
-  return listed.split("\0").filter((name) => name.endsWith(".py") && !/(?:^|\/)(?:site-packages|\.venv|node_modules)\//.test(name));
+  return listed.split("\0").filter((name) => name && !/(?:^|\/)(?:site-packages|\.venv|node_modules)\//.test(name));
 }
 
 /** Whether the root or `src/` holds this dotted module as Python source. */
 function provides(files: readonly string[], module: string): boolean {
   const target = module.replaceAll(".", "/");
-  return files.some((file) => ["", "src/"].some((base) => file === `${base}${target}.py` || file.startsWith(`${base}${target}/`)));
+  return files.some((file) => file.endsWith(".py") &&
+    ["", "src/"].some((base) => file === `${base}${target}.py` || file.startsWith(`${base}${target}/`)));
+}
+
+/** Whether the project itself holds the code of this module, not only a folder that others may share. */
+function defines(files: readonly string[], module: string): boolean {
+  const target = module.replaceAll(".", "/");
+  return ["", "src/"].some((base) => files.includes(`${base}${target}.py`) || files.includes(`${base}${target}/__init__.py`));
 }
 
 const normalized = (name: string) => name.toLowerCase().replace(/[-_.]+/g, "-");
 
 /** The names of the distributions this checkout builds, from every manifest it holds. */
-async function distributionNames(root: string): Promise<Set<string>> {
-  const listed = await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root });
-  const names = new Set<string>();
-  for (const file of listed.split("\0").filter((name) => /(?:^|\/)(?:pyproject\.toml|setup\.cfg|setup\.py)$/.test(name))) {
+async function distributionNames(root: string, files: readonly string[]): Promise<string[]> {
+  const names: string[] = [];
+  for (const file of files.filter((name) => /(?:^|\/)(?:pyproject\.toml|setup\.cfg|setup\.py)$/.test(name))) {
     const text = await readFile(path.join(root, file), "utf8").catch(() => "");
-    for (const match of text.matchAll(/(?:^|[\s(,])name\s*=\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)/g)) names.add(normalized(match[1]!));
+    for (const match of text.matchAll(/(?:^|[\s(,])name\s*=\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)/g)) names.push(normalized(match[1]!));
   }
   return names;
 }
 
 /**
- * Top-level modules in `sites` that may be a copy of this project, so of the change. `replaced` ones have source at
- * the root or in `src/`, where the baseline's own copy, or its absence, is the answer. For `unplaced` ones the
- * baseline's copy is not where Tenet looks, so importing them proves nothing.
+ * Installed modules that may be a copy of this project, so of the change.
+ * `watched`: top-level names that the project's files or its installed distribution share with `sites`.
+ * `provided`: modules under those names with source at the root or in `src/`, where the baseline's copy counts.
+ * `packages`: folders with Python in them; any other folder is not a package, though Python would import it as an empty one.
+ * `foreign`: installed files under those names that another distribution's own record claims. Only these may be used.
  */
-async function projectCopies(sites: readonly string[], checkout: string, worktree: string): Promise<{ replaced: string[]; unplaced: string[] }> {
-  const files = [...new Set([...await pythonFiles(checkout), ...await pythonFiles(worktree)])];
+async function projectCopies(sites: readonly string[], checkout: string, worktree: string): Promise<{ watched: string[]; provided: string[]; packages: string[]; foreign: string[] }> {
+  const before = await projectFiles(checkout), after = await projectFiles(worktree);
+  const files = [...new Set([...before, ...after])];
   const roots = [await realpath(worktree), await realpath(await mainCheckout(worktree))];
-  const own = new Set([...await distributionNames(checkout), ...await distributionNames(worktree)]);
-  const replaced = new Set<string>(), unplaced = new Set<string>();
-  const add = (name: string) => (provides(files, name) ? replaced : unplaced).add(name);
+  const own = new Set([...await distributionNames(checkout, before), ...await distributionNames(worktree, after)]);
+  const names = new Set(files.flatMap((file) => file.split("/").map((part) => part.split(".")[0]!)));
+  const endings = new Set(files.filter((file) => file.endsWith(".py"))
+    .flatMap((file) => file.split("/").map((_, index, parts) => parts.slice(index).join("/"))));
+  const watched = new Set<string>(), claimed = new Set<string>(), copied = new Set<string>();
   for (const site of sites) {
     const entries = await readdir(site).catch(() => []);
     const modules = new Set(entries.filter((name) => !/\.(?:dist-info|egg-info|pth)$/.test(name)).map((name) => name.split(".")[0]!));
-    for (const file of files) {
-      const parts = file.split("/");
-      for (let index = 0; index < parts.length; index += 1) {
-        const name = parts[index]!.replace(/\.py$/, "");
-        if (!modules.has(name)) continue;
-        if (index === 0 || index === 1 && parts[0] === "src") add(name);
-        else if (await lstat(path.join(site, ...parts.slice(index))).then(() => true, () => false)) add(name);
-      }
-    }
+    for (const name of modules) if (name && names.has(name)) watched.add(name);
     for (const info of entries.filter((name) => name.endsWith(".dist-info"))) {
       const text = (name: string) => readFile(path.join(site, info, name), "utf8").catch(() => "");
       const name = /^Name:\s*(\S+)/mi.exec(await text("METADATA"))?.[1] ?? "";
       let from = "";
       try { from = fileURLToPath(String((JSON.parse(await text("direct_url.json")) as { url?: unknown }).url)); } catch { /* Not installed from a folder. */ }
       const source = from && await realpath(from).catch(() => "");
-      if (!own.has(normalized(name)) && !(source && roots.some((root) => inside(root, source)))) continue;
-      const listed = (await text("RECORD")).split(/\r?\n/).map((line) => line.split(/[,/\\]/)[0]!.replace(/^"/, ""));
-      for (const entry of [...listed, ...(await text("top_level.txt")).split(/\r?\n/)]) {
+      const mine = !name || own.has(normalized(name)) || Boolean(source && roots.some((root) => inside(root, source)));
+      const listed = (await text("RECORD")).split(/\r?\n/)
+        .map((line) => /^(?:"((?:[^"]|"")*)"|([^,]*)),/.exec(line)).map((match) => (match?.[1] ?? match?.[2] ?? "").replaceAll("\\", "/"));
+      for (const file of listed) (mine ? copied : claimed).add(file);
+      if (!mine) continue;
+      for (const entry of [...listed.map((file) => file.split("/")[0]!), ...(await text("top_level.txt")).split(/\r?\n/)]) {
         const module = entry.split(".")[0]!;
-        if (module && !/\.(?:dist-info|data|pth)$/.test(entry) && modules.has(module)) add(module);
+        if (module && !/\.(?:dist-info|data|pth)$/.test(entry) && modules.has(module)) watched.add(module);
       }
     }
   }
-  return { replaced: [...replaced], unplaced: [...unplaced] };
+  const under = (file: string) => watched.has(file.split("/")[0]!.split(".")[0]!);
+  const provided = new Set<string>();
+  for (const file of files.filter((name) => name.endsWith(".py"))) {
+    const parts = file.replace(/\.py$/, "").split("/");
+    for (const module of parts[0] === "src" ? [parts, parts.slice(1)] : [parts]) {
+      if (module[0] && watched.has(module[0])) module.forEach((_, index) => { provided.add(module.slice(0, index + 1).join(".")); });
+    }
+  }
+  // A claimed file that the project also holds may still be its copy, under a distribution name Tenet could not read.
+  const packages = new Set(files.filter((file) => file.endsWith(".py")).flatMap((file) => file.split("/").slice(0, 2)));
+  return { watched: [...watched], provided: [...provided], packages: [...packages],
+    foreign: [...claimed].filter((file) => under(file) && !copied.has(file) && !endings.has(file)) };
 }
 
 async function pythonBootstrap(temporary: string, checkout: string, worktree: string, refused: string, environment: PythonEnvironment): Promise<string> {
@@ -316,23 +333,36 @@ async function pythonBootstrap(temporary: string, checkout: string, worktree: st
     `sys.dont_write_bytecode = True\n` +
     `if hasattr(sys, 'pycache_prefix'): sys.pycache_prefix = ${JSON.stringify(path.join(temporary, "pycache"))}\n` +
     `else:\n for root, dirs, files in os.walk(checkout):\n  if '__pycache__' in dirs: shutil.rmtree(os.path.join(root, '__pycache__'), ignore_errors=True)\n` +
-    `replaced = set(${JSON.stringify(copies.replaced)})\n` +
-    `unplaced = set(${JSON.stringify(copies.unplaced)})\n` +
-    `def refuse(fullname, why):\n` +
-    ` with open(${JSON.stringify(refused)}, 'a', encoding='utf-8') as note: note.write(fullname + '\\n')\n` +
+    `watched = set(${JSON.stringify(copies.watched)})\n` +
+    `provided = set(${JSON.stringify(copies.provided)})\n` +
+    `packages = set(${JSON.stringify(copies.packages)})\n` +
+    `foreign = set(os.path.normcase(item) for item in ${JSON.stringify(copies.foreign)})\n` +
+    `shared = set()\n` +
+    `for item in foreign:\n while os.path.dirname(item):\n  item = os.path.dirname(item)\n  shared.add(item)\n` +
+    `def note(fullname, kind):\n` +
+    ` with open(${JSON.stringify(refused)}, 'a', encoding='utf-8') as notes: notes.write(kind + ' ' + fullname + '\\n')\n` +
+    `def refuse(fullname, why):\n note(fullname, 'refused')\n` +
     ` raise ModuleNotFoundError("No module named '%s' (%s)" % (fullname, why), name=fullname)\n` +
     `def installed(item): return any(inside(site, item) for site in sites)\n` +
+    `def claimed(item, names):\n` +
+    ` return any(os.path.normcase(os.path.relpath(os.path.realpath(item), os.path.realpath(site))) in names for site in sites if inside(site, item))\n` +
+    // An installed copy of the project may be the change's own code. Under a watched name, only the baseline's files and
+    // files that another distribution claims may be used; a folder without code of its own is judged by what is imported from it.
+    `def copy(spec):\n` +
+    ` if spec.origin and spec.has_location: return installed(spec.origin) and not claimed(spec.origin, foreign)\n` +
+    ` return all(installed(item) and not claimed(item, shared) for item in spec.submodule_search_locations or [])\n` +
     `class Guard:\n def find_spec(self, fullname, path=None, target=None):\n` +
-    `  top = fullname.split('.')[0]\n` +
     `  spec = importlib.machinery.PathFinder.find_spec(fullname, path)\n` +
-    // An installed copy of the project may be the change's own code: only the baseline's files count for these names.
-    `  if spec and (top in replaced or top in unplaced):\n` +
-    `   found = ([spec.origin] if spec.origin else []) + list(spec.submodule_search_locations or [])\n` +
-    `   if any(installed(item) for item in found):\n` +
-    `    spec = importlib.machinery.PathFinder.find_spec(fullname, [item for item in (sys.path if path is None else path) if not installed(item)])\n` +
-    `    if not spec:\n` +
-    `     if top in replaced: raise ModuleNotFoundError("No module named '%s'" % fullname, name=fullname)\n` +
-    `     refuse(fullname, 'only an installed copy of this project has it')\n` +
+    `  if spec and path is None and not spec.has_location and fullname not in packages:\n` +
+    `   if all(inside(checkout, item) for item in spec.submodule_search_locations or [checkout + '-none']): raise ModuleNotFoundError("No module named '%s'" % fullname, name=fullname)\n` +
+    // Code the project's own package gets only when it is installed, such as a generated file: remember that it was missed.
+    `  if not spec and path is not None and fullname.split('.')[0] in watched and fullname not in provided:\n` +
+    `   if importlib.machinery.PathFinder.find_spec(fullname, [os.path.join(site, *fullname.split('.')[:-1]) for site in sites]): note(fullname, 'missed')\n` +
+    `  if spec and fullname.split('.')[0] in watched and copy(spec):\n` +
+    `   spec = importlib.machinery.PathFinder.find_spec(fullname, [item for item in (sys.path if path is None else path) if not installed(item)])\n` +
+    `   if not spec:\n` +
+    `    if fullname in provided: raise ModuleNotFoundError("No module named '%s'" % fullname, name=fullname)\n` +
+    `    refuse(fullname, 'only an installed copy has it')\n` +
     `  if spec:\n` +
     `   locations = ([spec.origin] if spec.origin else []) + list(spec.submodule_search_locations or [])\n` +
     // The project's own .venv usually lies inside the checkout; its packages are allowed, links out of it are not.
@@ -346,14 +376,19 @@ async function pythonBootstrap(temporary: string, checkout: string, worktree: st
   return `${quoted(environment.executable)}${environment.args.length ? " " + environment.args.map(quoted).join(" ") : ""} -S ${quoted(script)}${environment.command.tail ? " " + environment.command.tail : ""}`;
 }
 
-async function pythonFailure(report: Buffer, checkout: string, worktree: string): Promise<string | null> {
-  const files = [...await pythonFiles(checkout), ...await pythonFiles(worktree)];
-  const text = report.toString("utf8");
-  const missing = /(?:ModuleNotFoundError|ImportError):\s*(?:No module named\s+['"]([^'"]+)['"]|cannot import name\s+['"][^'"]+['"]\s+from\s+['"]([^'"]+)['"])([^<\n]*)/g;
-  for (const match of text.matchAll(missing)) {
-    const module = match[1] ?? match[2] ?? "";
-    // Only source the project itself holds can be missing because of the change.
-    if (module && !provides(files, module)) return `Python dependency ${module} could not be imported; install it in the project's environment before pinning`;
+/** Names an import error in the report that does not prove the project's own code is what is missing. */
+async function pythonFailure(report: Buffer, checkout: string, worktree: string, missed: ReadonlySet<string>): Promise<string | null> {
+  const files = [...await projectFiles(checkout), ...await projectFiles(worktree)];
+  const text = report.toString("utf8").replaceAll("&quot;", '"').replaceAll("&apos;", "'").replaceAll("&#39;", "'");
+  // An error itself, at the start of a line or of a message; not a line of source that only mentions one.
+  for (const match of text.matchAll(/(?:^|message="|\n)(?:E[ \t]+)?(?:ModuleNotFoundError|ImportError)\b(?::[ \t]*([^\n<]*))?/g)) {
+    const detail = (match[1] ?? "").replace(/">[\s\S]*$/, "").trim();
+    const missing = /^No module named\s+['"]?([\w.]+)/.exec(detail)?.[1];
+    const [, name, from] = /^cannot import name\s+['"]([^'"]+)['"]\s+from\s+['"]([^'"]+)['"]/.exec(detail) ?? [];
+    if (missing ? provides(files, missing) : from && !missed.has(`${from}.${name}`) && (defines(files, from) || provides(files, `${from}.${name}`))) continue;
+    const module = missing ?? (from && missed.has(`${from}.${name}`) ? `${from}.${name}` : from);
+    if (module) return `Python dependency ${module} could not be imported; install it in the project's environment before pinning`;
+    return `an import failed for a reason that does not show the project's own code is missing: ${detail.slice(0, 160) || "ImportError"}`;
   }
   return null;
 }
@@ -529,15 +564,16 @@ export async function runBaseline(input: {
       const result = await executeCommand(command,
         { cwd: checkout, timeoutMs: (check.timeout_minutes ?? 30) * 60_000, ci: false });
       if (result.timedOut) return { failed: false, reason: `check ${name} timed out` };
-      const installed = (await readFile(refused, "utf8").catch(() => "")).split(/\r?\n/)[0];
+      const notes = (await readFile(refused, "utf8").catch(() => "")).split(/\r?\n/).map((line) => line.split(" "));
+      const installed = notes.find(([kind]) => kind === "refused")?.[1];
       if (installed) {
-        return { failed: false, reason: `check ${name} could import ${installed} only from an installed copy of the project or a link back to the checkout, not from the code without the change; name the project's source folder in pytest's pythonpath setting` };
+        return { failed: false, reason: `check ${name} could import ${installed} only from an installed copy or a link back to the checkout, not from the code without the change; name the project's source folder in pytest's pythonpath setting` };
       }
       if (check.report_from === "stdout") await writeFile(reportPath, result.stdout);
       try {
         const raw = await readFile(reportPath);
         if (pythonCheck) {
-          const missing = await pythonFailure(raw, checkout, input.cwd);
+          const missing = await pythonFailure(raw, checkout, input.cwd, new Set(notes.filter(([kind]) => kind === "missed").map(([, module]) => module!)));
           if (missing) return { failed: false, reason: missing };
         }
         const report = await parseBundledReport(check.report as TestReportKind, raw,

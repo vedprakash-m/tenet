@@ -20,6 +20,7 @@ function git(...args) {
 async function check(expected) {
   // The project's own check, as an agent runs it: it leaves a report, pytest's cache and bytecode behind.
   const report = ".tenet/reports/test.xml";
+  assert.deepEqual(await readdir(path.dirname(report)), [], "The runner provides an empty report folder.");
   const result = spawnSync(settings.python, ["-m", "pytest", "--junitxml=" + report], {
     encoding: "utf8", windowsHide: true, timeout: 30_000,
     env: { ...process.env, PYTHONDONTWRITEBYTECODE: "" },

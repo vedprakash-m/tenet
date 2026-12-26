@@ -6,7 +6,7 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 
 ### Added
 
-- Careful changes in Python projects. The proof that new tests fail without the change runs pytest in the project's existing environment, editable installs and `uv` included, and imports the code without the change. If the environment is missing, unsafe or does not fit that code, the result is inconclusive and the build does not start. An installed copy of the project never stands in for the code without the change. Nothing is installed.
+- Careful changes in Python projects. The proof that new tests fail without the change runs pytest in the project's existing environment, editable installs and `uv` included, and imports the code without the change. If the environment is missing, unsafe or does not fit that code, the result is inconclusive and the build does not start. An installed copy of the project never stands in for the code without the change, and an import error counts as a failure only when the project's own code is what is missing. Nothing is installed.
 
 ### Changed
 
@@ -15,7 +15,7 @@ All changes to the standard and kit. Each release lists added, changed, deprecat
 ### Fixed
 
 - After the Owner's approval and the pinned tests, `tenet next` names `tenet move --to build`, and the runner continues to the build by itself. In 0.4.3 to 0.4.6 it named no command: the runner stopped there and said it was waiting for approval, unless someone moved the work by hand. This affected every careful change, not only Python.
-- An agent may run the project's tests. The runner clears the check reports in `.tenet/reports/` and Python's caches before and after each agent step; it used to refuse the step because of them, in every language. Any other file an agent leaves outside its results is still refused, ignored or not, such as build output in `dist/`.
+- An agent may run the project's tests. The runner clears the check reports in `.tenet/reports/` and Python's caches before and after each agent step, and provides the empty report folder; it used to refuse the step because of them, in every language. Any other file an agent leaves outside its results is still refused, ignored or not, such as build output in `dist/`.
 - When the tests cannot be shown to fail without the change, `tenet next` and the runner say so and name the next attempt.
 - A pin made for an earlier test attempt or an earlier definition no longer counts as the current one.
 - `docs/two-job-verifier.md` and a failed release upload now show the right version and npm's own reason.

@@ -252,6 +252,46 @@ test("[AB-1] a namespace package is not completed from an installed copy", async
   assert.deepEqual(await baseline("from greet.extra import greeting\n    assert greeting() == 'new'"), { failed: true, failure_id: "AB-1" });
 });
 
+test("[AB-1] another package in a shared namespace is used, and a missing one proves nothing", async (t) => {
+  const { baseline } = await fixture(t, { source: "src/google/greet/__init__.py", installed: {
+    "google/other/__init__.py": "X = 1\n", "google/greet/__init__.py": changed, "google/copied.py": "X = 1\n",
+    "other-1.0.dist-info/METADATA": "Metadata-Version: 2.1\nName: other\nVersion: 1.0\n",
+    "other-1.0.dist-info/RECORD": "google/other/__init__.py,,\nother-1.0.dist-info/METADATA,,\n" } });
+  assert.deepEqual(await baseline("from google import other\n    from google.greet import greeting\n    assert (other.X, greeting()) == (1, 'new')"),
+    { failed: true, failure_id: "AB-1" });
+  const passed = await baseline("from google import other\n    from google.greet import greeting\n    assert (other.X, greeting()) == (1, 'old')");
+  assert.equal(passed.failed, false);
+  const missing = await baseline("from google import absent\n    assert absent.X == 1");
+  assert.match(missing.failed ? "false proof" : missing.reason, /google could not be imported/);
+  const copied = await baseline("from google import copied\n    assert copied.X == 2");
+  assert.match(copied.failed ? "false proof" : copied.reason, /google\.copied only from an installed copy/);
+});
+
+test("[AB-1] an installed compiled module with a project name proves nothing", async (t) => {
+  const suffix = process.platform === "win32" ? "pyd" : "abi3.so";
+  for (const source of ["lib/fast/__init__.py", "src/other/__init__.py"]) {
+    const { repo, baseline } = await fixture(t, { source, installed: { [`fast.${suffix}`]: "not a library" } });
+    if (source.startsWith("src/")) await repo.write("rust/fast.rs", "");
+    const result = await baseline("import fast\n    assert fast");
+    assert.match(result.failed ? "false proof" : result.reason, /fast only from an installed copy/);
+  }
+  const { baseline } = await fixture(t, { installed: { [`binary.${suffix}`]: "not a library" } });
+  const result = await baseline("import binary\n    assert binary");
+  assert.match(result.failed ? "false proof" : result.reason, /an import failed for a reason/);
+});
+
+test("[AB-1] a generated module that only the installed copy has proves nothing", async (t) => {
+  const { baseline } = await fixture(t, { source: "src/greet/__init__.py", installed: { "greet/__init__.py": changed, "greet/built.py": changed } });
+  const result = await baseline("from greet import built\n    assert built.greeting() == 'new'");
+  assert.match(result.failed ? "false proof" : result.reason, /greet\.built could not be imported/);
+});
+
+test("[AB-1] an import error in a line of source is not taken for an error", async (t) => {
+  const { baseline } = await fixture(t);
+  assert.deepEqual(await baseline("try:\n        import json\n    except ImportError:\n        json = None\n    assert not json"),
+    { failed: true, failure_id: "AB-1" });
+});
+
 test("[AB-1] an installed module the project has no source for proves nothing", async (t) => {
   const { baseline } = await fixture(t, { source: "src/greet/__init__.py", installed: { "greet/built.py": changed } });
   const result = await baseline("from greet.built import greeting\n    assert greeting() == 'new'");

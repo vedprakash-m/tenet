@@ -150,7 +150,7 @@ The command adapter reports `qualification: none`. It has no `tested.json` recor
 
 The runner keeps work, station, step, attempt, assignment digest, lease generation, process identity, expected revision and receipts outside the worktree. It renews leases and rechecks authority before accepting results, pushing or updating a pull request.
 
-Before and after each agent step, the runner deletes what running the tests leaves in the work's own checkout: untracked files in `.tenet/reports/`, `.pytest_cache/`, `__pycache__/`, `.mypy_cache/` and `.ruff_cache/`. If an agent changes any other file outside its results, the step is refused, also when Git ignores that file, such as build output in `dist/`.
+Before and after each agent step, the runner deletes what running the tests leaves in the work's own checkout: untracked files in `.tenet/reports/`, `.pytest_cache/`, `__pycache__/`, `.mypy_cache/` and `.ruff_cache/`. It then provides an empty `.tenet/reports/`. If an agent changes any other file outside its results, the step is refused, also when Git ignores that file, such as build output in `dist/`.
 
 Another runner may take over only after the recorded process is confirmed absent or reused on the same host. A live, uncertain or inaccessible process keeps the work locked.
 
