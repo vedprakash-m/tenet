@@ -9,7 +9,7 @@ published release, run this and skip the line in the block below that installs a
 tarball (that line is for testing a release candidate):
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.6
+npm install --global @vedprakash-m/tenet@0.4.7
 tenet --version
 ~~~
 
@@ -124,7 +124,7 @@ proof card makes any proposed policy change visible.
 A careful change also needs the runner, at the same version as Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet-runner@0.4.6
+npm install --global @vedprakash-m/tenet-runner@0.4.7
 ~~~
 
 The work commands and the reference runner are available. [Careful changes are an early preview: they have not run on a live project yet.](../status.md#shipped-by-release)

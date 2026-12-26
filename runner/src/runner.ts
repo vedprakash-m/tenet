@@ -6,6 +6,7 @@ import {
 	readFile,
 	readdir,
 	readlink,
+	realpath,
 	rm,
 	stat,
 } from "node:fs/promises";
@@ -770,6 +771,7 @@ async function drive(
 	const ciDeadline =
 		Date.now() + context.config.limits.ci_wait_minutes * 60_000;
 	const moves = new Set<string>();
+	let pinReason: string | null = null;
 	let acceptedStep = reservation.phase === "accepted" ? reservation.step : null;
 	while (true) {
 		await renewReservationLeaseIfNeeded(work, reservation, context);
@@ -781,6 +783,7 @@ async function drive(
 			return await reachedAndReleased(work, reservation, context);
 		const human = next.next_actions.find((action) => isHumanAction(action) && !advisoryWithRunnable(action, next.next_actions));
 		if (human) {
+			if (human.action === "tests-not-shown-to-fail") return await stoppedAtTests(work, human.command, pinReason, reservation, context);
 			if (human.who.toLowerCase() === "recorder") return await waitingForApproval(work, reservation, context);
 			if (context.until === "approval") {
 				return await reachedAndReleased(work, reservation, context);
@@ -911,7 +914,8 @@ async function drive(
 			return { work, state: "escalated", attempt: reservation.attempt };
 		}
 		if (action.command?.startsWith("tenet ")) {
-			await runTenetScript(reservation.worktree, action.command);
+			const output = await runTenetScript(reservation.worktree, action.command);
+			if (isPinScript(action)) pinReason = /The baseline is inconclusive: (.+)/.exec(output)?.[1]?.trim() ?? null;
 			if (action.action === "verify" || action.card)
 				return await waitingForCi(work, reservation, context);
 			continue;
@@ -947,7 +951,7 @@ function isAdvisory(action: { who: string; action: string; request?: unknown }):
 }
 
 function advisoryWithRunnable(action: { who: string; action: string; request?: unknown }, actions: Array<{ who: string; action: string; command: string | null }>): boolean {
-	return isAdvisory(action) && actions.some((entry) => actionRunsHost(entry) || isPinScript(entry));
+	return isAdvisory(action) && actions.some((entry) => entry.action === "move" || actionRunsHost(entry) || isPinScript(entry));
 }
 
 function runnableAfterAdvisory<T extends { who: string; action: string; command: string | null; request?: unknown }>(actions: T[]): T | undefined {
@@ -1009,6 +1013,21 @@ export async function readyEligible(
 		...coreStreams(context, reservation.worktree), work, branch: reservation.branch, events: inspected.events ?? [],
 	});
 	return answer.verdict === "approve";
+}
+
+/** The approval is given and the tests are saved, so only an unproven baseline still holds the work at define. */
+async function stoppedAtTests(work: string, command: string | null, reason: string | null, reservation: Reservation,
+	context: StartContext): Promise<WorkStartResult> {
+	const message = "The tests are saved, but they were not shown to fail without the change, so the build cannot start." +
+		(reason ? ` ${reason}` : "");
+	reservation.phase = "waiting-human";
+	reservation.recovery_action = message;
+	await saveReservation(context.checkout, reservation);
+	context.onError?.(new RunnerError("TN-RUNNER-BUSY", message, {
+		exitCode: 4,
+		fix: `Correct the project's environment or the tests, then start a new attempt in the work's checkout: ${command ?? `tenet next --work ${work}`}`,
+	}));
+	return { work, state: "waiting-human", attempt: reservation.attempt };
 }
 
 async function waitingForApproval(work: string, reservation: Reservation, context: StartContext): Promise<WorkStartResult> {
@@ -1206,6 +1225,9 @@ async function executeAgentStep(
 		throw configError(command ?? "next action", "agent action has no --step");
 	const streams = coreStreams(context, reservation.worktree);
 	await renewReservationLeaseIfNeeded(work, reservation, context);
+	await clearTestLeftovers(reservation.worktree);
+	// Checks write their report here, and not every test runner creates the folder.
+	await mkdir(path.join(reservation.worktree, ".tenet", "reports"), { recursive: true });
 	const beforeAssignment = await workingSnapshot(reservation.worktree);
 	const quick = /^pr-[1-9]\d*$/.test(work);
 	const assignment = quick
@@ -1427,12 +1449,13 @@ async function executeAgentStep(
 			);
 		}
 		const output = await context.selected.result(launch.run_id);
+		const cleared = await clearTestLeftovers(reservation.worktree);
 		const afterHost = await workingSnapshot(reservation.worktree);
 		const validatedOutputs = await validateAdapterOutputs(
 			reservation.worktree,
 			beforeHost,
 			afterHost,
-			output.outputs,
+			output.outputs.filter((receipt) => !cleared.has(parseOutputReceipt(receipt)?.path ?? "")),
 			assignment.assignment.allowed_paths,
 			context.core.pathMatches,
 		);
@@ -2331,6 +2354,28 @@ function restoreWorkingSnapshot(
 	};
 }
 
+/** Files that running a project's tests leaves behind: check reports and Python's caches. */
+const TEST_LEFTOVER = /^\.tenet\/reports\/|(?:^|\/)(?:\.pytest_cache|__pycache__|\.mypy_cache|\.ruff_cache)\//;
+
+/**
+ * Deletes untracked test leftovers, so an agent may run the tests but nothing it leaves there reaches a later step.
+ * Tracked files, links and every other ignored file stay, and are still refused when an agent changes them.
+ */
+export async function clearTestLeftovers(cwd: string): Promise<Set<string>> {
+	const listed = await git(cwd, ["ls-files", "-z", "--others"]);
+	const root = await realpath(cwd);
+	const cleared = new Set<string>();
+	for (const filename of listed.stdout.split("\0").filter((name) => TEST_LEFTOVER.test(name))) {
+		const expected = path.join(root, ...filename.split("/"));
+		// A folder that is really a link leads elsewhere: leave it, so the change is refused.
+		const parent = await realpath(path.dirname(expected)).catch(() => "");
+		if (path.relative(parent, path.dirname(expected)) !== "" || !parent) continue;
+		await rm(expected, { force: true });
+		cleared.add(filename);
+	}
+	return cleared;
+}
+
 async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 	const head = (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
 	const result = await git(cwd, [
@@ -2770,12 +2815,13 @@ async function gitCommit(
 	};
 }
 
-async function runTenetScript(cwd: string, command: string): Promise<void> {
+async function runTenetScript(cwd: string, command: string): Promise<string> {
 	const words = command.trim().split(/\s+/);
 	if (words.shift() !== "tenet")
 		throw configError(command, "expected a tenet script step");
 	try {
-		await runTool({ command: "tenet", args: words, cwd });
+		const { stdout, stderr } = await runTool({ command: "tenet", args: words, cwd });
+		return `${stdout}\n${stderr}`;
 	} catch (error) {
 		throw new RunnerError(
 			"TN-WORK-STALE",

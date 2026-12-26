@@ -7,7 +7,7 @@ Use this journey for a repository that already has at least one commit.
 For the published release, run this and skip the tarball command:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.6
+npm install --global @vedprakash-m/tenet@0.4.7
 tenet --version
 ~~~
 
@@ -19,7 +19,7 @@ tenet --version
 ```
 
 For an install that must not write global or user settings, run
-`npm install --save-dev @vedprakash-m/tenet@0.4.6` in the repository instead
+`npm install --save-dev @vedprakash-m/tenet@0.4.7` in the repository instead
 (or give it the tarball path), and replace `tenet` below with `npx tenet`.
 
 ## 2. Preview and apply setup
@@ -104,7 +104,7 @@ The work commands are part of Tenet. The reference runner is a second package;
 install it at the same version:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet-runner@0.4.6
+npm install --global @vedprakash-m/tenet-runner@0.4.7
 ~~~
 
 ```text
@@ -113,7 +113,7 @@ tenet-runner start <work> --base <branch> --adapter <claude-code|copilot-cli> --
 ```
 
 The runner drives your own coding agent through an adapter. No named adapter
-is listed as tested in 0.4.6, so without `--allow-untested` it stops with
+is listed as tested in 0.4.7, so without `--allow-untested` it stops with
 `TN-ENV-ADAPTER-MISSING`; see [adapters](../reference-runner.md#adapters).
 
 The `tenet new` line is a template: it makes a careful change only when you add

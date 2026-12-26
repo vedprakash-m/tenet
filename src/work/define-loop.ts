@@ -42,6 +42,20 @@ async function newestAttempt(identity: Work, step: string): Promise<{ attempt: n
   return { attempt, accepted: (await attempts("results")).includes(attempt) };
 }
 
+/** The baseline result of the pin for this attempt and this definition, or null when there is none. */
+async function currentPin(identity: Work, attempt: number, definitionDigest: string): Promise<string | null> {
+  const directory = path.join(identity.directory, "pins");
+  for (const name of await readdir(directory).catch(() => [])) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      const pin = JSON.parse(await readFile(path.join(directory, name), "utf8")) as
+        { attempt?: unknown; definition_digest?: unknown; baseline?: { result?: unknown } };
+      if (pin.attempt === attempt && pin.definition_digest === definitionDigest) return String(pin.baseline?.result);
+    } catch { /* A damaged pin counts as none; recording it again reports the conflict. */ }
+  }
+  return null;
+}
+
 /**
  * The define station's one gate evaluation for an accepted review (ALG-07 rows 7 and 8). Returns null when these
  * bytes were already evaluated under this policy. An advance only routes to `approve`; it approves nothing.
@@ -113,10 +127,17 @@ export async function defineNext<T extends { next_actions: NextAction[] }>(
   const { verdict } = await definitionAnswer(identity, events);
   const approved = bytes !== null && verdict === "approve";
   if (approved) {
-    if (!(await newestAttempt(identity, "tests")).accepted) return answer(step("tests"));
-    const pins = await readdir(path.join(identity.directory, "pins")).catch(() => []);
-    return answer({ who: "agent", action: "run-loop",
-      command: pins.length ? null : `tenet record --pin-tests --work ${id}` });
+    const tests = await newestAttempt(identity, "tests");
+    if (!tests.accepted) return answer(step("tests"));
+    const pin = await currentPin(identity, tests.attempt, bytes.definition);
+    if (!pin) return answer({ who: "agent", action: "run-loop", command: `tenet record --pin-tests --work ${id}` });
+    // A build refuses a pin whose tests were not shown to fail. An environment or a test must change first.
+    if (pin !== "fail") {
+      return answer({ who: "Owner", action: "tests-not-shown-to-fail",
+        command: `tenet assign --step tests --attempt ${tests.attempt + 1} --work ${id}` });
+    }
+    // The loop ends here, and the build loop runs at the next station.
+    return answer({ who: "agent", action: "move", command: `tenet move --work ${id} --to build` });
   }
   if (!bytes) return projected;
   if (verdict === "stop") {

@@ -168,3 +168,39 @@ test("the MCP server names the same define step as the command line", async () =
     assert.match(served[0].command, /tenet assign --step shape/);
   } finally { await repo.cleanup(); }
 });
+
+test("after the pin, next names the move to build only when the tests were shown to fail", async () => {
+  const { repo, work, folder, options, next, run, shape } = await fixture();
+  try {
+    await shape();
+    await run({}, [review({})]);
+    const digestOf = async (name: string) => "sha256:" + sha256(await readFile(path.join(repo.path, folder, name)));
+    const definition_digest = await digestOf("definition.md");
+    const events = path.join(repo.path, folder, "events");
+    const recorded = await Promise.all((await readdir(events)).map(async (name) =>
+      JSON.parse(await readFile(path.join(events, name), "utf8")) as { id: string; prev: string[] }));
+    const heads = recorded.filter(({ id }) => !recorded.some(({ prev }) => prev.includes(id))).map(({ id }) => id);
+    const id = "7ZZZZZZZZZZZZZZZZZZZZZZZZZ";
+    await repo.write(`${folder}/events/${id}.json`, JSON.stringify({ id, prev: heads, type: "decision.made", work,
+      time: "2026-12-25T10:00:00Z", by: "Owner", data: { name: "approve-definition", option: "approve", request: "local",
+        definition_digest, criteria_digest: await digestOf("criteria.json") } }));
+    assert.equal(await run({ [`${folder}/greeting.test.ts`]: "// [AB-1]\n" }), "tests");
+    const recordPin = `tenet record --pin-tests --work ${work}`;
+    assert.equal((await next()).command, recordPin);
+
+    const pin = (value: object) => repo.write(`${folder}/pins/pin.json`, JSON.stringify(value));
+    await pin({ attempt: 2, definition_digest, baseline: { result: "fail" } });
+    assert.equal((await next()).command, recordPin, "a pin of another attempt is not this one's");
+    await pin({ attempt: 1, definition_digest: "sha256:" + "0".repeat(64), baseline: { result: "fail" } });
+    assert.equal((await next()).command, recordPin, "a pin of an earlier definition is not this one's");
+
+    await pin({ attempt: 1, definition_digest, baseline: { result: "inconclusive" } });
+    assert.deepEqual(await next(), { who: "Owner", action: "tests-not-shown-to-fail",
+      command: `tenet assign --step tests --attempt 2 --work ${work}` });
+
+    await pin({ attempt: 1, definition_digest, baseline: { result: "fail" } });
+    assert.deepEqual(await next(), { who: "agent", action: "move", command: `tenet move --work ${work} --to build` });
+    await workMove(work, "build", undefined, options);
+    assert.match((await next()).command ?? "", /^tenet assign --step work /);
+  } finally { await repo.cleanup(); }
+});

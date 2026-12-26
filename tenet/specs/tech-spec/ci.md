@@ -90,8 +90,8 @@ See [1. One shape for every release](ci/1-one-shape-for-every-release.md#1-one-s
 | `package-lock.json` | `npm ci` |
 | `pnpm-lock.yaml` | `corepack enable && pnpm install --frozen-lockfile` |
 | `yarn.lock` | `corepack enable && yarn install --immutable` |
-| `uv.lock` | `pip install uv && uv sync` |
-| `pyproject.toml`, else `requirements.txt` | `pip install -e ".[test]"`, else `pip install -r requirements.txt` |
+| `uv.lock` | `pip install uv && uv sync --all-extras --all-groups`; a synthesized pytest command then starts with `uv run --no-sync` |
+| `pyproject.toml`, else `requirements.txt` | `pip install -e ".[test]"` when `pyproject.toml` declares the `test` extra, `pip install -e . pytest` when it does not; else `pip install -r requirements.txt` |
 | `go.mod` | `go mod download` |
 | `pom.xml`, `build.gradle` | none |
 

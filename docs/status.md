@@ -2,9 +2,9 @@
 
 This page names shipped behavior, advisory behavior and work that is not built yet. It does not count an open pull request or a draft packet as released behavior.
 
-Core and runner 0.4.6 are the current pair on npm; 0.4.5, 0.4.4, 0.4.3, 0.4.1 and 0.4.0 remain available.
+Core and runner 0.4.7 are the current pair on npm; 0.4.6, 0.4.5, 0.4.4, 0.4.3, 0.4.1 and 0.4.0 remain available.
 
-The section "New in 0.4.6" names what that release added.
+The sections "New in 0.4.7" and "New in 0.4.6" name what those releases added.
 
 ## Shipped by release
 
@@ -23,8 +23,8 @@ The section "New in 0.4.6" names what that release added.
 | Two-job sealed verification | Built. The test job and attest job keep test execution and signing separate. | 0.3.0 |
 | Work commands | Built on the 0.4.0 tag. `next`, `assign`, `move`, `result`, `decide`, `escalate`, `resume`, `lease`, `release`, `record`, `inspect`, `resolve`, `close`, `new` and `task` manage or inspect work. | 0.4.0 |
 | Quick-pull-request work refusal | Built. Commands for `pr-<n>` refuse local work mutations except the allowed read and replay operations. | 0.4.0 |
-| Reference runner | In 0.4.6, the runner takes a careful change through shaping, the Owner's approval, tests, build and verify, and marks its pull request ready. Until the Owner approves, it leaves its pull request in draft. In 0.4.1 the runner could not finish shaping. This was tried on packed packages with a stand-in forge, agent host and CI; the live real-sandbox proof is still pending. | 0.4.5 |
-| Core and runner release pair | Core and runner 0.4.6 are published on npm. The tag and matching-pair metadata are present. | 0.4.6 |
+| Reference runner | In 0.4.7, the runner takes a careful change through shaping, the Owner's approval, tests, build and verify, and marks its pull request ready. Until the Owner approves, it leaves its pull request in draft. In 0.4.1 the runner could not finish shaping. In 0.4.3 to 0.4.6 it stopped after pinning the tests until someone ran `tenet move --to build` in the work's checkout. This was tried on packed packages with a stand-in forge, agent host and CI; the live real-sandbox proof is still pending. | 0.4.5 |
+| Core and runner release pair | Core and runner 0.4.7 are published on npm. The tag and matching-pair metadata are present. | 0.4.7 |
 | Quick-start journeys | PR [#190](https://github.com/vedprakash-m/tenet/pull/190) merged. The journeys and prompt are part of the repository. | 0.4.0 |
 | Post-0.4.0 base recovery fixes | PR [#266](https://github.com/vedprakash-m/tenet/pull/266) named `--base` and origin-head recovery in the `tenet new` error; PR [#267](https://github.com/vedprakash-m/tenet/pull/267) named the same options in runner creation output; PR [#268](https://github.com/vedprakash-m/tenet/pull/268) told first-run init users to commit before onboarding. These fixes are not in 0.4.0. | Post-release fixes |
 | Verified quick changes | Built. After merge and a passing default-branch test workflow, the recorder reports whether each acceptance item passed. The board counts verified changes and identifies unsigned results. | 0.4.1 |
@@ -32,6 +32,12 @@ The section "New in 0.4.6" names what that release added.
 | Repository health | Built in advisory mode. Coverage, cognitive complexity and architecture cycles report findings; none block today. | Main |
 | Health diagnostic wording | Built. Proof-card and health reasons lead with plain words and put error codes in parentheses. | Main |
 | Outside pilot protocol | E1-E12 are approved. A named project, dates, contact and publication boundary are still required. The pilot is not started. | Protocol approved; pilot not started |
+
+## New in 0.4.7
+
+- Careful changes work in Python projects that use pytest, with `pip` or `uv`. This was tried with invented projects, a stand-in forge and a stand-in agent host; no live project has been tried.
+- `tenet init` writes a Python check that installs pytest where the check looks for it.
+- The runner continues from the pinned tests to the build by itself. Before, someone had to move the work by hand.
 
 ## New in 0.4.6
 
@@ -116,4 +122,4 @@ See [Health indicators](health.md).
 
 Advisory means Tenet reports or records the result without making it the reason a pull request stops. Enforced means the pinned rule can block when all required inputs apply.
 
-In 0.4.6, the careful lane runs from shaping to a ready pull request with a stand-in forge, agent host and CI. The live sandbox proof remains pending; Tenet must not describe it as observed or passed until it exists.
+In 0.4.7, the careful lane runs from shaping to a ready pull request with a stand-in forge, agent host and CI. The live sandbox proof remains pending; Tenet must not describe it as observed or passed until it exists.

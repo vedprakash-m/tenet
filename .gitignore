@@ -3,6 +3,7 @@ dist/
 coverage/
 *.tsbuildinfo
 .test-tmp/
+.install-conformance-dist-*/
 .tenet/cache/
 .tenet/health/
 .tenet/health-suite-time.json

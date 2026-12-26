@@ -23,6 +23,7 @@ import {
 	verifiedPublicationPlan,
 	verifyPublishedSchemas,
 	verifyStarter,
+	withoutNotices,
 } from "../../scripts/release/pair.mjs";
 
 const fixtures = path.resolve("test/release");
@@ -708,8 +709,8 @@ test("fake runner fixture packs with the contracted exact dependency and licence
 		destination,
 	);
 	assert.equal(record.name, "@vedprakash-m/tenet-runner");
-	assert.equal(record.version, "0.4.6");
-	assert.deepEqual(record.dependencies, { "@vedprakash-m/tenet": "0.4.6" });
+	assert.equal(record.version, "0.4.7");
+	assert.deepEqual(record.dependencies, { "@vedprakash-m/tenet": "0.4.7" });
 	assert.ok(record.files.includes("LICENSE"));
 	assert.ok(record.files.includes("dist/cli.js"));
 });
@@ -728,4 +729,11 @@ test("all stable schema IDs point to the matching published path", async () => {
 		};
 	});
 	assert.deepEqual(problems, []);
+});
+
+test("a failed npm command shows npm's reason, not its list of packed files", () => {
+	assert.equal(
+		withoutNotices("npm notice 11kB LICENSE\r\nnpm notice\nnpm error code E401\nnpm error Unable to authenticate\n"),
+		"npm error code E401\nnpm error Unable to authenticate\n",
+	);
 });

@@ -1,10 +1,10 @@
 # Reference runner
 
-> **0.4.6.** This page describes the reference runner and how it handles careful changes. The packed core and runner report `0.4.6`; no live real-sandbox careful-lane proof is claimed.
+> **0.4.7.** This page describes the reference runner and how it handles careful changes. The packed core and runner report `0.4.7`; no live real-sandbox careful-lane proof is claimed.
 
 > **Early preview:** the runner moves careful work to `define`, runs `shape` and `review`, and stops until the Owner answers the approval request on the pull request. Start it again after the approval: it runs the tests, pins them, builds, verifies and marks the pull request ready. This was tried with a stand-in forge, agent host and CI, not on a live project.
 
-> **0.4.6 preview:** when the core define loop offers another agent step, the runner follows `shape`, `review`, and `tests` in order. It waits for the recorder or a person when approval is needed. A reviewer may return `proposed_events` or a summary with `findings`; the runner passes them to core.
+> **0.4.7 preview:** when the core define loop offers another agent step, the runner follows `shape`, `review`, and `tests` in order. It waits for the recorder or a person when approval is needed. A reviewer may return `proposed_events` or a summary with `findings`; the runner passes them to core.
 
 The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
@@ -55,7 +55,7 @@ See [the post-merge verifier example](post-merge-verifier.md) for opt-in dispatc
 Without `--json`, commands write human-readable facts to stderr. With `--json`, stdout emits:
 
 ```json
-{"ok":false,"command":"tenet-runner start","version":"0.4.6","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
+{"ok":false,"command":"tenet-runner start","version":"0.4.7","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
 ```
 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
@@ -82,7 +82,7 @@ To answer the approval request, comment on the pull request with `/tenet approve
 
 Before the approval, the pull-request target also returned `waiting-human` and exit `1`. The fixture forge created draft `#1` and left it in draft (`ready:false`); it did not mark the unapproved careful change ready. After the approval, the same command ran the tests, pinned them, built, verified and marked the draft ready.
 
-Before it builds, Tenet runs the new tests on the code without the change, and each one must fail there. This needs a Node project with its packages installed in your main checkout, for the same dependencies as the code without the change. The proof does not run setup commands from `tenet.yaml`; put any build step inside the test command. The test check needs a report format other than `none`. In other projects the result is inconclusive and the build does not start. A test for something new must load it inside the test case: a test file that cannot load proves nothing. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
+Before it builds, Tenet runs the new tests on the code without the change, and each one must fail there. Node projects need their installed packages; Python projects need an existing environment with pytest. Tenet does not install anything or run setup commands from `tenet.yaml`; put any build step inside the test command. Python editable installs are allowed: Tenet ignores their checkout hooks and imports the baseline's flat or `src/` code instead. An installed copy of the project never stands in for that code: if your source lives in another folder, name it in pytest's `pythonpath` setting and don't install the project in editable mode. If the environment cannot be shown to fit the base, the result is inconclusive and the build does not start. The test check needs a report format other than `none`. A test for something new must load it inside the test case: a test file that cannot load proves nothing. The manual `gh pr create` command in the work guide also returned a fixture URL. No live PR or model-host approval is claimed.
 
 ## Configuration
 
@@ -149,6 +149,8 @@ The command adapter reports `qualification: none`. It has no `tested.json` recor
 ## Worktrees and leases
 
 The runner keeps work, station, step, attempt, assignment digest, lease generation, process identity, expected revision and receipts outside the worktree. It renews leases and rechecks authority before accepting results, pushing or updating a pull request.
+
+Before and after each agent step, the runner deletes what running the tests leaves in the work's own checkout: untracked files in `.tenet/reports/`, `.pytest_cache/`, `__pycache__/`, `.mypy_cache/` and `.ruff_cache/`. It then provides an empty `.tenet/reports/`. If an agent changes any other file outside its results, the step is refused, also when Git ignores that file, such as build output in `dist/`.
 
 Another runner may take over only after the recorded process is confirmed absent or reused on the same host. A live, uncertain or inaccessible process keeps the work locked.
 

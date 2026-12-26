@@ -2,6 +2,28 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.4.7
+
+### Added
+
+- Careful changes in Python projects. The proof that new tests fail without the change runs pytest in the project's existing environment, editable installs and `uv` included, and imports the code without the change. If the environment is missing, unsafe or does not fit that code, the result is inconclusive and the build does not start. An installed copy of the project never stands in for the code without the change, and an import error counts as a failure only when the project's own code is what is missing. Nothing is installed.
+
+### Changed
+
+- `tenet init` writes a Python check that finds pytest (L-0068): `pip install -e . pytest` when `pyproject.toml` declares no `test` extra, and `uv run --no-sync python -m pytest` after `uv sync --all-extras --all-groups` when there is a `uv.lock`. Existing `tenet.yaml` files are not changed.
+
+### Fixed
+
+- After the Owner's approval and the pinned tests, `tenet next` names `tenet move --to build`, and the runner continues to the build by itself. In 0.4.3 to 0.4.6 it named no command: the runner stopped there and said it was waiting for approval, unless someone moved the work by hand. This affected every careful change, not only Python.
+- An agent may run the project's tests. The runner clears the check reports in `.tenet/reports/` and Python's caches before and after each agent step, and provides the empty report folder; it used to refuse the step because of them, in every language. Any other file an agent leaves outside its results is still refused, ignored or not, such as build output in `dist/`.
+- When the tests cannot be shown to fail without the change, `tenet next` and the runner say so and name the next attempt.
+- A pin made for an earlier test attempt or an earlier definition no longer counts as the current one.
+- `docs/two-job-verifier.md` and a failed release upload now show the right version and npm's own reason.
+
+### Known limits
+
+- Tried with invented projects, a stand-in forge and a stand-in agent host, not on a live GitHub project. Go, Rust, Java, conda and Poetry-only projects, and Python test runners other than pytest, are still refused.
+
 ## 0.4.6
 
 > None of this has been tried on a live GitHub project, and no real security key has been tried. The live real-sandbox careful-lane proof remains pending.
