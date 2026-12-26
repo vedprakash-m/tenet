@@ -6,6 +6,7 @@ import {
 	readFile,
 	readdir,
 	readlink,
+	realpath,
 	rm,
 	stat,
 } from "node:fs/promises";
@@ -1224,6 +1225,7 @@ async function executeAgentStep(
 		throw configError(command ?? "next action", "agent action has no --step");
 	const streams = coreStreams(context, reservation.worktree);
 	await renewReservationLeaseIfNeeded(work, reservation, context);
+	await clearTestLeftovers(reservation.worktree);
 	const beforeAssignment = await workingSnapshot(reservation.worktree);
 	const quick = /^pr-[1-9]\d*$/.test(work);
 	const assignment = quick
@@ -1445,12 +1447,13 @@ async function executeAgentStep(
 			);
 		}
 		const output = await context.selected.result(launch.run_id);
+		const cleared = await clearTestLeftovers(reservation.worktree);
 		const afterHost = await workingSnapshot(reservation.worktree);
 		const validatedOutputs = await validateAdapterOutputs(
 			reservation.worktree,
 			beforeHost,
 			afterHost,
-			output.outputs,
+			output.outputs.filter((receipt) => !cleared.has(parseOutputReceipt(receipt)?.path ?? "")),
 			assignment.assignment.allowed_paths,
 			context.core.pathMatches,
 		);
@@ -2347,6 +2350,28 @@ function restoreWorkingSnapshot(
 		files: new Map(Object.entries(snapshot.files)),
 		index: new Map(Object.entries(snapshot.index)),
 	};
+}
+
+/** Files that running a project's tests leaves behind: check reports and Python's caches. */
+const TEST_LEFTOVER = /^\.tenet\/reports\/|(?:^|\/)(?:\.pytest_cache|__pycache__|\.mypy_cache|\.ruff_cache)\//;
+
+/**
+ * Deletes untracked test leftovers, so an agent may run the tests but nothing it leaves there reaches a later step.
+ * Tracked files, links and every other ignored file stay, and are still refused when an agent changes them.
+ */
+export async function clearTestLeftovers(cwd: string): Promise<Set<string>> {
+	const listed = await git(cwd, ["ls-files", "-z", "--others"]);
+	const root = await realpath(cwd);
+	const cleared = new Set<string>();
+	for (const filename of listed.stdout.split("\0").filter((name) => TEST_LEFTOVER.test(name))) {
+		const expected = path.join(root, ...filename.split("/"));
+		// A folder that is really a link leads elsewhere: leave it, so the change is refused.
+		const parent = await realpath(path.dirname(expected)).catch(() => "");
+		if (path.relative(parent, path.dirname(expected)) !== "" || !parent) continue;
+		await rm(expected, { force: true });
+		cleared.add(filename);
+	}
+	return cleared;
 }
 
 async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {

@@ -39,6 +39,11 @@ def run():
                 xml.SubElement(case, "failure", message=message).text = traceback.format_exc()
                 counts["failures"] += 1
     suite.attrib.update({name: str(count) for name, count in counts.items()})
+    # Pytest leaves its cache in the project, with a .gitignore of its own.
+    cache = Path(".pytest_cache")
+    (cache / "v" / "cache").mkdir(parents=True, exist_ok=True)
+    (cache / ".gitignore").write_text("# Created by pytest automatically.\n*\n", encoding="utf-8")
+    (cache / "v" / "cache" / "nodeids").write_text("[]", encoding="utf-8")
     Path(report).parent.mkdir(parents=True, exist_ok=True)
     xml.ElementTree(suite).write(report, encoding="utf-8")
     return int(bool(counts["failures"] or counts["errors"]))

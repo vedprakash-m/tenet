@@ -18,14 +18,16 @@ function git(...args) {
   return result.stdout.trim();
 }
 async function check(expected) {
-  const report = path.join(path.dirname(settings.log), step + ".xml");
+  // The project's own check, as an agent runs it: it leaves a report, pytest's cache and bytecode behind.
+  const report = ".tenet/reports/test.xml";
   const result = spawnSync(settings.python, ["-m", "pytest", "--junitxml=" + report], {
     encoding: "utf8", windowsHide: true, timeout: 30_000,
-    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "" },
   });
   assert.ifError(result.error);
   assert.equal(result.status, expected, result.stderr + result.stdout);
   const xml = await readFile(report, "utf8");
+  await writeFile(path.join(path.dirname(settings.log), step + ".xml"), xml);
   assert.match(xml, /name="test_tenet_AB_1_answer"/);
   assert.doesNotMatch(xml, /<error\b/);
   if (expected === 1) assert.match(xml, /<failure\b/);
