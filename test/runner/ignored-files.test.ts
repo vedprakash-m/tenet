@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { tmpRepo } from "../helpers/tmpRepo.ts";
-import { clearIgnored, refuseIgnored, workingDelta, workingSnapshot } from "../../runner/dist/runner.js";
+import { parseCopilotOutput } from "../../runner/dist/adapters/copilot-cli.js";
+import { claudeChangedOutputs, claudeWorktreeSnapshot } from "../../runner/dist/adapters/claude-code.js";
+import { clearIgnored, clearStep, refuseIgnored, workingDelta, workingSnapshot } from "../../runner/dist/runner.js";
 
 const present = (file: string) => access(file).then(() => true, () => false);
 
@@ -94,6 +97,56 @@ test("a rule the agent added or changed does not hide a file", async (t) => {
       assert.ok(result.left.includes(name), name);
       assert.equal(await has(name), true, name);
     }
+  }
+});
+
+test("a Git setting cannot hide a changed rule or a changed file", async (t) => {
+  for (const flag of ["--assume-unchanged", "--skip-worktree"]) {
+    const { repo, step, has } = await project(t);
+    const result = await step(async () => {
+      repo.git(["update-index", flag, ".gitignore", "src/a.ts"]);
+      await repo.write(".gitignore", "dist/\n*.log\n.env\n.tenet/*\nhidden.txt\n");
+      await repo.write("hidden.txt", "x");
+      await repo.write("src/a.ts", "changed\n");
+    });
+    assert.deepEqual(result, { cleared: [], left: [".gitignore", "hidden.txt", "src/a.ts"] }, flag);
+    assert.equal(await has("hidden.txt"), true);
+  }
+});
+
+test("a file that already carried such a setting does not stop a step", async (t) => {
+  const { repo, step } = await project(t);
+  repo.git(["update-index", "--skip-worktree", "src/a.ts", ".gitignore"]);
+  await rm(path.join(repo.path, "src", "a.ts"));
+  assert.deepEqual(await step(() => repo.write("dist/out.js", "x")), { cleared: ["dist/"], left: [] });
+});
+
+test("build output is deleted for every agent host, and only a host that lists its own claims can claim it", async (t) => {
+  const listed = ["src/a.ts", "dist/out.js"];
+  const receipts = (root: string) => Promise.all(listed.map(async (name) =>
+    `${name}@sha256:${createHash("sha256").update(await readFile(path.join(root, name))).digest("hex")}`));
+  const hosts = {
+    copilot: async (root: string) => parseCopilotOutput(JSON.stringify({ type: "result", exitCode: 0,
+      usage: { codeChanges: { filesModified: listed } } }), 0, root).output,
+    claude: async (root: string, before: Awaited<ReturnType<typeof claudeWorktreeSnapshot>>) =>
+      ({ outputs: await claudeChangedOutputs(root, before), outputs_collected: true }),
+    unlisted: async (root: string) => ({ outputs: (await receipts(root)).slice(0, 1) }),
+    claimed: async (root: string) => ({ outputs: await receipts(root) }),
+  };
+  for (const [name, collect] of Object.entries(hosts)) {
+    const { repo, has } = await project(t);
+    const before = await workingSnapshot(repo.path);
+    const seen = await claudeWorktreeSnapshot(repo.path);
+    await repo.write("src/a.ts", "b\n");
+    await repo.write("dist/out.js", "x");
+    const settled = clearStep(repo.path, before, await collect(repo.path, seen));
+    if (name === "claimed") {
+      await assert.rejects(settled, /Git ignores it/);
+      continue;
+    }
+    assert.deepEqual((await settled).map((receipt) => receipt.split("@")[0]), ["src/a.ts"], name);
+    assert.equal(await has("dist"), false, name);
+    assert.deepEqual(await workingDelta(repo.path, before, await workingSnapshot(repo.path)), ["src/a.ts"], name);
   }
 });
 

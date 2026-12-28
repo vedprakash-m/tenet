@@ -60,6 +60,7 @@ import {
 } from "./state.js";
 import { git, githubCliEnvironmentError, runTool } from "./tools.js";
 import type {
+	AdapterOutput,
 	Adapter,
 	AdapterName,
 	AdapterStart,
@@ -1450,13 +1451,7 @@ async function executeAgentStep(
 			);
 		}
 		const output = await context.selected.result(launch.run_id);
-		const cleared = await clearTestLeftovers(reservation.worktree);
-		const declared = output.outputs_collected ? [] : output.outputs
-			.map((receipt) => parseOutputReceipt(receipt)?.path ?? "").filter((filename) => !cleared.has(filename));
-		const ignored = await clearIgnored(reservation.worktree, beforeHost, declared);
-		const wasCleared = (filename: string) => cleared.has(filename) || ignored.some((entry) => covers(entry, filename));
-		const results = output.outputs.filter((receipt) => !wasCleared(parseOutputReceipt(receipt)?.path ?? ""));
-		await refuseIgnored(reservation.worktree, results.map((receipt) => parseOutputReceipt(receipt)?.path ?? ""));
+		const results = await clearStep(reservation.worktree, beforeHost, output);
 		const afterHost = await workingSnapshot(reservation.worktree);
 		const validatedOutputs = await validateAdapterOutputs(
 			reservation.worktree,
@@ -2383,6 +2378,19 @@ export async function clearTestLeftovers(cwd: string): Promise<Set<string>> {
 	return cleared;
 }
 
+/** Deletes what an agent step may leave behind and returns the results that remain; refuses a result that Git ignores. */
+export async function clearStep(cwd: string, before: WorkingSnapshot,
+	output: Pick<AdapterOutput, "outputs" | "outputs_collected">): Promise<string[]> {
+	const pathOf = (receipt: string) => parseOutputReceipt(receipt)?.path ?? "";
+	const cleared = await clearTestLeftovers(cwd);
+	const declared = output.outputs_collected ? [] : output.outputs.map(pathOf).filter((filename) => !cleared.has(filename));
+	const ignored = await clearIgnored(cwd, before, declared);
+	const results = output.outputs.filter((receipt) =>
+		!cleared.has(pathOf(receipt)) && !ignored.some((entry) => covers(entry, pathOf(receipt))));
+	await refuseIgnored(cwd, results.map(pathOf));
+	return results;
+}
+
 /**
  * Deletes what an agent step left that the project's own ignore rules cover: new, untracked files matched by a tracked
  * `.gitignore` that is the same as before the step. Everything else stays, and is refused when it is not a result.
@@ -2401,13 +2409,11 @@ export async function clearIgnored(cwd: string, before: WorkingSnapshot, declare
 	if (added.length === 0) return [];
 	const root = await realpath(cwd);
 	const index = await indexSnapshot(cwd);
-	const edited = new Set((await git(cwd, ["ls-files", "-z", "--modified", "--deleted"])).stdout.split("\0"));
 	const sameRules = new Map<string, boolean>();
 	const unchanged = async (rules: string): Promise<boolean> => {
 		if (!index.has(rules) || index.get(rules) !== before.index.get(rules)) return false;
-		const now = edited.has(rules)
-			? createHash("sha256").update(await readFile(path.join(root, rules)).catch(() => "")).digest("hex") : undefined;
-		return now === before.files.get(rules);
+		// Compared by content: Git can be told to report a changed file as unchanged.
+		return before.files.get(rules) === createHash("sha256").update(await readFile(path.join(root, rules)).catch(() => "")).digest("hex");
 	};
 	const cleared: string[] = [];
 	for (const [filename, rules] of await ignoreRules(cwd, [...new Set(added)])) {
@@ -2459,9 +2465,20 @@ async function ignoreRules(cwd: string, filenames: readonly string[]): Promise<A
 	return matches;
 }
 
+/**
+ * Tracked files whose content is read whatever Git says: ignore rules, because they decide what is deleted, and files
+ * marked `assume-unchanged` or `skip-worktree`, because Git leaves changes to them out of every list.
+ */
+async function alwaysRead(cwd: string): Promise<string[]> {
+	const listed = await git(cwd, ["ls-files", "-v", "-z"]);
+	return listed.stdout.split("\0").filter((entry) => /^(?:S|[a-z]) /.test(entry) || /[ /]\.gitignore$/.test(entry)).map((entry) => entry.slice(2));
+}
+
 export async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 	const head = (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
 	const result = await git(cwd, [
+		"-c",
+		"core.fsmonitor=false",
 		"ls-files",
 		"-z",
 		"--modified",
@@ -2469,7 +2486,7 @@ export async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 		"--others",
 	]);
 	const snapshot = new Map<string, string>();
-	for (const filename of result.stdout.split("\0").filter(Boolean)) {
+	for (const filename of new Set([...result.stdout.split("\0").filter(Boolean), ...await alwaysRead(cwd)])) {
 		if (
 			filename.startsWith(".tenet/runner/requests/") ||
 			filename.startsWith(".tenet/runner/results/") ||
