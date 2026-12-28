@@ -2711,10 +2711,11 @@ test("runner refuses host changes outside hash-accepted outputs", async () => {
 	assert.equal(proof.refusal, "TN-RUNNER-CONFIG");
 });
 
-test("runner refuses ignored host changes outside accepted outputs", async () => {
+test("runner removes a new ignored file and completes the step", async () => {
 	const { runLocalLoop } = await import("./e2e-loop.ts");
 	const proof = await runLocalLoop("command", "ignored-change");
-	assert.equal(proof.refusal, "TN-RUNNER-CONFIG");
+	assert.equal(proof.refusal, undefined);
+	assert.equal(proof.ignoredLeft, false);
 });
 
 test("runner refuses an adapter commit outside hash-accepted outputs", async () => {

@@ -90,7 +90,7 @@ sections:
 | `TN-POLICY-MISSING` | Policy file tenet.yaml was not found. | Run `tenet init` to create tenet.yaml. |
 | `TN-POLICY-RULE` | Unknown policy rule or setting {name} in tenet.yaml. | Remove or fix {name} in tenet.yaml against the active pack. |
 | `TN-POLICY-RULE-DECISION` | Promoting rule {rule} to {mode} requires an approved change-policy decision. | Record an approved `change-policy` decision first, then re-run `tenet rules`. |
-| `TN-POLICY-SCHEMA` | tenet.yaml does not match the alpha.0 schema: {detail}. | Fix tenet.yaml or remove fields that are not available in alpha.0. |
+| `TN-POLICY-SCHEMA` | tenet.yaml is not valid: {detail}. | Fix or remove that field. An older version of Tenet refuses fields that a newer one added. |
 | `TN-PROTECTED` | Change modifies protected path {path}. | Revert edits to {path} or open a change-policy decision request via `tenet decide`. |
 | `TN-RECORD-BUNDLE` | Recorded CI bundle {run_id} failed verification: {reason}. | Re-run the CI verification workflow and check bundle integrity. |
 | `TN-RECORD-NOT-KEPT` | Records publication was not retained after its compare-and-swap retries. | Inspect the recorder log and rerun the workflow. |

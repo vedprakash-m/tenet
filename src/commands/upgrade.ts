@@ -42,7 +42,9 @@ export function makeUpgradeCommand(dependencies: UpgradeDependencies = {}): Comm
         return { findings: [fail("TN-USAGE-UPGRADE", words.message, words.fix)] };
       }
       try {
-        const value = await upgrade({ cwd: context.cwd, offline: context.offline });
+        const value = await upgrade({ cwd: context.cwd, offline: context.offline, onEdited: (file) => {
+          context.stderr.write(`Warning: ${file} was edited, so upgrade left it alone. It does not have the changes in this version. Compare it with the new one, then update it yourself.\n`);
+        } });
         try {
           const lock = JSON.parse(await readFile(path.join(context.cwd, "tenet.lock"), "utf8")) as {
             package?: unknown;

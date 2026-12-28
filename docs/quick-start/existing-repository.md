@@ -7,7 +7,7 @@ Use this journey for a repository that already has at least one commit.
 For the published release, run this and skip the tarball command:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.7
+npm install --global @vedprakash-m/tenet@0.4.8
 tenet --version
 ~~~
 
@@ -19,7 +19,7 @@ tenet --version
 ```
 
 For an install that must not write global or user settings, run
-`npm install --save-dev @vedprakash-m/tenet@0.4.7` in the repository instead
+`npm install --save-dev @vedprakash-m/tenet@0.4.8` in the repository instead
 (or give it the tarball path), and replace `tenet` below with `npx tenet`.
 
 ## 2. Preview and apply setup
@@ -104,7 +104,7 @@ The work commands are part of Tenet. The reference runner is a second package;
 install it at the same version:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet-runner@0.4.7
+npm install --global @vedprakash-m/tenet-runner@0.4.8
 ~~~
 
 ```text

@@ -284,8 +284,8 @@ export const messageTemplates = {
     "fix": "Record an approved `change-policy` decision first, then re-run `tenet rules`."
   },
   "TN-POLICY-SCHEMA": {
-    "message": "tenet.yaml does not match the alpha.0 schema: {detail}.",
-    "fix": "Fix tenet.yaml or remove fields that are not available in alpha.0."
+    "message": "tenet.yaml is not valid: {detail}.",
+    "fix": "Fix or remove that field. An older version of Tenet refuses fields that a newer one added."
   },
   "TN-PROTECTED": {
     "message": "Change modifies protected path {path}.",

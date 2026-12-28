@@ -11,6 +11,7 @@ export type ToolRun = {
 	env?: NodeJS.ProcessEnv;
 	timeoutMs?: number;
 	allowFailure?: boolean;
+	stdin?: string;
 };
 
 export type ToolResult = {
@@ -45,9 +46,12 @@ export async function runTool(input: ToolRun): Promise<ToolResult> {
 				shell: false,
 				windowsHide: true,
 				windowsVerbatimArguments: spec.argumentLine !== undefined,
-				stdio: ["ignore", "pipe", "pipe"],
+				stdio: [input.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] as ["pipe", "pipe", "pipe"],
 			},
 		);
+		// A command that ends before it read everything reports that through its exit code.
+		child.stdin?.on("error", () => {});
+		child.stdin?.end(input.stdin);
 		let stdout = "";
 		let stderr = "";
 		let timedOut = false;

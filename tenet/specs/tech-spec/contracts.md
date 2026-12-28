@@ -217,7 +217,7 @@ Use [messages §2](messages.md#2-message-and-fix-table) for the registered messa
 | `TN-WORK-DUPLICATE`, `TN-WORK-LEASE` (0.1.0) | warning | 0 |
 | `TN-RECORD-NOT-KEPT` | records publication | 1 |
 
-**Proposed, needs Owner approval.** `TN-RECORD-STALE-DELIVERY` is a warning (exit 0).
+`TN-RECORD-STALE-DELIVERY` is a warning (exit 0).
 
 **Alpha.1 contract diagnostics.** Fix text stays in the message templates linked above.
 

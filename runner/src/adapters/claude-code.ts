@@ -61,13 +61,14 @@ export function claudeCodeAdapter(executable = "claude"): Adapter {
 			if (input.max_budget_usd !== undefined) {
 				args.push("--max-budget-usd", String(input.max_budget_usd));
 			}
-			return await startManaged(executable, args, input, async (stdout, code) =>
-				parseClaudeOutput(
+			return await startManaged(executable, args, input, async (stdout, code) => {
+				const parsed = parseClaudeOutput(
 					stdout,
 					code,
 					await claudeChangedOutputs(input.workdir, before),
-				),
-			);
+				);
+				return { ...parsed, output: { ...parsed.output, outputs_collected: true } };
+			});
 		},
 		async status(runId: string): Promise<AdapterStatus> {
 			return await managedStatus(runId);

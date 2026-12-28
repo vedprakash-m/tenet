@@ -40,8 +40,8 @@ test("inventory-only JSON agrees with the process exit status", async (t) => {
   assert.equal(failure.envelope.ok, false);
   assert.deepEqual(failure.envelope.errors.map(({ code, message, fix }) => ({ code, message, fix })), [{
     code: "TN-POLICY-SCHEMA",
-    message: "tenet.yaml does not match the alpha.0 schema: / must be object.",
-    fix: "Fix tenet.yaml or remove fields that are not available in alpha.0.",
+    message: "tenet.yaml is not valid: / must be object.",
+    fix: "Fix or remove that field. An older version of Tenet refuses fields that a newer one added.",
   }]);
 });
 

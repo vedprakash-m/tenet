@@ -2,6 +2,19 @@
 
 All changes to the standard and kit. Each release lists added, changed, deprecated and removed rules, and the migrations it ships (PRD R-004).
 
+## 0.4.8
+
+### Changed
+
+- After each agent step, the runner deletes new files that the project's own `.gitignore` covers, such as build output in `dist/`, instead of refusing the step. A later step that needs them has to create them again. Still refused: files Git does not ignore, changes to ignored files that were there before, ignored files handed in as a result, and files hidden by a rule the agent added or changed.
+- The error for a `tenet.yaml` that does not match its schema no longer names alpha.0.
+
+### Fixed
+
+- `tenet upgrade` names each file that it left alone because you edited it, when the new version changes that file.
+- A second `tenet upgrade` no longer drops the `.gitattributes` line of `tenet/intent.md`.
+- The announcement count no longer stops at a work folder without a `packet.yaml`.
+
 ## 0.4.7
 
 ### Added
