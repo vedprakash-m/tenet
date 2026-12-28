@@ -114,6 +114,15 @@ test("a Git setting cannot hide a changed rule or a changed file", async (t) => 
   }
 });
 
+test("an unchanged rule file is not listed as changed", async (t) => {
+  const { repo } = await project(t);
+  const now = await workingSnapshot(repo.path);
+  assert.deepEqual([...now.files.keys()], []);
+  // State saved by an earlier version holds no such list, and still resumes.
+  const { read: _read, ...earlier } = now;
+  assert.deepEqual(await workingDelta(repo.path, earlier, now), []);
+});
+
 test("a file that already carried such a setting does not stop a step", async (t) => {
   const { repo, step } = await project(t);
   repo.git(["update-index", "--skip-worktree", "src/a.ts", ".gitignore"]);

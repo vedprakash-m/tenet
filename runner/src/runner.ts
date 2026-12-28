@@ -2332,8 +2332,11 @@ export async function commitAcceptedOutput(
 
 export type WorkingSnapshot = {
 	head: string;
+	/** Untracked files, and tracked ones that Git reports as changed. */
 	files: Map<string, string>;
 	index: Map<string, string>;
+	/** Tracked files whose content is read whatever Git reports, changed or not; missing in state from before 0.4.8. */
+	read?: Map<string, string>;
 };
 
 function storeWorkingSnapshot(
@@ -2341,6 +2344,7 @@ function storeWorkingSnapshot(
 ): StoredWorkingSnapshot {
 	return {
 		head: snapshot.head,
+		...(snapshot.read ? { read: Object.fromEntries(snapshot.read) } : {}),
 		files: Object.fromEntries(snapshot.files),
 		index: Object.fromEntries(snapshot.index),
 	};
@@ -2351,6 +2355,7 @@ function restoreWorkingSnapshot(
 ): WorkingSnapshot {
 	return {
 		head: snapshot.head,
+		...(snapshot.read ? { read: new Map(Object.entries(snapshot.read)) } : {}),
 		files: new Map(Object.entries(snapshot.files)),
 		index: new Map(Object.entries(snapshot.index)),
 	};
@@ -2413,7 +2418,7 @@ export async function clearIgnored(cwd: string, before: WorkingSnapshot, declare
 	const unchanged = async (rules: string): Promise<boolean> => {
 		if (!index.has(rules) || index.get(rules) !== before.index.get(rules)) return false;
 		// Compared by content: Git can be told to report a changed file as unchanged.
-		return before.files.get(rules) === createHash("sha256").update(await readFile(path.join(root, rules)).catch(() => "")).digest("hex");
+		return before.read?.get(rules) === createHash("sha256").update(await readFile(path.join(root, rules)).catch(() => "")).digest("hex");
 	};
 	const cleared: string[] = [];
 	for (const [filename, rules] of await ignoreRules(cwd, [...new Set(added)])) {
@@ -2485,8 +2490,13 @@ export async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 		"--deleted",
 		"--others",
 	]);
+	return { head, files: await contentOf(cwd, result.stdout.split("\0").filter(Boolean)),
+		index: await indexSnapshot(cwd), read: await contentOf(cwd, await alwaysRead(cwd)) };
+}
+
+async function contentOf(cwd: string, filenames: readonly string[]): Promise<Map<string, string>> {
 	const snapshot = new Map<string, string>();
-	for (const filename of new Set([...result.stdout.split("\0").filter(Boolean), ...await alwaysRead(cwd)])) {
+	for (const filename of filenames) {
 		if (
 			filename.startsWith(".tenet/runner/requests/") ||
 			filename.startsWith(".tenet/runner/results/") ||
@@ -2509,7 +2519,7 @@ export async function workingSnapshot(cwd: string): Promise<WorkingSnapshot> {
 			snapshot.set(filename, "deleted");
 		}
 	}
-	return { head, files: snapshot, index: await indexSnapshot(cwd) };
+	return snapshot;
 }
 
 async function outstandingPaths(cwd: string): Promise<string[]> {
@@ -2546,11 +2556,14 @@ export async function workingDelta(
 		...after.files.keys(),
 		...before.index.keys(),
 		...after.index.keys(),
+		...(before.read?.keys() ?? []),
+		...(after.read?.keys() ?? []),
 	]);
 	const changed = new Set(
 		[...paths].filter(
 			(filename) =>
 				before.files.get(filename) !== after.files.get(filename) ||
+				(before.read && after.read && before.read.get(filename) !== after.read.get(filename)) ||
 				before.index.get(filename) !== after.index.get(filename),
 		),
 	);

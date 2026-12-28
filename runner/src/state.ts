@@ -93,6 +93,8 @@ export type StoredWorkingSnapshot = {
 	head: string;
 	files: Record<string, string>;
 	index: Record<string, string>;
+	/** Missing in state that a version before 0.4.8 wrote. */
+	read?: Record<string, string>;
 };
 
 async function readTransient<T>(operation: () => Promise<T>): Promise<T> {
