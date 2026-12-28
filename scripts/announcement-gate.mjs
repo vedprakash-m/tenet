@@ -41,6 +41,8 @@ function packet(cwd, commit, id) {
 	}
 	const directory = rows.find((row) => row.startsWith(`${id}-`));
 	if (!directory) return null;
+	// A folder can hold a contract without a packet: it then names no lane, so nothing counts because of it.
+	if (!git(cwd, ["ls-tree", "--name-only", commit, "--", `tenet/packets/${directory}/packet.yaml`]).trim()) return null;
 	const content = git(cwd, ["show", `${commit}:tenet/packets/${directory}/packet.yaml`]);
 	const lane = /^lane:\s*(\S+)/m.exec(content)?.[1] ?? null;
 	const endpoint = /^endpoint:\s*(\S+)/m.exec(content)?.[1] ?? null;

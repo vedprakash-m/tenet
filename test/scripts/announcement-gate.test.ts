@@ -274,3 +274,26 @@ test("announcement gate finds a record-bound nonstandard merge commit", async (t
 	const result = report(repo.path, "main", "refs/tenet/records", "2026-12-23T00:00:00Z", null);
 	assert.deepEqual(result.rows.map(({ pr, commit, status }) => [pr, commit, status]), [[52, merge, "verified"]]);
 });
+
+test("announcement gate reads a packet's lane, and a folder without a packet names none", async (t) => {
+	const repo = await gateRepo("announcement-no-packet");
+	t.after(() => repo.cleanup());
+	const change = async (pr: number, files: Record<string, string>) => {
+		repo.git(["checkout", "-b", `feature-${pr}`]);
+		for (const [name, text] of Object.entries(files)) await repo.write(name, text);
+		repo.git(["add", "."]);
+		repo.git(["commit", "-m", "change"]);
+		repo.git(["checkout", "main"]);
+		repo.git(["merge", "--no-ff", `feature-${pr}`, "-m", `Merge pull request #${pr} from test/feature-${pr}`]);
+	};
+	await change(1, { "tenet/packets/CP-0001-whole/packet.yaml": "id: CP-0001\nlane: careful\nendpoint: null\n" });
+	await change(2, { "tenet/packets/CP-0002-contract-only/definition.md": "# Contract\n" });
+	await gateRecords(repo, []);
+	repo.git(["checkout", "main"]);
+	const { rows } = report(repo.path, "main", "refs/tenet/records", "2026-12-21T00:00:00Z", null);
+	const row = (pr: number) => rows.find((item: { pr: number }) => item.pr === pr);
+	assert.equal(row(1)?.lane, "careful");
+	assert.equal(row(2)?.lane, null);
+	assert.equal(row(2)?.status, "missing");
+	assert.ok(row(2)?.missing.includes("lane not identifiable"));
+});
