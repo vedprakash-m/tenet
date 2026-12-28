@@ -109,7 +109,7 @@ flowchart LR
 - **Adopt in steps.** Tenet starts by observing. You choose which rules advise and which enforce, one rule at a time, and making a rule stricter needs an approved policy decision.
 - **Open and neutral.** No vendor lock-in, no model calls. Tenet itself sends your code nowhere. Drafting happens with your own agent, and in CI Tenet reports only to your own GitHub repository.
 
-## What you get in 0.4.7
+## What you get in 0.4.8
 
 - **Onboarding** for an existing repository or a new project, with source-cited drafts and conflicts listed, never silently resolved.
 - **Blessing** in your terminal, section by section, with a log of who blessed what.
@@ -118,7 +118,12 @@ flowchart LR
 - **Rules you turn on,** signed evidence and the two-job verifier (shipped in 0.3.0), and the full board.
 - **Clean setup and removal.** Every file Tenet writes is listed first and recorded, and `tenet remove` undoes exactly that while keeping your specifications.
 
-New in 0.4.7:
+New in 0.4.8:
+
+- **Agents can build your project.** Build output your `.gitignore` covers, such as `dist/`, is deleted after each agent step instead of stopping the runner.
+- **Upgrades name the files they left alone** because you edited them.
+
+Added in 0.4.7:
 
 - **Careful changes in Python projects** that use pytest, with `pip` or `uv`. Tried with invented projects, not on a live one.
 - **The runner goes on to the build by itself** once the tests are pinned. In 0.4.3 to 0.4.6 it stopped there.
