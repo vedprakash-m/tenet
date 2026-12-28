@@ -1,10 +1,10 @@
 # Reference runner
 
-> **0.4.7.** This page describes the reference runner and how it handles careful changes. The packed core and runner report `0.4.7`; no live real-sandbox careful-lane proof is claimed.
+> **0.4.8.** This page describes the reference runner and how it handles careful changes. The packed core and runner report `0.4.8`; no live real-sandbox careful-lane proof is claimed.
 
 > **Early preview:** the runner moves careful work to `define`, runs `shape` and `review`, and stops until the Owner answers the approval request on the pull request. Start it again after the approval: it runs the tests, pins them, builds, verifies and marks the pull request ready. This was tried with a stand-in forge, agent host and CI, not on a live project.
 
-> **0.4.7 preview:** when the core define loop offers another agent step, the runner follows `shape`, `review`, and `tests` in order. It waits for the recorder or a person when approval is needed. A reviewer may return `proposed_events` or a summary with `findings`; the runner passes them to core.
+> **0.4.8 preview:** when the core define loop offers another agent step, the runner follows `shape`, `review`, and `tests` in order. It waits for the recorder or a person when approval is needed. A reviewer may return `proposed_events` or a summary with `findings`; the runner passes them to core.
 
 The reference runner runs one work item at a time or several items together. It uses the same work, assignment and result records as the core tool.
 
@@ -55,7 +55,7 @@ See [the post-merge verifier example](post-merge-verifier.md) for opt-in dispatc
 Without `--json`, commands write human-readable facts to stderr. With `--json`, stdout emits:
 
 ```json
-{"ok":false,"command":"tenet-runner start","version":"0.4.7","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
+{"ok":false,"command":"tenet-runner start","version":"0.4.8","result":{"works":[]},"errors":[{"code":"TN-USAGE-WORK","severity":"error","rule":null,"file":null,"line":null,"message":"...","fix":"..."}]}
 ```
 
 `start` ends each work in `reached`, `waiting-human`, `waiting-ci`, `escalated`, `stopped`, `failed` or `refused`.
@@ -150,7 +150,14 @@ The command adapter reports `qualification: none`. It has no `tested.json` recor
 
 The runner keeps work, station, step, attempt, assignment digest, lease generation, process identity, expected revision and receipts outside the worktree. It renews leases and rechecks authority before accepting results, pushing or updating a pull request.
 
-Before and after each agent step, the runner deletes what running the tests leaves in the work's own checkout: untracked files in `.tenet/reports/`, `.pytest_cache/`, `__pycache__/`, `.mypy_cache/` and `.ruff_cache/`. It then provides an empty `.tenet/reports/`. If an agent changes any other file outside its results, the step is refused, also when Git ignores that file, such as build output in `dist/`.
+Before and after each agent step, the runner deletes what running the tests leaves in the work's own checkout: untracked files in `.tenet/reports/`, `.pytest_cache/`, `__pycache__/`, `.mypy_cache/` and `.ruff_cache/`. It then provides an empty `.tenet/reports/`. After each step it also deletes new files that your project's own `.gitignore` covers, such as build output in `dist/` or packages in `node_modules/`, so a later step that needs them has to create them again.
+
+The step is refused if an agent:
+
+- changes any other file outside its results
+- changes or deletes an ignored file that was there before the step
+- hands in an ignored file as its result
+- hides a file with an ignore rule that it added or changed in that step. A file that only your computer's own Git settings ignore is refused too
 
 Another runner may take over only after the recorded process is confirmed absent or reused on the same host. A live, uncertain or inaccessible process keeps the work locked.
 

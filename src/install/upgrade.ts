@@ -458,6 +458,7 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
   if (!sameVersion) changes.set("tenet.yaml", "kept");
   for (const itemPath of anchorChanges) changes.set(itemPath, "replaced");
 
+  const edited: string[] = [];
   const writes: PendingWrite[] = [];
   const manifest = structuredClone(sameVersion ? prior : planned.manifest);
   for (const write of planned.writes) {
@@ -490,6 +491,9 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
         }
       } else if (!decision.apply && !sameVersion) {
         const old = prior?.created.find((item) => item.path === write.path);
+        const current = sha256Bytes(await readFile(await confine(write.path, cwd)));
+        // Unchanged by the new version is not news, and neither is a draft that is the project's own.
+        if (old && old.sha256 !== write.after_sha256 && current !== write.after_sha256 && write.path !== "tenet/intent.md") edited.push(write.path);
         replaceCreated(manifest, write.path, old);
       }
     } else if (write.kind === "key") {
@@ -579,6 +583,7 @@ export async function upgrade(options: UpgradeOptions = {}): Promise<UpgradeResu
   }
   const check = options.check ?? (await import("../specs/check.js")).check;
   await check({ cwd, installedVersion: targetVersion });
+  for (const itemPath of edited) options.onEdited?.(itemPath);
   return {
     from: previousVersion,
     to: targetVersion,

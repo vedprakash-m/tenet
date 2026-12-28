@@ -51,6 +51,8 @@ export type AdapterStatus = {
 
 export type AdapterOutput = {
 	outputs: string[];
+	/** The adapter listed every changed file itself, so a file in `outputs` is not a claim by the agent. */
+	outputs_collected?: boolean;
 	summary: unknown;
 	proposed_events?: unknown[];
 	evidence?: unknown[];

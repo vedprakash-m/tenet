@@ -45,7 +45,7 @@ You see at a glance what the change promised, what was proven on the exact commi
 You need Node.js 22+, Git 2.40+, and a coding agent. Install Tenet:
 
 ~~~sh
-npm install --global @vedprakash-m/tenet@0.4.7
+npm install --global @vedprakash-m/tenet@0.4.8
 tenet --version
 ~~~
 
@@ -79,7 +79,7 @@ tenet check
 
 You can also copy [the starter repository][starter]. If a global install is
 unavailable, use the same version with
-`npx -y @vedprakash-m/tenet@0.4.7`.
+`npx -y @vedprakash-m/tenet@0.4.8`.
 
 If Tenet cannot reach the public npm registry, it asks whether to record local
 package integrity; answer `y` (Enter cancels), or run `tenet init --offline`,

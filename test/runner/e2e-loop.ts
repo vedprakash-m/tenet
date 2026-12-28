@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1152,6 +1152,7 @@ export async function runLocalLoop(
 			records: records.length,
 			transcript: reservation.receipts.transcript,
 			hostIdentityPersisted: reservation.host_identity !== null,
+			ignoredLeft: await access(path.join(reservation.worktree, "ignored.txt")).then(() => true, () => false),
 		};
 	} finally {
 		await rm(temporary, {

@@ -4,7 +4,7 @@
 
 Most of these stay off until your `tenet.yaml` asks for them. An older version rejects a `tenet.yaml` with a new key, so upgrade and merge the upgrade first.
 
-Replies are comments on the pull request. An edited comment is not read as an approval. With both Tenet workflows installed, Tenet evaluates the same change again, from its latest test results, after an accepted definition, policy or campaign approval or a health waiver. With `approvals` set, at `verify`, it also does so after an owner's review, or its dismissal; an edited reply can restart it, but does not count as an approval. After any other reply, such as a delegation, push again or re-run the check. If answers keep changing meanwhile, the check says "not settled, run the check again".
+Replies are comments on the pull request. An edited comment is not read as an approval. With both Tenet workflows installed, Tenet evaluates the same change again, from its latest test results, after an accepted definition, policy or campaign approval or a health waiver. With `approvals` set, at `verify` or `assure`, it also does so after an owner's review, or its dismissal; an edited reply can restart it, but does not count as an approval. After any other reply, such as a delegation, push again or re-run the check. If answers keep changing meanwhile, the check says "not settled, run the check again".
 
 Every owner who approves, delegates, receives a delegation or answers a campaign needs a GitHub account in `tenet.yaml`, merged on the default branch first. Without it their answers count for nothing:
 
@@ -25,7 +25,7 @@ Add `approvals` to `tenet.yaml`, for example `approvals: {careful: 1, deep: 2}`.
 
 A solo maintainer who opens their own pull requests cannot meet this: you need a second owner, or a separate bot account that opens the pull requests.
 
-The GitHub check conclusion controls merge when `Tenet` is a required check in repository branch protection. Tenet does not stop a merge itself. The proof-card badge is not the check conclusion: a failed check can still say `advisory · intent not yet blessed`, and that badge does not by itself cancel explicit approvals at `verify`. Other failing rules can still stop the change.
+The GitHub check conclusion controls merge when `Tenet` is a required check in repository branch protection. Tenet does not stop a merge itself. GitHub Free has no branch protection for private repositories, so there a failed check only informs, and anyone who can merge still can. The proof-card badge is not the check conclusion: a failed check can still say `advisory · intent not yet blessed`, and that badge does not by itself cancel explicit approvals at `verify`. Other failing rules can still stop the change.
 
 ## Express lane
 

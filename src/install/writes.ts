@@ -1066,6 +1066,14 @@ export async function planWriteSet(
     const { state } = await fileForWrite(cwd, itemPath);
     if (state.text !== null && !state.text.includes("\r\n")) attributePaths.push(itemPath);
   }
+  // A file Tenet once wrote may now be the project's own, such as the intent draft: keep the line it already has.
+  const block = /# tenet:begin[^\n]*\n([\s\S]*?)# tenet:end/.exec(attributesSource)?.[1] ?? "";
+  for (const line of block.split(/\r?\n/)) {
+    const itemPath = / text eol=lf$/.test(line) ? line.slice(0, -" text eol=lf".length) : "";
+    if (!itemPath || itemPath.includes("*") || managedPaths.includes(itemPath) || unownedKitPaths.has(itemPath)) continue;
+    const { state } = await fileForWrite(cwd, itemPath);
+    if (state.text !== null && !state.text.includes("\r\n")) attributePaths.push(itemPath);
+  }
   if (existingAttributes) {
     const replacement = attributesBlock(releaseInfo.version, attributePaths);
     const result = replaceBlock(attributesSource, "yaml", `${replacement.trimEnd()}\n`);

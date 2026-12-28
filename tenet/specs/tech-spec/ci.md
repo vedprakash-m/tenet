@@ -283,4 +283,4 @@ At `verify` and `assure` a required control that can't run is always `failure`, 
 
 Expired claim evidence makes the claim unsatisfied; absent an active override, the outcome is `neutral` at `observe`/`protect` and `failure` at `verify`/`assure`.
 
-**Proposed, needs Owner approval.** A stale delivery under §3 emits `TN-RECORD-STALE-DELIVERY` once as a warning and returns exit 0 with the [contracts §8](contracts.md#8-commands) neutral command result. It publishes no forge check or proof card and writes no records or receipts. Existing checks and records stay in place.
+A stale delivery under §3 emits `TN-RECORD-STALE-DELIVERY` once as a warning and returns exit 0 with the [contracts §8](contracts.md#8-commands) neutral command result. It publishes no forge check or proof card and writes no records or receipts. Existing checks and records stay in place.

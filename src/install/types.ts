@@ -282,6 +282,8 @@ export type UpgradeChanged = {
 export type UpgradeOptions = InitOptions & {
   check?: (options: { cwd: string; installedVersion: string }) =>
     CheckResult | Promise<CheckResult>;
+  /** Called for each file Tenet created that was edited since, so upgrade kept it and it lacks the new version's changes. */
+  onEdited?: (path: string) => void;
 };
 
 export type UpgradeResult = {

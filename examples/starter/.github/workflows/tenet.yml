@@ -1,4 +1,4 @@
-# Tenet package pin: 0.4.7
+# Tenet package pin: 0.4.8
 name: Tenet recorder
 on:
   workflow_run: {workflows: [Tenet tests, Tenet decision capture], types: [completed]}
